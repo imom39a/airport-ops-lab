@@ -1,0 +1,1352 @@
+import { randomUUID } from "node:crypto";
+import { setImmediate as yieldToIO } from "node:timers/promises";
+import { readFileSync } from "node:fs";
+import {
+  createInitialState,
+  transition,
+  chooseBackgroundSeat,
+  currentReadiness,
+  windows,
+} from "@airline/domain";
+import type {
+  Clock,
+  CommandEnvelope,
+  Fixture,
+  JournalEvent,
+  OperationalState,
+  Preset,
+  Receipt,
+  Role,
+  Snapshot,
+  WorkIntent,
+} from "@airline/contracts";
+import { Store } from "./store.js";
+import { canonical, HttpError } from "./auth.js";
+const fixture = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../docs/specifications/fixtures/domestic-departure-v1.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+) as Fixture;
+interface ScenarioProgram {
+  schema: string;
+  programId: string;
+  clock: {
+    initialState: Clock["state"];
+    defaultSpeed: Clock["speed"];
+    visitorSpeeds: number[];
+    staffSpeeds: number[];
+    inactivityPauseMinutes: number;
+  };
+  backgroundCheckIn: {
+    startsMinutesBeforeEstimatedDeparture: number;
+    mainCadenceSimulationSeconds: number;
+    companionCadenceSimulationSeconds: number;
+    excludePassengerIds: string[];
+    reservedPresentationSeats: string[];
+  };
+  backgroundBoarding: {
+    cadenceSimulationSeconds: number;
+    excludePassengerIds: string[];
+    requiresEmployeeStartedBoarding: boolean;
+    autoCloseout: boolean;
+  };
+  virtualRamp: { loadDelayAfterPassengerBoardsSimulationSeconds: number };
+  presets: {
+    "core-recovery": {
+      faults: (
+        | {
+            kind: "gate-and-delay-change";
+            flightLegId: string;
+            dueMinutesBeforeOriginalDeparture: number;
+            gate: string;
+            delayMinutes: number;
+          }
+        | { kind: "fail-next-output"; deviceId: string }
+      )[];
+    };
+  };
+}
+const program = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../docs/specifications/fixtures/departure-program-v1.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+) as ScenarioProgram;
+const coreGateChange = program.presets["core-recovery"].faults.find(
+  (
+    fault,
+  ): fault is Extract<
+    ScenarioProgram["presets"]["core-recovery"]["faults"][number],
+    { kind: "gate-and-delay-change" }
+  > => fault.kind === "gate-and-delay-change",
+);
+if (
+  program.schema !== "airline-ops-lab-scenario-program/v1" ||
+  program.programId !== "departure-program-v1" ||
+  !coreGateChange ||
+  program.backgroundBoarding.requiresEmployeeStartedBoarding !== true ||
+  program.backgroundBoarding.autoCloseout !== false
+)
+  throw new Error(
+    "The scenario program does not match this operational authority version.",
+  );
+interface Work {
+  id: string;
+  kind: "check-in" | "boarding" | "gate-change" | "print" | "bag-load";
+  dueTime: string;
+  timeBasis: "simulation" | "wall";
+  order: number;
+  status: "pending" | "blocked" | "done";
+  attempt: number;
+  operationId: string;
+  payload: Record<string, any>;
+  workstationId: string;
+  blockedContext?: string;
+  retryAt?: string;
+}
+export interface RunRecord {
+  id: string;
+  preset: Preset;
+  kind: "visitor" | "staff";
+  status: "active" | "replaced" | "expired";
+  replacement?: string;
+  created: number;
+  activity: number;
+  retained_until: number;
+  sequence: number;
+  state: string;
+  initial_state: string;
+  clock: string;
+  pending: string;
+}
+export type RunMetadata = Omit<
+  RunRecord,
+  "state" | "initial_state" | "clock" | "pending"
+>;
+const metadataColumns =
+  "id,preset,kind,status,replacement,created,activity,retained_until,sequence";
+const iso = (ms: number) => new Date(ms).toISOString();
+const emptyChanges = () => ({ updates: [], tombstones: [] });
+export class Authority {
+  queues = new Map<string, Promise<unknown>>();
+  anchors = new Map<string, { wall: number; simulation: number }>();
+  onCommit: (runId: string) => void = () => {};
+  constructor(
+    readonly store: Store,
+    readonly now: () => number = Date.now,
+    readonly log: (entry: Record<string, unknown>) => void = () => {},
+  ) {}
+  backfillFixtureSeeds() {
+    this.store.transaction(() => {
+      for (const row of this.store.all<RunRecord>("SELECT * FROM runs")) {
+        const current = JSON.parse(row.state),
+          initial = JSON.parse(row.initial_state);
+        let changed = false;
+        for (const state of [current, initial]) {
+          if (state.seed !== undefined) {
+            if (!Number.isSafeInteger(state.seed) || state.seed < 0)
+              throw new Error(
+                `Run ${row.id} has an invalid stored fixture seed.`,
+              );
+            continue;
+          }
+          const versions = state.versions;
+          if (
+            versions?.fixtureId !== fixture.fixtureId ||
+            versions?.generatorVersion !== fixture.generatorVersion ||
+            versions?.policyId !== fixture.policyId ||
+            versions?.programId !== program.programId
+          )
+            throw new Error(
+              `Cannot backfill a missing seed for unrecognized run ${row.id}.`,
+            );
+          state.seed = fixture.seed;
+          changed = true;
+        }
+        if (changed)
+          this.store.run(
+            "UPDATE runs SET state=?,initial_state=? WHERE id=?",
+            JSON.stringify(current),
+            JSON.stringify(initial),
+            row.id,
+          );
+      }
+    });
+  }
+  queue<T>(runId: string, fn: () => Promise<T> | T): Promise<T> {
+    const prior = this.queues.get(runId) ?? Promise.resolve();
+    const result = prior
+      .catch(() => {})
+      .then(async () => {
+        for (const accepted of this.store.all(
+          "SELECT * FROM intents WHERE run_id=? ORDER BY rowid",
+          runId,
+        ))
+          await this.finishIntent(
+            runId,
+            accepted.actor_id,
+            JSON.parse(accepted.envelope),
+            accepted.target,
+          );
+        return fn();
+      });
+    this.queues.set(runId, result);
+    void result
+      .finally(() => {
+        if (this.queues.get(runId) === result) this.queues.delete(runId);
+      })
+      .catch(() => {});
+    return result;
+  }
+  record(id: string): RunRecord {
+    const row = this.store.get<RunRecord>("SELECT * FROM runs WHERE id=?", id);
+    if (!row)
+      throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+    return row;
+  }
+  metadata(id: string): RunMetadata {
+    const row = this.store.get<RunMetadata>(
+      `SELECT ${metadataColumns} FROM runs WHERE id=?`,
+      id,
+    );
+    if (!row)
+      throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+    return row;
+  }
+  clock(id: string): Clock {
+    const row = this.store.get("SELECT clock FROM runs WHERE id=?", id);
+    if (!row)
+      throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+    return JSON.parse(row.clock);
+  }
+  pending(id: string): Work[] {
+    const row = this.store.get("SELECT pending FROM runs WHERE id=?", id);
+    if (!row)
+      throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+    return JSON.parse(row.pending);
+  }
+  snapshot(id: string): Snapshot {
+    const r = this.store.get<RunRecord>(
+      "SELECT id,preset,kind,status,replacement,sequence,state,clock FROM runs WHERE id=?",
+      id,
+    );
+    if (!r)
+      throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+    return {
+      schemaVersion: 1,
+      runId: id,
+      cursor: { runId: id, sequence: r.sequence },
+      clock: JSON.parse(r.clock),
+      state: JSON.parse(r.state),
+      run: {
+        id,
+        preset: r.preset,
+        kind: r.kind,
+        status: r.status,
+        ...(r.replacement ? { replacementRunId: r.replacement } : {}),
+      },
+    };
+  }
+  create(preset: Preset, kind: "visitor" | "staff", actorId: string): Snapshot {
+    const id = randomUUID(),
+      state = createInitialState(fixture, { runId: id, preset });
+    const now = this.now();
+    const clock: Clock = {
+      state: program.clock.initialState,
+      simulationTime: fixture.referenceTime,
+      speed: program.clock.defaultSpeed,
+    };
+    this.store.transaction(() => {
+      this.store.run(
+        "INSERT INTO runs(id,preset,kind,status,created,activity,retained_until,state,initial_state,clock,pending) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        id,
+        preset,
+        kind,
+        "active",
+        now,
+        now,
+        now + (kind === "staff" ? 7 * 86400000 : 86400000),
+        JSON.stringify(state),
+        JSON.stringify(state),
+        JSON.stringify(clock),
+        JSON.stringify(this.seedWork(state, preset)),
+      );
+      this.store.run(
+        "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?)",
+        id,
+        actorId,
+        kind === "staff" ? "facilitator" : "visitor-agent",
+      );
+      this.occupancy(id, state);
+    });
+    return this.snapshot(id);
+  }
+  seedWork(state: OperationalState, preset: Preset): Work[] {
+    const work: Work[] = [];
+    let order = 0;
+    const add = (
+      kind: Work["kind"],
+      due: number,
+      payload: Record<string, any>,
+    ) =>
+      work.push({
+        id: randomUUID(),
+        kind,
+        dueTime: iso(due),
+        timeBasis: "simulation",
+        order: order++,
+        status: "pending",
+        attempt: 0,
+        operationId: randomUUID(),
+        payload,
+        workstationId: "simulator",
+      });
+    for (const f of state.flights) {
+      const legs = state.passengerLegs.filter(
+        (p) =>
+          p.flightLegId === f.id &&
+          !program.backgroundCheckIn.excludePassengerIds.includes(
+            p.passengerId,
+          ),
+      );
+      const needs = legs.filter((p) => !p.accepted);
+      const start =
+        Date.parse(f.estimatedDeparture) -
+        program.backgroundCheckIn.startsMinutesBeforeEstimatedDeparture * 60000;
+      needs.forEach((p, i) =>
+        add(
+          "check-in",
+          start +
+            i *
+              (f.id === coreGateChange!.flightLegId
+                ? program.backgroundCheckIn.mainCadenceSimulationSeconds
+                : program.backgroundCheckIn.companionCadenceSimulationSeconds) *
+              1000,
+          { passengerLegId: p.id },
+        ),
+      );
+      add("boarding", Date.parse(windows(f).boardingOpen), {
+        flightLegId: f.id,
+      });
+    }
+    if (preset === "core-recovery") {
+      const fault = coreGateChange!;
+      const flight = state.flights.find((f) => f.id === fault.flightLegId);
+      if (flight)
+        add(
+          "gate-change",
+          Date.parse(flight.scheduledDeparture) -
+            fault.dueMinutesBeforeOriginalDeparture * 60000,
+          {
+            flightLegId: flight.id,
+            gate: fault.gate,
+            delayMinutes: fault.delayMinutes,
+          },
+        );
+    }
+    return work;
+  }
+  occupancy(id: string, state: OperationalState) {
+    this.store.run("DELETE FROM seat_occupancy WHERE run_id=?", id);
+    for (const p of state.passengerLegs)
+      if (p.seat)
+        this.store.run(
+          "INSERT INTO seat_occupancy VALUES(?,?,?,?)",
+          id,
+          p.flightLegId,
+          p.seat,
+          p.id,
+        );
+  }
+  save(
+    id: string,
+    state: OperationalState | null,
+    clock: Clock,
+    pending: Work[] | null,
+    eventType: JournalEvent["type"],
+    operationId: string,
+    changes: JournalEvent["changes"],
+    outcome?: JournalEvent["outcome"],
+    receipt?: { actorId: string; envelope: CommandEnvelope; value: Receipt },
+  ) {
+    return this.store.transaction(() => {
+      const r = this.metadata(id),
+        sequence = r.sequence + 1;
+      const wallTime = iso(this.now());
+      const event: JournalEvent = {
+        schemaVersion: 1,
+        runId: id,
+        sequence,
+        simulationTime: clock.simulationTime,
+        wallTime,
+        operationId,
+        type: eventType,
+        changes,
+        clock,
+        outcome,
+      };
+      if (state === null || pending === null) {
+        if (
+          state !== null ||
+          pending !== null ||
+          eventType !== "clock.changed" ||
+          changes.updates.length ||
+          changes.tombstones.length ||
+          receipt
+        )
+          throw new Error(
+            "Only clock checkpoints may retain state and pending work.",
+          );
+        this.store.run(
+          "UPDATE runs SET clock=?,sequence=? WHERE id=?",
+          JSON.stringify(clock),
+          sequence,
+          id,
+        );
+      } else
+        this.store.run(
+          "UPDATE runs SET state=?,clock=?,pending=?,sequence=? WHERE id=?",
+          JSON.stringify(state),
+          JSON.stringify(clock),
+          JSON.stringify(pending),
+          sequence,
+          id,
+        );
+      if (changes.updates.some((update) => update.collection === "seats"))
+        this.occupancy(id, state!);
+      if (eventType === "run.replaced")
+        event.run = {
+          id,
+          preset: r.preset,
+          kind: r.kind,
+          status: r.status,
+          ...(r.replacement ? { replacementRunId: r.replacement } : {}),
+        };
+      if (receipt) {
+        receipt.value.committedCursor = { runId: id, sequence };
+        this.store.run(
+          "INSERT INTO receipts VALUES(?,?,?,?,?,?)",
+          id,
+          receipt.actorId,
+          receipt.envelope.operationId,
+          canonical(receipt.envelope),
+          JSON.stringify(receipt.value),
+          this.now(),
+        );
+      }
+      this.store.run(
+        "INSERT INTO journal VALUES(?,?,?,?)",
+        id,
+        sequence,
+        this.now(),
+        JSON.stringify(event),
+      );
+      this.store.afterCommit(() =>
+        this.log({
+          runId: id,
+          operationId,
+          type: eventType,
+          outcome: outcome?.code,
+          cursor: sequence,
+          simulationTime: clock.simulationTime,
+        }),
+      );
+      this.store.run(
+        "DELETE FROM journal WHERE run_id=? AND (created<? OR sequence<=?)",
+        id,
+        this.now() - 86400000,
+        sequence - 10000,
+      );
+      return event;
+    });
+  }
+  lookup(id: string, actorId: string, operationId: string) {
+    const receipt = this.store.get(
+      "SELECT receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
+      id,
+      actorId,
+      operationId,
+    );
+    if (receipt) return JSON.parse(receipt.receipt) as Receipt;
+    const intent = this.store.get(
+      "SELECT envelope,target FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+      id,
+      actorId,
+      operationId,
+    );
+    if (intent) {
+      const e = JSON.parse(intent.envelope);
+      const metadata = this.metadata(id),
+        clock = this.clock(id);
+      return {
+        schemaVersion: 1,
+        runId: id,
+        operationId,
+        command: e.command,
+        outcome: {
+          status: "pending",
+          code: "CLOCK_CONTROL_PENDING",
+          message: "Accepted clock target is being processed.",
+          details: { target: intent.target },
+        },
+        committedCursor: { runId: id, sequence: metadata.sequence },
+        changes: emptyChanges(),
+        simulationTime: clock.simulationTime,
+        wallTime: iso(this.now()),
+      };
+    }
+    return undefined;
+  }
+  existing(id: string, actorId: string, envelope: CommandEnvelope) {
+    const found =
+      this.store.get(
+        "SELECT envelope,receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
+        id,
+        actorId,
+        envelope.operationId,
+      ) ??
+      this.store.get(
+        "SELECT envelope FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+        id,
+        actorId,
+        envelope.operationId,
+      );
+    if (found) {
+      if (found.envelope !== canonical(envelope))
+        throw new HttpError(
+          409,
+          "OPERATION_ID_REUSED",
+          "This operation identity belongs to a different request.",
+        );
+      return this.lookup(id, actorId, envelope.operationId);
+    }
+  }
+  addIntents(work: Work[], intents: WorkIntent[]) {
+    for (const i of intents)
+      if (!work.some((w) => w.id === i.id))
+        work.push({
+          ...i,
+          kind: i.kind === "bag-load" ? "bag-load" : "print",
+          order: 10000 + work.length,
+          status: "pending",
+          attempt: 0,
+          operationId: randomUUID(),
+        });
+  }
+  operational(
+    id: string,
+    actorId: string,
+    role: Role,
+    envelope: CommandEnvelope,
+    actorKind: "employee" | "simulator" | "device" | "ramp" = "employee",
+    work?: Work[],
+  ): Receipt {
+    const snap = this.snapshot(id);
+    const pending = work ?? this.pending(id);
+    const result = transition(snap.state, envelope, {
+      runId: id,
+      actorId,
+      role,
+      actorKind,
+      workstationId: envelope.workstationId,
+      simulationTime: snap.clock.simulationTime,
+      wallTime: iso(this.now()),
+    });
+    this.addIntents(pending, result.workIntents);
+    const receipt: Receipt = {
+      schemaVersion: 1,
+      runId: id,
+      operationId: envelope.operationId,
+      command: envelope.command,
+      outcome: result.outcome,
+      changes: result.changes,
+      committedCursor: snap.cursor,
+      simulationTime: snap.clock.simulationTime,
+      wallTime: iso(this.now()),
+    };
+    this.save(
+      id,
+      result.state,
+      snap.clock,
+      pending,
+      result.outcome.status === "committed"
+        ? "operation.committed"
+        : "operation.rejected",
+      envelope.operationId,
+      result.changes,
+      result.outcome,
+      { actorId, envelope, value: receipt },
+    );
+    this.store.afterCommit(() =>
+      this.log({
+        runId: id,
+        operationId: envelope.operationId,
+        command: envelope.command,
+        actorKind,
+        workId: actorId.startsWith("internal:")
+          ? actorId.split(":")[1]
+          : undefined,
+        attempt: actorId.startsWith("internal:")
+          ? Number(actorId.split(":")[2])
+          : undefined,
+        outcome: result.outcome.code,
+        cursor: receipt.committedCursor.sequence,
+        simulationTime: snap.clock.simulationTime,
+      }),
+    );
+    this.onCommit(id);
+    return receipt;
+  }
+  async pulse(id: string) {
+    const clock = this.clock(id),
+      pending = this.pending(id);
+    const target = this.currentTarget(id),
+      wall = this.now();
+    const due = pending.some(
+      (work) =>
+        work.status !== "done" &&
+        (work.status !== "blocked" ||
+          (work.retryAt && Date.parse(work.retryAt) <= target)) &&
+        (work.timeBasis === "wall" ? wall : target) >=
+          Date.parse(work.retryAt ?? work.dueTime),
+    );
+    if (
+      due ||
+      (clock.state === "running" &&
+        target - Date.parse(clock.simulationTime) >= 750 * clock.speed)
+    )
+      await this.settle(id, target);
+  }
+  currentTarget(id: string) {
+    const clock = this.clock(id),
+      a = this.anchors.get(id);
+    return clock.state === "running" && a
+      ? Math.max(
+          Date.parse(clock.simulationTime),
+          a.simulation + (this.now() - a.wall) * clock.speed,
+        )
+      : Date.parse(clock.simulationTime);
+  }
+  checkpoint(id: string, target: number, reason?: string) {
+    const current = this.clock(id);
+    if (target < Date.parse(current.simulationTime))
+      throw new Error("Clock regression");
+    const clock = {
+      ...current,
+      simulationTime: iso(target),
+      ...(reason ? { reason } : {}),
+    };
+    this.save(
+      id,
+      null,
+      clock,
+      null,
+      "clock.changed",
+      randomUUID(),
+      emptyChanges(),
+    );
+    this.onCommit(id);
+  }
+  internal(
+    id: string,
+    w: Work,
+    command: any,
+    expected: any,
+    payload: any,
+    actorKind: "simulator" | "device" | "ramp" = "simulator",
+  ) {
+    const envelope = {
+      operationId: w.operationId,
+      command,
+      expected,
+      payload,
+      workstationId: w.workstationId,
+    } as CommandEnvelope;
+    const existing = this.existing(
+      id,
+      `internal:${w.id}:${w.attempt}`,
+      envelope,
+    );
+    return (
+      existing ??
+      this.operational(
+        id,
+        `internal:${w.id}:${w.attempt}`,
+        "facilitator",
+        envelope,
+        actorKind,
+        this.pending(id),
+      )
+    );
+  }
+  workContext(state: OperationalState, clock: Clock, w: Work): string {
+    const passenger = state.passengerLegs.find(
+      (p) => p.id === w.payload.passengerLegId,
+    );
+    const flight = state.flights.find(
+      (f) => f.id === (w.payload.flightLegId ?? passenger?.flightLegId),
+    );
+    const time = Date.parse(clock.simulationTime);
+    const phase = (open: string, close: string) =>
+      time < Date.parse(open)
+        ? "before"
+        : time >= Date.parse(close)
+          ? "closed"
+          : "open";
+    if (w.kind === "check-in" && passenger && flight) {
+      const limits = windows(flight);
+      return canonical({
+        passenger,
+        coupon: state.coupons.find((c) => c.id === passenger.couponId),
+        flight: { mode: flight.mode, departure: flight.estimatedDeparture },
+        phase: phase(limits.checkInOpen, limits.checkInClose),
+        freeSeats: passenger.seat
+          ? undefined
+          : state.seats
+              .filter((s) => s.flightLegId === flight.id && !s.passengerLegId)
+              .map((s) => [s.id, s.revision]),
+      });
+    }
+    if (w.kind === "boarding" && flight) {
+      const limits = windows(flight);
+      return canonical({
+        flight,
+        phase: phase(limits.boardingOpen, limits.boardingClose),
+        passengers: state.passengerLegs
+          .filter((p) => p.flightLegId === flight.id && !p.boarded)
+          .map((p) => [p.id, p.revision, p.accepted, p.hold]),
+        readiness: state.readiness.filter((r) => r.flightLegId === flight.id),
+        readers: state.devices.filter(
+          (d) => d.type === "reader" && d.flightLegId === flight.id,
+        ),
+      });
+    }
+    if (w.kind === "bag-load") {
+      const bag = state.bags.find((b) => b.id === w.payload.bagId);
+      return canonical({
+        bag,
+        passenger: state.passengerLegs.find(
+          (p) => p.id === bag?.passengerLegId,
+        ),
+      });
+    }
+    return "";
+  }
+  async settle(
+    id: string,
+    target: number,
+    includeBlocked = false,
+    intent?: { actorId: string; operationId: string },
+  ): Promise<Record<string, unknown>[]> {
+    const outcomes: Record<string, unknown>[] = [];
+    const tried = new Map<string, number>();
+    for (let count = 0; ; count++) {
+      const clock = this.clock(id),
+        pending = this.pending(id);
+      let state: OperationalState | undefined;
+      const due = pending
+        .filter(
+          (w) =>
+            w.status !== "done" &&
+            (!tried.has(w.id) ||
+              (w.timeBasis === "simulation" &&
+                w.retryAt &&
+                Date.parse(w.retryAt) > tried.get(w.id)!)) &&
+            (w.status !== "blocked" ||
+              (w.retryAt && Date.parse(w.retryAt) <= target) ||
+              (includeBlocked &&
+                w.blockedContext !==
+                  this.workContext(
+                    (state ??= this.snapshot(id).state),
+                    clock,
+                    w,
+                  ))) &&
+            (w.timeBasis === "wall" ? this.now() : target) >=
+              Date.parse(w.dueTime),
+        )
+        .sort(
+          (a, b) =>
+            Date.parse(a.retryAt ?? a.dueTime) -
+              Date.parse(b.retryAt ?? b.dueTime) ||
+            a.order - b.order ||
+            a.id.localeCompare(b.id),
+        )[0];
+      if (!due) break;
+      if (due.timeBasis === "simulation")
+        this.checkpoint(
+          id,
+          Math.max(
+            Date.parse(clock.simulationTime),
+            Math.min(target, Date.parse(due.retryAt ?? due.dueTime)),
+          ),
+        );
+      // A future opening can retry within this captured target. The same
+      // blocked work cannot repeat at an unchanged simulation instant.
+      tried.set(due.id, Date.parse(this.clock(id).simulationTime));
+      const beat = this.store.transaction(() => {
+        const status = this.executeWork(id, due);
+        const result = {
+          workId: due.id,
+          status,
+          attempt: due.attempt,
+          simulationTime: this.clock(id).simulationTime,
+        };
+        if (intent) {
+          const row = this.store.get(
+            "SELECT result FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+            id,
+            intent.actorId,
+            intent.operationId,
+          );
+          if (row) {
+            const completed = JSON.parse(row.result);
+            completed.push(result);
+            this.store.run(
+              "UPDATE intents SET result=? WHERE run_id=? AND actor_id=? AND operation_id=?",
+              JSON.stringify(completed),
+              id,
+              intent.actorId,
+              intent.operationId,
+            );
+          }
+        }
+        this.store.afterCommit(() =>
+          this.log({
+            runId: id,
+            workId: due.id,
+            attempt: due.attempt,
+            status,
+            simulationTime: result.simulationTime,
+            cursor: this.metadata(id).sequence,
+          }),
+        );
+        return result;
+      });
+      this.onCommit(id);
+      outcomes.push(beat);
+      if (count % 8 === 7) await yieldToIO();
+    }
+    if (target > Date.parse(this.clock(id).simulationTime))
+      this.checkpoint(id, target);
+    return outcomes;
+  }
+  executeWork(id: string, w: Work): string {
+    let s = this.snapshot(id),
+      status: "done" | "blocked" = "done",
+      next: Work | undefined,
+      issued = false;
+    const p = s.state.passengerLegs.find(
+      (p) => p.id === w.payload.passengerLegId,
+    );
+    if (w.kind === "check-in" && p && !p.accepted) {
+      const flight = s.state.flights.find((f) => f.id === p.flightLegId);
+      const window = flight ? windows(flight) : undefined;
+      const coupon = s.state.coupons.find((c) => c.id === p.couponId);
+      if (!flight || flight.mode === "closed") status = "done";
+      else if (
+        p.hold ||
+        coupon?.status !== "usable" ||
+        !window ||
+        Date.parse(s.clock.simulationTime) < Date.parse(window.checkInOpen) ||
+        Date.parse(s.clock.simulationTime) >= Date.parse(window.checkInClose)
+      )
+        status = "blocked";
+      else {
+        if (!p.seat) {
+          const seatLabel = chooseBackgroundSeat(s.state, p);
+          const seat = s.state.seats.find(
+            (x) => x.flightLegId === p.flightLegId && x.label === seatLabel,
+          );
+          if (!seat) status = "blocked";
+          else {
+            issued = true;
+            this.internal(
+              id,
+              w,
+              "assignSeat",
+              {
+                passengerLegRevision: p.revision,
+                targetSeatRevision: seat.revision,
+              },
+              { passengerLegId: p.id, seat: seat.label },
+            );
+            w = { ...w, attempt: w.attempt + 1, operationId: randomUUID() };
+            s = this.snapshot(id);
+          }
+        }
+        if (status !== "blocked") {
+          const current = s.state.passengerLegs.find((x) => x.id === p.id)!;
+          issued = true;
+          const r = this.internal(
+            id,
+            w,
+            "checkIn",
+            { passengerLegRevision: current.revision },
+            { passengerLegId: p.id },
+          ) as Receipt;
+          if (r.outcome.status !== "committed") status = "blocked";
+        }
+      }
+    } else if (w.kind === "boarding") {
+      const f = s.state.flights.find((f) => f.id === w.payload.flightLegId);
+      const passengers = s.state.passengerLegs.filter(
+        (p) =>
+          p.flightLegId === f?.id &&
+          !p.boarded &&
+          !program.backgroundBoarding.excludePassengerIds.includes(
+            p.passengerId,
+          ),
+      );
+      if (passengers.length) {
+        const ready = s.state.readiness.find(
+          (r) =>
+            f &&
+            r.flightLegId === f.id &&
+            currentReadiness(s.state, f, r.workstationId, r.readerId),
+        );
+        const reader = s.state.devices.find(
+          (d) =>
+            d.id === ready?.readerId &&
+            d.gate === f?.gate &&
+            d.flightLegId === f?.id,
+        );
+        const pax = passengers.find((p) => p.accepted && !p.hold);
+        if (
+          f?.mode !== "boarding" ||
+          !reader ||
+          !ready ||
+          !pax ||
+          Date.parse(s.clock.simulationTime) <
+            Date.parse(windows(f).boardingOpen) ||
+          Date.parse(s.clock.simulationTime) >=
+            Date.parse(windows(f).boardingClose)
+        )
+          status = "blocked";
+        else {
+          const doc = s.state.boardingDocuments.find(
+            (d) => d.id === pax.boardingDocumentId,
+          )!;
+          w.workstationId = ready.workstationId;
+          issued = true;
+          const r = this.internal(
+            id,
+            w,
+            "boardPassenger",
+            {
+              passengerLegRevision: pax.revision,
+              documentRevision: doc.revision,
+              readerBindingRevision: reader.bindingRevision,
+            },
+            { flightLegId: f.id, readerId: reader.id, token: doc.token },
+          ) as Receipt;
+          if (r.outcome.status !== "committed") status = "blocked";
+          else
+            next = {
+              ...w,
+              id: randomUUID(),
+              operationId: randomUUID(),
+              attempt: 0,
+              status: "pending",
+              dueTime: iso(
+                Date.parse(s.clock.simulationTime) +
+                  program.backgroundBoarding.cadenceSimulationSeconds * 1000,
+              ),
+            };
+        }
+      }
+    } else if (w.kind === "gate-change") {
+      const f = s.state.flights.find((f) => f.id === w.payload.flightLegId);
+      if (f) {
+        issued = true;
+        this.internal(
+          id,
+          w,
+          "changeGateAndDelay",
+          { flightRevision: f.revision },
+          {
+            flightLegId: f.id,
+            gate: w.payload.gate ?? coreGateChange!.gate,
+            delayMinutes:
+              w.payload.delayMinutes ?? coreGateChange!.delayMinutes,
+          },
+        );
+      }
+    } else if (w.kind === "print") {
+      const job = s.state.printJobs.find((j) => j.id === w.payload.printJobId);
+      if (job?.state === "pending") {
+        issued = true;
+        this.internal(
+          id,
+          w,
+          "completePrintJob",
+          { printJobRevision: job.revision },
+          {
+            printJobId: job.id,
+            success: !job.failurePlanned,
+            ...(job.failurePlanned
+              ? { reason: "The virtual output failed." }
+              : {}),
+          },
+          "device",
+        );
+      }
+    } else if (w.kind === "bag-load") {
+      const bag = s.state.bags.find((b) => b.id === w.payload.bagId);
+      if (bag && !bag.loaded) {
+        issued = true;
+        const r = this.internal(
+          id,
+          w,
+          "observeBagLoaded",
+          { bagRevision: bag.revision },
+          { bagId: bag.id },
+          "ramp",
+        ) as Receipt;
+        if (r.outcome.status !== "committed") status = "blocked";
+      }
+    }
+    const pending = this.pending(id);
+    const stored = pending.find((x) => x.id === w.id);
+    if (stored) {
+      Object.assign(stored, w, { status });
+      if (status === "blocked") {
+        const current = this.snapshot(id);
+        stored.blockedContext = this.workContext(
+          current.state,
+          current.clock,
+          stored,
+        );
+        const passenger =
+          stored.kind === "check-in"
+            ? current.state.passengerLegs.find(
+                (p) => p.id === stored.payload.passengerLegId,
+              )
+            : undefined;
+        const flight = current.state.flights.find(
+          (f) =>
+            f.id ===
+            (stored.kind === "check-in"
+              ? passenger?.flightLegId
+              : stored.payload.flightLegId),
+        );
+        const nextWindow =
+          stored.kind === "boarding" && flight
+            ? windows(flight).boardingOpen
+            : stored.kind === "check-in" && flight
+              ? windows(flight).checkInOpen
+              : undefined;
+        stored.retryAt =
+          nextWindow &&
+          Date.parse(nextWindow) > Date.parse(current.clock.simulationTime)
+            ? nextWindow
+            : undefined;
+      } else {
+        stored.blockedContext = undefined;
+        stored.retryAt = undefined;
+      }
+      if (status === "blocked" && issued) {
+        stored.attempt++;
+        stored.operationId = randomUUID();
+      }
+    }
+    if (next) pending.push(next);
+    this.store.transaction(() =>
+      this.store.run(
+        "UPDATE runs SET pending=? WHERE id=?",
+        JSON.stringify(pending),
+        id,
+      ),
+    );
+    return status === "blocked" ? "blocked" : issued ? "executed" : "skipped";
+  }
+  async clockControl(
+    id: string,
+    actorId: string,
+    role: Role,
+    envelope: CommandEnvelope,
+  ): Promise<any> {
+    const s = this.snapshot(id),
+      r = this.metadata(id),
+      clock = { ...s.clock };
+    let target = Date.parse(clock.simulationTime);
+    const cmd = envelope.command;
+    if (cmd === "setSpeed") {
+      const speed = (envelope.payload as any).speed;
+      if (speed === 16 && role !== "facilitator")
+        throw new HttpError(403, "FORBIDDEN", "Only staff can use 16× speed.");
+      clock.speed = speed;
+    }
+    if (cmd === "resume") {
+      clock.state = "running";
+      clock.reason = undefined;
+    }
+    if (cmd === "pause") clock.state = "paused";
+    if (cmd === "step") {
+      const pending = this.pending(id);
+      const next = pending
+        .filter(
+          (w) =>
+            w.timeBasis === "simulation" &&
+            (w.status === "pending" || (w.status === "blocked" && w.retryAt)),
+        )
+        .sort(
+          (a, b) =>
+            Date.parse(a.retryAt ?? a.dueTime) -
+              Date.parse(b.retryAt ?? b.dueTime) ||
+            a.order - b.order ||
+            a.id.localeCompare(b.id),
+        )[0];
+      target = next
+        ? Math.max(target, Date.parse(next.retryAt ?? next.dueTime))
+        : target;
+      clock.state = "paused";
+    }
+    if (cmd === "advance") {
+      const p = envelope.payload as any,
+        f = s.state.flights.find((f) => f.id === p.flightLegId);
+      if (!f)
+        throw new HttpError(
+          422,
+          "FLIGHT_NOT_FOUND",
+          "Choose an existing flight.",
+        );
+      target = Math.max(
+        target,
+        Date.parse(f.estimatedDeparture) -
+          (p.milestone === "check-in-close" || p.milestone === "boarding-open"
+            ? 30
+            : 5) *
+            60000,
+      );
+      clock.state = "paused";
+    }
+    if (cmd === "step" || cmd === "advance") {
+      this.store.transaction(() =>
+        this.store.run(
+          "INSERT INTO intents VALUES(?,?,?,?,?,?)",
+          id,
+          actorId,
+          envelope.operationId,
+          canonical(envelope),
+          iso(target),
+          "[]",
+        ),
+      );
+      void this.queue(id, () =>
+        this.finishIntent(id, actorId, envelope, iso(target), clock),
+      ).catch(() => {});
+      return this.lookup(id, actorId, envelope.operationId);
+    }
+    const receipt: Receipt = {
+      schemaVersion: 1,
+      runId: id,
+      operationId: envelope.operationId,
+      command: cmd,
+      outcome: {
+        status: "committed",
+        code: "COMPLETED",
+        message: "Run time updated.",
+      },
+      changes: emptyChanges(),
+      committedCursor: s.cursor,
+      simulationTime: clock.simulationTime,
+      wallTime: iso(this.now()),
+    };
+    this.save(
+      id,
+      s.state,
+      clock,
+      this.pending(id),
+      "clock.changed",
+      envelope.operationId,
+      emptyChanges(),
+      receipt.outcome,
+      { actorId, envelope, value: receipt },
+    );
+    this.anchors.set(id, {
+      wall: this.now(),
+      simulation: Date.parse(clock.simulationTime),
+    });
+    this.onCommit(id);
+    return receipt;
+  }
+  async finishIntent(
+    id: string,
+    actorId: string,
+    envelope: CommandEnvelope,
+    target: string,
+    clock?: Clock,
+  ) {
+    const settled = this.store.get(
+      "SELECT receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
+      id,
+      actorId,
+      envelope.operationId,
+    );
+    if (settled) {
+      this.store.run(
+        "DELETE FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+        id,
+        actorId,
+        envelope.operationId,
+      );
+      return JSON.parse(settled.receipt);
+    }
+    await this.settle(id, Date.parse(target), true, {
+      actorId,
+      operationId: envelope.operationId,
+    });
+    const outcomes = JSON.parse(
+      this.store.get(
+        "SELECT result FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+        id,
+        actorId,
+        envelope.operationId,
+      )?.result ?? "[]",
+    );
+    const s = this.snapshot(id);
+    const settledClock = {
+      ...(clock ?? s.clock),
+      state: "paused" as const,
+      simulationTime: s.clock.simulationTime,
+    };
+    const requested =
+      envelope.command === "advance" ? envelope.payload : undefined;
+    const f = requested
+      ? s.state.flights.find((f) => f.id === requested.flightLegId)
+      : undefined;
+    const currentBoundary =
+      f && requested
+        ? iso(
+            Date.parse(f.estimatedDeparture) -
+              (requested.milestone === "check-in-close" ||
+              requested.milestone === "boarding-open"
+                ? 30
+                : 5) *
+                60000,
+          )
+        : target;
+    const receipt: Receipt = {
+      schemaVersion: 1,
+      runId: id,
+      operationId: envelope.operationId,
+      command: envelope.command,
+      outcome: {
+        status: "committed",
+        code: "COMPLETED",
+        message: "Clock target completed.",
+        details: {
+          target,
+          beats: outcomes,
+          ...(currentBoundary !== target
+            ? { movedBoundary: currentBoundary }
+            : {}),
+        },
+      },
+      committedCursor: s.cursor,
+      changes: emptyChanges(),
+      simulationTime: s.clock.simulationTime,
+      wallTime: iso(this.now()),
+    };
+    this.store.transaction(() => {
+      this.save(
+        id,
+        s.state,
+        settledClock,
+        this.pending(id),
+        "clock.changed",
+        envelope.operationId,
+        emptyChanges(),
+        receipt.outcome,
+        { actorId, envelope, value: receipt },
+      );
+      this.store.run(
+        "DELETE FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",
+        id,
+        actorId,
+        envelope.operationId,
+      );
+    });
+    this.onCommit(id);
+    return receipt;
+  }
+  private restoreCheckInRetries(id: string) {
+    const snapshot = this.snapshot(id),
+      pending = this.pending(id),
+      simulationTime = Date.parse(snapshot.clock.simulationTime);
+    let changed = false;
+    for (const work of pending) {
+      if (work.kind !== "check-in" || work.status !== "blocked") continue;
+      const passenger = snapshot.state.passengerLegs.find(
+        (p) => p.id === work.payload.passengerLegId,
+      );
+      const flight = snapshot.state.flights.find(
+        (f) => f.id === passenger?.flightLegId,
+      );
+      const window = flight ? windows(flight) : undefined;
+      const retryAt =
+        flight?.mode !== "closed" &&
+        window &&
+        simulationTime < Date.parse(window.checkInClose)
+          ? iso(Math.max(simulationTime, Date.parse(window.checkInOpen)))
+          : undefined;
+      if (work.retryAt !== retryAt) {
+        work.retryAt = retryAt;
+        changed = true;
+      }
+    }
+    if (changed)
+      this.store.transaction(() =>
+        this.store.run(
+          "UPDATE runs SET pending=? WHERE id=?",
+          JSON.stringify(pending),
+          id,
+        ),
+      );
+  }
+  async recover() {
+    for (const r of this.store.all<RunRecord>(
+      "SELECT * FROM runs WHERE status=?",
+      "active",
+    )) {
+      // Rebuild derived window metadata before queue() resumes an accepted
+      // intent, including work saved by versions without check-in retries.
+      this.restoreCheckInRetries(r.id);
+      await this.queue(r.id, async () => {
+        for (const i of this.store.all(
+          "SELECT * FROM intents WHERE run_id=?",
+          r.id,
+        ))
+          await this.finishIntent(
+            r.id,
+            i.actor_id,
+            JSON.parse(i.envelope),
+            i.target,
+          );
+        const s = this.snapshot(r.id);
+        const clock = {
+          ...s.clock,
+          state: "paused" as const,
+          reason: "Paused after restart",
+        };
+        this.save(
+          r.id,
+          s.state,
+          clock,
+          this.pending(r.id),
+          "run.recovered",
+          randomUUID(),
+          emptyChanges(),
+        );
+        await this.settle(r.id, Date.parse(clock.simulationTime));
+      });
+    }
+  }
+}

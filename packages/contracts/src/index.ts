@@ -1,0 +1,967 @@
+import { z } from "zod";
+
+export const SCHEMA_VERSION = 1 as const;
+export type Role =
+  | "visitor-agent"
+  | "airport-agent"
+  | "observer"
+  | "facilitator";
+export type Preset = "normal" | "core-recovery" | "empty-lab";
+export type ActorKind = "employee" | "simulator" | "device" | "ramp";
+export type Cabin = "Premium" | "Main";
+export type OutputState =
+  | "fixture-delivered"
+  | "issued"
+  | "pending"
+  | "succeeded"
+  | "failed";
+export interface Station {
+  code: string;
+  name: string;
+  timeZone: string;
+}
+export interface LayoutSeat {
+  label: string;
+  row: number;
+  column: string;
+  cabin: Cabin;
+}
+export interface Layout {
+  id: string;
+  name: string;
+  capacity: number;
+  aisleAfterColumn: string;
+  seats: LayoutSeat[];
+}
+export interface Flight {
+  id: string;
+  flightNumber: string;
+  displayFlight: string;
+  originDate: string;
+  departureLocalDate?: string;
+  departureStation: string;
+  arrivalStation: string;
+  scheduledDeparture: string;
+  scheduledArrival: string;
+  estimatedDeparture: string;
+  estimatedArrival: string;
+  gate: string;
+  layoutId: string;
+  aircraftId: string;
+  mode: "preparation" | "boarding" | "paused" | "closed";
+  revision: number;
+  readiness: {
+    crewReady: boolean;
+    gatePrepared: boolean;
+    readerAcknowledged: boolean;
+    aircraftAcknowledged: boolean;
+  };
+  closedAt?: string;
+}
+export interface Reservation {
+  id: string;
+  locator: string;
+  passengerIds: string[];
+  synthetic: true;
+  revision: number;
+}
+export interface Passenger {
+  id: string;
+  reservationId: string;
+  givenName: string;
+  familyName: string;
+  type: "adult";
+  synthetic: true;
+  ssrs: unknown[];
+}
+export interface Segment {
+  id: string;
+  reservationId: string;
+  passengerId: string;
+  flightLegId: string;
+  bookingStatus: "confirmed";
+}
+export interface Coupon {
+  id: string;
+  segmentId: string;
+  displayTicketNumber: string;
+  status: "usable" | "unusable";
+  cabin: Cabin;
+}
+export interface Hold {
+  code: string;
+  kind: "synthetic";
+  reason: string;
+}
+export interface PassengerLeg {
+  id: string;
+  passengerId: string;
+  segmentId: string;
+  couponId: string;
+  flightLegId: string;
+  seat: string | null;
+  accepted: boolean;
+  boarded: boolean;
+  hold: Hold | null;
+  boardingDocumentId: string | null;
+  revision: number;
+  acceptedAt?: string;
+  boardedAt?: string;
+  noShowObservedAt?: string;
+}
+export interface BoardingDocument {
+  id: string;
+  passengerLegId: string;
+  revision: number;
+  seat: string;
+  token: string;
+  tokenTemplate?: string;
+  outputState: OutputState;
+  synthetic: true;
+}
+export interface Bag {
+  id: string;
+  passengerLegId: string;
+  licensePlate: string;
+  weightKg: number;
+  accepted: boolean;
+  loaded: boolean;
+  revision: number;
+  tagOutputState: OutputState;
+  synthetic: true;
+  acceptedAt?: string;
+  loadedAt?: string;
+}
+export interface Device {
+  id: string;
+  type: "passPrinter" | "bagTagPrinter" | "reader";
+  state: "online" | "offline";
+  flightLegId?: string;
+  gate?: string;
+  bindingRevision?: number;
+  workstationId?: string;
+  failNext?: boolean;
+  revision?: number;
+}
+export interface Seat {
+  id: string;
+  flightLegId: string;
+  label: string;
+  cabin: Cabin;
+  passengerLegId: string | null;
+  revision: number;
+}
+export interface Workstation {
+  id: string;
+  mode: "lobby" | "gate";
+  station: string;
+  deviceIds: string[];
+  actorId?: string;
+}
+export interface Readiness {
+  id: string;
+  flightLegId: string;
+  workstationId: string;
+  revision: number;
+  gate: string;
+  aircraftId: string;
+  readerId: string;
+  readerBindingRevision: number;
+  gatePrepared: boolean;
+  aircraftAcknowledged: boolean;
+  readerAcknowledged: boolean;
+}
+export interface PrintJob {
+  id: string;
+  documentId: string;
+  documentKind: "pass" | "bag";
+  documentRevision: number;
+  deviceId: string;
+  workstationId: string;
+  state: "pending" | "succeeded" | "failed";
+  revision: number;
+  requestedAt: string;
+  completedAt?: string;
+  failureReason?: string;
+  failurePlanned: boolean;
+}
+export interface Audit {
+  id: string;
+  operationId: string;
+  command: CommandName;
+  actorId: string;
+  actorKind: ActorKind;
+  workstationId: string;
+  simulationTime: string;
+  wallTime: string;
+  outcome: Outcome;
+  priorHold?: Hold;
+}
+export interface Versions {
+  fixtureId: string;
+  policyId: string;
+  generatorVersion: string;
+  programId: string;
+}
+export interface OperationalState {
+  runId: string;
+  seed: number;
+  versions: Versions;
+  stations: Station[];
+  layouts: Layout[];
+  flights: Flight[];
+  reservations: Reservation[];
+  passengers: Passenger[];
+  segments: Segment[];
+  coupons: Coupon[];
+  passengerLegs: PassengerLeg[];
+  boardingDocuments: BoardingDocument[];
+  bags: Bag[];
+  devices: Device[];
+  seats: Seat[];
+  printJobs: PrintJob[];
+  readiness: Readiness[];
+  workstations: Workstation[];
+  audit: Audit[];
+}
+export interface Fixture {
+  seed: number;
+  fixtureId: string;
+  policyId: string;
+  generatorVersion: string;
+  referenceTime: string;
+  stations: Station[];
+  layouts: Layout[];
+  flights: Flight[];
+  reservations: Reservation[];
+  passengers: Passenger[];
+  segments: Segment[];
+  coupons: Coupon[];
+  passengerLegs: PassengerLeg[];
+  boardingDocuments: (Omit<BoardingDocument, "token"> & {
+    tokenTemplate: string;
+  })[];
+  bags: Bag[];
+  devices: Device[];
+}
+export interface Cursor {
+  runId: string;
+  sequence: number;
+}
+export interface Clock {
+  state: "paused" | "running";
+  simulationTime: string;
+  speed: 1 | 4 | 8 | 16;
+  reason?: string;
+}
+export interface RunSummary {
+  id: string;
+  preset: Preset;
+  kind: "visitor" | "staff";
+  status: "active" | "replaced" | "expired";
+  replacementRunId?: string;
+}
+export interface Snapshot {
+  schemaVersion: 1;
+  runId: string;
+  cursor: Cursor;
+  clock: Clock;
+  state: OperationalState;
+  run: RunSummary;
+}
+export type EntityCollection =
+  | "flights"
+  | "reservations"
+  | "passengers"
+  | "segments"
+  | "coupons"
+  | "passengerLegs"
+  | "boardingDocuments"
+  | "bags"
+  | "devices"
+  | "seats"
+  | "printJobs"
+  | "readiness"
+  | "workstations"
+  | "audit";
+export type EntityUpdate = {
+  [K in EntityCollection]: {
+    collection: K;
+    entity: OperationalState[K][number];
+  };
+}[EntityCollection];
+export interface Changes {
+  updates: EntityUpdate[];
+  tombstones: { collection: EntityCollection; id: string }[];
+}
+export interface Outcome {
+  status: "committed" | "rejected" | "pending";
+  code: string;
+  message: string;
+  context?: Partial<OperationalState>;
+  details?: Record<string, unknown>;
+}
+export interface Receipt {
+  schemaVersion: 1;
+  runId: string;
+  operationId: string;
+  command: CommandName;
+  outcome: Outcome;
+  committedCursor: Cursor;
+  changes: Changes;
+  simulationTime: string;
+  wallTime: string;
+}
+export interface OperationalHistoryEntry {
+  operationId: string;
+  sequence: number;
+  command: CommandName;
+  actorId: string;
+  actorKind: ActorKind;
+  workstationId: string;
+  simulationTime: string;
+  wallTime: string;
+  outcome: Pick<Outcome, "status" | "code" | "message">;
+  facts: { label: string; value: string }[];
+}
+export interface OperationalHistory {
+  schemaVersion: 1;
+  runId: string;
+  reservationId?: string;
+  flightLegId?: string;
+  entries: OperationalHistoryEntry[];
+  nextBefore?: number;
+}
+export interface JournalEvent {
+  schemaVersion: 1;
+  runId: string;
+  sequence: number;
+  simulationTime: string;
+  wallTime: string;
+  operationId: string;
+  type:
+    | "operation.committed"
+    | "operation.rejected"
+    | "clock.changed"
+    | "run.replaced"
+    | "run.recovered"
+    | "workstation.registered";
+  changes: Changes;
+  clock?: Clock;
+  run?: RunSummary;
+  outcome?: Outcome;
+}
+export interface WorkIntent {
+  id: string;
+  kind: "print" | "bag-load";
+  dueTime: string;
+  timeBasis: "wall" | "simulation";
+  payload: { printJobId?: string; bagId?: string };
+  workstationId: string;
+}
+
+const id = z.string().trim().min(1).max(160);
+const rev = z.number().int().positive();
+const empty = z.strictObject({});
+const expectedPassenger = z.strictObject({ passengerLegRevision: rev });
+const expectedFlight = z.strictObject({ flightRevision: rev });
+const spec = {
+  assignSeat: {
+    expected: z.strictObject({
+      passengerLegRevision: rev,
+      targetSeatRevision: rev,
+    }),
+    payload: z.strictObject({ passengerLegId: id, seat: id }),
+  },
+  resolveHold: {
+    expected: expectedPassenger,
+    payload: z.strictObject({
+      passengerLegId: id,
+      reason: z.string().trim().min(3).max(500),
+    }),
+  },
+  checkIn: {
+    expected: expectedPassenger,
+    payload: z.strictObject({ passengerLegId: id }),
+  },
+  acceptBag: {
+    expected: expectedPassenger,
+    payload: z.strictObject({
+      passengerLegId: id,
+      weightKg: z.number().finite().positive(),
+      deviceId: id,
+    }),
+  },
+  printDocument: {
+    expected: z.strictObject({ documentRevision: rev }),
+    payload: z.strictObject({
+      documentId: id,
+      documentKind: z.enum(["pass", "bag"]),
+      deviceId: id,
+    }),
+  },
+  reprintDocument: {
+    expected: z.strictObject({ documentRevision: rev }),
+    payload: z.strictObject({
+      documentId: id,
+      documentKind: z.enum(["pass", "bag"]),
+      deviceId: id,
+    }),
+  },
+  completePrintJob: {
+    expected: z.strictObject({ printJobRevision: rev }),
+    payload: z.strictObject({
+      printJobId: id,
+      success: z.boolean(),
+      reason: z.string().max(500).optional(),
+    }),
+  },
+  bindReader: {
+    expected: z.strictObject({
+      readerBindingRevision: rev,
+      flightRevision: rev,
+    }),
+    payload: z.strictObject({ flightLegId: id, readerId: id }),
+  },
+  acknowledgeReadiness: {
+    expected: z.strictObject({
+      flightRevision: rev,
+      readerBindingRevision: rev,
+    }),
+    payload: z.strictObject({
+      flightLegId: id,
+      readerId: id,
+      task: z.enum([
+        "gatePrepared",
+        "aircraftAcknowledged",
+        "readerAcknowledged",
+      ]),
+    }),
+  },
+  startBoarding: {
+    expected: expectedFlight,
+    payload: z.strictObject({ flightLegId: id, readerId: id }),
+  },
+  pauseBoarding: {
+    expected: expectedFlight,
+    payload: z.strictObject({ flightLegId: id }),
+  },
+  boardPassenger: {
+    expected: z.strictObject({
+      passengerLegRevision: rev,
+      documentRevision: rev,
+      readerBindingRevision: rev,
+    }),
+    payload: z.strictObject({ flightLegId: id, readerId: id, token: id }),
+  },
+  observeBagLoaded: {
+    expected: z.strictObject({ bagRevision: rev }),
+    payload: z.strictObject({ bagId: id }),
+  },
+  closeoutFlight: {
+    expected: expectedFlight,
+    payload: z.strictObject({ flightLegId: id, readerId: id }),
+  },
+  changeGate: {
+    expected: expectedFlight,
+    payload: z.strictObject({ flightLegId: id, gate: id }),
+  },
+  delayFlight: {
+    expected: expectedFlight,
+    payload: z.strictObject({
+      flightLegId: id,
+      delayMinutes: z.number().int().min(1).max(180),
+    }),
+  },
+  changeGateAndDelay: {
+    expected: expectedFlight,
+    payload: z.strictObject({
+      flightLegId: id,
+      gate: id,
+      delayMinutes: z.number().int().min(1).max(180),
+    }),
+  },
+  failNextOutput: {
+    expected: empty,
+    payload: z.strictObject({ deviceId: id }),
+  },
+  pause: { expected: empty, payload: empty },
+  resume: { expected: empty, payload: empty },
+  setSpeed: {
+    expected: empty,
+    payload: z.strictObject({
+      speed: z.union([z.literal(1), z.literal(4), z.literal(8), z.literal(16)]),
+    }),
+  },
+  step: { expected: empty, payload: empty },
+  advance: {
+    expected: empty,
+    payload: z.strictObject({
+      flightLegId: id,
+      milestone: z.enum([
+        "check-in-close",
+        "boarding-open",
+        "boarding-close",
+        "closeout",
+      ]),
+    }),
+  },
+  reset: {
+    expected: empty,
+    payload: z.strictObject({
+      preset: z.enum(["normal", "core-recovery", "empty-lab"]).optional(),
+    }),
+  },
+  addFlight: { expected: empty, payload: z.strictObject({ previewId: id }) },
+  delayLiveDelivery: {
+    expected: empty,
+    payload: z.strictObject({
+      workstationId: id,
+      delayMs: z.union([z.literal(0), z.literal(5000)]),
+    }),
+  },
+  loseNextReply: {
+    expected: empty,
+    payload: z.strictObject({ workstationId: id }),
+  },
+  expireHistory: { expected: empty, payload: empty },
+} as const;
+export type CommandName = keyof typeof spec;
+export type CommandEnvelope = {
+  [K in CommandName]: {
+    operationId: string;
+    command: K;
+    workstationId: string;
+    expected: z.infer<(typeof spec)[K]["expected"]>;
+    payload: z.infer<(typeof spec)[K]["payload"]>;
+  };
+}[CommandName];
+export const commandEnvelopeSchema = z.discriminatedUnion(
+  "command",
+  Object.entries(spec).map(([command, { expected, payload }]) =>
+    z.strictObject({
+      operationId: z.uuid(),
+      command: z.literal(command),
+      workstationId: id,
+      expected,
+      payload,
+    }),
+  ) as any,
+) as unknown as z.ZodType<CommandEnvelope>;
+export const parseCommand = (input: unknown): CommandEnvelope =>
+  commandEnvelopeSchema.parse(input);
+export const cursorSchema = z.strictObject({
+  runId: id,
+  sequence: z.number().int().nonnegative(),
+});
+export const clockSchema = z.strictObject({
+  state: z.enum(["paused", "running"]),
+  simulationTime: z.iso.datetime(),
+  speed: z.union([z.literal(1), z.literal(4), z.literal(8), z.literal(16)]),
+  reason: z.string().optional(),
+});
+export const roleSchema = z.enum([
+  "visitor-agent",
+  "airport-agent",
+  "observer",
+  "facilitator",
+]);
+export const presetSchema = z.enum(["normal", "core-recovery", "empty-lab"]);
+
+const str = z.string();
+const bool = z.boolean();
+const instant = z.iso.datetime();
+const cabin = z.enum(["Premium", "Main"]);
+const outputState = z.enum([
+  "fixture-delivered",
+  "issued",
+  "pending",
+  "succeeded",
+  "failed",
+]);
+export const flightSchema = z.strictObject({
+  id,
+  flightNumber: str,
+  displayFlight: str,
+  originDate: z.iso.date(),
+  departureLocalDate: z.iso.date().optional(),
+  departureStation: id,
+  arrivalStation: id,
+  scheduledDeparture: instant,
+  scheduledArrival: instant,
+  estimatedDeparture: instant,
+  estimatedArrival: instant,
+  gate: id,
+  layoutId: id,
+  aircraftId: id,
+  mode: z.enum(["preparation", "boarding", "paused", "closed"]),
+  revision: rev,
+  readiness: z.strictObject({
+    crewReady: bool,
+    gatePrepared: bool,
+    readerAcknowledged: bool,
+    aircraftAcknowledged: bool,
+  }),
+  closedAt: instant.optional(),
+});
+export const passengerLegSchema = z.strictObject({
+  id,
+  passengerId: id,
+  segmentId: id,
+  couponId: id,
+  flightLegId: id,
+  seat: id.nullable(),
+  accepted: bool,
+  boarded: bool,
+  hold: z
+    .strictObject({ code: id, kind: z.literal("synthetic"), reason: str })
+    .nullable(),
+  boardingDocumentId: id.nullable(),
+  revision: rev,
+  acceptedAt: instant.optional(),
+  boardedAt: instant.optional(),
+  noShowObservedAt: instant.optional(),
+});
+export const boardingDocumentSchema = z.strictObject({
+  id,
+  passengerLegId: id,
+  revision: rev,
+  seat: id,
+  token: id,
+  tokenTemplate: str.optional(),
+  outputState,
+  synthetic: z.literal(true),
+});
+export const bagSchema = z.strictObject({
+  id,
+  passengerLegId: id,
+  licensePlate: z.string().regex(/^\d{10}$/),
+  weightKg: z.number().positive().max(23),
+  accepted: bool,
+  loaded: bool,
+  revision: rev,
+  tagOutputState: outputState,
+  synthetic: z.literal(true),
+  acceptedAt: instant.optional(),
+  loadedAt: instant.optional(),
+});
+export const deviceSchema = z.strictObject({
+  id,
+  type: z.enum(["passPrinter", "bagTagPrinter", "reader"]),
+  state: z.enum(["online", "offline"]),
+  flightLegId: id.optional(),
+  gate: id.optional(),
+  bindingRevision: rev.optional(),
+  workstationId: id.optional(),
+  failNext: bool.optional(),
+  revision: rev.optional(),
+});
+export const seatSchema = z.strictObject({
+  id,
+  flightLegId: id,
+  label: id,
+  cabin,
+  passengerLegId: id.nullable(),
+  revision: rev,
+});
+export const readinessSchema = z.strictObject({
+  id,
+  flightLegId: id,
+  workstationId: id,
+  revision: rev,
+  gate: id,
+  aircraftId: id,
+  readerId: id,
+  readerBindingRevision: rev,
+  gatePrepared: bool,
+  aircraftAcknowledged: bool,
+  readerAcknowledged: bool,
+});
+export const workstationSchema = z.strictObject({
+  id,
+  mode: z.enum(["lobby", "gate"]),
+  station: id,
+  deviceIds: z.array(id),
+  actorId: id.optional(),
+});
+export const printJobSchema = z.strictObject({
+  id,
+  documentId: id,
+  documentKind: z.enum(["pass", "bag"]),
+  documentRevision: rev,
+  deviceId: id,
+  workstationId: id,
+  state: z.enum(["pending", "succeeded", "failed"]),
+  revision: rev,
+  requestedAt: instant,
+  completedAt: instant.optional(),
+  failureReason: str.optional(),
+  failurePlanned: bool,
+});
+const reservationSchema = z.strictObject({
+  id,
+  locator: id,
+  passengerIds: z.array(id),
+  synthetic: z.literal(true),
+  revision: rev,
+});
+const passengerSchema = z.strictObject({
+  id,
+  reservationId: id,
+  givenName: id,
+  familyName: id,
+  type: z.literal("adult"),
+  synthetic: z.literal(true),
+  ssrs: z.array(z.unknown()),
+});
+const segmentSchema = z.strictObject({
+  id,
+  reservationId: id,
+  passengerId: id,
+  flightLegId: id,
+  bookingStatus: z.literal("confirmed"),
+});
+const couponSchema = z.strictObject({
+  id,
+  segmentId: id,
+  displayTicketNumber: id,
+  status: z.enum(["usable", "unusable"]),
+  cabin,
+});
+const outcomeBase = z.strictObject({
+  status: z.enum(["committed", "rejected", "pending"]),
+  code: id,
+  message: str,
+  context: z.unknown().optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
+});
+const auditSchema: z.ZodType<Audit> = z.strictObject({
+  id,
+  operationId: z.uuid(),
+  command: z.enum(Object.keys(spec) as [CommandName, ...CommandName[]]),
+  actorId: id,
+  actorKind: z.enum(["employee", "simulator", "device", "ramp"]),
+  workstationId: id,
+  simulationTime: instant,
+  wallTime: instant,
+  outcome: z.lazy(() => outcomeSchema),
+  priorHold: z
+    .strictObject({ code: id, kind: z.literal("synthetic"), reason: str })
+    .optional(),
+});
+const entitySchemas = {
+  flights: flightSchema,
+  reservations: reservationSchema,
+  passengers: passengerSchema,
+  segments: segmentSchema,
+  coupons: couponSchema,
+  passengerLegs: passengerLegSchema,
+  boardingDocuments: boardingDocumentSchema,
+  bags: bagSchema,
+  devices: deviceSchema,
+  seats: seatSchema,
+  printJobs: printJobSchema,
+  readiness: readinessSchema,
+  workstations: workstationSchema,
+  audit: auditSchema,
+};
+const versionSchema = z.strictObject({
+  fixtureId: id,
+  policyId: id,
+  generatorVersion: id,
+  programId: id,
+});
+const operationalStateObject = z.strictObject({
+  runId: id,
+  seed: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  versions: versionSchema,
+  stations: z.array(z.strictObject({ code: id, name: id, timeZone: id })),
+  layouts: z.array(
+    z.strictObject({
+      id,
+      name: id,
+      capacity: z.number().int().positive(),
+      aisleAfterColumn: id,
+      seats: z.array(
+        z.strictObject({ label: id, row: rev, column: id, cabin }),
+      ),
+    }),
+  ),
+  ...Object.fromEntries(
+    Object.entries(entitySchemas).map(([key, schema]) => [
+      key,
+      z.array(schema),
+    ]),
+  ),
+});
+export const operationalStateSchema =
+  operationalStateObject as unknown as z.ZodType<OperationalState>;
+export const runSummarySchema = z.strictObject({
+  id,
+  preset: presetSchema,
+  kind: z.enum(["visitor", "staff"]),
+  status: z.enum(["active", "replaced", "expired"]),
+  replacementRunId: id.optional(),
+});
+export const snapshotSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    runId: id,
+    cursor: cursorSchema,
+    clock: clockSchema,
+    state: operationalStateSchema,
+    run: runSummarySchema,
+  })
+  .superRefine((s, c) => {
+    if (
+      s.cursor.runId !== s.runId ||
+      s.state.runId !== s.runId ||
+      s.run.id !== s.runId
+    )
+      c.addIssue({ code: "custom", message: "Snapshot run identities differ" });
+  }) as z.ZodType<Snapshot>;
+export const changesSchema = z.strictObject({
+  updates: z.array(
+    z.discriminatedUnion(
+      "collection",
+      Object.entries(entitySchemas).map(([collection, entity]) =>
+        z.strictObject({ collection: z.literal(collection), entity }),
+      ) as any,
+    ),
+  ),
+  tombstones: z.array(
+    z.strictObject({
+      collection: z.enum(
+        Object.keys(entitySchemas) as [EntityCollection, ...EntityCollection[]],
+      ),
+      id,
+    }),
+  ),
+}) as unknown as z.ZodType<Changes>;
+export const outcomeSchema = outcomeBase.extend({
+  context: operationalStateObject.partial().optional(),
+}) as z.ZodType<Outcome>;
+export const receiptSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    runId: id,
+    operationId: z.uuid(),
+    command: z.enum(Object.keys(spec) as [CommandName, ...CommandName[]]),
+    outcome: outcomeSchema,
+    committedCursor: cursorSchema,
+    changes: changesSchema,
+    simulationTime: instant,
+    wallTime: instant,
+  })
+  .superRefine((r, c) => {
+    if (r.runId !== r.committedCursor.runId)
+      c.addIssue({ code: "custom", message: "Receipt run identities differ" });
+  }) as z.ZodType<Receipt>;
+export const operationalHistorySchema: z.ZodType<OperationalHistory> =
+  z.strictObject({
+    schemaVersion: z.literal(1),
+    runId: id,
+    reservationId: id.optional(),
+    flightLegId: id.optional(),
+    entries: z.array(z.strictObject({
+      operationId: z.uuid(),
+      sequence: z.number().int().positive(),
+      command: z.enum(Object.keys(spec) as [CommandName, ...CommandName[]]),
+      actorId: id,
+      actorKind: z.enum(["employee", "simulator", "device", "ramp"]),
+      workstationId: id,
+      simulationTime: instant,
+      wallTime: instant,
+      outcome: z.strictObject({
+        status: z.enum(["committed", "rejected", "pending"]),
+        code: id,
+        message: str,
+      }),
+      facts: z.array(z.strictObject({ label: str, value: str })),
+    })).max(100),
+    nextBefore: z.number().int().positive().optional(),
+  });
+export const journalEventSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    runId: id,
+    sequence: z.number().int().positive(),
+    simulationTime: instant,
+    wallTime: instant,
+    operationId: id,
+    type: z.enum([
+      "operation.committed",
+      "operation.rejected",
+      "clock.changed",
+      "run.replaced",
+      "run.recovered",
+      "workstation.registered",
+    ]),
+    changes: changesSchema,
+    clock: clockSchema.optional(),
+    run: runSummarySchema.optional(),
+    outcome: outcomeSchema.optional(),
+  })
+  .superRefine((e, c) => {
+    if (e.run && e.run.id !== e.runId)
+      c.addIssue({ code: "custom", message: "Event run identities differ" });
+  }) as z.ZodType<JournalEvent>;
+
+export interface AddFlightInput {
+  flightNumber: string;
+  departureStation: string;
+  arrivalStation: string;
+  departureLocalDate: string;
+  departureLocalTime: string;
+  durationMinutes: number;
+  gate: string;
+  layoutId: string;
+  profile: "small" | "standard";
+}
+export const addFlightInputSchema = z.strictObject({
+  flightNumber: z.string().regex(/^\d{1,4}$/),
+  departureStation: id,
+  arrivalStation: id,
+  departureLocalDate: z.iso.date(),
+  departureLocalTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  durationMinutes: z.number().int().min(15).max(720),
+  gate: id,
+  layoutId: id,
+  profile: z.enum(["small", "standard"]),
+});
+export interface FlightPreview {
+  id: string;
+  expiresAt: string;
+  seed: number;
+  versions: Versions;
+  input: AddFlightInput;
+  records: Pick<
+    OperationalState,
+    | "flights"
+    | "reservations"
+    | "passengers"
+    | "segments"
+    | "coupons"
+    | "passengerLegs"
+    | "boardingDocuments"
+    | "bags"
+    | "seats"
+  >;
+  counts: {
+    booked: number;
+    seatsAssigned: number;
+    accepted: number;
+    boarded: number;
+    bagsAccepted: number;
+    bagsLoaded: number;
+  };
+  schedule: {
+    workId: string;
+    passengerLegId: string;
+    dueTime: string;
+    kind: "check-in";
+  }[];
+  departureLocalTime: string;
+  departureUtc: string;
+  arrivalUtc: string;
+}

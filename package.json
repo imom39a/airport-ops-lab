@@ -1,0 +1,30 @@
+{
+  "name": "airline-ops-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.19.0",
+  "engines": { "node": ">=24.18.1 <25" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
+    "build": "pnpm typecheck && pnpm --filter @airline/workstation build",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "test:e2e": "playwright test",
+    "start": "node --env-file-if-exists=.env --import tsx apps/service/src/main.ts",
+    "staff:hash": "node scripts/staff-hash.mjs",
+    "backup": "node --env-file-if-exists=.env --import tsx scripts/backup.ts",
+    "seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",
+    "measure:lab": "node --import tsx scripts/measure-lab.ts",
+    "test:container": "node --import tsx scripts/verify-container.ts"
+  },
+  "devDependencies": {
+    "@airline/contracts": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "typescript": "7.0.2"
+  },
+  "dependencies": { "tsx": "4.23.15" }
+}

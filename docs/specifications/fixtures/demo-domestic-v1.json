@@ -1,0 +1,14 @@
+{
+  "schema": "airline-ops-lab-policy/v1",
+  "policyId": "demo-domestic-v1",
+  "syntheticDemoPolicy": true,
+  "eligibility": {"couponStatus": "usable", "assignedSeatRequired": true, "blockingHoldsAllowed": false},
+  "checkIn": {"opensMinutesBeforeEstimatedDeparture": 240, "closesMinutesBeforeEstimatedDeparture": 30, "closeBoundaryExclusive": true},
+  "bags": {"maxPerPassenger": 1, "maxWeightKg": 23, "closesMinutesBeforeEstimatedDeparture": 30, "closeBoundaryExclusive": true, "fees": false, "loadRequiresBoardedPassenger": true},
+  "boarding": {"opensMinutesBeforeEstimatedDeparture": 30, "closesMinutesBeforeEstimatedDeparture": 5, "closeBoundaryExclusive": true, "acceptedRequired": true, "currentDocumentRequired": true, "sameFlightLegRequired": true, "readerBindingRequired": true},
+  "seats": {"cabinMustMatchCoupon": true, "paidSeats": false, "moveAfterBoarding": false, "documentRevisionChangesWithSeat": true},
+  "readiness": {"gatePrepared": true, "readerAcknowledged": true, "aircraftAcknowledged": true, "fixtureCrewReady": true},
+  "closeout": {"earliestMinutesBeforeEstimatedDeparture": 5, "boardingStopped": true, "allAcceptedPassengersBoarded": true, "allAcceptedBagsLoaded": true, "currentReadinessRequired": true, "unacceptedBookingOutcome": "no-show-observation", "aircraftMovement": false},
+  "virtualDevices": {"completionDelayWallClockMs": 500, "bagLoadDelaySimulationSeconds": 30, "realPrinting": false, "bcbpInteroperability": false},
+  "scheduleChanges": {"cutoffsUseEstimatedDeparture": true, "originDateImmutable": true, "invalidWindowPausesBoarding": true, "gateChangeInvalidatesReadiness": true}
+}

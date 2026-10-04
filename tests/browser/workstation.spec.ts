@@ -1,0 +1,108 @@
+import { test, expect } from '@playwright/test';
+import { MAIN, start, snapshot, search, openPnr, seat, control, openGate, ready, scan } from './helpers';
+
+test('private Home search and reload are real, neutral, and isolated', async ({ page, browser }, testInfo) => {
+  const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await start(page);
+  const initial = await snapshot(page);
+  expect(initial.state.passengerLegs).toHaveLength(132);
+  await search(page, 'LAB102');
+  const matchingRows = page.getByRole('row').filter({ has: page.getByText('LAB102', { exact: true }) });
+  await expect(matchingRows).toHaveCount(2);
+  await expect(matchingRows.filter({ has: page.getByRole('button', { name: 'Open PNR' }) })).toHaveCount(1);
+  await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('flight');
+  await page.getByLabel('Departure date', { exact: true }).fill('2026-10-05');
+  await search(page, 'LAB102');
+  await expect(page.getByText(/No flight matches this run/)).toBeVisible();
+  await page.getByLabel('Departure date', { exact: true }).fill('2026-10-04');
+  await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('pnr');
+  await search(page, 'Rios');
+  await expect(page.getByRole('button', { name: 'Open PNR', exact: true })).toHaveCount(3);
+  await expect(page.getByText('LAB100', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('all');
+  await openPnr(page, 'LAB100');
+  await expect(page.getByRole('button', { name: 'Maya Rios', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  expect((await snapshot(page)).runId).toBe(initial.runId);
+  const other = await browser.newContext();
+  const outsider = await other.newPage(); await start(outsider);
+  expect((await snapshot(outsider)).runId).not.toBe(initial.runId);
+  const denied = await outsider.request.get(`/api/v1/runs/${initial.runId}/snapshot`);
+  expect(denied.status()).toBe(403);
+  await page.screenshot({ path: testInfo.outputPath('home.png'), fullPage: true });
+  expect(errors).toEqual([]);
+  await other.close();
+});
+
+test('two independent workstations perform the complete domestic departure through the UI', async ({ page: lobby, browser }, testInfo) => {
+  const errors: string[] = []; lobby.on('pageerror', e => errors.push(e.message));
+  await start(lobby, true);
+  await lobby.getByRole('button', { name: 'Run controls', exact: true }).click();
+  await lobby.getByRole('button', { name: 'Create single-use invitation', exact: true }).click();
+  const token = await lobby.getByLabel(/Invitation token/).inputValue();
+  await lobby.getByRole('button', { name: 'Close run controls' }).click();
+  const gateContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const gate = await gateContext.newPage(); gate.on('pageerror', e => errors.push(e.message));
+  await gate.goto('/');
+  await gate.getByRole('button', { name: 'Join invitation', exact: true }).click();
+  await gate.getByLabel('Invitation token', { exact: true }).fill(token);
+  await gate.getByRole('button', { name: 'Join shared run' }).click();
+  await expect(gate.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await openGate(gate);
+  await gate.getByRole('textbox', { name: 'Scan virtual boarding token' }).fill('draft retained during lobby work');
+  await openPnr(lobby, 'LAB100');
+  await seat(lobby, 'Maya Rios', '20A'); await seat(lobby, 'Noah Rios', '20B');
+  await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
+  await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
+  await expect.poll(async () => (await snapshot(lobby)).state.passengerLegs.filter(p => ['pax-001', 'pax-002'].includes(p.passengerId) && p.accepted).length).toBe(2);
+  for (const name of ['Maya Rios', 'Noah Rios']) {
+    await lobby.getByRole('button', { name, exact: true }).click();
+    await lobby.getByRole('button', { name: 'Output pass', exact: true }).click();
+    await lobby.getByRole('tab', { name: 'Bags', exact: true }).click();
+    await lobby.getByLabel('Bag weight (kg)', { exact: true }).fill('18');
+    await lobby.getByRole('button', { name: 'Accept one bag', exact: true }).click();
+    await expect.poll(async () => (await snapshot(lobby)).state.bags.filter(b => ['pax-001-leg-102', 'pax-002-leg-102'].includes(b.passengerLegId)).length).toBe(name === 'Maya Rios' ? 1 : 2);
+    await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
+  }
+  await expect(gate.getByRole('textbox', { name: 'Scan virtual boarding token' })).toHaveValue('draft retained during lobby work');
+  await expect(gate.getByText('Maya Rios', { exact: true }).first()).toBeVisible();
+
+  await openPnr(lobby, 'LAB101');
+  await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
+  await expect(lobby.getByText(/Resolve the review hold/).first()).toBeVisible();
+  await lobby.getByRole('button', { name: 'Lina Patel', exact: true }).click();
+  await lobby.getByRole('button', { name: 'Resolve review hold', exact: true }).click();
+  await lobby.getByLabel('Resolution reason', { exact: true }).fill('Synthetic eligibility review completed for this demo.');
+  await lobby.getByRole('button', { name: 'Resolve hold', exact: true }).click();
+  await lobby.getByRole('button', { name: /Check in 1 selected traveller/ }).click();
+  await expect.poll(async () => (await snapshot(lobby)).state.passengerLegs.find(p => p.id === 'pax-003-leg-102')!.accepted).toBe(true);
+  await lobby.getByRole('button', { name: 'Output pass', exact: true }).click();
+  await control(lobby, 'boarding-open');
+  await ready(gate);
+  let state = (await snapshot(gate)).state;
+  for (const passengerLegId of ['pax-001-leg-102', 'pax-002-leg-102', 'pax-003-leg-102']) {
+    const document = state.boardingDocuments.find(d => d.passengerLegId === passengerLegId)!;
+    await scan(gate, document.token);
+    await expect.poll(async () => (await snapshot(gate)).state.passengerLegs.find(p => p.id === passengerLegId)!.boarded).toBe(true);
+  }
+  await scan(gate, state.boardingDocuments.find(d => d.passengerLegId === 'pax-001-leg-102')!.token);
+  await expect(gate.getByText('Already boarded', { exact: true }).first()).toBeVisible();
+  await gate.getByRole('button', { name: 'Load wrong-flight sample', exact: true }).click();
+  await gate.getByRole('textbox', { name: 'Scan virtual boarding token' }).press('Enter');
+  await expect(gate.getByText('Wrong flight', { exact: true }).first()).toBeVisible();
+  await control(lobby, 'boarding-close');
+  await gate.getByRole('button', { name: 'Stop boarding', exact: true }).click();
+  await gate.getByRole('button', { name: 'Close out flight', exact: true }).click();
+  await expect.poll(async () => (await snapshot(lobby)).state.flights.find(f => f.id === MAIN)!.mode).toBe('closed');
+  state = (await snapshot(lobby)).state;
+  const legs = state.passengerLegs.filter(p => p.flightLegId === MAIN);
+  const bags = state.bags.filter(b => legs.some(p => p.id === b.passengerLegId));
+  expect(legs.filter(p => p.accepted && p.boarded)).toHaveLength(96);
+  expect(bags.filter(b => b.accepted && b.loaded)).toHaveLength(50);
+  expect(new Set(legs.map(p => p.seat)).size).toBe(96);
+  expect(state.coupons.every(c => c.status === 'usable')).toBeTruthy();
+  await gate.screenshot({ path: testInfo.outputPath('gate-closeout.png'), fullPage: true });
+  expect(errors).toEqual([]);
+  await gateContext.close();
+});

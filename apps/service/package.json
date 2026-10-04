@@ -1,0 +1,17 @@
+{
+  "name": "@airline/service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "build": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@airline/contracts": "workspace:*",
+    "@airline/domain": "workspace:*"
+  },
+  "exports": "./src/index.ts"
+}

@@ -1,0 +1,17 @@
+.git
+.scratch
+.env
+.env.*
+!.env.example
+node_modules
+**/node_modules
+**/dist
+context
+data
+var
+tmp
+.venv
+__pycache__
+playwright-report
+test-results
+.DS_Store

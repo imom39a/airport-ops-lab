@@ -1,0 +1,1608 @@
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { randomUUID } from "node:crypto";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { resolve, extname } from "node:path";
+import {
+  parseCommand,
+  presetSchema,
+  type CommandEnvelope,
+  type OperationalState,
+  type Receipt,
+  type Role,
+} from "@airline/contracts";
+import { createFlightPreview, commitFlightPreview } from "@airline/domain";
+import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
+import { acquireWriterLease } from "./writer-lease.js";
+import { Store } from "./store.js";
+import { operationalHistory } from "./history.js";
+import {
+  canonical,
+  digest,
+  HttpError,
+  opaque,
+  verifyStaffPassword,
+} from "./auth.js";
+interface Session {
+  actor_id: string;
+  csrf: string;
+  staff: number;
+  expires: number;
+  token_hash: string;
+}
+export interface ServiceConfig {
+  databasePath?: string;
+  port?: number;
+  origin?: string;
+  staffPasswordHash?: string;
+  staticDir?: string;
+  now?: () => number;
+  schedulerIntervalMs?: number;
+  secureCookies?: boolean;
+  log?: (entry: Record<string, unknown>) => void;
+}
+const json = (res: ServerResponse, status: number, value: unknown) => {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(value));
+};
+const blankChanges = () => ({ updates: [], tombstones: [] });
+async function body(req: IncomingMessage): Promise<any> {
+  let text = "";
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 128000)
+      throw new HttpError(413, "BODY_TOO_LARGE", "The request is too large.");
+  }
+  try {
+    return JSON.parse(text || "{}");
+  } catch {
+    throw new HttpError(400, "INVALID_JSON", "Send a valid JSON request.");
+  }
+}
+export async function createService(config: ServiceConfig = {}) {
+  const now = config.now ?? Date.now,
+    origin = config.origin ?? process.env.OPS_ORIGIN ?? "http://localhost:4317";
+  const databasePath =
+    config.databasePath ??
+    process.env.OPS_DATABASE_PATH ??
+    resolve("data/airline-ops.sqlite");
+  const releaseLease = acquireWriterLease(databasePath);
+  let store: Store;
+  try {
+    store = new Store(databasePath);
+  } catch (error) {
+    releaseLease();
+    throw error;
+  }
+  const sqliteVersion = store.get("SELECT sqlite_version() AS version")!
+    .version as string;
+  const [major, minor, patch] = sqliteVersion.split(".").map(Number);
+  if (
+    major! < 3 ||
+    (major === 3 && (minor! < 51 || (minor === 51 && patch! < 3)))
+  ) {
+    store.close();
+    releaseLease();
+    throw new Error(
+      `SQLite ${sqliteVersion} does not include the required WAL fixes.`,
+    );
+  }
+  const authority = new Authority(store, now, config.log);
+  try {
+    authority.backfillFixtureSeeds();
+    await authority.recover();
+  } catch (error) {
+    store.close();
+    releaseLease();
+    throw error;
+  }
+  let closing = false;
+  const schedulerFailures = new Set<string>();
+  const streams = new Map<
+    string,
+    Set<{
+      res: ServerResponse;
+      actorId: string;
+      sessionHash: string;
+      workstationId?: string;
+      cursor: number;
+      noticeHead?: number;
+      noticeDelay?: number;
+      timer: ReturnType<typeof setInterval>;
+    }>
+  >();
+  function session(req: IncomingMessage): Session | undefined {
+    const token = req.headers.cookie
+      ?.split(";")
+      .map((x) => x.trim())
+      .find((x) => x.startsWith("ops_session="))
+      ?.slice(12);
+    if (!token) return;
+    const s = store.get<Session>(
+      "SELECT * FROM sessions WHERE token_hash=?",
+      digest(token),
+    );
+    return s && s.expires > now() ? s : undefined;
+  }
+  function membership(runId: string, s: Session): Role {
+    const r = authority.metadata(runId);
+    if (
+      r.status === "active" &&
+      ((r.kind === "visitor" &&
+        (now() - r.activity >= 3600000 || now() - r.created >= 86400000)) ||
+        (r.kind === "staff" && r.retained_until <= now()))
+    ) {
+      store.run("UPDATE runs SET status=? WHERE id=?", "expired", runId);
+      r.status = "expired";
+    }
+    if (r.status === "expired" || r.retained_until <= now())
+      throw new HttpError(403, "RUN_EXPIRED", "This run has expired.");
+    const m = store.get(
+      "SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0",
+      runId,
+      s.actor_id,
+    );
+    if (!m)
+      throw new HttpError(
+        403,
+        "RUN_SCOPE_REQUIRED",
+        "Join this run before opening it.",
+      );
+    return m.role as Role;
+  }
+  function auth(req: IncomingMessage): Session {
+    const s = session(req);
+    if (!s)
+      throw new HttpError(
+        401,
+        "SESSION_REQUIRED",
+        "Open a session before continuing.",
+      );
+    return s;
+  }
+  function mutate(req: IncomingMessage, s: Session) {
+    if (req.headers.origin !== origin)
+      throw new HttpError(
+        403,
+        "ORIGIN_REJECTED",
+        "This request did not come from the configured workstation origin.",
+      );
+    if (req.headers["x-csrf-token"] !== s.csrf)
+      throw new HttpError(
+        403,
+        "CSRF_REJECTED",
+        "Refresh the session before continuing.",
+      );
+  }
+  function sessionView(s: Session) {
+    return {
+      expectedOrigin: origin,
+      actorId: s.actor_id,
+      csrfToken: s.csrf,
+      staff: !!s.staff,
+      memberships: store.all(
+        "SELECT run_id AS runId,role FROM memberships WHERE actor_id=? AND revoked=0",
+        s.actor_id,
+      ),
+      workstations: store.all(
+        "SELECT id AS workstationId,run_id AS runId,mode,reader_id AS readerId FROM workstations WHERE actor_id=?",
+        s.actor_id,
+      ),
+    };
+  }
+  function currentAccess(s: Session, runId: string, active = false): Role {
+    const live = store.get<Session>(
+      "SELECT * FROM sessions WHERE token_hash=?",
+      s.token_hash,
+    );
+    if (!live || live.expires <= now())
+      throw new HttpError(
+        401,
+        "SESSION_REQUIRED",
+        "Your session expired. Sign in again before continuing.",
+      );
+    const role = membership(runId, live);
+    if (active && authority.metadata(runId).status !== "active")
+      throw new HttpError(
+        409,
+        "RUN_REPLACED",
+        "This run was reset. Join its replacement before making changes.",
+      );
+    return role;
+  }
+  function activity(id: string) {
+    store.run(
+      "UPDATE runs SET activity=? WHERE id=? AND status=?",
+      now(),
+      id,
+      "active",
+    );
+  }
+  function drain(
+    runId: string,
+    client: {
+      res: ServerResponse;
+      actorId: string;
+      sessionHash: string;
+      workstationId?: string;
+      cursor: number;
+      noticeHead?: number;
+      noticeDelay?: number;
+    },
+  ) {
+    const m = store.get(
+      "SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0",
+      runId,
+      client.actorId,
+    );
+    const run = store.get<RunMetadata>(
+      "SELECT id,status,retained_until,sequence FROM runs WHERE id=?",
+      runId,
+    );
+    const activeSession = store.get(
+      "SELECT expires FROM sessions WHERE token_hash=? AND actor_id=?",
+      client.sessionHash,
+      client.actorId,
+    );
+    if (client.res.destroyed || client.res.writableEnded) return;
+    if (
+      !run ||
+      !activeSession ||
+      activeSession.expires <= now() ||
+      !m ||
+      run.status === "expired" ||
+      run.retained_until <= now()
+    ) {
+      client.res.end();
+      return;
+    }
+    store.run(
+      "DELETE FROM journal WHERE run_id=? AND created<?",
+      runId,
+      now() - 86400000,
+    );
+    const floor =
+      store.get(
+        "SELECT min(sequence) AS floor FROM journal WHERE run_id=?",
+        runId,
+      )?.floor ?? run.sequence + 1;
+    if (client.cursor > run.sequence || client.cursor < floor - 1) {
+      client.res.write(
+        `event: resync.required\ndata: ${JSON.stringify({ runId, floor, current: run.sequence })}\n\n`,
+      );
+      client.res.end();
+      return;
+    }
+    const delay = client.workstationId
+      ? (store.get(
+          "SELECT fault_delay FROM workstations WHERE id=?",
+          client.workstationId,
+        )?.fault_delay ?? 0)
+      : 0;
+    if (client.noticeHead !== run.sequence || client.noticeDelay !== delay) {
+      client.res.write(
+        `event: delivery.status\ndata: ${JSON.stringify({ schemaVersion: 1, runId, headSequence: run.sequence, delayMs: delay })}\n\n`,
+      );
+      client.noticeHead = run.sequence;
+      client.noticeDelay = delay;
+    }
+    for (const row of store.all(
+      "SELECT * FROM journal WHERE run_id=? AND sequence>? AND created<=? ORDER BY sequence",
+      runId,
+      client.cursor,
+      now() - delay,
+    )) {
+      client.res.write(
+        `id: ${runId}:${row.sequence}\nevent: transaction\ndata: ${row.event}\n\n`,
+      );
+      client.cursor = row.sequence;
+      if (JSON.parse(row.event).type === "run.replaced") {
+        client.res.end();
+        break;
+      }
+    }
+  }
+  authority.onCommit = (runId) => {
+    queueMicrotask(() => {
+      for (const c of streams.get(runId) ?? []) drain(runId, c);
+    });
+  };
+  async function command(
+    runId: string,
+    s: Session,
+    role: Role,
+    e: CommandEnvelope,
+  ): Promise<any> {
+    return authority.queue(runId, async () => {
+      role = currentAccess(s, runId);
+      const old = authority.existing(runId, s.actor_id, e);
+      if (old) return old;
+      const r = authority.metadata(runId);
+      if (r.status === "replaced")
+        throw new HttpError(
+          409,
+          "RUN_REPLACED",
+          "This run was reset. Explicitly join its replacement.",
+          { replacementRunId: r.replacement },
+        );
+      const ws = store.get(
+        "SELECT * FROM workstations WHERE id=? AND run_id=? AND actor_id=?",
+        e.workstationId,
+        runId,
+        s.actor_id,
+      );
+      if (!ws)
+        throw new HttpError(
+          403,
+          "WORKSTATION_REQUIRED",
+          "Register this workstation before acting.",
+        );
+      const controls = [
+        "pause",
+        "resume",
+        "setSpeed",
+        "step",
+        "advance",
+        "reset",
+      ];
+      const staff = [
+        "addFlight",
+        "changeGate",
+        "delayFlight",
+        "changeGateAndDelay",
+        "failNextOutput",
+        "delayLiveDelivery",
+        "loseNextReply",
+        "expireHistory",
+      ];
+      const authorize = (effectiveRole: Role) => {
+        if (effectiveRole === "observer")
+          throw new HttpError(403, "FORBIDDEN", "Observers can read this run.");
+        if (
+          (controls.includes(e.command) &&
+            !["facilitator", "visitor-agent"].includes(effectiveRole)) ||
+          (staff.includes(e.command) && effectiveRole !== "facilitator")
+        )
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Your run role does not allow this action.",
+          );
+        if (["completePrintJob", "observeBagLoaded"].includes(e.command))
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "This observation belongs to a virtual device.",
+          );
+      };
+      authorize(role);
+      await authority.settle(runId, authority.currentTarget(runId));
+      // Settlement yields to IO. A still-valid session may now hold a weaker grant.
+      role = currentAccess(s, runId, true);
+      authorize(role);
+      if (controls.includes(e.command) && e.command !== "reset")
+        return authority.clockControl(runId, s.actor_id, role, e);
+      if (e.command === "reset") {
+        const preset = (e.payload as any).preset ?? r.preset;
+        if (preset === "empty-lab" && role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Empty lab is available to staff.",
+          );
+        const receipt = store.transaction(() => {
+          if (r.kind === "visitor") {
+            const admission = digest(s.actor_id);
+            const hourly = store.get(
+              "SELECT COUNT(*) AS n FROM admissions WHERE admission_key=? AND created>?",
+              admission,
+              now() - 3600000,
+            )!.n;
+            if (hourly >= 5)
+              throw new HttpError(
+                429,
+                "RUN_LIMIT_REACHED",
+                "The visitor creation limit has been reached.",
+                { retryAfterSeconds: 3600 },
+              );
+            store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
+          }
+          const next = authority.create(preset, r.kind, s.actor_id);
+          store.run(
+            "UPDATE runs SET status=?,replacement=?,retained_until=? WHERE id=?",
+            "replaced",
+            next.runId,
+            r.kind === "staff" ? r.retained_until : now() + 3600000,
+            runId,
+          );
+          const snap = authority.snapshot(runId);
+          const value: Receipt = {
+            schemaVersion: 1,
+            runId,
+            operationId: e.operationId,
+            command: e.command,
+            outcome: {
+              status: "committed",
+              code: "RUN_REPLACED",
+              message: "A fresh run is ready. Join it explicitly.",
+              details: { replacementRunId: next.runId, snapshot: next },
+            },
+            changes: blankChanges(),
+            committedCursor: snap.cursor,
+            simulationTime: snap.clock.simulationTime,
+            wallTime: new Date(now()).toISOString(),
+          };
+          authority.save(
+            runId,
+            snap.state,
+            { ...snap.clock, state: "paused" },
+            authority.pending(runId),
+            "run.replaced",
+            e.operationId,
+            blankChanges(),
+            // The owner receipt may include its new snapshot. Old subscribers
+            // receive only the fencing fact until they explicitly rejoin.
+            {
+              ...value.outcome,
+              details: { replacementRunId: next.runId },
+            },
+            { actorId: s.actor_id, envelope: e, value },
+          );
+          return value;
+        });
+        authority.onCommit(runId);
+        return receipt;
+      }
+      if (
+        ["delayLiveDelivery", "loseNextReply", "expireHistory"].includes(
+          e.command,
+        )
+      ) {
+        const receipt = store.transaction(() => {
+          const target = (e.payload as any).workstationId;
+          if (
+            target &&
+            !store.get(
+              "SELECT id FROM workstations WHERE id=? AND run_id=?",
+              target,
+              runId,
+            )
+          )
+            throw new HttpError(
+              422,
+              "WORKSTATION_NOT_FOUND",
+              "Choose a workstation in this run.",
+            );
+          if (e.command === "delayLiveDelivery")
+            store.run(
+              "UPDATE workstations SET fault_delay=? WHERE id=?",
+              (e.payload as any).delayMs,
+              target,
+            );
+          if (e.command === "loseNextReply")
+            store.run(
+              "UPDATE workstations SET lose_reply=1 WHERE id=?",
+              target,
+            );
+          if (e.command === "expireHistory")
+            store.run("DELETE FROM journal WHERE run_id=?", runId);
+          const snap = authority.snapshot(runId);
+          const receipt: Receipt = {
+            schemaVersion: 1,
+            runId,
+            operationId: e.operationId,
+            command: e.command,
+            outcome: {
+              status: "committed",
+              code: "COMPLETED",
+              message: "The bounded transport exercise is armed.",
+            },
+            changes: blankChanges(),
+            committedCursor: snap.cursor,
+            simulationTime: snap.clock.simulationTime,
+            wallTime: new Date(now()).toISOString(),
+          };
+          authority.save(
+            runId,
+            snap.state,
+            snap.clock,
+            authority.pending(runId),
+            "operation.committed",
+            e.operationId,
+            blankChanges(),
+            receipt.outcome,
+            { actorId: s.actor_id, envelope: e, value: receipt },
+          );
+          return receipt;
+        });
+        authority.onCommit(runId);
+        return receipt;
+      }
+      if (e.command === "addFlight") {
+        const row = store.get(
+          "SELECT * FROM previews WHERE id=? AND run_id=? AND actor_id=?",
+          (e.payload as any).previewId,
+          runId,
+          s.actor_id,
+        );
+        const snap = authority.snapshot(runId);
+        let result;
+        try {
+          if (!row) throw new Error("PREVIEW_NOT_FOUND");
+          result = commitFlightPreview(
+            snap.state,
+            JSON.parse(row.preview),
+            snap.clock.simulationTime,
+            new Date(now()).toISOString(),
+          );
+        } catch (error) {
+          result = {
+            state: snap.state,
+            changes: blankChanges(),
+            workIntents: [],
+            outcome: {
+              status: "rejected" as const,
+              code: error instanceof Error ? error.message : "PREVIEW_INVALID",
+              message:
+                "The preview cannot be committed. Create a fresh preview.",
+            },
+          };
+        }
+        const pending = authority.pending(runId);
+        if (result.outcome.status === "committed") {
+          const added = JSON.parse(row!.preview);
+          result.outcome.details = {
+            ...(result.outcome.details ?? {}),
+            preview: {
+              id: added.id,
+              input: added.input,
+              seed: added.seed,
+              versions: added.versions,
+              counts: added.counts,
+              schedule: added.schedule,
+              departureUtc: added.departureUtc,
+              arrivalUtc: added.arrivalUtc,
+              expiresAt: added.expiresAt,
+            },
+          };
+          for (const w of added.schedule)
+            pending.push({
+              id: w.workId,
+              kind: "check-in",
+              dueTime: w.dueTime,
+              timeBasis: "simulation",
+              order: pending.length,
+              status: "pending",
+              attempt: 0,
+              operationId: randomUUID(),
+              payload: { passengerLegId: w.passengerLegId },
+              workstationId: "simulator",
+            });
+          const flight = added.records.flights[0];
+          pending.push({
+            id: `${added.id}-boarding`,
+            kind: "boarding",
+            dueTime: new Date(
+              Date.parse(flight.estimatedDeparture) - 30 * 60000,
+            ).toISOString(),
+            timeBasis: "simulation",
+            order: pending.length,
+            status: "pending",
+            attempt: 0,
+            operationId: randomUUID(),
+            payload: { flightLegId: flight.id },
+            workstationId: "simulator",
+          });
+        }
+        const receipt: Receipt = {
+          schemaVersion: 1,
+          runId,
+          operationId: e.operationId,
+          command: e.command,
+          outcome: result.outcome,
+          changes: result.changes,
+          committedCursor: snap.cursor,
+          simulationTime: snap.clock.simulationTime,
+          wallTime: new Date(now()).toISOString(),
+        };
+        authority.save(
+          runId,
+          result.state,
+          snap.clock,
+          pending,
+          result.outcome.status === "committed"
+            ? "operation.committed"
+            : "operation.rejected",
+          e.operationId,
+          result.changes,
+          result.outcome,
+          { actorId: s.actor_id, envelope: e, value: receipt },
+        );
+        authority.onCommit(runId);
+        return receipt;
+      }
+      const result = authority.operational(runId, s.actor_id, role, e);
+      await authority.settle(
+        runId,
+        Date.parse(authority.clock(runId).simulationTime),
+        true,
+      );
+      return result;
+    });
+  }
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? "/", origin),
+        path = url.pathname;
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (req.headers.origin === origin) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Access-Control-Allow-Credentials", "true");
+        res.setHeader("Vary", "Origin");
+      }
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, {
+          "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type,X-CSRF-Token",
+        });
+        res.end();
+        return;
+      }
+      if (path === "/health/live") {
+        json(res, 200, { status: "ok" });
+        return;
+      }
+      if (path === "/health/ready") {
+        store.get("SELECT 1");
+        json(res, closing || schedulerFailures.size ? 503 : 200, {
+          status: closing
+            ? "stopping"
+            : schedulerFailures.size
+              ? "scheduler-unavailable"
+              : "ready",
+          sqliteVersion,
+          schemaVersion: 1,
+        });
+        return;
+      }
+      if (path === "/api/v1/session" && req.method === "GET") {
+        let s = session(req);
+        if (!s) {
+          const token = opaque();
+          s = {
+            token_hash: digest(token),
+            actor_id: randomUUID(),
+            csrf: opaque(),
+            staff: 0,
+            expires: now() + 7 * 86400000,
+          };
+          store.run(
+            "INSERT INTO sessions VALUES(?,?,?,?,?,?)",
+            s.token_hash,
+            s.actor_id,
+            s.csrf,
+            s.staff,
+            now(),
+            s.expires,
+          );
+          res.setHeader(
+            "Set-Cookie",
+            `ops_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`,
+          );
+        }
+        json(res, 200, sessionView(s));
+        return;
+      }
+      if (closing)
+        throw new HttpError(
+          503,
+          "SERVICE_STOPPING",
+          "The service is pausing runs for shutdown.",
+        );
+      if (!path.startsWith("/api/")) {
+        const dir = resolve(config.staticDir ?? "apps/workstation/dist"),
+          candidate = resolve(dir, `.${decodeURIComponent(path)}`);
+        const file =
+          candidate.startsWith(dir + "/") &&
+          existsSync(candidate) &&
+          statSync(candidate).isFile()
+            ? candidate
+            : resolve(dir, "index.html");
+        if (existsSync(file)) {
+          const types: Record<string, string> = {
+            ".html": "text/html; charset=utf-8",
+            ".js": "text/javascript",
+            ".css": "text/css",
+            ".svg": "image/svg+xml",
+            ".png": "image/png",
+          };
+          res.writeHead(200, {
+            "Content-Type": types[extname(file)] ?? "application/octet-stream",
+          });
+          res.end(readFileSync(file));
+          return;
+        }
+        throw new HttpError(
+          404,
+          "NOT_FOUND",
+          "The workstation build is not available.",
+        );
+      }
+      const s = auth(req);
+      if (req.method !== "GET") mutate(req, s);
+      if (path === "/api/v1/session/staff" && req.method === "POST") {
+        const hash =
+          config.staffPasswordHash ?? process.env.OPS_STAFF_PASSWORD_HASH;
+        if (!hash)
+          throw new HttpError(
+            403,
+            "STAFF_DISABLED",
+            "Staff sign-in is not configured.",
+          );
+        const admission = digest(req.socket.remoteAddress ?? "local");
+        store.run("DELETE FROM login_attempts WHERE created<?", now() - 900000);
+        if (
+          store.all(
+            "SELECT created FROM login_attempts WHERE admission_key=?",
+            admission,
+          ).length >= 5
+        )
+          throw new HttpError(
+            429,
+            "LOGIN_RATE_LIMIT",
+            "Wait 15 minutes before trying staff sign-in again.",
+          );
+        store.run("INSERT INTO login_attempts VALUES(?,?)", admission, now());
+        const b = await body(req);
+        auth(req);
+        if (
+          typeof b.password !== "string" ||
+          b.password.length > 1024 ||
+          !verifyStaffPassword(b.password, hash)
+        )
+          throw new HttpError(
+            401,
+            "STAFF_CREDENTIAL_INVALID",
+            "The staff credential did not match.",
+          );
+        store.run("UPDATE sessions SET staff=1 WHERE actor_id=?", s.actor_id);
+        s.staff = 1;
+        json(res, 200, sessionView(s));
+        return;
+      }
+      if (path === "/api/v1/runs" && req.method === "POST") {
+        const b = await body(req);
+        auth(req);
+        const preset = presetSchema.parse(b.preset ?? "normal");
+        if (b.kind !== undefined && !["visitor", "staff"].includes(b.kind))
+          throw new HttpError(
+            400,
+            "INVALID_RUN_KIND",
+            "Choose a visitor or staff run.",
+          );
+        const kind = b.kind === "staff" ? "staff" : "visitor";
+        if (preset === "empty-lab" && kind !== "staff")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Empty lab requires a staff run.",
+          );
+        if ((kind === "staff" || preset === "empty-lab") && !s.staff)
+          throw new HttpError(403, "FORBIDDEN", "Staff sign-in is required.");
+        const admission = digest(s.actor_id);
+        let snap;
+        store.transaction(() => {
+          if (kind === "visitor") {
+            store.run(
+              "UPDATE runs SET status=? WHERE kind=? AND status=? AND (activity<=? OR created<=?)",
+              "expired",
+              "visitor",
+              "active",
+              now() - 3600000,
+              now() - 86400000,
+            );
+            const active = store.get(
+              "SELECT COUNT(*) AS n FROM memberships m JOIN runs r ON r.id=m.run_id WHERE m.actor_id=? AND r.kind=? AND r.status=?",
+              s.actor_id,
+              "visitor",
+              "active",
+            )!.n;
+            const global = store.get(
+              "SELECT COUNT(*) AS n FROM runs WHERE kind=? AND status=?",
+              "visitor",
+              "active",
+            )!.n;
+            const hourly = store.get(
+              "SELECT COUNT(*) AS n FROM admissions WHERE admission_key=? AND created>?",
+              admission,
+              now() - 3600000,
+            )!.n;
+            if (active >= 1 || global >= 20 || hourly >= 5)
+              throw new HttpError(
+                429,
+                "RUN_LIMIT_REACHED",
+                "The visitor run limit has been reached.",
+                { retryAfterSeconds: 3600 },
+              );
+            store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
+          }
+          snap = authority.create(preset, kind, s.actor_id);
+        });
+        json(res, 201, snap);
+        return;
+      }
+      if (path === "/api/v1/invitations/redeem" && req.method === "POST") {
+        const b = await body(req);
+        auth(req);
+        const invitation = store.get(
+          "SELECT * FROM invitations WHERE token_hash=?",
+          digest(String(b.token)),
+        );
+        if (!invitation || invitation.used || invitation.expires <= now())
+          throw new HttpError(
+            422,
+            "INVITATION_INVALID",
+            "The invitation expired or was already used.",
+          );
+        const r = authority.metadata(invitation.run_id);
+        if (r.status !== "active" || r.retained_until <= now())
+          throw new HttpError(
+            409,
+            "RUN_REPLACED",
+            "Request a new invitation for the current run.",
+          );
+        store.transaction(() => {
+          store.run(
+            "UPDATE invitations SET used=1 WHERE token_hash=?",
+            invitation.token_hash,
+          );
+          store.run(
+            "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",
+            r.id,
+            s.actor_id,
+            invitation.role,
+          );
+        });
+        activity(r.id);
+        json(res, 200, {
+          runId: r.id,
+          role: invitation.role,
+          snapshot: authority.snapshot(r.id),
+        });
+        return;
+      }
+      const match = path.match(/^\/api\/v1\/runs\/([^/]+)(?:\/(.*))?$/);
+      if (!match)
+        throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
+      const runId = match[1]!,
+        route = match[2] ?? "",
+        role = membership(runId, s);
+      if (
+        req.method !== "GET" &&
+        !["commands", "rejoin"].includes(route) &&
+        authority.metadata(runId).status !== "active"
+      )
+        throw new HttpError(
+          409,
+          "RUN_REPLACED",
+          "This run was reset. Join its replacement before making changes.",
+        );
+      if (route !== "events") activity(runId);
+      if ((route === "snapshot" || route === "") && req.method === "GET") {
+        json(res, 200, authority.snapshot(runId));
+        return;
+      }
+      if (route === "history" && req.method === "GET") {
+        const before = url.searchParams.get("before");
+        if (
+          before !== null &&
+          (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))
+        )
+          throw new HttpError(
+            400,
+            "INVALID_CURSOR",
+            "Use the history page's earlier cursor.",
+          );
+        json(
+          res,
+          200,
+          operationalHistory(authority, runId, {
+            reservationId: url.searchParams.get("reservationId") ?? undefined,
+            flightLegId: url.searchParams.get("flightLegId") ?? undefined,
+            before: before === null ? undefined : Number(before),
+          }),
+        );
+        return;
+      }
+      if (route === "delivery/restore" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator controls delivery exercises.",
+          );
+        const b = await body(req);
+        auth(req);
+        if (
+          !store.get(
+            "SELECT id FROM workstations WHERE id=? AND run_id=?",
+            b.workstationId,
+            runId,
+          )
+        )
+          throw new HttpError(
+            422,
+            "WORKSTATION_NOT_FOUND",
+            "Choose a workstation in this run.",
+          );
+        if (currentAccess(s, runId, true) !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator controls delivery exercises.",
+          );
+        store.run(
+          "UPDATE workstations SET fault_delay=0 WHERE id=?",
+          b.workstationId,
+        );
+        authority.onCommit(runId);
+        json(res, 200, { status: "restored" });
+        return;
+      }
+      if (route === "rejoin" && req.method === "POST") {
+        const old = authority.metadata(runId);
+        if (old.status !== "replaced" || !old.replacement)
+          throw new HttpError(
+            422,
+            "REPLACEMENT_NOT_AVAILABLE",
+            "This run has no replacement to join.",
+          );
+        const next = authority.metadata(old.replacement);
+        if (next.status !== "active" || next.retained_until <= now())
+          throw new HttpError(
+            409,
+            "REPLACEMENT_NOT_AVAILABLE",
+            "The replacement is no longer active.",
+          );
+        const existing = store.get(
+          "SELECT role,revoked FROM memberships WHERE run_id=? AND actor_id=?",
+          next.id,
+          s.actor_id,
+        );
+        if (existing?.revoked)
+          throw new HttpError(
+            403,
+            "MEMBERSHIP_REVOKED",
+            "Your replacement run membership was revoked. Request a fresh facilitator invitation.",
+          );
+        store.run(
+          "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO NOTHING",
+          next.id,
+          s.actor_id,
+          role,
+        );
+        activity(next.id);
+        json(res, 200, {
+          runId: next.id,
+          role: existing?.role ?? role,
+          snapshot: authority.snapshot(next.id),
+        });
+        return;
+      }
+      if (route === "presence" && req.method === "POST") {
+        json(res, 200, { status: "present" });
+        return;
+      }
+      if (route === "workstations" && req.method === "POST") {
+        if (role === "observer")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Observers do not register operating devices.",
+          );
+        const b = await body(req),
+          mode = String(b.mode ?? "lobby").toLowerCase();
+        if (!["lobby", "gate"].includes(mode))
+          throw new HttpError(422, "INVALID_MODE", "Choose Lobby or Gate.");
+        const result = await authority.queue(runId, async () => {
+          const effectiveRole = currentAccess(s, runId, true);
+          if (effectiveRole === "observer")
+            throw new HttpError(
+              403,
+              "FORBIDDEN",
+              "Observers do not register operating devices.",
+            );
+          const snap = authority.snapshot(runId);
+          if (snap.run.status !== "active")
+            throw new HttpError(
+              409,
+              "RUN_REPLACED",
+              "Register in the replacement run.",
+            );
+          if (!snap.state.stations.some((x) => x.code === (b.station ?? "JFK")))
+            throw new HttpError(
+              422,
+              "INVALID_STATION",
+              "Choose a supported station.",
+            );
+          const id = randomUUID(),
+            template =
+              mode === "gate"
+                ? snap.state.devices.find(
+                    (d) => d.type === "reader" && !d.workstationId,
+                  )
+                : undefined,
+            readerId =
+              mode === "gate" ? (template?.id ?? `reader-${id}`) : undefined;
+          const devices =
+            mode === "lobby"
+              ? snap.state.devices
+                  .filter((d) => d.type !== "reader")
+                  .map((d) => d.id)
+              : [readerId!];
+          const ws = {
+            id,
+            mode: mode as "lobby" | "gate",
+            station: b.station ?? "JFK",
+            deviceIds: devices,
+          };
+          snap.state.workstations.push(ws);
+          if (readerId) {
+            if (template) template.workstationId = id;
+            else
+              snap.state.devices.push({
+                id: readerId,
+                type: "reader",
+                state: "online",
+                bindingRevision: 1,
+                revision: 1,
+                workstationId: id,
+              });
+          }
+          store.transaction(() => {
+            store.run(
+              "INSERT INTO workstations(id,run_id,actor_id,mode,reader_id) VALUES(?,?,?,?,?)",
+              id,
+              runId,
+              s.actor_id,
+              mode,
+              readerId ?? null,
+            );
+            authority.save(
+              runId,
+              snap.state,
+              snap.clock,
+              authority.pending(runId),
+              "workstation.registered",
+              randomUUID(),
+              {
+                updates: [
+                  { collection: "workstations", entity: ws },
+                  ...(readerId
+                    ? [
+                        {
+                          collection: "devices" as const,
+                          entity: snap.state.devices.find(
+                            (d) => d.id === readerId,
+                          )!,
+                        },
+                      ]
+                    : []),
+                ],
+                tombstones: [],
+              },
+            );
+          });
+          authority.onCommit(runId);
+          return {
+            workstationId: id,
+            readerId,
+            workstation: ws,
+            snapshot: authority.snapshot(runId),
+          };
+        });
+        json(res, 201, result);
+        return;
+      }
+      if (
+        (route === "search" ||
+          route === "search/flights" ||
+          route === "search/pnrs") &&
+        req.method === "GET"
+      ) {
+        const state = authority.snapshot(runId).state;
+        const q = (url.searchParams.get("q") ?? "").trim().toUpperCase();
+        const station = url.searchParams.get("station"),
+          date = url.searchParams.get("date");
+        const type = url.searchParams.get("type");
+        const flights = state.flights.filter(
+          (f) =>
+            (!q ||
+              f.displayFlight.toUpperCase().includes(q) ||
+              f.flightNumber === q.replace(/^LAB\s*/, "")) &&
+            (!station || f.departureStation === station) &&
+            (!date || (f.departureLocalDate ?? f.originDate) === date),
+        );
+        const passengers = state.passengers.filter((p) =>
+          p.familyName.toUpperCase().includes(q),
+        );
+        const reservations = state.reservations.filter(
+          (r) =>
+            r.locator.toUpperCase() === q ||
+            r.passengerIds.some((id) => passengers.some((p) => p.id === id)),
+        );
+        json(res, 200, {
+          flights: type === "pnr" ? [] : flights,
+          reservations: type === "flight" ? [] : reservations,
+          passengers: type === "flight" ? [] : passengers,
+        });
+        return;
+      }
+      if (route === "commands" && req.method === "POST") {
+        let envelope: CommandEnvelope;
+        try {
+          envelope = parseCommand(await body(req));
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          throw new HttpError(
+            400,
+            "INVALID_COMMAND",
+            "The command fields do not match the supported contract.",
+          );
+        }
+        const result = await command(runId, s, role, envelope);
+        const lost = store.get(
+          "SELECT lose_reply FROM workstations WHERE id=?",
+          envelope.workstationId,
+        )?.lose_reply;
+        if (
+          lost &&
+          result.outcome.status === "committed" &&
+          envelope.command !== "loseNextReply"
+        ) {
+          store.run(
+            "UPDATE workstations SET lose_reply=0 WHERE id=?",
+            envelope.workstationId,
+          );
+          // Sending headers first prevents a browser from transparently retrying a connection
+          // that disappeared before any response. The declared length then proves truncation.
+          const encoded = Buffer.from(JSON.stringify(result));
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Length": encoded.length,
+            Connection: "close",
+          });
+          res.flushHeaders();
+          res.write(
+            encoded.subarray(0, Math.min(96, encoded.length - 1)),
+            () => {
+              const interrupt = setTimeout(() => res.destroy(), 50);
+              interrupt.unref();
+            },
+          );
+          return;
+        }
+        json(
+          res,
+          result.outcome.status === "pending"
+            ? 202
+            : result.outcome.status === "committed"
+              ? 200
+              : ["STALE_CONTEXT", "OPERATION_ID_REUSED"].includes(
+                    result.outcome.code,
+                  )
+                ? 409
+                : 422,
+          result,
+        );
+        return;
+      }
+      if (
+        (route.startsWith("operations/") || route.startsWith("receipts/")) &&
+        req.method === "GET"
+      ) {
+        const receipt = authority.lookup(
+          runId,
+          s.actor_id,
+          route.split("/")[1]!,
+        );
+        if (!receipt)
+          throw new HttpError(
+            404,
+            "OPERATION_NOT_FOUND",
+            "This operation has no recorded outcome.",
+          );
+        json(res, receipt.outcome.status === "pending" ? 202 : 200, receipt);
+        return;
+      }
+      if (route === "invitations" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can invite participants.",
+          );
+        const b = await body(req);
+        auth(req);
+        if (!["airport-agent", "observer"].includes(b.role))
+          throw new HttpError(
+            422,
+            "INVALID_ROLE",
+            "Choose airport-agent or observer.",
+          );
+        if (currentAccess(s, runId, true) !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can invite participants.",
+          );
+        const token = opaque(),
+          expiresAt = now() + 900000;
+        store.run(
+          "INSERT INTO invitations VALUES(?,?,?,?,0)",
+          digest(token),
+          runId,
+          b.role,
+          expiresAt,
+        );
+        json(res, 201, {
+          token,
+          expiresAt: new Date(expiresAt).toISOString(),
+          runId,
+          role: b.role,
+        });
+        return;
+      }
+      if (route.startsWith("memberships/") && req.method === "DELETE") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can revoke membership.",
+          );
+        const actor = route.split("/")[1];
+        if (actor === s.actor_id)
+          throw new HttpError(
+            422,
+            "OWNER_MEMBERSHIP",
+            "The owner membership cannot be revoked.",
+          );
+        store.run(
+          "UPDATE memberships SET revoked=1 WHERE run_id=? AND actor_id=?",
+          runId,
+          actor,
+        );
+        for (const c of streams.get(runId) ?? [])
+          if (c.actorId === actor) c.res.end();
+        json(res, 200, { status: "revoked" });
+        return;
+      }
+      if (route === "flights/preview" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can add flights.",
+          );
+        const input = await body(req);
+        const preview = await authority.queue(runId, async () => {
+          if (currentAccess(s, runId, true) !== "facilitator")
+            throw new HttpError(
+              403,
+              "FORBIDDEN",
+              "Only a facilitator can add flights.",
+            );
+          const snap = authority.snapshot(runId);
+          try {
+            const p = createFlightPreview(
+              input,
+              snap.state,
+              snap.clock.simulationTime,
+              {
+                previewId: randomUUID(),
+                wallTime: new Date(now()).toISOString(),
+              },
+            );
+            store.run(
+              "INSERT INTO previews VALUES(?,?,?,?,?)",
+              p.id,
+              runId,
+              s.actor_id,
+              Date.parse(p.expiresAt),
+              JSON.stringify(p),
+            );
+            return p;
+          } catch (error) {
+            const code =
+              error instanceof Error ? error.message : "PREVIEW_INVALID";
+            const messages: Record<string, string> = {
+              AMBIGUOUS_LOCAL_TIME:
+                "This local time occurs twice at the departure station. Choose an unambiguous time.",
+              NONEXISTENT_LOCAL_TIME:
+                "This local time does not exist at the departure station. Choose a time outside the clock change.",
+              INVALID_LOCAL_DATE: "Enter a valid calendar date.",
+              INVALID_LOCAL_TIME: "Enter a departure time in HH:MM format.",
+              FLIGHT_LIMIT_REACHED:
+                "This run already has three flights. Use an Empty lab run or reset.",
+              DIFFERENT_STATIONS_REQUIRED:
+                "Choose different departure and arrival stations.",
+              STATION_NOT_FOUND: "Choose one of the supported lab stations.",
+              DEPARTURE_TOO_SOON:
+                "Departure must be at least 45 simulation minutes ahead. Choose a later time.",
+              LAYOUT_NOT_FOUND:
+                "Choose the supported synthetic aircraft layout.",
+              MANIFEST_OVER_CAPACITY:
+                "The selected manifest exceeds the aircraft capacity.",
+              DUPLICATE_FLIGHT:
+                "This dated flight already exists. Choose another number, date, or route.",
+              PREVIEW_IDENTITY_COLLISION:
+                "The preview identities conflict with existing records. Create a fresh flight preview.",
+            };
+            throw new HttpError(
+              422,
+              messages[code] ? code : "PREVIEW_INVALID",
+              messages[code] ??
+                "Review the flight number, dates, stations, duration, layout, and manifest profile.",
+            );
+          }
+        });
+        json(res, 201, {
+          ...preview,
+          previewId: preview.id,
+          flight: preview.records.flights[0],
+          validationFailures: [],
+        });
+        return;
+      }
+      if (route === "export" && req.method === "GET") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can export this run.",
+          );
+        const r = authority.record(runId);
+        json(res, 200, {
+          schemaVersion: 1,
+          runId,
+          versions: authority.snapshot(runId).state.versions,
+          initialState: JSON.parse(r.initial_state),
+          commands: store
+            .all(
+              "SELECT envelope,receipt FROM receipts WHERE run_id=? ORDER BY created,rowid",
+              runId,
+            )
+            .map((row) => ({
+              input: JSON.parse(row.envelope),
+              outcome: JSON.parse(row.receipt),
+            })),
+          clockControls: store
+            .all("SELECT envelope,target FROM intents WHERE run_id=?", runId)
+            .map((row) => ({
+              input: JSON.parse(row.envelope),
+              target: row.target,
+            })),
+          pendingWork: authority.pending(runId),
+          finalSnapshot: authority.snapshot(runId),
+        });
+        return;
+      }
+      if (route === "events" && req.method === "GET") {
+        const raw =
+          url.searchParams.get("after") ??
+          req.headers["last-event-id"]?.toString().split(":").at(-1) ??
+          "0";
+        if (!/^\d+$/.test(raw))
+          throw new HttpError(
+            400,
+            "INVALID_CURSOR",
+            "Use the applied snapshot cursor.",
+          );
+        const workstationId =
+          url.searchParams.get("workstationId") ?? undefined;
+        if (
+          workstationId &&
+          !store.get(
+            "SELECT id FROM workstations WHERE id=? AND run_id=? AND actor_id=?",
+            workstationId,
+            runId,
+            s.actor_id,
+          )
+        )
+          throw new HttpError(
+            403,
+            "WORKSTATION_REQUIRED",
+            "Use your authorized workstation.",
+          );
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        });
+        res.write(": connected\n\n");
+        const client = {
+          res,
+          actorId: s.actor_id,
+          sessionHash: s.token_hash,
+          workstationId,
+          cursor: Number(raw),
+          timer: undefined as unknown as ReturnType<typeof setInterval>,
+        };
+        let lastHeartbeat = now();
+        client.timer = setInterval(() => {
+          drain(runId, client);
+          if (
+            !res.writableEnded &&
+            !res.destroyed &&
+            now() - lastHeartbeat >= 15000
+          ) {
+            res.write(": heartbeat\n\n");
+            lastHeartbeat = now();
+          }
+        }, 250);
+        let bucket = streams.get(runId);
+        if (!bucket) {
+          bucket = new Set();
+          streams.set(runId, bucket);
+        }
+        bucket.add(client);
+        drain(runId, client);
+        res.on("close", () => {
+          clearInterval(client.timer);
+          bucket!.delete(client);
+        });
+        return;
+      }
+      throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
+    } catch (error) {
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+      if (error instanceof HttpError) {
+        json(res, error.status, {
+          error: {
+            code: error.code,
+            message: error.message,
+            context: error.context,
+          },
+        });
+        return;
+      }
+      if (error instanceof Error && error.name === "ZodError") {
+        json(res, 400, {
+          error: {
+            code: "INVALID_REQUEST",
+            message: "The request fields are invalid.",
+          },
+        });
+        return;
+      }
+      console.error(error);
+      json(res, 500, {
+        error: {
+          code: "INTERNAL_ERROR",
+          message: "The service could not complete this request.",
+        },
+      });
+    }
+  });
+  const timer = setInterval(() => {
+    if (closing) return;
+    store.run(
+      "DELETE FROM runs WHERE status!=? AND retained_until<=?",
+      "active",
+      now(),
+    );
+    store.run("DELETE FROM sessions WHERE expires<=?", now());
+    store.run("DELETE FROM previews WHERE run_id NOT IN (SELECT id FROM runs)");
+    store.run("DELETE FROM admissions WHERE created<?", now() - 3600000);
+    for (const r of store.all<RunMetadata>(
+      "SELECT id FROM runs WHERE status=?",
+      "active",
+    ))
+      void authority
+        .queue(r.id, async () => {
+          const current = store.get<RunMetadata>(
+            "SELECT id,status,kind,activity,created,retained_until FROM runs WHERE id=?",
+            r.id,
+          );
+          if (!current || current.status !== "active") return;
+          const wall = now();
+          if (
+            (current.kind === "visitor" &&
+              (wall - current.activity >= 3600000 ||
+                wall - current.created >= 86400000)) ||
+            (current.kind === "staff" && wall >= current.retained_until)
+          ) {
+            store.run("UPDATE runs SET status=? WHERE id=?", "expired", r.id);
+            for (const c of streams.get(r.id) ?? []) c.res.end();
+            return;
+          }
+          const clock = authority.clock(r.id);
+          if (wall - current.activity >= 300000 && clock.state === "running") {
+            // Settle each beat before advancing beyond its policy window, even
+            // if a late timer wake crosses the inactivity threshold.
+            const target = authority.currentTarget(r.id);
+            await authority.settle(r.id, target);
+            const current = authority.snapshot(r.id);
+            authority.save(
+              r.id,
+              current.state,
+              {
+                ...current.clock,
+                state: "paused",
+                reason: "Paused for inactivity",
+              },
+              authority.pending(r.id),
+              "clock.changed",
+              randomUUID(),
+              blankChanges(),
+            );
+            authority.onCommit(r.id);
+          } else await authority.pulse(r.id);
+        })
+        .then(() => schedulerFailures.delete(r.id))
+        .catch((error) => {
+          schedulerFailures.add(r.id);
+          console.error("scheduler", error);
+        });
+  }, config.schedulerIntervalMs ?? 250);
+  timer.unref();
+  let closePromise: Promise<void> | undefined;
+  const shutdown = async () => {
+    closing = true;
+    clearInterval(timer);
+    for (const r of store.all<RunMetadata>(
+      "SELECT id FROM runs WHERE status=?",
+      "active",
+    ))
+      await authority.queue(r.id, async () => {
+        for (const i of store.all("SELECT * FROM intents WHERE run_id=?", r.id))
+          await authority.finishIntent(
+            r.id,
+            i.actor_id,
+            JSON.parse(i.envelope),
+            i.target,
+          );
+        await authority.settle(r.id, authority.currentTarget(r.id));
+        const snap = authority.snapshot(r.id);
+        authority.save(
+          r.id,
+          snap.state,
+          { ...snap.clock, state: "paused", reason: "Paused for shutdown" },
+          authority.pending(r.id),
+          "clock.changed",
+          randomUUID(),
+          blankChanges(),
+        );
+      });
+    for (const bucket of streams.values())
+      for (const c of bucket) {
+        clearInterval(c.timer);
+        c.res.end();
+      }
+    if (server.listening)
+      await new Promise<void>((resolve, reject) =>
+        server.close((error) => (error ? reject(error) : resolve())),
+      );
+    store.close();
+    releaseLease();
+  };
+  const close = () => (closePromise ??= shutdown());
+  return {
+    server,
+    store,
+    authority,
+    close,
+    backup: (path: string) => store.backup(path),
+  };
+}

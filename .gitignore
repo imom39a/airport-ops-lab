@@ -7,6 +7,10 @@ node_modules/
 __pycache__/
 .scratch/
 tmp/
+dist/
+data/
+playwright-report/
+test-results/
 # Reference screenshots remain local.
 context/source-captures/**/*.jpg
 context/source-captures/**/*.jpeg

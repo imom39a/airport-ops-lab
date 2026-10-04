@@ -4,9 +4,75 @@ An internal platform for airline operations capability demos and experiments
 with AI and agent workflows. Use this project to test employee tasks and
 operational features in a simulation before implementation in the real tools.
 
-The initial project contains anonymized source context and earlier research.
-Application implementation, technology choices, and the role of the Worldstream
-kernel remain open.
+The operational baseline is implemented in one pnpm monorepo. It includes a
+neutral employee workstation, a durable simulator, synthetic records, and shared
+staff runs. One Node service serves the built UI, API, simulator, and live events.
+One Docker container deploys the application with a persistent SQLite volume.
+Worldstream's role remains a later decision. Vercel is outside the deployment path.
+
+## Run locally
+
+Use Node 24.18.1 and pnpm 11.19.0:
+
+```sh
+nvm use
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open `http://127.0.0.1:4317`. Start a private Normal or Core recovery demo.
+The simulator starts paused. Home leads to flight and PNR search, seats,
+check-in, review holds, bags, virtual output, Gate readiness, boarding, and
+closeout. Run controls advance coherent background activity. Every visitor
+gets an isolated operation. Staff can invite another workstation to a shared run.
+
+For a single local production process:
+
+```sh
+pnpm build
+pnpm start
+```
+
+Open `http://127.0.0.1:4318`. Development uses a UI server and backend behind
+one proxy; the production application uses one process and one HTTP origin.
+The [running guide](docs/development/running-the-lab.md) covers staff access,
+configuration, Docker, health, seed, backup, and restore.
+
+## Repository structure and process
+
+| Path | Responsibility |
+| --- | --- |
+| `apps/workstation/` | React employee UI and facilitator controls |
+| `apps/service/` | Node API, run access, SQLite authority, clock, scheduler, and SSE |
+| `packages/domain/` | Pure operational rules and synthetic generation |
+| `packages/contracts/` | Shared types and runtime validation |
+| `tests/` and `scripts/` | Independent API, browser, restart, packaging, and workload verification |
+| `docs/` | Research, approved specifications, decisions, and verification evidence |
+
+These are boundaries inside one repository and one deployed application.
+The process moves from research and approved specification to vertical tickets,
+parallel module work, integration, and independent acceptance. The parent agent
+checks real API responses, SQLite records, browser behavior, and the packaged
+service before closing each ticket. Routine decisions use delegated approval.
+
+## Verified baseline
+
+The complete two-workstation Normal departure reaches 96 accepted and boarded
+passengers and 50 accepted and loaded bags. Recovery covers duplicate and
+wrong-flight scans, seat collisions, review holds, failed output/reprint, and
+gate change/delay. Add Flight uses an exact synthetic preview. Lost replies,
+ordered live recovery, reset, forced restart, export, and online backup are covered.
+
+The [verification ledger](docs/development/verification-ledger.md) records
+86 passing domain/service/client/API/system tests, eleven passing browser stories,
+container recovery, responsive and keyboard checks, and the measured lab limits.
+A fresh fidelity review found and corrected gaps in nine tickets. A later
+completion audit corrected delayed check-in retries and recovery of already
+saved blocked work. All fourteen tickets are independently revalidated. The
+[review record](docs/development/ticket-fidelity-review.md) explains each correction
+and its new proof. A public hosting destination and
+company-profile publication remain future work.
 
 ## Source context
 
@@ -37,8 +103,59 @@ These notes contain earlier proposals and research. They do not select a stack
 or approve kernel integration. Worldstream references use the source commit
 recorded in [migration provenance](context/migration.json).
 
-## Next decisions
+## Approved baseline
 
-Select the first employee task to demonstrate. Define the simulated systems,
-permitted actions, expected outcome, and failure cases. Then decide whether the
-Worldstream kernel supports those requirements.
+The [baseline specification](docs/specifications/airline-operations-baseline.md)
+defines the employee journey, operational authority, synthetic fixtures, clock,
+run access, live recovery, UI direction, acceptance, and implementation handoff.
+The user selected faithful
+workflows with a fresh neutral UI and isolated visitor demos plus a staff lab.
+The first release completes a domestic departure with core recovery cases.
+Standby accommodation and unboard/reboard follow afterward. The user delegated
+approval of the remaining recommendations on 2026-10-04.
+
+Use React/TypeScript/Vite, one portable TypeScript Node service, SQLite on a
+persistent local volume, and per-run SSE. The service owns employee and generated
+activity through the same commands. The UI direction is Operations desk,
+informed by captured screenshots and public airline software references.
+
+- [Synthetic fixture, policy, and scenario program](docs/specifications/fixtures/README.md)
+- [Local layout prototype and review guide](.scratch/airline-operations-baseline/prototypes/README.md)
+- [UI reference research](docs/research/airline-workstation-ui-references.md)
+
+- [Airline systems research](docs/research/airline-systems-ecosystem.md)
+- [Airport workflow baseline](docs/research/airport-workflow-baseline.md)
+- [Simulator and hosting options](docs/research/simulator-hosting-options.md)
+- [Domain glossary](docs/CONTEXT.md)
+- [Demo run isolation decision](docs/adr/0001-isolated-demo-runs.md)
+- [Portable persistent service decision](docs/adr/0002-portable-persistent-service.md)
+- [Single command authority decision](docs/adr/0003-single-command-authority.md)
+
+The [earlier research proposal](docs/airline-operations-demo-plan.md) preserves
+its reasoning and alternatives. The approved specification owns current
+implementation contracts. The local prototype is a throwaway UI study; the
+operational application runs from the monorepo commands above.
+
+## Local decision tracker
+
+The completed planning route lives in
+`.scratch/airline-operations-baseline/map.md`. Implementation tickets and their
+evidence live in `.scratch/airline-operations-implementation/`. Each ticket has
+one file; the adjacent board shows status and dependencies. These folders stay
+local and are excluded from Git.
+
+See [tracker conventions](docs/agents/issue-tracker.md) before claiming or
+resolving a ticket. Lasting specifications and verification live in `docs/`.
+
+## Next experiments
+
+The [SaaS tenants and data adapters specification](docs/specifications/airline-operations-saas.md)
+defines tenant/workspace scope, the simulator as a provider, connected-source
+observations, recoverable external requests, and controlled source cutovers.
+It is published as ready-for-agent in the local tracker. Implementation has not
+started; real integrations have explicit contract and access gates.
+
+Choose a concrete agent experiment against the same authorized command API.
+Standby, unboard/reboard, richer operations, and standards adapters follow the
+baseline. Worldstream's role remains a separate recorded decision. Server
+selection, public deployment, and hosted verification follow the portable build.
