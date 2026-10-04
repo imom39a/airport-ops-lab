@@ -15,6 +15,8 @@ import { Store } from "./store.js";
 import { digest, HttpError, opaque } from "./auth.js";
 export const DEMO_TENANT = "demo-tenant";
 export const DEMO_WORKSPACE = "demo-workspace";
+/** Keep the newest 1,000 committed audit mutations per tenant, in insertion order. */
+export const TENANT_AUDIT_RETENTION_LIMIT = 1000;
 export interface TenantSession {
   actor_id: string;
   staff: number;
@@ -66,6 +68,8 @@ export class Tenancy {
         DEMO_WORKSPACE,
       );
       store.run("UPDATE metadata SET value='2' WHERE key='schema'");
+      for (const tenant of store.all("SELECT id FROM tenants"))
+        this.pruneTenantHistory(tenant.id);
     });
   }
   audit(
@@ -75,14 +79,34 @@ export class Tenancy {
     action: string,
     subject: string,
   ) {
+    this.store.transaction(() => {
+      this.store.run(
+        "INSERT INTO tenant_audit VALUES(?,?,?,?,?,?,?)",
+        randomUUID(),
+        tenantId,
+        workspaceId,
+        actorId,
+        action,
+        subject,
+        this.now(),
+      );
+      this.pruneTenantHistory(tenantId);
+    });
+  }
+  /**
+   * Sweep disposable history on startup and each successful tenant mutation.
+   * Current grants and unresolved operational requests have separate lifetimes.
+   */
+  private pruneTenantHistory(tenantId: string) {
     this.store.run(
-      "INSERT INTO tenant_audit VALUES(?,?,?,?,?,?,?)",
-      randomUUID(),
+      "DELETE FROM tenant_audit WHERE tenant_id=? AND id NOT IN (SELECT id FROM tenant_audit WHERE tenant_id=? ORDER BY rowid DESC LIMIT ?)",
       tenantId,
-      workspaceId,
-      actorId,
-      action,
-      subject,
+      tenantId,
+      TENANT_AUDIT_RETENTION_LIMIT,
+    );
+    this.store.run(
+      "DELETE FROM workspace_invitations WHERE tenant_id=? AND (used=1 OR expires<=?)",
+      tenantId,
       this.now(),
     );
   }
@@ -326,16 +350,7 @@ export class Tenancy {
         "TENANT_MEMBERSHIP_REQUIRED",
         "Grant a tenant membership before workspace access.",
       );
-    this.validateScope(workspaceId, b.airlines, b.stations);
-    if (
-      !allowed(admin.airlines, b.airlines) ||
-      !allowed(admin.stations, b.stations)
-    )
-      throw new HttpError(
-        403,
-        "SCOPE_EXCEEDS_ADMINISTRATOR",
-        "Grant only airlines and stations in your administration scope.",
-      );
+    this.validateDelegatedScope(admin, b.airlines, b.stations);
     this.store.transaction(() => {
       this.writeGrant(workspaceId, b.actorId, b.role, b.airlines, b.stations);
       this.audit(
@@ -348,8 +363,12 @@ export class Tenancy {
     });
     return this.access(workspaceId, { actor_id: b.actorId, staff: 0 });
   }
-  validateScope(workspaceId: string, airlines: string[], stations: string[]) {
-    const w = this.workspace(workspaceId);
+  private validateDelegatedScope(
+    administrator: WorkspaceAccess,
+    airlines: string[],
+    stations: string[],
+  ) {
+    const w = this.workspace(administrator.id);
     if (
       !allowed(JSON.parse(w.airlines), airlines) ||
       !allowed(JSON.parse(w.stations), stations)
@@ -358,6 +377,15 @@ export class Tenancy {
         422,
         "SCOPE_EXCEEDS_WORKSPACE",
         "The grant must stay inside the workspace airline and station scope.",
+      );
+    if (
+      !allowed(administrator.airlines, airlines) ||
+      !allowed(administrator.stations, stations)
+    )
+      throw new HttpError(
+        403,
+        "SCOPE_EXCEEDS_ADMINISTRATOR",
+        "Assign only airlines and stations in your current administration scope.",
       );
   }
   writeGrant(
@@ -412,16 +440,7 @@ export class Tenancy {
   invite(workspaceId: string, s: TenantSession, input: unknown) {
     const admin = this.access(workspaceId, s, "admin"),
       b = workspaceInvitationInputSchema.parse(input);
-    this.validateScope(workspaceId, b.airlines, b.stations);
-    if (
-      !allowed(admin.airlines, b.airlines) ||
-      !allowed(admin.stations, b.stations)
-    )
-      throw new HttpError(
-        403,
-        "SCOPE_EXCEEDS_ADMINISTRATOR",
-        "Invite only airlines and stations in your administration scope.",
-      );
+    this.validateDelegatedScope(admin, b.airlines, b.stations);
     const token = opaque(),
       expires = this.now() + 900000;
     this.store.run(
@@ -460,7 +479,14 @@ export class Tenancy {
         "INVITATION_INVALID",
         "The invitation expired or was already used.",
       );
-    this.access(i.workspace_id, { actor_id: i.issuer_id, staff: 0 }, "admin");
+    const issuer = this.access(
+      i.workspace_id,
+      { actor_id: i.issuer_id, staff: 0 },
+      "admin",
+    );
+    const airlines = JSON.parse(i.airlines) as string[],
+      stations = JSON.parse(i.stations) as string[];
+    this.validateDelegatedScope(issuer, airlines, stations);
     this.store.transaction(() => {
       this.store.run(
         "UPDATE workspace_invitations SET used=1 WHERE token_hash=?",
@@ -487,8 +513,8 @@ export class Tenancy {
         i.workspace_id,
         s.actor_id,
         i.role,
-        JSON.parse(i.airlines),
-        JSON.parse(i.stations),
+        airlines,
+        stations,
       );
       this.audit(
         i.tenant_id,

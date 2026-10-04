@@ -479,3 +479,442 @@ test("workspace source panels support keyboard actions and narrow layouts", asyn
     });
   }
 });
+
+test("an open source desk replaces its authorized view after another administrator narrows its grant", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByLabel("Staff password").fill(password);
+  await page
+    .getByRole("button", { name: "Sign in to staff lab", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Create staff run", exact: true }),
+  ).toBeVisible();
+  const setup = await page.evaluate(async () => {
+    const session = await (await fetch("/api/v1/session")).json();
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch("/api/v1" + path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrfToken,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const tenant = await post("/platform/tenants", {
+      name: "Visibility airline",
+    });
+    const workspace = await post(`/platform/tenants/${tenant.id}/workspaces`, {
+      name: "Scoped source desk",
+      mode: "connected",
+      airlines: ["LAB", "ZZ"],
+      stations: ["JFK"],
+    });
+    const connection = await post(
+      `/platform/workspaces/${workspace.id}/connections`,
+      { profileId: "browser-source" },
+    );
+    await post(
+      `/platform/workspaces/${workspace.id}/connections/${connection.id}/sync`,
+      {},
+    );
+    await post(
+      `/platform/workspaces/${workspace.id}/connections/${connection.id}/activate`,
+      {},
+    );
+    const invitation = await post(
+      `/platform/workspaces/${workspace.id}/invitations`,
+      { role: "airport-agent", airlines: ["LAB"], stations: ["JFK"] },
+    );
+    return {
+      workspaceId: workspace.id,
+      connectionId: connection.id,
+      token: invitation.token,
+    };
+  });
+  const actorContext = await browser.newContext();
+  const actor = await actorContext.newPage();
+  await actor.goto("/");
+  await actor.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await actor.getByLabel("Join workspace token").fill(setup.token);
+  await actor
+    .getByRole("button", { name: "Join workspace", exact: true })
+    .click();
+  await expect(
+    actor.getByText("Source view ready", { exact: true }),
+  ).toBeVisible();
+  await expect(actor.locator(".source-records tbody tr")).toHaveCount(1);
+  expect(
+    (
+      await page.request.post(`${providerOrigin}/control`, {
+        headers: controlHeaders,
+        data: { behavior: "pending" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await actor.getByLabel("New source gate").fill("D20");
+  await actor
+    .getByRole("button", { name: "Request gate change", exact: true })
+    .click();
+  await expect(
+    actor.getByRole("heading", { name: "Pending confirmation", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const result = await actor.request.get(
+        `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+      );
+      return (await result.json()).cursor.sequence;
+    })
+    .toBeGreaterThan(0);
+  const operationId = await actor
+    .locator('[aria-label="Original external request"] code')
+    .textContent();
+  await expect
+    .poll(
+      async () =>
+        (
+          await (
+            await actor.request.get(
+              `/api/v1/platform/workspaces/${setup.workspaceId}/operations/${operationId}`,
+            )
+          ).json()
+        ).status,
+    )
+    .toBe("externallyaccepted");
+  // Observe two real ingestion pause changes so the old view is deterministically ahead of its replacement.
+  for (const ingestionPaused of [true, false]) {
+    await page.evaluate(
+      async ({ workspaceId, connectionId, ingestionPaused }) => {
+        const session = await (await fetch("/api/v1/session")).json();
+        const response = await fetch(
+          `/api/v1/platform/workspaces/${workspaceId}/connections/${connectionId}/pause`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": session.csrfToken,
+            },
+            body: JSON.stringify({ ingestionPaused }),
+          },
+        );
+        if (!response.ok) throw new Error(await response.text());
+      },
+      {
+        workspaceId: setup.workspaceId,
+        connectionId: setup.connectionId,
+        ingestionPaused,
+      },
+    );
+    expect(
+      (
+        await actor.request.get(
+          `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+        )
+      ).ok(),
+    ).toBeTruthy();
+  }
+  const previous = await (
+    await actor.request.get(
+      `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+    )
+  ).json();
+  const session = await (await actor.request.get("/api/v1/session")).json();
+  // Reissuing the same grant changes the authorized view without remounting the same-role/scope panel.
+  await page.evaluate(
+    async ({ workspaceId, actorId }) => {
+      const session = await (await fetch("/api/v1/session")).json();
+      const response = await fetch(
+        `/api/v1/platform/workspaces/${workspaceId}/grants`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": session.csrfToken,
+          },
+          body: JSON.stringify({
+            actorId,
+            role: "airport-agent",
+            airlines: ["LAB"],
+            stations: ["JFK"],
+          }),
+        },
+      );
+      if (!response.ok) throw new Error(await response.text());
+    },
+    { workspaceId: setup.workspaceId, actorId: session.actorId },
+  );
+  const renewed = await (
+    await actor.request.get(
+      `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+    )
+  ).json();
+  expect(renewed.cursor.viewId).not.toBe(previous.cursor.viewId);
+  expect(renewed.cursor.sequence).toBe(0);
+  const provider = await (
+    await page.request.get(`${providerOrigin}/inspection`, {
+      headers: controlHeaders,
+    })
+  ).json();
+  const flight = provider.records.find(
+    (record: { kind: string }) => record.kind === "flightLeg",
+  );
+  const nextGate = flight.data.gate === "D21" ? "D22" : "D21";
+  expect(
+    (
+      await page.request.post(`${providerOrigin}/control`, {
+        headers: controlHeaders,
+        data: {
+          record: {
+            ...flight,
+            revision: flight.revision + 1,
+            observedAt: "2026-10-04T12:00:00.000Z",
+            data: { ...flight.data, gate: nextGate },
+          },
+        },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await page.evaluate(
+    async ({ workspaceId, connectionId }) => {
+      const session = await (await fetch("/api/v1/session")).json();
+      const response = await fetch(
+        `/api/v1/platform/workspaces/${workspaceId}/connections/${connectionId}/sync`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": session.csrfToken,
+          },
+          body: "{}",
+        },
+      );
+      if (!response.ok) throw new Error(await response.text());
+    },
+    { workspaceId: setup.workspaceId, connectionId: setup.connectionId },
+  );
+  const updated = await (
+    await actor.request.get(
+      `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+    )
+  ).json();
+  expect(updated.cursor.sequence).toBeLessThan(previous.cursor.sequence);
+  await expect(actor.locator(".source-records tbody")).toContainText(nextGate);
+  await expect(
+    actor.locator('[aria-label="Original external request"] code'),
+  ).toHaveText(operationId!);
+  await page.evaluate(
+    async ({ workspaceId, actorId }) => {
+      const session = await (await fetch("/api/v1/session")).json();
+      const response = await fetch(
+        `/api/v1/platform/workspaces/${workspaceId}/grants`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": session.csrfToken,
+          },
+          body: JSON.stringify({
+            actorId,
+            role: "observer",
+            airlines: ["ZZ"],
+            stations: ["JFK"],
+          }),
+        },
+      );
+      if (!response.ok) throw new Error(await response.text());
+    },
+    { workspaceId: setup.workspaceId, actorId: session.actorId },
+  );
+  const replacement = await (
+    await actor.request.get(
+      `/api/v1/platform/workspaces/${setup.workspaceId}/snapshot`,
+    )
+  ).json();
+  expect(replacement.cursor.viewId).not.toBe(previous.cursor.viewId);
+  expect(replacement.cursor.sequence).toBe(0);
+  expect(replacement.records).toEqual([]);
+  await expect(actor.locator(".context-detail")).toContainText("observer");
+  await expect(actor.locator(".context-detail")).toContainText("ZZ");
+  await expect(actor.locator(".source-records tbody tr")).toHaveCount(0);
+  await expect(
+    actor.locator('[aria-label="Original external request"]'),
+  ).toHaveCount(0);
+  await expect(
+    actor.getByRole("button", { name: "Request gate change", exact: true }),
+  ).toBeDisabled();
+  expect(
+    await actor.evaluate(
+      ({ actorId, workspaceId }) =>
+        sessionStorage.getItem(
+          `airline-source-request-v1:${actorId}:${workspaceId}`,
+        ),
+      { actorId: session.actorId, workspaceId: setup.workspaceId },
+    ),
+  ).toBeNull();
+  await actorContext.close();
+  expect(
+    (
+      await page.request.post(`${providerOrigin}/control`, {
+        headers: controlHeaders,
+        data: { behavior: "normal" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+});
+
+test("a source administrator recovers another closed workstation original result before cutover", async ({
+  page,
+  browser,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByLabel("Staff password").fill(password);
+  await page
+    .getByRole("button", { name: "Sign in to staff lab", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Create staff run", exact: true }),
+  ).toBeVisible();
+  const setup = await page.evaluate(async () => {
+    const session = await (await fetch("/api/v1/session")).json();
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch("/api/v1" + path, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrfToken,
+        },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const tenant = await post("/platform/tenants", {
+      name: "Reconciliation airline",
+    });
+    const workspace = await post(`/platform/tenants/${tenant.id}/workspaces`, {
+      name: "Recover original source",
+      mode: "connected",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    });
+    const path = `/platform/workspaces/${workspace.id}`;
+    const original = await post(`${path}/connections`, {
+      profileId: "browser-source",
+    });
+    await post(`${path}/connections/${original.id}/sync`, {});
+    await post(`${path}/connections/${original.id}/activate`, {});
+    const replacement = await post(`${path}/connections`, {
+      profileId: "browser-source",
+    });
+    await post(`${path}/connections/${replacement.id}/sync`, {});
+    const invitation = await post(`${path}/invitations`, {
+      role: "airport-agent",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    });
+    return {
+      tenantId: tenant.id,
+      workspaceId: workspace.id,
+      token: invitation.token,
+    };
+  });
+  await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Tenant", exact: true })
+    .selectOption(setup.tenantId);
+  await expect(page.locator(".context-detail strong")).toHaveText(
+    "Recover original source",
+  );
+  const actorContext = await browser.newContext();
+  const actor = await actorContext.newPage();
+  await actor.goto("/");
+  await actor.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await actor.getByLabel("Join workspace token").fill(setup.token);
+  await actor
+    .getByRole("button", { name: "Join workspace", exact: true })
+    .click();
+  await expect(
+    actor.getByRole("button", { name: "Request gate change", exact: true }),
+  ).toBeEnabled();
+  const before = await (
+    await page.request.get(`${providerOrigin}/inspection`, {
+      headers: controlHeaders,
+    })
+  ).json();
+  expect(
+    (
+      await page.request.post(`${providerOrigin}/control`, {
+        headers: controlHeaders,
+        data: { behavior: "lose-reply" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await actor.getByLabel("New source gate").fill("E21");
+  await actor
+    .getByRole("button", { name: "Request gate change", exact: true })
+    .click();
+  await expect(
+    actor.getByRole("heading", { name: "Result unknown", exact: true }),
+  ).toBeVisible();
+  const operationId = await actor
+    .locator('[aria-label="Original external request"] code')
+    .textContent();
+  await actorContext.close();
+  await page
+    .locator(".connection-card")
+    .nth(1)
+    .getByRole("button", { name: "Activate source", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Reconcile original requests",
+  );
+  await expect(
+    page.getByRole("heading", {
+      name: "Original requests needing reconciliation",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.locator('[aria-label="Workspace original request reconciliation"]'),
+  ).toContainText(operationId!);
+  await page
+    .getByRole("button", { name: "Recover original result", exact: true })
+    .click();
+  await expect(
+    page.getByText("Original result recovered: confirmed.", { exact: true }),
+  ).toBeVisible();
+  await page
+    .locator(".connection-card")
+    .nth(1)
+    .getByRole("button", { name: "Synchronize source", exact: true })
+    .click();
+  await page
+    .locator(".connection-card")
+    .nth(1)
+    .getByRole("button", { name: "Activate source", exact: true })
+    .click();
+  await expect(page.getByText("Generation 2", { exact: true })).toBeVisible();
+  const after = await (
+    await page.request.get(`${providerOrigin}/inspection`, {
+      headers: controlHeaders,
+    })
+  ).json();
+  expect(after.effects.length - before.effects.length).toBe(1);
+  expect(after.effects.at(-1).gate).toBe("E21");
+  expect(
+    (
+      await page.request.post(`${providerOrigin}/control`, {
+        headers: controlHeaders,
+        data: { behavior: "normal" },
+      })
+    ).ok(),
+  ).toBeTruthy();
+});

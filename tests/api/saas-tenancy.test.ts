@@ -566,76 +566,261 @@ test("a customer facilitator can start and reset a scoped demo without the platf
   );
 });
 
-test("a baseline database migrates existing runs, invitations, and receipts into the public demo workspace", async (t) => {
+test("a baseline database preserves existing receipts, workstations, grants, and identities across repeated tenancy migration", async (t) => {
   const { Store } = await import("../../apps/service/src/store.js");
   const { Authority } = await import("../../apps/service/src/authority.js");
   const { opaque, digest } = await import("../../apps/service/src/auth.js");
   const { createService } = await import("../../apps/service/src/service.js");
+  const { parseCommand } = await import("@airline/contracts");
+  const { randomUUID } = await import("node:crypto");
   const { LabClient, testOrigin } = await import("./helpers.js");
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = await mkdtemp(join(tmpdir(), "legacy-tenant-migration-")),
     databasePath = join(dir, "baseline.sqlite");
+  let service: Awaited<ReturnType<typeof createService>> | undefined;
+  t.after(async () => {
+    await service?.close();
+    await rm(dir, { recursive: true, force: true });
+  });
   const store = new Store(databasePath),
     authority = new Authority(store),
     token = opaque(),
     actorId = "baseline-actor",
     csrf = opaque();
-  // Prepare the previous public storage contract. Assertions below use HTTP only.
+  // Prepare the previous public storage contract before Tenancy exists.
   store.run(
     "INSERT INTO sessions VALUES(?,?,?,?,?,?)",
-    digest(token),
-    actorId,
-    csrf,
-    1,
-    Date.now(),
-    Date.now() + 86400000,
+    digest(token), actorId, csrf, 1, Date.now(), Date.now() + 86400000,
   );
   const baseline = authority.create("normal", "staff", actorId),
     invitationToken = opaque();
   store.run(
     "INSERT INTO invitations VALUES(?,?,?,?,0)",
-    digest(invitationToken),
-    baseline.runId,
-    "observer",
-    Date.now() + 900000,
+    digest(invitationToken), baseline.runId, "observer", Date.now() + 900000,
   );
+  const workstation = {
+    id: randomUUID(), mode: "lobby" as const, station: "JFK",
+    deviceIds: baseline.state.devices.filter(device => device.type !== "reader").map(device => device.id),
+  };
+  baseline.state.workstations.push(workstation);
+  store.transaction(() => {
+    store.run(
+      "INSERT INTO workstations(id,run_id,actor_id,mode,reader_id) VALUES(?,?,?,?,?)",
+      workstation.id, baseline.runId, actorId, "lobby", null,
+    );
+    authority.save(
+      baseline.runId, baseline.state, baseline.clock, authority.pending(baseline.runId),
+      "workstation.registered", randomUUID(),
+      { updates: [{ collection: "workstations", entity: workstation }], tombstones: [] },
+    );
+  });
+  const passengerLeg = baseline.state.passengerLegs.find(leg => leg.id === "pax-001-leg-102")!,
+    targetSeat = baseline.state.seats.find(seat => seat.flightLegId === passengerLeg.flightLegId && seat.label === "20A")!;
+  const oldCommand = parseCommand({
+    operationId: randomUUID(), command: "assignSeat", workstationId: workstation.id,
+    expected: { passengerLegRevision: passengerLeg.revision, targetSeatRevision: targetSeat.revision },
+    payload: { passengerLegId: passengerLeg.id, seat: "20A" },
+  });
+  const oldReceipt = authority.operational(baseline.runId, actorId, "facilitator", oldCommand),
+    oldReceiptBytes = JSON.stringify(oldReceipt);
   store.close();
-  const service = await createService({ databasePath, origin: testOrigin });
-  service.server.listen(0, "127.0.0.1");
-  await once(service.server, "listening");
-  t.after(async () => {
-    await service.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-  const address = service.server.address() as { port: number },
-    client = await LabClient.create(`http://127.0.0.1:${address.port}`);
-  client.cookie = `ops_session=${token}`;
-  client.csrf = csrf;
-  client.runId = baseline.runId;
-  const migrated = await client.snapshot();
-  assert.equal(migrated.runId, baseline.runId);
-  assert.deepEqual(migrated.state.passengers, baseline.state.passengers);
-  assert.equal(
-    (await client.request(`/runs/${baseline.runId}/context`)).body.workspaceId,
-    "demo-workspace",
-  );
+
+  async function reopen(cookie: string, csrfToken: string) {
+    service = await createService({ databasePath, origin: testOrigin });
+    service.server.listen(0, "127.0.0.1");
+    await once(service.server, "listening");
+    const address = service.server.address() as { port: number },
+      client = await LabClient.create(`http://127.0.0.1:${address.port}`);
+    client.cookie = cookie; client.csrf = csrfToken;
+    client.runId = baseline.runId; client.workstationId = workstation.id;
+    return client;
+  }
+  async function verifyPreserved(client: Awaited<ReturnType<typeof LabClient.create>>) {
+    const receiptResponse = await fetch(`${client.base}/api/v1/runs/${baseline.runId}/operations/${oldCommand.operationId}`, {
+      headers: { Cookie: client.cookie },
+    });
+    assert.equal(receiptResponse.status, 200);
+    const receiptBytes = await receiptResponse.text();
+    assert.equal(receiptBytes, oldReceiptBytes);
+    assert.equal(JSON.parse(receiptBytes).outcome.status, "committed");
+    const migrated = await client.snapshot();
+    assert.equal(migrated.runId, baseline.runId);
+    assert.deepEqual(migrated.state.passengers, baseline.state.passengers);
+    assert.equal(migrated.state.passengerLegs.find(leg => leg.id === "pax-001-leg-102")!.seat, "20A");
+    assert.deepEqual(migrated.state.workstations.find(ws => ws.id === workstation.id), workstation);
+    const context = await client.request(`/runs/${baseline.runId}/context`);
+    assert.equal(context.body.workspaceId, "demo-workspace");
+    assert.equal(context.body.tenantId, "demo-tenant");
+    const session = await client.request("/session");
+    assert.equal(session.body.actorId, actorId);
+    assert.deepEqual(session.body.memberships, [{ runId: baseline.runId, role: "facilitator" }]);
+    assert.deepEqual(session.body.workstations, [{ workstationId: workstation.id, runId: baseline.runId, mode: "lobby", readerId: null }]);
+    const retry = await client.request(`/runs/${baseline.runId}/commands`, oldCommand);
+    assert.equal(retry.status, 200);
+    assert.deepEqual(retry.body, oldReceipt);
+    const history = await client.request(`/runs/${baseline.runId}/history`);
+    const seatEntries = history.body.entries.filter((entry: any) => entry.operationId === oldCommand.operationId);
+    assert.equal(seatEntries.length, 1);
+    assert.equal(seatEntries[0].command, "assignSeat");
+    assert.equal(seatEntries[0].actorId, actorId);
+    assert.equal(seatEntries[0].workstationId, workstation.id);
+    assert.ok(seatEntries[0].facts.some((fact: any) => fact.value === "20A"));
+  }
+  const client = await reopen(`ops_session=${token}`, csrf);
+  await verifyPreserved(client);
   const participant = await LabClient.create(client.base);
-  const joined = await participant.request("/invitations/redeem", {
-    token: invitationToken,
-  });
+  const joined = await participant.request("/invitations/redeem", { token: invitationToken });
   assert.equal(joined.status, 200);
   assert.equal(joined.body.runId, baseline.runId);
-  await client.register();
-  const receipt = await client.command("pause");
-  assert.equal(receipt.status, 200);
-  assert.deepEqual(
-    (
-      await client.request(
-        `/runs/${baseline.runId}/operations/${receipt.body.operationId}`,
-      )
-    ).body,
-    receipt.body,
-  );
+  assert.equal(joined.body.role, "observer");
+  const participantActorId = (await participant.request("/session")).body.actorId;
+  await service!.close();
+
+  const secondClient = await reopen(client.cookie, client.csrf);
+  await verifyPreserved(secondClient);
+  const secondParticipant = await LabClient.create(secondClient.base);
+  secondParticipant.cookie = participant.cookie; secondParticipant.csrf = participant.csrf;
+  const observerSession = await secondParticipant.request("/session");
+  assert.equal(observerSession.body.actorId, participantActorId);
+  assert.deepEqual(observerSession.body.memberships, [{ runId: baseline.runId, role: "observer" }]);
+  assert.equal((await secondParticipant.request(`/runs/${baseline.runId}/snapshot`)).status, 200);
+});
+
+test("invitation redemption uses the issuer's current station scope before granting access or consuming the token", async (t) => {
+  const lab = await harness();
+  t.after(() => lab.dispose());
+  const owner = await lab.client();
+  await owner.staff();
+  const tenant = await owner.request("/platform/tenants", { name: "Scoped administration" });
+  const workspace = await owner.request(`/platform/tenants/${tenant.body.id}/workspaces`, {
+    name: "Two-station desk", mode: "demo", airlines: ["LAB"], stations: ["JFK", "LAX"],
+  });
+  const prefix = `/platform/workspaces/${workspace.body.id}`;
+  const administrator = await lab.client();
+  const administratorId = (await administrator.request("/session")).body.actorId;
+  assert.equal((await owner.request(`/platform/tenants/${tenant.body.id}/memberships`, {
+    actorId: administratorId, role: "member",
+  })).status, 201);
+  const administratorGrant = { actorId: administratorId, role: "administrator", airlines: ["LAB"], stations: ["JFK", "LAX"] };
+  assert.equal((await owner.request(`${prefix}/grants`, administratorGrant)).status, 201);
+  const invitation = await administrator.request(`${prefix}/invitations`, {
+    role: "airport-agent", airlines: ["LAB"], stations: ["LAX"],
+  });
+  assert.equal(invitation.status, 201);
+  assert.equal((await owner.request(`${prefix}/grants`, {
+    ...administratorGrant, stations: ["JFK"],
+  })).status, 201);
+
+  const newcomer = await lab.client();
+  const newcomerId = (await newcomer.request("/session")).body.actorId;
+  const denied = await newcomer.request("/platform/invitations/redeem", { token: invitation.body.token });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error.code, "SCOPE_EXCEEDS_ADMINISTRATOR");
+  assert.equal((await newcomer.request(prefix)).status, 403);
+  assert.equal((await newcomer.request("/platform/context")).body.workspaces.some((w: any) => w.id === workspace.body.id), false);
+  assert.equal((await owner.request(`${prefix}/grants`)).body.grants.some((g: any) => g.actorId === newcomerId), false);
+
+  const narrowInvitation = await administrator.request(`${prefix}/invitations`, {
+    role: "observer", airlines: ["LAB"], stations: ["JFK"],
+  });
+  assert.equal(narrowInvitation.status, 201);
+  const observer = await lab.client();
+  assert.equal((await observer.request("/platform/invitations/redeem", { token: narrowInvitation.body.token })).status, 200);
+  assert.deepEqual((await observer.request(prefix)).body.stations, ["JFK"]);
+
+  assert.equal((await owner.request(`${prefix}/grants`, administratorGrant)).status, 201);
+  assert.equal((await newcomer.request("/platform/invitations/redeem", { token: invitation.body.token })).status, 200);
+  const restored = await newcomer.request(prefix);
+  assert.equal(restored.body.role, "airport-agent");
+  assert.deepEqual(restored.body.stations, ["LAX"]);
+});
+
+test("tenant audit retains the newest thousand mutations per tenant without deleting current memberships or grants", async (t) => {
+  const lab = await harness();
+  t.after(() => lab.dispose());
+  const owner = await lab.client();
+  await owner.staff();
+  const tenant = (await owner.request("/platform/tenants", { name: "Bounded audit" })).body;
+  const otherTenant = (await owner.request("/platform/tenants", { name: "Independent audit" })).body;
+  const workspace = (await owner.request(`/platform/tenants/${tenant.id}/workspaces`, {
+    name: "Audited desk", mode: "demo", airlines: ["LAB"], stations: ["JFK"],
+  })).body;
+  const participant = await lab.client();
+  const actorId = (await participant.request("/session")).body.actorId;
+  assert.equal((await owner.request(`/platform/tenants/${tenant.id}/memberships`, { actorId, role: "member" })).status, 201);
+  for (let mutation = 0; mutation < 1002; mutation++) {
+    assert.equal((await owner.request(`/platform/workspaces/${workspace.id}/grants`, {
+      actorId, role: "airport-agent", airlines: ["LAB"], stations: ["JFK"],
+    })).status, 201);
+  }
+  // Independent durable-store inspection proves physical retention, rather than a capped HTTP page.
+  const { DatabaseSync } = await import("node:sqlite");
+  const database = new DatabaseSync(lab.databasePath, { readOnly: true });
+  try {
+    const count = (tenantId: string) => (database.prepare("SELECT count(*) AS count FROM tenant_audit WHERE tenant_id=?").get(tenantId) as { count: number }).count;
+    assert.equal(count(tenant.id), 1000);
+    assert.equal(count(otherTenant.id), 1);
+  } finally { database.close(); }
+  const audit = await owner.request(`/platform/tenants/${tenant.id}/audit`);
+  assert.equal(audit.status, 200);
+  assert.equal(audit.body.entries.length, 100);
+  assert.ok(audit.body.entries.every((entry: any) => entry.action === "workspace.granted" && entry.subject === actorId && entry.workspaceId === workspace.id));
+  assert.equal((await participant.request(`/platform/workspaces/${workspace.id}`)).body.role, "airport-agent");
+  assert.ok((await owner.request(`/platform/tenants/${tenant.id}/memberships`)).body.memberships.some((member: any) => member.actorId === actorId && !member.revoked));
+  assert.equal((await participant.request(`/platform/tenants/${tenant.id}/audit`)).status, 403);
+});
+
+test("invitation cleanup removes used and expired delivery records while retaining valid invitations and granted access", async (t) => {
+  let wall = Date.now();
+  const lab = await harness({ now: () => wall, schedulerIntervalMs: 100000 });
+  let restarted: { close: () => Promise<void> } | undefined;
+  t.after(async () => { await restarted?.close(); await lab.dispose(); });
+  const owner = await lab.client();
+  await owner.staff();
+  const tenant = (await owner.request("/platform/tenants", { name: "Invitation retention" })).body;
+  const workspace = (await owner.request(`/platform/tenants/${tenant.id}/workspaces`, {
+    name: "Invitation desk", mode: "demo", airlines: ["LAB"], stations: ["JFK"],
+  })).body;
+  const prefix = `/platform/workspaces/${workspace.id}`;
+  const invite = () => owner.request(`${prefix}/invitations`, { role: "observer", airlines: ["LAB"], stations: ["JFK"] });
+  const used = await invite();
+  const participant = await lab.client();
+  assert.equal((await participant.request("/platform/invitations/redeem", { token: used.body.token })).status, 200);
+  const { DatabaseSync } = await import("node:sqlite");
+  const invitationCount = () => {
+    const database = new DatabaseSync(lab.databasePath, { readOnly: true });
+    try { return (database.prepare("SELECT count(*) AS count FROM workspace_invitations WHERE tenant_id=?").get(tenant.id) as { count: number }).count; }
+    finally { database.close(); }
+  };
+  assert.equal(invitationCount(), 0, "Redeemed delivery records do not need retention once the durable grant exists.");
+  assert.equal((await participant.request("/platform/invitations/redeem", { token: used.body.token })).status, 422);
+  const expired = await invite();
+  wall += 900001;
+  const valid = await invite();
+  assert.equal(invitationCount(), 1, "A new tenant mutation removes expired invitations while retaining valid unused ones.");
+  const newcomer = await lab.client();
+  assert.equal((await newcomer.request("/platform/invitations/redeem", { token: expired.body.token })).status, 422);
+  assert.equal((await participant.request(prefix)).body.role, "observer");
+  assert.equal((await newcomer.request("/platform/invitations/redeem", { token: valid.body.token })).status, 200);
+  assert.equal(invitationCount(), 0);
+  assert.equal((await newcomer.request(prefix)).body.role, "observer");
+
+  const expiresDuringDowntime = await invite();
+  assert.equal(invitationCount(), 1);
+  await lab.close();
+  wall += 900001;
+  const { createService } = await import("../../apps/service/src/service.js");
+  const { LabClient, testOrigin } = await import("./helpers.js");
+  const service = await createService({ databasePath: lab.databasePath, origin: testOrigin, now: () => wall });
+  restarted = service;
+  service.server.listen(0, "127.0.0.1");
+  await once(service.server, "listening");
+  assert.equal(invitationCount(), 0, "Startup removes invitations that expired while the service was stopped.");
+  const address = service.server.address() as { port: number };
+  const restored = await LabClient.create(`http://127.0.0.1:${address.port}`);
+  restored.cookie = participant.cookie; restored.csrf = participant.csrf;
+  assert.equal((await restored.request(prefix)).body.role, "observer");
+  assert.equal((await restored.request("/platform/invitations/redeem", { token: expiresDuringDowntime.body.token })).status, 422);
 });

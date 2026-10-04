@@ -31,6 +31,16 @@ export type SourceSnapshot = {
   ingestionPaused: boolean;
   dispatchPaused: boolean;
 };
+export type SourceStatus = Pick<
+  SourceSnapshot,
+  | "workspaceId"
+  | "generation"
+  | "connectionId"
+  | "ready"
+  | "sourceHealth"
+  | "ingestionPaused"
+  | "dispatchPaused"
+> & { viewId: string };
 export type SourceConnection = {
   id: string;
   profileId: string;
@@ -68,6 +78,8 @@ export type SourceCatalog = {
 };
 export type PendingSource = {
   workspaceId: string;
+  viewId?: string;
+  scope?: { airline: string; station: string };
   envelope: SourceEnvelope;
   receipt?: SourceReceipt;
 };

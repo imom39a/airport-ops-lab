@@ -79,12 +79,22 @@ const out = (res: ServerResponse, status: number, value: unknown) => {
 function fail(status: number, code: string, message: string): never {
   throw new HttpError(status, code, message);
 }
+export const CONTROLLED_LAB_SOURCE_LIMITS = Object.freeze({
+  maxRequestsPerTenantMinute: 240,
+  maxConcurrentRequestsPerTenant: 4,
+  maxResponseBytes: 2_000_000,
+  maxRecordsPerClass: 10000,
+  retainedAuditEntries: 1000,
+  retainedQuarantineEntries: 100,
+  unresolvedOperationsPerPage: 100,
+});
 const hash = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 32);
 export class IntegrationRuntime {
   private profiles: Map<string, IntegrationProfile>;
   private now: () => number;
   private busy = new Set<string>();
+  private tenantInFlight = new Map<string,number>();
   private streams = new Set<() => void>();
   private closing = false;
   private dispatching = new Set<string>();
@@ -105,6 +115,7 @@ export class IntegrationRuntime {
       CREATE TABLE IF NOT EXISTS source_current(tenant_id TEXT NOT NULL,namespace TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,value TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(tenant_id,namespace,id));
       CREATE TABLE IF NOT EXISTS source_views(workspace_id TEXT NOT NULL,view_id TEXT NOT NULL,fingerprint TEXT NOT NULL,sequence INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(workspace_id,view_id));
       CREATE TABLE IF NOT EXISTS external_operations(tenant_id TEXT NOT NULL,operation_id TEXT NOT NULL,workspace_id TEXT NOT NULL,actor_id TEXT NOT NULL,connection_id TEXT NOT NULL,envelope TEXT NOT NULL,receipt TEXT NOT NULL,destination TEXT NOT NULL,PRIMARY KEY(tenant_id,operation_id));
+      CREATE TABLE IF NOT EXISTS source_tenant_usage_windows(tenant_id TEXT PRIMARY KEY,started INTEGER NOT NULL,count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS source_usage_windows(connection_id TEXT PRIMARY KEY,started INTEGER NOT NULL,count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS source_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,connection_id TEXT,created TEXT NOT NULL,code TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS source_quarantine(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,connection_id TEXT NOT NULL,created TEXT NOT NULL,code TEXT NOT NULL);`);
@@ -195,6 +206,10 @@ export class IntegrationRuntime {
       };
       this.track(this.sync(c, context).catch(() => {}));
     }
+  }
+  private tenantUsage(tenantId:string) {
+    const window=this.store.get("SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?",tenantId);
+    return {requestsThisMinute:window&&this.now()-window.started<60000?window.count:0,inFlight:this.tenantInFlight.get(tenantId)??0};
   }
   private instant() {
     return new Date(this.now()).toISOString();
@@ -314,6 +329,20 @@ export class IntegrationRuntime {
         : { started: this.now(), count: 0 };
     if (bounds.count >= (p.maxRequestsPerMinute ?? 60))
       fail(429, "SOURCE_USAGE_LIMIT", "The source request limit was reached.");
+    const tenantWindow = this.store.get(
+      "SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?", c.tenantId,
+    );
+    const tenantBounds = tenantWindow && this.now()-tenantWindow.started<60000
+      ? tenantWindow : {started:this.now(),count:0};
+    if (tenantBounds.count >= CONTROLLED_LAB_SOURCE_LIMITS.maxRequestsPerTenantMinute)
+      fail(429,"SOURCE_TENANT_USAGE_LIMIT","The tenant source request limit was reached.");
+    if ((this.tenantInFlight.get(c.tenantId) ?? 0) >= CONTROLLED_LAB_SOURCE_LIMITS.maxConcurrentRequestsPerTenant)
+      fail(429,"SOURCE_TENANT_BUSY","The tenant already has its allowed source requests in flight.");
+    tenantBounds.count++;
+    this.store.run(
+      "INSERT INTO source_tenant_usage_windows VALUES(?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET started=excluded.started,count=excluded.count",
+      c.tenantId,tenantBounds.started,tenantBounds.count,
+    );
     bounds.count++;
     this.store.run(
       "INSERT INTO source_usage_windows VALUES(?,?,?) ON CONFLICT(connection_id) DO UPDATE SET started=excluded.started,count=excluded.count",
@@ -329,6 +358,7 @@ export class IntegrationRuntime {
       c.id,
     );
     this.busy.add(c.id);
+    this.tenantInFlight.set(c.tenantId,(this.tenantInFlight.get(c.tenantId)??0)+1);
     try {
       const secret = p.secrets[secretRefOverride ?? c.secretRef];
       if (!secret)
@@ -347,20 +377,30 @@ export class IntegrationRuntime {
           ...init.headers,
         },
       });
-      if (!response.ok)
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
         fail(
           502,
           response.status === 401 ? "SOURCE_AUTH_FAILED" : "SOURCE_HTTP_FAILED",
           "The approved provider request failed.",
         );
-      const text = await response.text();
-      if (text.length > 2_000_000)
-        fail(
-          502,
-          "SOURCE_RESPONSE_LIMIT",
-          "The provider response exceeds the record limit.",
-        );
-      return JSON.parse(text);
+      }
+      const reader=response.body?.getReader();
+      if(!reader)fail(502,"SOURCE_UNAVAILABLE","The approved provider reply has no body.");
+      const chunks:Uint8Array[]=[];let bytes=0;
+      try {
+        while(true) {
+          const chunk=await reader.read();
+          if(chunk.done)break;
+          bytes+=chunk.value.byteLength;
+          if(bytes>CONTROLLED_LAB_SOURCE_LIMITS.maxResponseBytes) {
+            await reader.cancel().catch(() => {});
+            fail(502,"SOURCE_RESPONSE_LIMIT","The provider reply exceeds its byte limit.");
+          }
+          chunks.push(chunk.value);
+        }
+      } finally {reader.releaseLock();}
+      return JSON.parse(Buffer.concat(chunks,bytes).toString("utf8"));
     } catch (error) {
       c.usage.failures++;
       c.health = {
@@ -380,6 +420,8 @@ export class IntegrationRuntime {
           );
     } finally {
       this.busy.delete(c.id);
+      const remaining=(this.tenantInFlight.get(c.tenantId)??1)-1;
+      if(remaining)this.tenantInFlight.set(c.tenantId,remaining);else this.tenantInFlight.delete(c.tenantId);
     }
   }
   async handle(
@@ -500,6 +542,10 @@ export class IntegrationRuntime {
       this.stream(req, res, ctx);
       return true;
     }
+    if (route === "operations" && req.method === "GET") {
+      out(res, 200, { operations: this.unresolvedOperations(ctx) });
+      return true;
+    }
     const parts = route.split("/");
     if (parts[0] === "connections" && parts[1]) {
       const c = this.scoped(ctx, parts[1]);
@@ -617,6 +663,9 @@ export class IntegrationRuntime {
       this.admin(ctx);
       out(res, 200, {
         workspaceId: ctx.workspaceId,
+        limits: CONTROLLED_LAB_SOURCE_LIMITS,
+        usage: {tenant: this.tenantUsage(ctx.tenantId)},
+        operations: this.unresolvedOperations(ctx),
         source: this.getSourceContext(ctx.workspaceId),
         connections: this.store
           .all(
@@ -802,6 +851,11 @@ export class IntegrationRuntime {
     if (c.ingestionPaused)
       fail(409, "INGESTION_PAUSED", "Resume ingestion before synchronization.");
     const config = c.configurationVersion;
+    const namespaceAtStart = this.store.get(
+      "SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?",
+      c.tenantId,
+      c.namespace,
+    );
     try {
       const bootstrap = !c.checkpoint || !c.ready;
       const snapshot = bootstrap
@@ -898,6 +952,26 @@ export class IntegrationRuntime {
         ...unique.map((e) => e.record),
       ];
       this.store.transaction(() => {
+        if (c.active) {
+          const namespace = this.store.get(
+            "SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?",
+            c.tenantId,
+            c.namespace,
+          );
+          // Another active workspace may advance shared authority while this reply waits.
+          // A stale bootstrap must never delete its newer records or roll back its epoch.
+          if (
+            namespace &&
+            (namespace.epoch === changes.epoch
+              ? namespace.cursor > changes.cursor
+              : !namespaceAtStart || namespace.epoch !== namespaceAtStart.epoch)
+          )
+            fail(
+              409,
+              "SOURCE_CHECKPOINT_STALE",
+              "Another workspace advanced this source. Synchronize a fresh snapshot.",
+            );
+        }
         if (snapshot) {
           this.store.run(
             "DELETE FROM source_records WHERE connection_id=?",
@@ -983,6 +1057,7 @@ export class IntegrationRuntime {
           "SOURCE_GAP",
           "SOURCE_RECORD_LIMIT",
           "SOURCE_SEQUENCE_CONFLICT",
+          "SOURCE_CHECKPOINT_STALE",
         ].includes(error.code)
       ) {
         c.ready = false;
@@ -1207,12 +1282,24 @@ export class IntegrationRuntime {
       "X-Accel-Buffering": "no",
     });
     let last = "";
+    let lastStatus = "";
     let beat = this.now();
     let timer: ReturnType<typeof setInterval>;
     const send = () => {
       try {
         const snap = this.snapshot(ctx);
         const id = `${snap.cursor.viewId}:${snap.generation}:${snap.cursor.sequence}`;
+        const status = {
+          workspaceId: snap.workspaceId,
+          generation: snap.generation,
+          viewId: snap.cursor.viewId,
+          connectionId: snap.connectionId,
+          ready: snap.ready,
+          sourceHealth: snap.sourceHealth,
+          ingestionPaused: snap.ingestionPaused,
+          dispatchPaused: snap.dispatchPaused,
+        };
+        const statusFingerprint = canonical(status);
         if (id !== last) {
           const event = last ? "refreshed" : "snapshot";
           if (
@@ -1224,6 +1311,14 @@ export class IntegrationRuntime {
             return;
           }
           last = id;
+          lastStatus = statusFingerprint;
+        } else if (lastStatus !== statusFingerprint) {
+          // Successful empty polls refresh source health without consuming a fact cursor.
+          if (!res.write(`event: source.status\ndata: ${JSON.stringify(status)}\n\n`)) {
+            end();
+            return;
+          }
+          lastStatus = statusFingerprint;
         } else if (this.now() - beat > 15000) {
           res.write(": heartbeat\n\n");
           beat = this.now();
@@ -1255,6 +1350,20 @@ export class IntegrationRuntime {
         ctx.airlines.includes(destination.airline)) &&
       (ctx.stations.includes("*") || ctx.stations.includes(destination.station))
     );
+  }
+  private unresolvedOperations(ctx: IntegrationContext) {
+    // Oldest unresolved evidence stays discoverable even as newer receipts arrive.
+    return this.store.all(
+      `SELECT receipt,connection_id,destination FROM external_operations
+       WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?)
+       AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')
+       AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?)))
+       AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?)))
+       ORDER BY rowid ASC LIMIT 100`,
+      ctx.tenantId,ctx.workspaceId,Number(ctx.canAdmin),ctx.actorId,
+      Number(ctx.airlines.includes("*")),JSON.stringify(ctx.airlines),
+      Number(ctx.stations.includes("*")),JSON.stringify(ctx.stations),
+    ).filter(row => this.operationVisible(ctx,row)).map(row => JSON.parse(row.receipt));
   }
   private operationsFor(ctx: IntegrationContext) {
     return this.store
@@ -1330,6 +1439,8 @@ export class IntegrationRuntime {
       !record ||
       row!.deleted ||
       record.kind !== "flightLeg" ||
+      !c.airlines.includes(record.airline) ||
+      !c.stations.includes(record.station) ||
       !(ctx.airlines.includes("*") || ctx.airlines.includes(record.airline)) ||
       !(ctx.stations.includes("*") || ctx.stations.includes(record.station))
     )
@@ -1443,6 +1554,7 @@ export class IntegrationRuntime {
       this.check(ctx);
       if (
         !ctx.canOperate ||
+        !this.operationVisible(ctx, row) ||
         c.dispatchPaused ||
         !c.active ||
         c.generation !== r.generation
@@ -1465,6 +1577,7 @@ export class IntegrationRuntime {
       this.check(ctx);
       const current = this.scoped(ctx, c.id);
       if (
+        !this.operationVisible(ctx, row) ||
         current.dispatchPaused ||
         !current.active ||
         current.generation !== r.generation
@@ -1561,13 +1674,12 @@ export class IntegrationRuntime {
   private async lookup(ctx: IntegrationContext, id: string) {
     this.check(ctx);
     const row = this.store.get(
-      "SELECT * FROM external_operations WHERE tenant_id=? AND operation_id=? AND workspace_id=? AND actor_id=?",
+      "SELECT * FROM external_operations WHERE tenant_id=? AND operation_id=? AND workspace_id=?",
       ctx.tenantId,
       id,
       ctx.workspaceId,
-      ctx.actorId,
     );
-    if (!row)
+    if (!row || (row.actor_id !== ctx.actorId && !ctx.canAdmin))
       fail(
         404,
         "OPERATION_NOT_FOUND",

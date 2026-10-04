@@ -105,12 +105,31 @@ write ownership. Rollback uses the same protocol and creates another generation.
 Credential rotation selects a server-approved reference. Keep an old reference
 available while an unresolved request still needs its original route.
 
+A current scoped administrator can inspect unresolved workspace requests and
+recover their original results, including requests whose initiating participant
+has left. Recovery queries the original provider; it does not replay another
+participant's command. Unresolved requests remain durable and continue to fence
+cutover until provider evidence establishes their outcome.
+
 After restart or restoring a backup, connected dispatch starts fenced. Refresh
 the authoritative source, reconcile unresolved original operations, and resume
 dispatch explicitly. A connectivity test alone cannot establish a fresh view.
 Use the existing online backup command for the application database. Back up the
 controlled provider separately when preserving a lab presentation. Restore
 credentials through their protected configuration procedure.
+
+Tenant administration retains the newest 1,000 audit mutations per tenant.
+Startup and successful mutations remove used or expired workspace invitations.
+Source administration retains 1,000 audit entries and 100 quarantined diagnostics
+per workspace. Current and staged source records have a 10,000-record limit per
+record class. These delivery and diagnostic limits do not expire unresolved
+external requests or current grants.
+
+The controlled lab bounds each connection to one concurrent request and 60
+requests per minute by default. A profile may configure its request rate. The
+aggregate tenant bound is 240 requests per minute and four concurrent requests.
+Provider responses stop at 2,000,000 bytes. Failed polling backs off up to one
+minute. These are local lab limits, not measured airline throughput or an SLA.
 
 ## Train with imported flight facts
 
@@ -125,6 +144,20 @@ changes require a new coherent training run. All passenger actions, bags, and
 documents remain synthetic and use the existing simulator authority.
 
 ## Deploy and extend
+
+Build the UI before running the ordinary process smoke check:
+
+```sh
+pnpm build
+pnpm test:saas-production
+```
+
+This starts the actual application and ordinary provider entry points with
+temporary stores, protected synthetic configuration, and isolated ports. It
+checks the built UI, a confirmed source mutation, redaction, restart fencing,
+and retained original results. Both processes and their temporary stores are
+removed afterward. `pnpm test`, `pnpm test:e2e`, and `pnpm test:container` provide
+the broader HTTP/SSE, browser, and image acceptance.
 
 The application retains one image and one SQLite writer. The optional provider
 is a separate external-system emulator, not another required application

@@ -10,6 +10,7 @@ import type {
   SourceReceipt,
   SourceRecord,
   SourceSnapshot,
+  SourceStatus,
   Workspace,
 } from "./platform-api";
 
@@ -46,6 +47,9 @@ export function Sources({
   onStarted: () => void;
 }) {
   const path = `/platform/workspaces/${workspace.id}`;
+  const [unresolvedRequests, setUnresolvedRequests] = useState<SourceReceipt[]>(
+    [],
+  );
   const [catalog, setCatalog] = useState<SourceCatalog | null>(null);
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [profileId, setProfileId] = useState("");
@@ -67,7 +71,18 @@ export function Sources({
   const [pending, setPending] = useState<PendingSource | null>(() => {
     try {
       const saved = sessionStorage.getItem(pendingKey);
-      return saved ? (JSON.parse(saved) as PendingSource) : null;
+      const request = saved ? (JSON.parse(saved) as PendingSource) : null;
+      if (
+        request?.scope &&
+        ((!workspace.airlines.includes("*") &&
+          !workspace.airlines.includes(request.scope.airline)) ||
+          (!workspace.stations.includes("*") &&
+            !workspace.stations.includes(request.scope.station)))
+      ) {
+        sessionStorage.removeItem(pendingKey);
+        return null;
+      }
+      return request;
     } catch {
       return null;
     }
@@ -84,10 +99,28 @@ export function Sources({
       if (
         old &&
         (next.generation < old.generation ||
-          (next.generation === old.generation &&
+          (next.cursor.viewId === old.cursor.viewId &&
+            next.generation === old.generation &&
             next.cursor.sequence < old.cursor.sequence))
       )
         return;
+      if (old && next.cursor.viewId !== old.cursor.viewId) {
+        setPreview(null);
+        setGate("");
+        setSecretRef("");
+        setMessage(
+          "Workspace access changed. The workstation replaced its authorized view.",
+        );
+      }
+      const original = pendingRef.current;
+      if (
+        original &&
+        original.viewId !== next.cursor.viewId &&
+        !next.records.some((record) => record.id === original.envelope.recordId)
+      ) {
+        setPending(null);
+        sessionStorage.removeItem(pendingKey);
+      }
       if (old && next.generation !== old.generation) {
         setGate("");
         setMessage(
@@ -97,25 +130,39 @@ export function Sources({
       activeSnapshot.current = next;
       setSnapshot(next);
     },
-    [workspace.id],
+    [workspace.id, pendingKey],
   );
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
-    const [nextCatalog, nextSnapshot] = await Promise.all([
+    const [nextCatalog, nextSnapshot, nextRequests] = await Promise.all([
       admin
         ? desk.request<SourceCatalog>(`${path}/connections`)
         : Promise.resolve<SourceCatalog>({ profiles: [], connections: [] }),
       desk.request<SourceSnapshot>(`${path}/snapshot`),
+      admin
+        ? desk.request<{ operations: SourceReceipt[] }>(`${path}/operations`)
+        : Promise.resolve({ operations: [] }),
     ]);
     if (!alive.current || sequence !== loadSequence.current) return;
+    if (
+      activeSnapshot.current &&
+      activeSnapshot.current.cursor.viewId !== nextSnapshot.cursor.viewId
+    ) {
+      setSnapshot(null);
+      setPreview(null);
+      setCatalog(null);
+      await refreshContext();
+      if (!alive.current || sequence !== loadSequence.current) return;
+    }
     setCatalog(nextCatalog);
+    setUnresolvedRequests(nextRequests.operations);
     setProfileId((id) =>
       nextCatalog.profiles.some((p) => p.id === id)
         ? id
         : (nextCatalog.profiles[0]?.id ?? ""),
     );
     install(nextSnapshot);
-  }, [desk.request, path, install, admin]);
+  }, [desk.request, path, install, admin, refreshContext]);
   useEffect(() => {
     alive.current = true;
     if (workspace.mode === "demo")
@@ -125,6 +172,36 @@ export function Sources({
     let source: EventSource | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
+    let recovering = false;
+    let failures = 0;
+    const recover = () => {
+      if (stopped || recovering) return;
+      recovering = true;
+      source?.close();
+      ++loadSequence.current;
+      setSnapshot(null);
+      setCatalog(null);
+      setPreview(null);
+      setUnresolvedRequests([]);
+      setDelivery("Refreshing authorized workspace context");
+      void refreshContext()
+        .then(() => {
+          if (!stopped) return load();
+        })
+        .then(() => {
+          if (stopped) return;
+          recovering = false;
+          failures = 0;
+          connect();
+        })
+        .catch((error) => {
+          if (stopped) return;
+          recovering = false;
+          setError(error.message);
+          setDelivery("Workspace view unavailable");
+          timer = setTimeout(recover, Math.min(2000 * 2 ** failures++, 10000));
+        });
+    };
     const connect = () => {
       if (stopped) return;
       source = new EventSource(`/api/v1${path}/events`);
@@ -132,7 +209,7 @@ export function Sources({
         if (!stopped) setDelivery("Connected to workstation stream");
       };
       const update = (event: MessageEvent) => {
-        if (stopped) return;
+        if (stopped || recovering) return;
         try {
           const data = JSON.parse(event.data) as
             | SourceSnapshot
@@ -142,6 +219,14 @@ export function Sources({
                 operations?: SourceReceipt[];
               };
           const next = "workspaceId" in data ? data : data.snapshot;
+          if (
+            next &&
+            activeSnapshot.current &&
+            next.cursor.viewId !== activeSnapshot.current.cursor.viewId
+          ) {
+            recover();
+            return;
+          }
           if (next) install(next);
           if ("operations" in data && data.operations) {
             const receipt = data.operations.find(
@@ -174,20 +259,53 @@ export function Sources({
       source.addEventListener("snapshot", update as EventListener);
       source.addEventListener("refreshed", update as EventListener);
       source.addEventListener("operation", update as EventListener);
-      source.addEventListener("resync.required", () => {
-        if (!stopped) void load().catch((e) => setError(e.message));
-      });
-      source.onerror = () => {
-        source?.close();
-        if (stopped) return;
-        setDelivery("Workstation stream reconnecting");
-        timer = setTimeout(() => {
-          void load().catch((e) => {
-            if (!stopped) setError(e.message);
+      source.addEventListener("source.status", (event) => {
+        if (stopped || recovering) return;
+        try {
+          const status = JSON.parse(
+            (event as MessageEvent).data,
+          ) as SourceStatus;
+          const current = activeSnapshot.current;
+          if (
+            !current ||
+            status.workspaceId !== workspace.id ||
+            status.generation !== current.generation ||
+            status.viewId !== current.cursor.viewId
+          ) {
+            recover();
+            return;
+          }
+          install({
+            ...current,
+            ready: status.ready,
+            sourceHealth: status.sourceHealth,
+            ingestionPaused: status.ingestionPaused,
+            dispatchPaused: status.dispatchPaused,
           });
-          connect();
-        }, 2000);
-      };
+          setCatalog((catalog) =>
+            catalog
+              ? {
+                  ...catalog,
+                  connections: catalog.connections.map((connection) =>
+                    connection.id === status.connectionId
+                      ? {
+                          ...connection,
+                          ready: status.ready,
+                          health: status.sourceHealth,
+                          ingestionPaused: status.ingestionPaused,
+                          dispatchPaused: status.dispatchPaused,
+                        }
+                      : connection,
+                  ),
+                }
+              : catalog,
+          );
+        } catch {
+          recover();
+        }
+      });
+      source.addEventListener("resync.required", recover);
+      source.onerror = recover;
     };
     void load()
       .then(connect)
@@ -203,7 +321,7 @@ export function Sources({
       source?.close();
       if (timer) clearTimeout(timer);
     };
-  }, [load, path, install, workspace.mode]);
+  }, [load, path, install, workspace.mode, workspace.id, refreshContext]);
   useEffect(() => {
     if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     else sessionStorage.removeItem(pendingKey);
@@ -350,7 +468,12 @@ export function Sources({
         expectedRevision: record.provenance.sourceRevision,
         payload: { gate },
       };
-      const request: PendingSource = { workspaceId: workspace.id, envelope };
+      const request: PendingSource = {
+        workspaceId: workspace.id,
+        viewId: snapshot.cursor.viewId,
+        scope: { airline: record.airline, station: record.station },
+        envelope,
+      };
       setPending(request);
       sessionStorage.setItem(pendingKey, JSON.stringify(request));
       try {
@@ -624,6 +747,71 @@ export function Sources({
           )}
         </section>
       )}
+      {admin && (
+        <section
+          className="sheet platform-section"
+          aria-label="Workspace original request reconciliation"
+        >
+          <div className="sheet-heading">
+            <h2>Original requests needing reconciliation</h2>
+            <button disabled={busy} onClick={() => action(load)}>
+              Refresh original requests
+            </button>
+          </div>
+          <div className="platform-form">
+            <p className="subtle">
+              Inspect original source results for authorized requests in this
+              workspace. Recovery keeps the original destination and identity.
+            </p>
+            {unresolvedRequests.length === 0 ? (
+              <p>
+                No unresolved requests in your current administration scope.
+              </p>
+            ) : (
+              unresolvedRequests.map((receipt) => (
+                <div key={receipt.operationId}>
+                  <strong>{outcome(receipt.status)}</strong>
+                  <code>{receipt.operationId}</code>
+                  <p>
+                    {receipt.command} · original generation {receipt.generation}{" "}
+                    · connection {receipt.connectionId}
+                  </p>
+                  <small>
+                    {receipt.message ??
+                      "The source result needs reconciliation before ownership can transfer."}
+                  </small>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      action(async () => {
+                        const original = await desk.request<SourceReceipt>(
+                          `${path}/operations/${receipt.operationId}`,
+                        );
+                        if (!alive.current) return;
+                        if (
+                          pendingRef.current?.envelope.operationId ===
+                          original.operationId
+                        )
+                          setPending((current) =>
+                            current
+                              ? { ...current, receipt: original }
+                              : current,
+                          );
+                        await load();
+                        setMessage(
+                          `Original result recovered: ${original.status}.`,
+                        );
+                      })
+                    }
+                  >
+                    Recover original result
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      )}
       <section className="sheet platform-section">
         <div className="sheet-heading">
           <h2>Current source observations</h2>
@@ -670,7 +858,7 @@ export function Sources({
           </div>
         </section>
       )}
-      {pending && (
+      {pending && snapshot && (
         <section
           className="sheet platform-section"
           aria-label="Original external request"
