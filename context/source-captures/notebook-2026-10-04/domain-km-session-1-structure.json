@@ -1,0 +1,138 @@
+{
+  "images": [
+    {
+      "alt": "Seat Allocation in a Typical Flight \n4% \n4% \n9% \nEconomy \nBusiness Class \nFirst Class \nn \nPremium Economy \n84% ",
+      "rect": {
+        "height": 288,
+        "width": 416,
+        "x": 583,
+        "y": 2149.953125
+      }
+    },
+    {
+      "alt": "Passenger Books on Example Airline.com \nExample Airline's IT System Creates PNR \nFlight Segment 2 Partner \nOperates \nBeal-Time Data Syrié \nFlight Segment 1: Example Airline \nOperates \n*age \nPartner Airline IT System \nPassenger Notification ",
+      "rect": {
+        "height": 384,
+        "width": 480,
+        "x": 547,
+        "y": 2935.984375
+      }
+    },
+    {
+      "alt": "Revenue Management System \nDynamic Pricing \nCustomer Segmentation \nBranded Fare Tiers \nFeatures and Add-Ons \nFinal Fare for Each Tier \nLoyalty Program Integration ",
+      "rect": {
+        "height": 312,
+        "width": 480,
+        "x": 547,
+        "y": 6871.203125
+      }
+    },
+    {
+      "alt": "Limited Seat Access \nBooking \nFare Class \nStandard Seat Access \nPaid Seat Options \nG)yalty Program Status \nPreferred Seats Available \nPriority Seat Access ",
+      "rect": {
+        "height": 366,
+        "width": 480,
+        "x": 475,
+        "y": 7286.6875
+      }
+    }
+  ],
+  "tables": [
+    [
+      [
+        "Aspect ",
+        "Interlining ",
+        " \n\nCode Share "
+      ],
+      [
+        "Purpose ",
+        "Simplifies multi-airline journeys. ",
+        "Expands an airline's marketed routes. "
+      ],
+      [
+        "Ticketing ",
+        "One PNR for multiple airlines. ",
+        "One airline markets; another operates. "
+      ],
+      [
+        "Operation ",
+        "Each airline operates its own segment. ",
+        "One airline operates, another markets. "
+      ],
+      [
+        "Passenger Experience ",
+        "Seamless baggage and ticket transfer. ",
+        "Passengers might not realize they’re flying with a different airline. "
+      ],
+      [
+        "Example ",
+        "Example Airline + Air France for ORD → JFK → Paris. ",
+        "Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. "
+      ]
+    ],
+    [
+      [
+        "Aspect ",
+        "Interlining ",
+        " \n\nCode Share "
+      ],
+      [
+        "Purpose ",
+        "Simplifies multi-airline journeys. ",
+        "Expands an airline's marketed routes. "
+      ],
+      [
+        "Ticketing ",
+        "One PNR for multiple airlines. ",
+        "One airline markets; another operates. "
+      ],
+      [
+        "Operation ",
+        "Each airline operates its own segment. ",
+        "One airline operates, another markets. "
+      ],
+      [
+        "Passenger Experience ",
+        "Seamless baggage and ticket transfer. ",
+        "Passengers might not realize they’re flying with a different airline. "
+      ],
+      [
+        "Example ",
+        "Example Airline + Air France for ORD → JFK → Paris. ",
+        "Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. "
+      ]
+    ],
+    [
+      [
+        "Fare Type ",
+        "Features ",
+        " \n\nTarget Audience "
+      ],
+      [
+        "Basic Economy ",
+        "No seat selection, no refunds, restricted carry-on. ",
+        "Budget travelers. "
+      ],
+      [
+        "Main Cabin ",
+        "Seat selection, standard flexibility, carry-on and checked bag included. ",
+        "General economy travelers. "
+      ],
+      [
+        "Comfort+ ",
+        "Extra legroom, dedicated overhead space, priority boarding. ",
+        "Leisure travelers seeking comfort. "
+      ],
+      [
+        "First Class ",
+        "Priority boarding, better meals, lounge access, full-flat seats on long-haul flights. ",
+        "Business and affluent travelers. "
+      ],
+      [
+        "premium cabin ",
+        "Top-tier product with lie-flat seats, fine dining, and luxury services. ",
+        "Ultra-premium customers. "
+      ]
+    ]
+  ]
+}

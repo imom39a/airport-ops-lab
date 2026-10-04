@@ -1,0 +1,67 @@
+​
+​
+​
+ 
+
+
+Place required script. 
+
+​
+ 
+
+ 
+
+DL SI Logs: 
+
+ 
+
+
+Most of the logs can be found by the index provided for SI environment:  
+
+_index=infreq_si_Airline Ops Lab. 
+
+ 
+
+BFF logs: 
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/Airline Ops Labservices" 
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/webservicelog" 
+
+ 
+
+Cache logs :  
+
+(_index=infreq_si_Airline Ops Lab)  AND _sourcecategory = "si/Airline Ops Lab/extreme/processinggridlog" 
+
+ 
+
+Poller logs :  
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/pollerlog" 
+
+ 
+
+VS SI logs 
+
+Most of the logs can be found by the index provided:  
+
+_index=infreq_vs01_Airline Ops Lab 
+
+  
+
+BFF logs: 
+
+(_index=infreq_vs01_Airline Ops Lab)AND sourcecategory = "vs01/Airline Ops Lab/websphere/Airline Ops Labservices" 
+
+(_index=infreq_vs01_Airline Ops Lab)AND_sourcecategory = "vs01/Airline Ops Lab/websphere/webservicelog" 
+
+ 
+
+ 
+
+​​36​ 
+
+ 
+
+36

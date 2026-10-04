@@ -1,0 +1,62 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Biometric NEC Flow: 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+1.Airline Ops Lab opens manage flight and send SYNC call to NEC through DP. When the flight is open, workstation will let AMS listener subscribe to the events from Airline Ops Lab Server. When the flight is close, workstation will tell AMS listener to unsubscribe to the events. 
+
+
+2.NEC makes a call to Airline Ops Lab to get the machine Status and Airline Ops Lab responds with flight and device information. 
+
+
+3. NEC captures the image sends picture to CBP and CBP sends back confirmation in form of UID to NEC. 
+
+
+4.NEC calls Biometric API and sends UID information. 
+
+
+5.Biometric API will push the message to AMS listener to consume. 
+
+
+6.AMS listener calls Boarding API and process the boarding request and send the response. 
+
+
+ 7.Airline Ops Lab calls the NEC AgentDisplayProcessor to send the response of Boarding. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​82​ 
+
+ 
+
+82

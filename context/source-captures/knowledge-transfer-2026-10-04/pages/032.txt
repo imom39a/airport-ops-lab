@@ -1,0 +1,85 @@
+​
+​
+​
+ 
+
+When we do View Flight in Airline Ops Lab-UI, and go to the Customers tab, requests go to the 
+
+1.
+customer-ams.service.ts – Here the control goes to connect to the AMS adapter – CUSTOMER_DETAILS_ADAPTER to update the customer details. 
+
+2.
+Airline Ops Lab-ams-adapter-adapters.xml where all the AMS events adapters configurations are maintained. From Airline Ops Lab-UI the control moves to this module. 
+
+In the CUSTOMER_DETAILS_ADAPTER, there are 6 different search criteria such as  
+CUSTOMER_LIST_INIT_SEARCH, CUSTOMER_LIST_SEATS_SEARCH,  
+ 
+ 
+ 
+CUSTOMER_LIST_SSR_INFO_SEARCH etc., attached to six different model classes. 
+
+ 
+
+The customer details are split into 6 different models, so that the UI need not to  
+
+fetch the entire customer detail object for every partial change such seat update, 
+
+SSR change etc. 
+
+ 
+
+3.
+Airline Ops Lab-ams-service – from Airline Ops Lab-ams-adapter the control comes to this module. PassengerServiceImpl.java -> getPassengerSegments( String fpesLegId )  method is invoked, where all the passenger details are fetched from the cache through the CacheManagerService.getPassengerSegmentService.getPassengerSegments(fpesLegId). 
+
+ 
+
+Above code snippet moves the control to the Airline Ops Lab-cache-manager-client. 
+
+ 
+
+4.
+Airline Ops Lab-workspace/Airline Ops Lab-cache-manager-client PassengerSegmentSystemsServiceImpl.java->getPassengerSegments(String fpesFlightLegId)  has the code to fetch the detailsfrom the cache and returns it back to Airline Ops Lab-ams-service which in turn returns the response back to Airline Ops Lab-UI. 
+
+ 
+
+ 
+
+ 
+
+Git Repository: 
+
+1.
+AMS ADAPTER: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-adapter 
+
+2.
+AMS SERVICE: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-services 
+
+3.
+Airline Ops Lab-UI: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  
+
+4.
+Airline Ops Lab-WORKSPACE:  https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​32​ 
+
+ 
+
+32

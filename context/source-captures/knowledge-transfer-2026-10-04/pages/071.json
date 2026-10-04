@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 71",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n\nFlight view contains flight number, next task, arrival time, customers, standbys, unable to board connections, and additional functionalities. \n\n​\n \n\n \n\nNext Task: \n\n\nAgents use this functionality to check the next steps for boarding passengers.  \n\n\nAgents need to perform all the tasks mentioned in the Next task to board passenger before the flight departure. \n\n​​71​ \n\n \n\n71",
+  "unloaded": []
+}

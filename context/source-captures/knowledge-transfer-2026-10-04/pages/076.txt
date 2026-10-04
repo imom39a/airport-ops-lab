@@ -1,0 +1,71 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+Crew: 
+
+ 
+
+
+Departure won't start until all crew member’s board. 
+
+
+The crew consists of 3 pilots and 4 assistant agents. 
+
+
+Agents check whether all crew members have been boarded or not and provide details about each crew member in this crew tab. 
+
+ 
+
+PPBM: 
+
+ 
+
+
+The agent ensures that all bags are boarded on the flight correctly. 
+
+
+Passengers whose bags are boarded first are shown in this PPBM tab, while passengers who have not boarded are shown in the next section. 
+
+BagThreshold: 
+
+
+Checking the bag limit on an aircraft. 
+
+
+If a flight exceeds any bag limit, i.e. more bags are loaded than needed for a passenger, it will reflect in this tab. 
+
+JumpSeats: 
+
+
+If any government officials are there in flight, then they will be assigned Jumpseats. 
+
+
+Passengers who have jump seats will be shown in the Jumpseats tab. 
+
+ 
+
+Denied Boarding: 
+
+
+If the number of passengers exceeds the number of seats, passengers who accept to cancel their journey and accept compensation will be displayed in this section. 
+
+ 
+
+ 
+
+ 
+
+​​76​ 
+
+ 
+
+76

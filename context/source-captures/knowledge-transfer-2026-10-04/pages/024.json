@@ -1,0 +1,48 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "A screenshot of a computer\n\nDescription automatically generated, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 24",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n\nSimilarly, when we make changes into Airline Ops Lab-UI, the changes are deployed through the DEPLOY-Airline Ops Lab-UI-NEXT pipeline, where we must supply the target environment name, application version and the option if we want only deployment or server restart along with that. \n\n \n\n​\n \n\n​​24​ \n\n \n\n24",
+  "unloaded": []
+}

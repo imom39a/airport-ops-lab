@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 21",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n2.\nSystem Integration (SI) environments: These environments are used for UAT purposes. \n\na.\nDL-IA & DL-IB: Used for integration or user acceptance testing for Example Airline Systems. \n\nb.\nTRN-B: Used to train the agents with the new versions. Access to these environments is limited to the training team. \n\nc.\nVS-IA & VS-IB: Used for integration or user acceptance testing for VS system. \n\n \n\n3.\nProduction environments: These are production environments. \n\na.\nDL-PB, DL-PC, DL-PD: These are primary production environments for Example Airline systems. \n\nb.\nDL-PF: Production environment used as backup or standby as a part of disaster recovery. \n\nc.\nVS-PB, VS-PC, VS-PD: Primary production environments for VS systems. \n\nd.\nVS-PE: Production environment used as backup or standby as a part of disaster recovery for VS systems. \n\nProduction environments are deployed across two different data centres – RCC and ATL. All the stable versions of Airline Ops Lab applications are deployed in RCC data centres. ATL data centre is used as a backup or standby for the application as a part of disaster recovery. In case, there is an issue with the production environment in any of the workstations, those can switch to the similar version in the ATL data centre. \n\n \n\nServer Architecture: \n\nAirline Ops Lab application is deployed into various servers. Server management tool can be accessed through the environment specific Admin Console. For that, we can visit https://api.airline-ops-lab.invalid > Airline Ops Lab Admin Console > environment. \n\n \n\n​\n \n\n​​21​ \n\n \n\n21",
+  "unloaded": []
+}

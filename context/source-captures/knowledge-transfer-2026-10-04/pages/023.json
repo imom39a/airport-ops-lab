@@ -1,0 +1,48 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "A screenshot of a computer\n\nDescription automatically generated, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 23",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n·\nThe server configurations and properties are stored and maintained through the dedicated git repository https://api.airline-ops-lab.invalid/Airline Ops Lab/DevOps/ . \n\n   \n\n​\n \n\n​\n \n\n \n\n \n\nJenkins Pipelines: \n\n\nThere are different Jenkins pipelines defined for different build and deployment jobs. \n\n\nJenkins URL for Airline Ops Lab https://api.airline-ops-lab.invalid/Airline Ops Lab/ \n\n\nWhen we push the code into Airline Ops Lab API dev environment then the Airline Ops Lab-api-admin-dev pipeline gets triggered for build and deployment. \n\n\nSimilarly, there are other types of pipelines for different applications and operations such as AMS, Database, DevOps, Promotions etc. \n\n​​23​ \n\n \n\n23",
+  "unloaded": []
+}

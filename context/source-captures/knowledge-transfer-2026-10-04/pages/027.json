@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 27",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n \n\n \n\nCODE WALKTHROUGH \n\n \n\nIntroduction:  \n\nThis document describes the code flow for the Airline Ops Lab BFF APIs and Airline Ops Lab UI. \n\n \n\nAirline Ops Lab BFF APIs: \n\n\nIn Airline Ops Lab, all Lobby View and Gate View requests and responses are handled by the Airline Ops Lab BFF APIs. \n\n\nThe Airline Ops Lab BFF APIs are split across 45 different code repositories. These repositories are logically grouped based on the business functionalities. For e.g. Airline Ops Lab-api-bags has the code for all the bags related functionalities. \n\n\nSimilarly, Airline Ops Lab-api-biometrics has biometric functionalities related code. \n\n\nThe repositories, suffixed with v1, contain the code for the Curb/ Bag-drop functionalities. \n\n\nThe repositories, suffixed with v2, contain the code for the Airline Ops Lab application. \n\n\nThe repositories, without any version suffix, contain code for both Airline Ops Lab and Curb/ Bag-drop. \n\n\nMost of the Airline Ops Lab BFF APIs are commonly used by Airline Ops Lab, Curb/ Bag-drop and Mobile devices applications. Therefore, one should be careful while making any code change in any of the Airline Ops Lab APIs, so that it does not disrupt the Curb/ Bag-drop and Mobile functionalities. \n\n​​27​ \n\n \n\n27",
+  "unloaded": []
+}

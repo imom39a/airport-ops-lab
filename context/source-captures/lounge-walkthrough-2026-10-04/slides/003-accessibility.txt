@@ -1,0 +1,54 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge PAYMENT OPTIONS"
+        - paragraph:
+          - generic: lounge
+          - generic: PAYMENT OPTIONS
+        - 'checkbox "Accepted Payment Methods: Credit Card Miles Vouchers / Single Visit Passes Payment Validity: Lounge payments are valid for 24 hours for: AMEX card account holders Executive membership accounts Individual membership accounts"'
+        - paragraph:
+          - generic: Accepted Payment Methods
+          - generic: ":"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Credit Card
+          - paragraph:
+            - text: •
+            - generic: Miles
+          - paragraph:
+            - text: •
+            - generic: Vouchers / Single Visit Passes
+        - paragraph:
+          - generic: Payment Validity
+          - generic: ":"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Lounge payments are valid for
+            - generic: 24 hours
+            - generic: "for:"
+          - paragraph:
+            - text: •
+            - generic: AMEX card account holders
+          - paragraph:
+            - text: •
+            - generic: Executive membership accounts
+          - paragraph:
+            - text: •
+            - generic: Individual membership accounts
+          - paragraph:
+            - generic: •

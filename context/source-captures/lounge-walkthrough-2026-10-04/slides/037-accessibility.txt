@@ -1,0 +1,46 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge API'S"
+        - paragraph:
+          - generic: lounge
+          - generic: API'S
+        - checkbox
+        - paragraph:
+          - generic: ENDPOINTS Used in lounge
+        - paragraph:
+          - generic: Device API - SI
+        - paragraph:
+          - generic: https://devi-dsc-api.psgr-mvmt-
+          - generic: mgmtsi.aws.Example Airline.com/loungeDevice/v1/devices/QATLDCUSKYC01
+        - paragraph:
+          - generic: Credential API -SI
+        - list:
+          - paragraph:
+            - text: •
+            - generic: To get carriers list
+        - paragraph:
+          - generic: https://cred-dsc-api.psgr-mvmt-mgmt-
+          - generic: si.aws.Example Airline.com/loungeCredentials/v1/carriers
+        - list:
+          - paragraph:
+            - text: •
+            - generic: To get credential list
+        - paragraph:
+          - generic: https://cred-dsc-api.psgr-mvmt-mgmt-
+          - generic: si.aws.Example Airline.com/loungeCredentials/v1/credentials
+        - list:
+          - paragraph: •

@@ -1,0 +1,74 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "premium cabin – International & Transcontinental Bookings Executive Membership Individual Membership Lifetime Membership invitation-only status Membership elite loyalty status – Gold, Platinum, Diamond Diners Club International Japan Cardholders Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: premium cabin – International &
+            - generic: Transcontinental Bookings
+          - paragraph:
+            - text: •
+            - generic: Executive Membership
+          - paragraph:
+            - text: •
+            - generic: Individual Membership
+          - paragraph:
+            - text: •
+            - generic: Lifetime Membership
+          - paragraph:
+            - text: •
+            - generic: invitation-only status Membership
+          - paragraph:
+            - text: •
+            - generic: elite loyalty status – Gold,
+            - generic: Platinum, Diamond
+          - paragraph:
+            - text: •
+            - generic: Diners Club International
+            - generic: Japan Cardholders
+          - paragraph:
+            - text: •
+            - generic: Visa – Sumitomo Mitsui Trust
+            - generic: Club Gold & Platinum Credit
+            - generic: Cardholders
+          - paragraph:
+            - generic: •
+        - checkbox "premium cabin Elite Plus Access Eligible for Gold, Silver, and Diamond loyalty tier members. Must hold a booking on an international flight on any class of service except basic economy. Lounge access is complimentary(free) for the primary passenger and one guest. No additional guests are permitted beyond the free allowance"
+        - paragraph:
+          - generic: premium cabin Elite Plus Access
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Eligible for
+            - generic: Gold, Silver, and Diamond loyalty tier
+            - generic: members.
+          - paragraph:
+            - text: •
+            - generic: Must hold a booking on an
+            - generic: international flight
+            - generic: on any class of
+            - generic: service except basic economy.
+          - paragraph:
+            - text: •
+            - generic: Lounge access is complimentary(free) for the primary
+            - generic: passenger and
+            - generic: one guest
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: No additional guests
+            - generic: are permitted beyond the free allowance

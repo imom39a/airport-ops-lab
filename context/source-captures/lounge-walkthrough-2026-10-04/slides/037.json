@@ -1,0 +1,59 @@
+{
+  "number": 37,
+  "thumbnailLabel": "Slide lounge API'S",
+  "links": [
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeDevice/v1/devices/QATLDCUSKYC01"
+    },
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCredentials/v1/carriers"
+    },
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCredentials/v1/credentials"
+    }
+  ],
+  "objects": [
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "lounge\u000bAPI'S",
+      "text": ""
+    },
+    {
+      "label": "ENDPOINTS Used in lounge Device API - SI ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeDevice/v1/devices/QATLDCUSKYC01\"https://devi-dsc-api.psgr-mvmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeDevice/v1/devices/QATLDCUSKYC01\"mgmtsi.aws.Example Airline.com/loungeDevice/v1/devices/QATLDCUSKYC01 Credential API -SI    To get carriers list ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCredentials/v1/carriers\"https://cred-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCredentials/v1/carriers\"si.aws.Example Airline.com/loungeCredentials/v1/carriers    To get credential list ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCredentials/v1/credentials\"https://cred-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCredentials/v1/credentials\"si.aws.Example Airline.com/loungeCredentials/v1/credentials",
+      "text": ""
+    }
+  ],
+  "tables": [],
+  "text": "​\n\n​\n\n​\n\n​\n\n​\n\n​\n\n​\n\nlounge​\nAPI'S​\n\nENDPOINTS Used in lounge​\n\nDevice API - SI​\n\nhttps://api.airline-ops-lab.invalid/loungeDevice/v1/devices/QATLDCUSKYC01​\n\nCredential API -SI​\n\n•   To get carriers list​\n\nhttps://api.airline-ops-lab.invalid/loungeCredentials/v1/carriers​\n\n•   To get credential list​\n\nhttps://api.airline-ops-lab.invalid/loungeCredentials/v1/credentials​\n\n•​",
+  "notes": ""
+}

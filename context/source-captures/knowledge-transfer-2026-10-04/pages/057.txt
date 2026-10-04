@@ -1,0 +1,28 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Bags can only be checked in once a passenger has cleared the travel docs or else the below popup comes once you go on Bags tab. 
+
+​
+ 
+
+ 
+
+
+As we know PNR itinerary and Bag itinerary can be different. Let’s consider an e.g. If there is a segment ATL->LHR->DEL, from ATL to LHR on Example Airline and LHR to DEL on a Example Airline partner airline, then bags can be checked-in to the destination DEL without the need to check-in the bags again in LHR as per airlines mutual agreement. There is an option to do the same from ‘Modify bag destination’. Another segment can be added and then the bags can be checked for the destination. Only the PNR gets updated with the new segment details, but the ticket remains the same. The travel doc requirement gets updated as well.  
+
+ 
+
+​​57​ 
+
+ 
+
+57

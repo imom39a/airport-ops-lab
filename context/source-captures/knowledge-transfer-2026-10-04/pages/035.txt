@@ -1,0 +1,55 @@
+​
+​
+​
+ 
+
+ 
+
+​
+ 
+
+ 
+
+
+$ cd /dvl/snp2/apps/logs: using this path on secureCRT we will be able to find logs related to selected server from above screen. 
+
+ 
+
+ 
+
+Sumologic: 
+
+ 
+
+
+It provides log management and analytics services. It also provides various ways to customize logs on the screen using selection process and different set of scripts to filter required set of data from logs. 
+
+ 
+
+URLs: 
+
+ 
+
+
+https://service.sumologic.com/ui/#/home?cm=true 
+
+
+https://api.airline-ops-lab.invalid/idp/startSSO.ping?PartnerSpId=https://service.sumologic.com 
+
+ 
+
+How to use? 
+
+ 
+
+
+https://service.sumologic.com/ui/#/home?cm=true 
+
+
+Click on “+” new-->log search. 
+
+​​35​ 
+
+ 
+
+35

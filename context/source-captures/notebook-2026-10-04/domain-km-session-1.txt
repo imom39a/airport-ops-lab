@@ -1,0 +1,691 @@
+KM Session 1 
+
+Tuesday, January 28, 2025 
+
+6:34 AM 
+
+•Core Concepts of airline domain 
+
+•Trip types 
+
+•One way trip  
+
+•Travel from origin O to destination  
+
+graph LR 
+
+A(Bangalore) --> B(London) 
+
+ 
+
+•Round trip 
+
+•Travel from O to D and back to O 
+
+graph LR 
+
+A(Bangalore) --> B(London) 
+
+B --> A 
+
+ 
+
+•Multi-City trip: 
+
+•Travel with multiple destinations  
+
+graph LR 
+
+C(Chicago) --> D(JFK) 
+
+D --> E(Dallas) 
+
+E --> F(Seattle) 
+
+•Key Terminologies 
+
+•Origin and destination (O&D): the startin  and ending points of the trip 
+
+•PNR (Passenger Name record): The booking record for a trip 
+
+•Max 16 segments per PNR 
+
+•Each segment corresponds to a leg of the journey  
+
+•Connecting flight 
+
+•Involves change in equipment (aircract) and flight numbner 
+
+•graph LR 
+
+•ORD -->|Example Airline 123| JFK -->|Example Airline 234| DFW 
+
+•Stopover vs Layover 
+
+•Layover: Less than 24 hours between flights 
+
+•Stopover: More than 24 hours between flights  
+
+ 
+
+•Airline Agreements  
+
+•Code Share 
+
+•Definition: An agreement where one airline markets a flight under its own brand and flight number, but the flight is operated by a different airline. 
+
+•Key Features: 
+
+•The marketing airline sells the ticket and displays its own flight number, but the operating airline manages the flight. 
+
+•Passengers may not realize they’re flying with a different airline until they check the operating carrier details. 
+
+•Example: 
+
+○Lufthansa markets a flight from Frankfurt → Delhi → Mumbai, but the segment from Delhi → Mumbai is operated by SpiceJet. 
+
+○The ticket says “Lufthansa 2344,” but the flight from Delhi → Mumbai is on a SpiceJet aircraft. 
+
+•Settlement: The marketing airline collects the full ticket fare and later pays the operating airline for its share. 
+
+•Use Case: Enables airlines to expand their route network without actually operating all flights. 
+
+ 
+
+•Interlining 
+
+•Definition: An agreement between two or more airlines to handle passengers and their baggage on connecting flights across carriers. The primary goal is to simplify travel for passengers by allowing them to book a single ticket for a multi-airline journey. 
+
+•Key Features: 
+
+•A passenger can book a single PNR (Passenger Name Record) for a journey that involves multiple airlines. 
+
+•Airlines handle the transfer of baggage between flights seamlessly. 
+
+•Each airline operates its own segment of the journey. 
+
+•Example: 
+
+○Booking: ORD → JFK on Example Airline, then JFK → Paris on Air France. 
+
+○You receive one ticket for the entire journey, even though it involves two different airlines. 
+
+•Settlement: Airlines settle payments between themselves based on the fare and services provided. 
+
+•Use Case: Typically used for connecting flights across different airlines, especially for international routes where a single carrier doesn’t cover the entire journey. 
+
+ 
+
+Key Differences 
+
+Aspect 
+
+	
+
+Interlining 
+
+	
+ 
+
+Code Share 
+
+
+
+
+Purpose 
+
+	
+
+Simplifies multi-airline journeys. 
+
+	
+
+Expands an airline's marketed routes. 
+
+
+
+
+Ticketing 
+
+	
+
+One PNR for multiple airlines. 
+
+	
+
+One airline markets; another operates. 
+
+
+
+
+Operation 
+
+	
+
+Each airline operates its own segment. 
+
+	
+
+One airline operates, another markets. 
+
+
+
+
+Passenger Experience 
+
+	
+
+Seamless baggage and ticket transfer. 
+
+	
+
+Passengers might not realize they’re flying with a different airline. 
+
+
+
+
+Example 
+
+	
+
+Example Airline + Air France for ORD → JFK → Paris. 
+
+	
+
+Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. 
+
+
+
+
+ 
+
+Analogy: Think of interlining as a relay race: each airline runs its own segment of the race, handing off the baton (passenger and baggage) to the next airline. 
+
+Code sharing, on the other hand, is like branding a product: one company markets the product, but another company makes it. 
+
+ 
+
+•Cabin classes 
+
+•First Class: Most premium experience, fewer seats. 
+
+•Business Class: For business travelers, includes premium services. 
+
+•Premium Economy: Enhanced economy experience. 
+
+•Economy: Standard seating and services. 
+
+ 
+
+ 
+
+ 
+
+•Common Industry Concepts  
+
+•Dynamic Pricing: 
+
+•Ticket prices vary based on demand and availability. 
+
+•Example: Economy seats may cost $75, while First Class costs $150. 
+
+•No Show: 
+
+•Passenger books a ticket but does not show up for the flight. 
+
+•Airlines block subsequent segments of a multi-city trip if a segment is skipped. 
+
+•Advanced topics to explore 
+
+•GDS (Global Distribution System): A system used by travel agents for bookings. 
+
+•OTS (Online Travel Systems): Platforms like Expedia for booking tickets. 
+
+•Seat Maps: 
+
+•Each aircraft has a unique seat configuration. 
+
+•Passengers can prepay for specific seats or let the system assign them. 
+
+ 
+
+graph LR 
+
+Agent -->|GDS| Airline 
+
+Passenger -->|OTS| Airline 
+
+ 
+
+•IT Integration in Airlines 
+
+•Code Sharing in IT: 
+
+•Shared infrastructure and services between airlines (e.g., Virgin Atlantic uses Example Airline's IT systems). 
+
+•Example Airline is compensated for supporting infrastructure. 
+
+•Code Share IT workfflow  
+
+ 
+
+ 
+
+ 
+ 
+
+Key Questions to Clarify  
+
+ 
+
+What is the difference between code share and interlining? 
+
+ 
+
+1. Interlining 
+
+•Definition: An agreement between two or more airlines to handle passengers and their baggage on connecting flights across carriers. The primary goal is to simplify travel for passengers by allowing them to book a single ticket for a multi-airline journey. 
+
+•Key Features: 
+
+•A passenger can book a single PNR (Passenger Name Record) for a journey that involves multiple airlines. 
+
+•Airlines handle the transfer of baggage between flights seamlessly. 
+
+•Each airline operates its own segment of the journey. 
+
+•Example: 
+
+•Booking: ORD → JFK on Example Airline, then JFK → Paris on Air France. 
+
+•You receive one ticket for the entire journey, even though it involves two different airlines. 
+
+•Settlement: Airlines settle payments between themselves based on the fare and services provided. 
+
+•Use Case: Typically used for connecting flights across different airlines, especially for international routes where a single carrier doesn’t cover the entire journey. 
+
+ 
+
+ 
+
+2. Code Share 
+
+•Definition: An agreement where one airline markets a flight under its own brand and flight number, but the flight is operated by a different airline. 
+
+•Key Features: 
+
+•The marketing airline sells the ticket and displays its own flight number, but the operating airline manages the flight. 
+
+•Passengers may not realize they’re flying with a different airline until they check the operating carrier details. 
+
+•Example: 
+
+•Lufthansa markets a flight from Frankfurt → Delhi → Mumbai, but the segment from Delhi → Mumbai is operated by SpiceJet. 
+
+•The ticket says “Lufthansa 2344,” but the flight from Delhi → Mumbai is on a SpiceJet aircraft. 
+
+•Settlement: The marketing airline collects the full ticket fare and later pays the operating airline for its share. 
+
+•Use Case: Enables airlines to expand their route network without actually operating all flights. 
+
+ 
+
+ 
+
+Key Differences 
+
+Aspect 
+
+	
+
+Interlining 
+
+	
+ 
+
+Code Share 
+
+
+
+
+Purpose 
+
+	
+
+Simplifies multi-airline journeys. 
+
+	
+
+Expands an airline's marketed routes. 
+
+
+
+
+Ticketing 
+
+	
+
+One PNR for multiple airlines. 
+
+	
+
+One airline markets; another operates. 
+
+
+
+
+Operation 
+
+	
+
+Each airline operates its own segment. 
+
+	
+
+One airline operates, another markets. 
+
+
+
+
+Passenger Experience 
+
+	
+
+Seamless baggage and ticket transfer. 
+
+	
+
+Passengers might not realize they’re flying with a different airline. 
+
+
+
+
+Example 
+
+	
+
+Example Airline + Air France for ORD → JFK → Paris. 
+
+	
+
+Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. 
+
+
+
+
+ 
+
+ 
+
+Analogy 
+
+Think of interlining as a relay race: each airline runs its own segment of the race, handing off the baton (passenger and baggage) to the next airline. 
+
+Code sharing, on the other hand, is like branding a product: one company markets the product, but another company makes it. 
+
+ 
+
+How does the airline determine the pricing tiers for branded fares? 
+
+ 
+
+Airlines determine the pricing tiers for branded fares using a combination of market dynamics, customer segmentation, and business strategies. Branded fares are structured to cater to different customer needs, from budget travelers to those seeking premium services, while maximizing revenue. Here's how the pricing tiers are determined: 
+
+ 
+
+1. Customer Segmentation 
+
+•Airlines classify passengers into segments based on their travel preferences and willingness to pay: 
+
+•Leisure Travelers: Price-sensitive; prefer economy fares with minimal extras. 
+
+•Business Travelers: Time-sensitive; prioritize flexibility and premium services. 
+
+•Frequent Flyers: Loyal customers seeking rewards and benefits. 
+
+•Special Groups: Families, students, or senior citizens with specific needs. 
+
+The pricing tiers for branded fares are designed to appeal to these segments. 
+
+ 
+
+2. Fare Structure and Branded Tiers 
+
+Branded fares typically include several tiers, each with different features: 
+
+•Basic Economy: 
+
+•Lowest fare, no frills (e.g., no seat selection, carry-on restrictions). 
+
+•Targets price-sensitive travelers. 
+
+•Main Cabin (Standard Economy): 
+
+•Includes seat selection and basic flexibility. 
+
+•Appeals to most economy travelers. 
+
+•Premium Economy: 
+
+•More legroom, priority boarding, better meal options. 
+
+•Targets leisure travelers willing to pay extra for comfort. 
+
+•Business Class: 
+
+•Full-flat seats, lounge access, premium service. 
+
+•Designed for corporate and affluent travelers. 
+
+•First Class: 
+
+•The highest tier with luxurious services. 
+
+•Limited seats, targeted at the ultra-premium segment. 
+
+ 
+
+3. Revenue Management and Dynamic Pricing 
+
+•Airlines use Revenue Management Systems (RMS) to set and adjust fares dynamically: 
+
+•Demand Forecasting: RMS predicts demand for a flight based on historical data, seasonality, and booking trends. 
+
+•Load Factor Optimization: Pricing is adjusted to fill as many seats as possible at the highest revenue per seat. 
+
+•Competitive Analysis: Airlines monitor competitor prices and adjust fares to remain competitive while maximizing profits. 
+
+•Real-Time Adjustments: Fares may fluctuate depending on booking pace, remaining seat inventory, and time to departure. 
+
+ 
+
+4. Features and Value-Added Services 
+
+•Branded fares are priced based on the value of included features: 
+
+•Baggage Allowance: Lower fares exclude checked bags; higher fares include them. 
+
+•Flexibility: Higher tiers allow free changes or refunds; lower tiers have strict restrictions. 
+
+•Seat Selection: Basic fares exclude this; premium fares include preferred seating. 
+
+•Extras: Lounge access, priority boarding, meal upgrades, and Wi-Fi are bundled into higher tiers. 
+
+Each feature adds to the perceived value, influencing the price. 
+
+ 
+
+5. Market-Based Factors 
+
+•Route-Specific Pricing: 
+
+•Pricing varies by route based on competition, distance, and demand. 
+
+•Example: A heavily traveled route like New York → Los Angeles may have more competitive pricing than a less popular route. 
+
+•Seasonality: 
+
+•Prices rise during peak travel seasons (e.g., holidays, summer) and fall during off-peak times. 
+
+•Competitor Strategies: 
+
+•Airlines monitor competitors’ pricing for similar routes and adjust their fares accordingly. 
+
+ 
+
+6. Ancillary Revenue Opportunities 
+
+•Airlines encourage passengers to upgrade fares or purchase add-ons to boost revenue: 
+
+•Example: A traveler booking Basic Economy is offered an upgrade to Main Cabin for an additional fee. 
+
+•This upselling strategy ensures customers find value in higher fare tiers. 
+
+ 
+
+7. Loyalty Program Integration 
+
+•Frequent Flyer Miles: 
+
+•Higher branded fare tiers offer more miles, incentivizing frequent travelers to book premium fares. 
+
+•Elite Status Benefits: 
+
+•Premium tiers often include perks like upgrades and waived fees, attracting loyalty program members. 
+
+ 
+
+8. Example of Example Airline's Branded Fare Tiers 
+
+Fare Type 
+
+	
+
+Features 
+
+	
+ 
+
+Target Audience 
+
+
+
+
+Basic Economy 
+
+	
+
+No seat selection, no refunds, restricted carry-on. 
+
+	
+
+Budget travelers. 
+
+
+
+
+Main Cabin 
+
+	
+
+Seat selection, standard flexibility, carry-on and checked bag included. 
+
+	
+
+General economy travelers. 
+
+
+
+
+Comfort+ 
+
+	
+
+Extra legroom, dedicated overhead space, priority boarding. 
+
+	
+
+Leisure travelers seeking comfort. 
+
+
+
+
+First Class 
+
+	
+
+Priority boarding, better meals, lounge access, full-flat seats on long-haul flights. 
+
+	
+
+Business and affluent travelers. 
+
+
+
+
+premium cabin 
+
+	
+
+Top-tier product with lie-flat seats, fine dining, and luxury services. 
+
+	
+
+Ultra-premium customers. 
+
+
+
+
+ 
+
+ 
+
+ 
+
+ 
+
+What business rules impact seat selection and availability? 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Key Components of a PNR 
+
+A PNR typically contains: 
+
+•Passenger Details: 
+
+•Name, contact information, special requests (e.g., wheelchair, meal preferences). 
+
+•Flight Segments: 
+
+•Origin, destination, flight numbers, and dates. 
+
+•Fare Information: 
+
+•Fare class, ticket price, and applicable taxes. 
+
+•Ancillary Services: 
+
+•Seat selection, extra baggage, priority boarding, etc. 
+
+•Booking Status: 
+
+•Indicates whether the ticket is confirmed, waitlisted, or canceled. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 

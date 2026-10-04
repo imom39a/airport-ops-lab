@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Rectangle 5"
+        - checkbox "BOOKING CLASS INFO"
+        - paragraph:
+          - generic: BOOKING CLASS INFO
+        - checkbox "Picture 2"

@@ -1,0 +1,87 @@
+​
+​
+​
+ 
+
+2)
+Passenger Servicing - This product contains backend API’s, and it is also one of the prime dependencies for Airline Ops Lab. Below are the tasks handled by this module. 
+
+a.
+SSR. 
+
+b.
+Assistive devices fulfilment. 
+
+c.
+Special Passenger requests. 
+
+d.
+Special Meal. 
+
+e.
+Special Passenger Fulfilment. 
+
+f.
+Wheelchair request. 
+
+g.
+Infant handling. 
+
+3)
+Standby-Upgrade Management - It provides functionality to add or remove the passenger from the list of passengers either waiting for seat allocation or wants to upgrade their seat.  
+
+4)
+Standby-Upgrade. 
+
+5)
+Eventing - It publishes events related to flights and passenger. Events from this are consumed by Airline Ops Lab. 
+
+a.
+Passenger (PIDS).  
+
+b.
+Departure (DDE):  
+
+6)
+Departure Processing - All about managing flights, customers, standby list, crew, departure activity most of the data is going to be published through eventing.   
+
+                   Below are the few functions handled by this product. 
+
+a.
+Denied Boarding. 
+
+b.
+Announcements. 
+
+c.
+Connections. 
+
+d.
+Arrivals Flight. 
+
+e.
+Passenger manifest. 
+
+f.
+Departure event reporting. 
+
+g.
+Passenger travel restrictions. 
+
+h.
+Flight departure baggage threshold. 
+
+i.
+Departure tasks. 
+
+j.
+Jump seat. 
+
+k.
+Passenger count. 
+
+​​12​ 
+
+ 
+
+12

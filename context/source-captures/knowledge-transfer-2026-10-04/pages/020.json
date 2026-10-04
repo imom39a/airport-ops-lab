@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 20",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nThis document describes the overview of the DevOps architecture and processes for Airline Ops Lab-Next Gen system in brief. \n\nEnvironments: \n\n\nAirline Ops Lab-Next Gen application is accessible through various environments broadly divided into three major categories. \n\n \n\n​\n \n\n\nNote: In the above picture, we can see that the respective Airline Ops Lab application version is mentioned for each environment. For e.g. Version 2024.1.1.1 is deployed in DL-PD environment. Here, 2024(Year). 1(Month i.e. Jan).1.1(application package version). \n\n \n\n1.\nDev environments: These environments are used for development purpose. \n\na.\nDL-TA: When the code is pushed to the develop branch, it is deployed to the DL-TA environment through the Jenkins pipeline. \n\nb.\nDL-TB: This environment is a replica of DL-TA, where the changes are copied from the DL-TA environment through an automated nightly cycle every day. This environment could be used for testing purposes. Both DL-TA and DL-TB environments are used for Example Airline system development. \n\nc.\nDL-TC: This environment is another development environment used for    VS system. \n\nd.\nDL-TE & DL-TF: These two environments are primarily being used for the Zulu project. \n\n   Every environment is attached to the respective lab configurations such as DL-TA  \n\n   and DL-TB are attached to TPB lab, DL-TC is attached to TVTH environments.         \n\n​​20​ \n\n \n\n20",
+  "unloaded": []
+}

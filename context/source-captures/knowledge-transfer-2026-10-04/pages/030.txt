@@ -1,0 +1,45 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+There are multiple Grids available in this. These Grids can be broadly categorized into three different types - 
+
+I.
+UI Grid & RMUI Grid – When we launch Airline Ops Lab, static data such as countries, flight details, etc. from the config database are loaded into the UI grid. 
+
+II.
+Gate Grid -All the data, such as passenger details on a flight, flight schedule, and boarding details, consumed from FPES and PIDS events, is stored in the Gate Grid. 
+
+III.
+Processing Grid – Data related to background processes.  
+
+ 
+
+Events: 
+
+
+In Airline Ops Lab, in Gate View, the data related to the boarding schedule and other related events are sourced through the FPES and PIDS events. These messages are communicated through the Tibco EMS and AMS technologies. 
+
+
+FPES/ PIDS events data are of two types – Init state and Real time data. When we open a flight in Airline Ops Lab, we see the Init State data and then when there is any operation such as boarding of passengers done on that flight through DLTerm/ Airline Ops Lab, the Real Time data gets consumed by Airline Ops Lab UI through AMS events subscription. 
+
+ 
+
+Below is the flow of data being passed from the FPES and PIDS to the Airline Ops Lab UI. 
+
+ 
+
+​​30​ 
+
+ 
+
+30

@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 18",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nPackages are executed within the Workstation. \n\nWebSphere \n\nWebSphere Components \n\n\nWebSphere includes 5 JVMs. \n\n\nAirline Ops Lab UI: Contains UI applications for Curd, Lobby, Gate, Bag Drop, etc. Angular is used for UI services. \n\n\nAirline Ops Lab API: Encompasses all APIs and BFF layers, handling requests and responses made to SOA APIs. \n\n\nAirline Ops Lab WebSvc: Integrates SOA and Web services, with SOA interacting with DLTerm and an APIGEE service. \n\n\nBackground Services: Involves Spring Boot APIs for operations like Crew, Crew DC, and Flight closeout. \n\nExtreme Scale (Cache Layer) \n\n Cache Layers \n\n\nUI Grid: Stores user related data and UI properties. \n\n\nData GRID: Manages flight and passenger data with 23 partitions. \n\n\nProcessing GRID: Interacts with FPES and PIDS, subscribing to events and pushing data to the Data Grid.  \n\n System Flow \n\n\nUpon Airline Ops Lab launch, data is fetched from the DB and stored in the cache layer. \n\n\nAirline Ops Lab interacts with the metrics DB instead of directly interacting with Config DB. \n\n\nExtreme Scale Server as an in-memory cache layer. \n\nOracle Layer \n\n Oracle Database Components \n\n\nCONFIG DB: Stores configuration data, on/off features based on WorkStation and conditions, and internationalization configuration data. \n\n\nMETRICS DB: Captures transaction data from UI, logs metrics related to transactions, and stores data for at least 30 days (about 4 and a half weeks). \n\n\nOPS DB: Contains operation related information for WorkStation and flight management. \n\nAPIGEE (Crew Monitoring and Crew DC Pipeline) \n\nAPIGEE Service \n\n\nAn external service contained within the Background Service JVM. \n\n\nBackground Service JVM pools data for the services it contains, retrieving required details. \n\n​​18​ \n\n \n\n18",
+  "unloaded": []
+}

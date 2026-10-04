@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 38",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\nCURB/BAGDROP \n\nCurb: \n\n\nCurb is a touch-based KIOSK application available at the airport for passengers travelling.   \n\n\nAirports offer Curbside check-in services, where passengers can check in for their flights, drop off their luggage, and receive their boarding pass without entering the terminal. \n\n\nThis is a limited check-in feature, at the entrance of airport. \n\n \n\n​\n \n\n \n\n\nsimulated reservation system credentials will be used to login to Curb. \n\n\nAccess Code – It is 2-digit number used to switch users after login. \n\n \n\n​​38​ \n\n \n\n38",
+  "unloaded": []
+}

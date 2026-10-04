@@ -1,0 +1,111 @@
+{
+  "imageDescriptions": [],
+  "tables": [
+    [
+      [
+        "Field ",
+        " \n\nDetails "
+      ],
+      [
+        "Passenger Name ",
+        "John Doe "
+      ],
+      [
+        "E-Ticket Number ",
+        "125-9876543210 "
+      ],
+      [
+        "Issuing Airline ",
+        "British Airways (BA) "
+      ],
+      [
+        "Booking Reference (PNR) ",
+        "XYZ123 "
+      ],
+      [
+        "Form of Payment ",
+        "Credit Card (Visa) "
+      ],
+      [
+        "Ticket Issue Date ",
+        "May 15, 2024 "
+      ]
+    ],
+    [
+      [
+        "Coupon No. ",
+        "Flight ",
+        "Date ",
+        "From ",
+        "To ",
+        " \n\nStatus "
+      ],
+      [
+        "1 ",
+        "BA 178 ",
+        "May 20, 2024 ",
+        "JFK (New York) ",
+        "LHR (London) ",
+        "Open "
+      ],
+      [
+        "2 ",
+        "BA 324 ",
+        "May 20, 2024 ",
+        "LHR (London) ",
+        "CDG (Paris) ",
+        "Open "
+      ],
+      [
+        "3 ",
+        "BA 323 ",
+        "May 30, 2024 ",
+        "CDG (Paris) ",
+        "LHR (London) ",
+        "Open "
+      ],
+      [
+        "4 ",
+        "BA 179 ",
+        "May 30, 2024 ",
+        "LHR (London) ",
+        "JFK (New York) ",
+        "Open "
+      ]
+    ],
+    [
+      [
+        "Field ",
+        " \n\nDetails "
+      ],
+      [
+        "Fare Basis Code ",
+        "Y26K (Economy) "
+      ],
+      [
+        "Total Fare ",
+        "$1,250.00 "
+      ],
+      [
+        "Taxes & Fees ",
+        "$250.00 "
+      ],
+      [
+        "Total Amount Paid ",
+        "$1,500.00 "
+      ],
+      [
+        "Baggage Allowance ",
+        "1 Checked Bag (23kg) "
+      ],
+      [
+        "Ticket Validity ",
+        "1 Year from Issue Date "
+      ],
+      [
+        "Seat Assignment ",
+        "BA 178: 23A, BA 324: 15C "
+      ]
+    ]
+  ]
+}

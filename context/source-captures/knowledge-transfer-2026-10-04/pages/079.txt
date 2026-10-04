@@ -1,0 +1,68 @@
+​
+​
+​
+ 
+
+ 
+
+1.When Customer enters the gate, they scan the boarding passes.  
+
+​
+ 
+
+
+It will show the scan device connected to the machine.  
+
+
+Connection Count 
+
+
+It will show the number of gates reader. 
+
+
+GR Count 
+
+1.
+The Request comes through GRIM, and the GRIM will call the scan API. 
+
+2.
+The API is {server}/v1/gate/scanData. 
+
+3.
+ The initial request will be Airline Ops Lab Boarding Request with customerID, Gate Reader Name, and Raw data. 
+
+4.
+The Raw data is in encrypted format. 
+
+5.
+Once decoding completed there will be audit checks like, Gate_Reader, Seat_Chanage, Double_Scan etc. 
+
+6.
+All user data validated in transaction context with previous scan and current scan. 
+
+7.
+Also, some audit will happen for the transaction context. 
+
+8.
+For same gate reader you will get different type of scanning. 
+
+9.
+Once it identifies the customer scan it calls the customer service. 
+
+10.
+Then Audit Passenger will be called, and SOA called i.e. A*Q command. 
+
+11.
+Once you get success response, we need to validate the response. 
+
+12.
+Before validate audit response we need to do Preboard Audit. 
+
+13.
+Once all validation is done the validate response is being sent to Boarding i.e A@O (A change O) actual boarding response. 
+
+​​79​ 
+
+ 
+
+79

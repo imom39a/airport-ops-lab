@@ -1,0 +1,113 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 34",
+  "tables": [
+    [
+      [
+        "  ",
+        " sudo ",
+        "Hostname ",
+        "dnsname "
+      ],
+      [
+        "dvl ",
+        "snp ",
+        "snpwd0151laa.Example Airline.com:17035/admin ",
+        "sxnda10323/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp2 ",
+        "snpwd0151lab.Example Airline.com:17235/admin ",
+        "sxnda10325/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp3 ",
+        "snpwd0151lac.Example Airline.com:17435/admin ",
+        "sxnda10327/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp5 ",
+        "snpwd0151lae.Example Airline.com:18735/admin ",
+        "sxnda10331/CPU=2/MEM=32 "
+      ],
+      [
+        "dvl ",
+        "snp8 ",
+        "snpwd0151lah.Example Airline.com:18435/admin ",
+        "sxnda10337/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp ",
+        "snpwd0152laa.Example Airline.com:17035/admin ",
+        "sxnda10324/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp2 ",
+        "snpwd0152lab.Example Airline.com:17235/admin ",
+        "sxnda10326/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp3 ",
+        "snpwd0152lac.Example Airline.com:17435/admin ",
+        "sxnda10328/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp5 ",
+        "snpwd0152lae.Example Airline.com:18735/admin ",
+        "sxnda10332/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "snp8 ",
+        "snpwd0152lah.Example Airline.com:18435/admin ",
+        "sxnda10338/CPU=2/MEM=33 "
+      ],
+      [
+        "dvl ",
+        "  ",
+        "snpxdct51s.Example Airline.com ",
+        "sxnda10321 "
+      ],
+      [
+        "dvl ",
+        "  ",
+        "snpxdct52s.Example Airline.com ",
+        "sxnda10322 "
+      ]
+    ]
+  ],
+  "text": "​\n​\n​\n \n\n\nIT provides secure remote access, file transfer, and data tunnelling for everyone in your organization.  \n\n\nIt can also be used as a replacement of Telnet or Terminal, or any more capable secure remote access tool. \n\n \n\nTo access SecureCRT  \n\n\nRaise request for SecureCRT from https://api.airline-ops-lab.invalid/sp. \n\n\nSearch and create request for UNIX Server Access Add, Change & Delete from https://api.airline-ops-lab.invalid/sp?id=index. \n\n\nRequest to create A9 ID, then use same request and to raise request to access for below servers. \n\nDev server: \n\n \n\n  \n\n\t\n\n sudo \n\n\t\n\nHostname \n\n\t\n\ndnsname \n\n\n\n\ndvl \n\n\t\n\nsnp \n\n\t\n\nsnpwd0151laa.Example Airline.com:17035/admin \n\n\t\n\nsxnda10323/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp2 \n\n\t\n\nsnpwd0151lab.Example Airline.com:17235/admin \n\n\t\n\nsxnda10325/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp3 \n\n\t\n\nsnpwd0151lac.Example Airline.com:17435/admin \n\n\t\n\nsxnda10327/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp5 \n\n\t\n\nsnpwd0151lae.Example Airline.com:18735/admin \n\n\t\n\nsxnda10331/CPU=2/MEM=32 \n\n\n\n\ndvl \n\n\t\n\nsnp8 \n\n\t\n\nsnpwd0151lah.Example Airline.com:18435/admin \n\n\t\n\nsxnda10337/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp \n\n\t\n\nsnpwd0152laa.Example Airline.com:17035/admin \n\n\t\n\nsxnda10324/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp2 \n\n\t\n\nsnpwd0152lab.Example Airline.com:17235/admin \n\n\t\n\nsxnda10326/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp3 \n\n\t\n\nsnpwd0152lac.Example Airline.com:17435/admin \n\n\t\n\nsxnda10328/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp5 \n\n\t\n\nsnpwd0152lae.Example Airline.com:18735/admin \n\n\t\n\nsxnda10332/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\nsnp8 \n\n\t\n\nsnpwd0152lah.Example Airline.com:18435/admin \n\n\t\n\nsxnda10338/CPU=2/MEM=33 \n\n\n\n\ndvl \n\n\t\n\n  \n\n\t\n\nsnpxdct51s.Example Airline.com \n\n\t\n\nsxnda10321 \n\n\n\n\ndvl \n\n\t\n\n  \n\n\t\n\nsnpxdct52s.Example Airline.com \n\n\t\n\nsxnda10322 \n\n\n\n\n \n\n \n\n \n\n​​34​ \n\n \n\n34",
+  "unloaded": []
+}

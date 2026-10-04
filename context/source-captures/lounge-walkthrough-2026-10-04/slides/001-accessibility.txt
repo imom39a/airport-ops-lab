@@ -1,0 +1,20 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge OVERVIEW & WALKTHROUGH"
+        - paragraph:
+          - generic: lounge
+          - generic: OVERVIEW & WALKTHROUGH
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"

@@ -1,0 +1,53 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge OVERVIEW"
+        - paragraph:
+          - generic: lounge
+          - generic: OVERVIEW
+        - 'checkbox "Example Airline lounge & premium cabin Premium Lounge Access Procedures The premium cabin Lounge is an exclusive, premium experience for long-haul business class passengers (including 360 members), offering table service dining and a quieter environment. In contrast, the Example Airline lounge is a wider network offering buffet dining accessible to credit card holders (AMEX & DR) and elite frequent flyers. Boarding Pass (BP) Scanning Methods: Example Airline lounge: Access via Airline Ops Lab, KIOSK, or handheld scanners. premium cabin Premium Lounge: Access via iPad scanning. Workstation Clubs: Available at Departure and Arrival points, each are identified by a specific workstation ID or club ID."'
+        - paragraph:
+          - generic: Example Airline lounge & premium cabin Premium Lounge Access Procedures
+        - paragraph:
+          - generic: The premium cabin Lounge is an exclusive, premium experience for long-haul business
+          - generic: class passengers (including 360 members), offering table service dining and a quieter
+          - generic: environment.
+        - paragraph:
+          - generic: In contrast, the Example Airline lounge is a wider network offering buffet dining accessible to
+          - generic: credit card holders (AMEX & DR) and elite frequent flyers.
+        - paragraph:
+          - generic: Boarding Pass (BP) Scanning Methods
+          - generic: ":"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Example Airline lounge
+            - generic: ": Access via Airline Ops Lab, KIOSK, or handheld scanners."
+          - paragraph:
+            - text: •
+            - generic: premium cabin Premium Lounge
+            - generic: ": Access via iPad scanning."
+        - paragraph:
+          - generic: Workstation Clubs
+          - generic: ": Available at"
+          - generic: Departure
+          - generic: and
+          - generic: Arrival
+          - generic: points, each are identified by
+          - generic: a specific workstation ID or club ID.
+        - list:
+          - paragraph:
+            - generic: •

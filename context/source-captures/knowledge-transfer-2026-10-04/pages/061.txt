@@ -1,0 +1,52 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+The PNR number is HZGVWA and ticket number is 00651000860447. 
+
+
+Within a PNR we have the segments and within the ticket segments are referred as ticket coupons. Below are the ticket coupons. 
+
+ 
+
+      
+      
+​
+ 
+
+ 
+
+
+We can also see the fare details of a booking in the ticket which show the rate of the flights and the currency in which the booking is been paid for. The currency code is based on where the flight is originated. 
+
+ 
+
+​
+ 
+
+ 
+
+
+Below is the same ticket retrieved on Airline Ops Lab which is more readable. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+​​61​ 
+
+ 
+
+61

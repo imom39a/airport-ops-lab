@@ -1,0 +1,63 @@
+{
+  "number": 38,
+  "thumbnailLabel": "Slide lounge API'S",
+  "links": [
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCustomer/v1/eligibility"
+    },
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/"
+    },
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCustomer/v1/payments"
+    },
+    {
+      "href": "[source URL removed]",
+      "text": "https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526"
+    }
+  ],
+  "objects": [
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "decorative",
+      "text": ""
+    },
+    {
+      "label": "lounge\u000bAPI'S",
+      "text": ""
+    },
+    {
+      "label": "Customer API BP scan ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/eligibility\"https://cust-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/eligibility\"si.aws.Example Airline.com/loungeCustomer/v1/eligibility Manual Entry ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/\"https://cust-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/\"si.aws.Example Airline.com/loungeCustomer/v1/club/customers/ Payment API ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/payments\"https://cust-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/payments\"si.aws.Example Airline.com/loungeCustomer/v1/payments  To get list of customer in Lounge Occupant table ﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526\"https://cust-dsc-api.psgr-mvmt-mgmt-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526\"si.aws.Example Airline.com/loungeCustomer/v1/club/customers/ATL-﷟HYPERLINK \"https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526\"T/20250623115822526",
+      "text": ""
+    }
+  ],
+  "tables": [],
+  "text": "​\n\n​\n\n​\n\n​\n\n​\n\n​\n\n​\n\nlounge​\nAPI'S​\n\nCustomer API​\n\nBP scan​\n\n•https://api.airline-ops-lab.invalid/loungeCustomer/v1/eligibility​\n\nManual Entry​\n\n•https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/​\n\nPayment API​\n\n•https://api.airline-ops-lab.invalid/loungeCustomer/v1/payments​\n\n To get list of customer in Lounge Occupant table​\n\n•https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526​",
+  "notes": ""
+}

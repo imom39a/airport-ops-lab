@@ -1,0 +1,71 @@
+​
+​
+​
+ 
+
+
+It also updates the relevant information once a passenger is checked in. 
+
+
+The Processing Grid distributes updates to TIBCO EMS, subsequently updating TIBCO AMS, FPES, and PIDS.  
+
+
+Moreover, the Processing Grid receives/subscribes to PIDS and FEPS data through TIBCO EMS from TIBCO AMS, FPES, and PIDS. Cached data from the Processing Grid is processed and stored in the Data Grid. 
+
+
+The Airline Ops Lab API, accessible via URLs like https://api.airline-ops-lab.invalid 
+
+Note: 
+
+
+SOA can be invoked in multiple ways within the system.  
+
+
+Webservice, Airline Ops Lab API/BFF, and Background Services can be called SOA.  
+The SOA classes and stubs are generated and stored in the Git repository, and the necessary dependencies are added to each API. This allows BFF and Pollers to call SOA services with the required dependencies added to the Gradle build. 
+
+
+The flow involves Webservices/API sending updates to SOA, and subsequently, SOA updating DLTerm.  
+
+
+SOA is responsible for updating the DLTerm. While the system primarily operates through the UI, the interaction with SOA is crucial for backend processes.  
+Once the respective SOA service is called, SOA takes over and handles the next steps, including updating DLTerm through TPF (Transaction Processing Facility). 
+
+
+Regarding the interaction of all 5 JVMs with Cache layers, not all JVMs directly interact with the Cache layer. Specifically, JVM 2, where the API and processing manager are located, communicates with the Cache layer.  
+
+
+The code implementation can demonstrate how the Cache layer is accessed in these instances. This interaction with the Cache layer does not necessarily involve SOA or other layers/part of the system apart from the Cache. 
+
+
+Communication with the Cache layer is managed within the specified components of the system. 
+
+Airline Ops Lab Workstation 
+
+
+The Airline Ops Lab WORKSTATION, utilized by agents at the airport, houses the legacy application in the form of packages. 
+
+
+It encompasses various systems such as SWIPE, SIGPAD, PDS, DMA, and GRIP (devices installed/attached with the WS).  
+
+Airline Ops Lab Launcher Application 
+
+
+The Airline Ops Lab launcher is the application triggered when the user double clicks on the icon. 
+
+
+Upon launch, an API call to the database checks which Workstation (WS) and Environment (Env) have been invoked among the six production Environments. 
+
+Application Execution and Technology Stack 
+
+
+JavaScript is employed to call APIs and launch the application. 
+
+
+The browser is the platform through which the application is initiated. 
+
+​​17​ 
+
+ 
+
+17

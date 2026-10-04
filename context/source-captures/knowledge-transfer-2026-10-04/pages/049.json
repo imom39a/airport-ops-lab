@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 49",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n\nTravel Docs tab is mainly important if the passenger is travelling internationally. Not much significance if the flight is domestic, only one government approved id of that country is needed. Here travel docs refer to the passport/visas/other documents needed for passengers to travel. \n\n​\n \n\n1.\nA secure flight option on the above snippet is an important aspect if the passenger is travelling internationally along with other documentation needed. \n\n Note: The driver’s license option gets enabled for the PNR if the passenger is travelling domestically. Outside of the US domestic driver license is not a valid document. \n\n \n\n2.\nIn Example Airline terms, Domestic PNR is if the passenger is travelling in the US and international PNR if the passenger is travelling outside US. Travel documents requirements are different for domestic and international. There is a corporate \n\n​​49​ \n\n \n\n49",
+  "unloaded": []
+}

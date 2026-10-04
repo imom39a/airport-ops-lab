@@ -1,0 +1,145 @@
+KM Session 2 
+
+Tuesday, January 28, 2025 
+
+9:34 AM 
+
+ 
+
+•Recap on session 1 
+
+ 
+
+•OXI Segments: Integration of bus, rail, hotel, and car rentals in PNRs 
+
+○PNRs can include non-flight segments like: 
+
+▪Bus Services: Example: Dubai → Bahrain. 
+
+▪Rail Services: Common in Europe (e.g., EuroRail). 
+
+▪Hotel and Car Rentals: These can also be added as segments in the PNR for a complete travel package. 
+
+•Passenger Types (PAX Types) 
+
+○Categories and Pricing Rules: 
+
+▪Adult (ADT): Standard fare. 
+
+▪Child (CHD): Discounted fare (usually 75% of adult fare). 
+
+▪Infant Without Seat (INF): Travels on a parent’s lap (charges around 10% of the fare). 
+
+▪Infant With Seat: Full or partial fare if a separate seat is purchased. 
+
+▪Unaccompanied Minor (UMNR): Children traveling alone (specific rules per airline). 
+
+▪Youth (YTH) and Senior (SRC): Special fares vary by airline. 
+
+○Airlines classify passengers by age, with policies differing across carriers and regions. 
+
+•Direct vs. Indirect Bookings 
+
+○Direct Channels: 
+
+▪Airline websites (e.g., Example Airline.com), mobile apps, or customer service centers. 
+
+○Indirect Channels: 
+
+▪Travel Agencies: Use GDS platforms like Sabre, Amadeus, Galileo, Worldspan. 
+
+▪OTAs (Online Travel Agencies): Platforms like Expedia, Booking.com, MakeMyTrip. 
+
+○Key Difference: 
+
+▪Direct bookings only show flights from the operating carrier or its partners. 
+
+▪Indirect channels aggregate flights from multiple airlines, allowing broader options and sometimes lower fares due to agency commissions. 
+
+•Group Bookings 
+
+○Definition: For groups of 10 or more passengers. 
+
+○Process: 
+
+▪Must contact the airline directly for group booking procedures. 
+
+▪Offers discounted fares and special handling via queue-based systems for processing PNRs. 
+
+•Branded Fares and Ancillary Revenue 
+
+○Branded Fares: 
+
+▪Example Airline Example: 
+
+•Basic Economy: Lowest fare, no seat selection, restrictions on changes. 
+
+•Main Cabin: Standard economy with seat selection. 
+
+•Comfort+: Extra legroom and priority boarding. 
+
+•First Class: Premium seats and services. 
+
+•premium cabin: Lie-flat seats and luxury experience. 
+
+○Ancillary Services: 
+
+▪Prepaid seats, extra baggage, meals, lounge access, Wi-Fi, and in-flight entertainment. 
+
+○Revenue Strategy: 
+
+▪Airlines charge separately for these services, boosting ancillary revenue. 
+
+ 
+
+•Schedules, Inventory, and Ticketing 
+
+○Schedules: 
+
+▪Airlines publish flight schedules via systems like OAG (Official Airline Guide) to make them visible across all booking channels (GDS, airline websites, etc.). 
+
+○Inventory: 
+
+▪Total seats on a flight divided by class (e.g., First Class: 10, Economy: 250). 
+
+○Ticketing: 
+
+▪Payment options include credit cards, loyalty program, or vouchers (e.g., EMDs – Electronic Miscellaneous Documents). 
+
+○Confirmation Numbers and PNRs: 
+
+▪Passengers receive a confirmation number upon ticket issuance. 
+
+•Partner Airlines 
+
+○Example Airline has agreements with 23 partner airlines, including Air France, Virgin Australia, KLM, and others. 
+
+○Code Share vs. Non-Code Share: 
+
+▪Partner airlines (e.g., Virgin Australia) require code share agreements for seamless bookings. 
+
+▪Without code share, passengers must book separately. 
+
+•Example Airline-Specific Features 
+
+○Branded Fares: 
+
+▪Example Airline’s branded fares differentiate by flexibility, seat type, and additional privileges. 
+
+○Base Locations: 
+
+▪Example Airline’s key bases include Atlanta and Minneapolis. 
+
+○loyalty program and Loyalty: 
+
+▪loyalty program members can use miles to book tickets or ancillary services. 
+
+• 
+
+ 
+
+ 
+
+ 
+
+ 

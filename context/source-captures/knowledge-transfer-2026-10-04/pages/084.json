@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 84",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n \n\n1.Airline Ops Lab calls Command API and sends the command (START / STOP) device, flight details to PANGIAM. \n\n2.Pangiam turns ON/PAUSE the Ipadcamera. \n\n3.Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. \n\n4.Pangiam calls biometric (/ProcessCustomer API) along with UID information. \n\n5.Biometric API puts the message to AMS. Airline Ops Lab UI will pick the message and calls /v1/biometrics/biometricsInfo. \n\n6.Airline Ops Lab-api-biometrics makes PnrCommon SOA call to retrieve PNR details. \n\n7.Bording details will be sent back to Airline Ops Lab UI. \n\n \n\n \n\nProcess Customer API Json \n\n{ \n\n    \"uid\": \"HTKP3A-9966105584137\", \n\n    \"hostAirline\": \"DL\", \n\n    \"appId\": \"PANGIAM\", \n\n    \"transId\": \"123456\", \n\n    \"gateReaderId\": \"ABSDGATEREADER\", \n\n    \"operatingCarrier\": \"DL\", \n\n    \"operatingFlightNumber\": \"0018\", \n\n    \"fltDepartureDate\": \"12AUG\", \n\n    \"sourceDeviceId\": \"OZQTPWQQ-CAM-1\", \n\n​​84​ \n\n \n\n84",
+  "unloaded": []
+}

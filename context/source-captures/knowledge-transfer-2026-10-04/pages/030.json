@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 30",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n \n\n\nThere are multiple Grids available in this. These Grids can be broadly categorized into three different types - \n\nI.\nUI Grid & RMUI Grid – When we launch Airline Ops Lab, static data such as countries, flight details, etc. from the config database are loaded into the UI grid. \n\nII.\nGate Grid -All the data, such as passenger details on a flight, flight schedule, and boarding details, consumed from FPES and PIDS events, is stored in the Gate Grid. \n\nIII.\nProcessing Grid – Data related to background processes.  \n\n \n\nEvents: \n\n\nIn Airline Ops Lab, in Gate View, the data related to the boarding schedule and other related events are sourced through the FPES and PIDS events. These messages are communicated through the Tibco EMS and AMS technologies. \n\n\nFPES/ PIDS events data are of two types – Init state and Real time data. When we open a flight in Airline Ops Lab, we see the Init State data and then when there is any operation such as boarding of passengers done on that flight through DLTerm/ Airline Ops Lab, the Real Time data gets consumed by Airline Ops Lab UI through AMS events subscription. \n\n \n\nBelow is the flow of data being passed from the FPES and PIDS to the Airline Ops Lab UI. \n\n \n\n​​30​ \n\n \n\n30",
+  "unloaded": []
+}

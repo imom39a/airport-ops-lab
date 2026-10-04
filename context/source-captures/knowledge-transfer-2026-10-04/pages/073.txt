@@ -1,0 +1,71 @@
+​
+​
+​
+ 
+
+
+Delete BCN will delete a customer from the unable to board list and assign it to the boarded list after agent checks travel documents manually. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Send Passenger Counts: 
+
+ 
+
+
+Agents will send passenger counts to all crew members on the flight, including pilots and assistant agents. 
+
+ 
+
+Flight Closeout: 
+
+ 
+
+
+Flight closeout is the closing of the flight door. The agent will only be able to close this once all the above tasks are completed. 
+
+ 
+
+Customers: 
+
+ 
+
+
+When we click on the customers button, we see all the passengers on the flight.
+​
+ 
+
+ 
+
+
+In this it will show passengers seat number, status (RS, CV, CI), connection with other flight, ssr(special service request), fare, FF, bags, destination. 
+
+
+Seat -> Passenger seat number. 
+
+
+Status -> Agents release seats of passenger.  
+
+
+SSR -> Special service request raised by passengers like meals, pets, wheelchair. 
+
+
+Cabin -> Type of class e.g. economy, business class etc. 
+
+
+Bags -> Bags of customer. 
+
+
+Dest -> Destination of passenger. 
+
+​​73​ 
+
+ 
+
+73

@@ -1,0 +1,54 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+CURB/BAGDROP 
+
+Curb: 
+
+
+Curb is a touch-based KIOSK application available at the airport for passengers travelling.   
+
+
+Airports offer Curbside check-in services, where passengers can check in for their flights, drop off their luggage, and receive their boarding pass without entering the terminal. 
+
+
+This is a limited check-in feature, at the entrance of airport. 
+
+ 
+
+​
+ 
+
+ 
+
+
+simulated reservation system credentials will be used to login to Curb. 
+
+
+Access Code – It is 2-digit number used to switch users after login. 
+
+ 
+
+​​38​ 
+
+ 
+
+38

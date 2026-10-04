@@ -1,0 +1,131 @@
+KM Session 6 
+
+Tuesday, January 28, 2025 
+
+1:16 PM 
+
+•Recap of Previous Topics 
+
+○Covered reservations, seat assignments, boarding passes, baggage tags, travel documentation, and government mandates. 
+
+○Discussed how airlines send passenger and travel data to governments for screening and approval. 
+
+○If a passenger is on a watch list or screening list, they might need special screening or could be denied travel. 
+
+○EDIFACT messages for interline check-in and staff travel concepts were reviewed. 
+
+•Staff Travel Categories 
+
+○Non-revenue Space Available (SA): Staff can book flights, but travel is only permitted if seats are available. 
+
+○Positive Space (PS): Staff travel is guaranteed, meaning the seat is confirmed, regardless of availability. 
+
+•How Staff Travel Appears in Check-In System 
+
+○Standby List:  
+
+▪If a flight is full, non-revenue staff are put on standby. If space frees up, they are assigned a seat. 
+
+○Standby passengers can include: 
+
+▪Overbooked passengers 
+
+▪Voluntary bumped passengers 
+
+▪Staff travelers 
+
+○The boarding pass and baggage tag for staff are generated only when confirmed. 
+
+○Revenue passengers get priority over non-revenue staff. 
+
+•No Record (NORAC) and No-Show Passengers 
+
+○No Record (NORAC): The passenger has a valid ticket & booking, but doesn’t appear in the check-in system due to a sync issue. 
+
+▪The agent creates a manual check-in entry for them. 
+
+○No Show: Passenger doesn’t arrive at the airport and is marked as a no-show in the system. 
+
+▪If a flight closes and a passenger is a no-show, they may need to reschedule or rebook. 
+
+•4. Electronic Ticket (E-Ticket) & Coupon System 
+
+○An E-ticket contains multiple coupons, each representing a segment of a journey. 
+
+○Airlines use E-ticket status codes to manage different stages of travel. 
+
+○Low-cost carriers (LCCs) sometimes do not issue E-tickets, using only PNRs (Passenger Name Records). 
+
+•Deadhead Crew Concept 
+
+○A crew member is a passenger on one leg of a journey but is working on the next leg. 
+
+○Example: A pilot flies as a passenger from Bangalore to London but works on London to JFK. 
+
+•Biometrics & Facial Recognition in Check-In 
+
+○Airports (e.g., Bangalore’s Digi Yatra program) now use facial recognition for a touchless check-in. 
+
+○Once a passenger uploads biometric data via an app, the system automatically recognizes them at the airport. 
+
+•Boarding Process & Baggage Handling 
+
+○At the boarding gate, agents scan boarding passes to update real-time flight occupancy. 
+
+○Baggage Screening & Reconciliation: 
+
+▪At check-in, a BSM (Baggage Source Message) is sent to the Baggage Reconciliation System (BRS). 
+
+▪Baggage cannot be loaded onto a flight until a passenger has boarded. 
+
+▪If a passenger is offloaded, their baggage must also be removed for security reasons. 
+
+•Post-Flight Messages & Compliance 
+
+○Airlines send real-time messages (EDIFACT/IATA standards) to different stakeholders after flight departure. 
+
+○Types of Post-Flight Messages: 
+
+▪APIS (Advanced Passenger Information System): Sent to governments (e.g., US DHS, Indian A.P.I.). 
+
+▪PIL (Passenger Information List): Sent to connecting airports for better transit management. 
+
+▪BTM (Baggage Transfer Message): Ensures baggage is routed correctly for connecting flights. 
+
+▪PSM (Passenger Service Message): Informs next station about passengers needing special assistance (e.g., wheelchair). 
+
+•Lost & Mishandled Baggage 
+
+○Airlines use tracking systems like WorldTracer (SITA) to locate and recover lost baggage. 
+
+○Passengers report lost baggage at the Lost & Found counter, and the airline initiates tracking. 
+
+•Denied Boarding & Security Measures 
+
+○Passengers can be denied boarding due to: 
+
+▪Security concerns 
+
+▪Overbooking 
+
+▪Visa issues 
+
+▪Last-minute screening failures 
+
+○Airlines cannot transport baggage without the passenger (post-9/11 security measure). 
+
+•Flight Closeout & Finalization 
+
+○After departure, the check-in system updates downstream systems (e.g., reservations). 
+
+○Finalized data includes: 
+
+▪Boarded passengers 
+
+▪No-shows 
+
+▪Standby passengers confirmed on flight 
+
+▪Baggage details 
+
+• 

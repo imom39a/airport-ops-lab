@@ -1,0 +1,74 @@
+​
+​
+​
+ 
+
+7)
+Airport Agent Servicing Experience - Airline Ops Lab is the backbone application for handling passenger’s travel experience at the airport. It is used by the airport agents for above-the-wing airport activities.  
+
+a.
+Airline Ops Lab. 
+
+b.
+Airline Ops Lab Mobile. 
+
+ 
+
+8)
+lounge Management - It is an independent product, and it is being built as micro-UI and will be integrated with Airline Ops Lab in future. It is responsible for managing membership and validating whether entry to club is valid or not. 
+
+a)
+Club entry validation and experience. 
+
+9)
+Boarding Management – Boarding related stuff is managed by this product. Airline Ops Lab is the only consumer of it. Below functions are handled by this product. 
+
+b)
+Unable to board list. 
+
+c)
+Boarding zone. 
+
+d)
+Biometric boarding. 
+
+e)
+Jump seat boarding: Employees and government officials who are authorized to board specific seats in flight. 
+
+f)
+Passenger boarding. 
+
+g)
+Crew boarding. 
+
+h)
+Deplane: Any issue related to boarding will be consider as deplane. 
+ 
+
+10)
+ CUTE / Device management – CUTE refers to Commonly Used Terminal Equipment, it is mainly used by airport & not specific to any airline. Below are the few CUTE devices. 
+
+i)
+Gate Reader Printer. 
+
+j)
+Barcode Reader. 
+
+k)
+Mobility Device. 
+
+l)
+Biometrics. 
+
+ 
+
+ 
+
+Page Break
+ 
+
+​​13​ 
+
+ 
+
+13

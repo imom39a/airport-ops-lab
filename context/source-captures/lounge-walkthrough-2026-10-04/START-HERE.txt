@@ -1,0 +1,12 @@
+lounge overview and walkthrough original context
+
+Read all-slides.txt for rendered slide text and screenshot references.
+Use slides/001.txt through slides/039.txt for individual slide text.
+Use matching JSON files for accessible object labels and source structure.
+Use screenshots/001.jpg through screenshots/039.jpg for the complete slide visuals.
+Slides 20–36 mainly contain application screenshots. Read those images alongside the text.
+All 39 slides were checked for speaker notes. None were present.
+Read manifest.json for source details and verification.
+
+This is a browser capture. No native PPTX was downloaded.
+Preserve the anonymized demo wording. Record later demo interpretations separately.

@@ -1,0 +1,44 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 45",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nThere is a specific pattern which the backend API recognizes and based on which it fetches the result. \n\n\nBelow is a snippet of pattern query which searches for a passenger with last name as John and travelling to Amsterdam (AMS). \n\n​\n \n\n \n\n\nTo narrow down the search, the query must be specified accordingly. \n\n\nIf we search through PNR, then the PNR view is displayed directly. \n\n           \n​\n \n\n \n\n          \n​\n \n\n \n\n\nOnce the PNR view loads, in the flight header, there are details of the record locator, first flight, trip details, bag cut off time, date of travel, arrival/departure time and duration of the flight. \n\n\nBased on the checkbox option, agents can make the selection of passengers to check-in. By default, all customers are selected for check-in. \n\n​​45​ \n\n \n\n45",
+  "unloaded": []
+}

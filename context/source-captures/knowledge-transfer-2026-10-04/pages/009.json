@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 9",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nSeat Functions and Upsell - Requesting a specific seat based on the customer's choice and Upselling is upgrading the class in which the customer is traveling (economy, business etc.). \n\n\nSSR (Special Service Request) Processing - e.g. Unaccompanied minor/UMNR processing (5-15 yrs.), infants processing(<2yrs), special services, wheelchair assist request, support in case of travelling with pet etc. \n\n\nCheck-in Audits - Detailed analysis of PNR (missing and non-missing information of PNR) which is required by agent to service customers. \n\n\nBag Acceptance(check-in) - Processing during bag check in (until the point customer check in the bag), if requires then placing special tags on bag to identify whether it contains some special things (small bike, ski device, golf equipment etc.) based on that additional charges can be yield. \n\n\nManage Bags(post-check-in) - After bag acceptance, this module is for tracking of bag, reroute bag if required. \n\n\nloyalty tier Upgrade - Based on frequency of flight through Example Airline, customer accumulate loyalty tiers points(silver, gold, diamond, platinum), these loyalty tiers come with certain benefits. \n\n\nPaid Upgrades - Customer can opt to upgrade his seat (if seats are available). \n\n\nTicket Display - Here, customers can see information on the ticket, such as the amount they have paid, whether there are valid coupons on the ticket's PNR, and so on. \n\n·\nTicket Functions - Hook/unhook PNR to the ticket, print mailing the ticket. \n\n·\nSDTC (Same Day Travel Changes) - If the customer arrives late or early and wants to change their flight based on their loyalty tier, this change can be free of cost or at the same price. \n\n·\nInvoluntary Reissue - If customers encounter any inconvenience due to flight operations (such as flight cancellation or delay), Example Airline will take care of rebooking, accommodation, etc. \n\n·\nTicket Issuance - Related to ticket booking. Sometime customer books the ticket over the phone and later he will come to the counter and pay for them (very rare function). This is associated with the shopping function. \n\n·\nCheck-in - Check-in and printing boarding pass of customer. \n\n \n\nMISC Features Of Airline Ops Lab \n\n·\nShopping - Where the selling of tickets happens. \n\n·\nAgent BARTS - Agents can see all his transactions here that are done daily. \n\n·\nSKY Miles (profile/activity/enrolment) - These are based on loyalty tier and loyalty. \n\n·\nlounge Membership - It is for lounge facilities. Buy based or loyalty tier based. Managing, validation and checking of membership are done here. \n\n·\nIssue EMD (Electronic Miscellaneous Document) - Standard way to collecting any kind of fee that airline wants to collect from customers. There are codes for each of the charges. \n\n​​9​ \n\n \n\n9",
+  "unloaded": []
+}

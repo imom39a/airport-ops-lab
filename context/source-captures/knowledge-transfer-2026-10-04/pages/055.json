@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 55",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n\nThe reroute is an option to route the bag for e.g. in case of flight cancellation the agent would update the new itinerary for the bag to travel. \n\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n\nThe bag remark in the bag is used to correlate the passenger’s itinerary with the bags checked in. The bag remarks are added to the PNR. \n\n​​55​ \n\n \n\n55",
+  "unloaded": []
+}

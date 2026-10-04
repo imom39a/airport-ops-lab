@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 32",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nWhen we do View Flight in Airline Ops Lab-UI, and go to the Customers tab, requests go to the \n\n1.\ncustomer-ams.service.ts – Here the control goes to connect to the AMS adapter – CUSTOMER_DETAILS_ADAPTER to update the customer details. \n\n2.\nAirline Ops Lab-ams-adapter-adapters.xml where all the AMS events adapters configurations are maintained. From Airline Ops Lab-UI the control moves to this module. \n\nIn the CUSTOMER_DETAILS_ADAPTER, there are 6 different search criteria such as  \nCUSTOMER_LIST_INIT_SEARCH, CUSTOMER_LIST_SEATS_SEARCH,  \n \n \n \nCUSTOMER_LIST_SSR_INFO_SEARCH etc., attached to six different model classes. \n\n \n\nThe customer details are split into 6 different models, so that the UI need not to  \n\nfetch the entire customer detail object for every partial change such seat update, \n\nSSR change etc. \n\n \n\n3.\nAirline Ops Lab-ams-service – from Airline Ops Lab-ams-adapter the control comes to this module. PassengerServiceImpl.java -> getPassengerSegments( String fpesLegId )  method is invoked, where all the passenger details are fetched from the cache through the CacheManagerService.getPassengerSegmentService.getPassengerSegments(fpesLegId). \n\n \n\nAbove code snippet moves the control to the Airline Ops Lab-cache-manager-client. \n\n \n\n4.\nAirline Ops Lab-workspace/Airline Ops Lab-cache-manager-client PassengerSegmentSystemsServiceImpl.java->getPassengerSegments(String fpesFlightLegId)  has the code to fetch the detailsfrom the cache and returns it back to Airline Ops Lab-ams-service which in turn returns the response back to Airline Ops Lab-UI. \n\n \n\n \n\n \n\nGit Repository: \n\n1.\nAMS ADAPTER: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-adapter \n\n2.\nAMS SERVICE: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-services \n\n3.\nAirline Ops Lab-UI: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  \n\n4.\nAirline Ops Lab-WORKSPACE:  https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n​​32​ \n\n \n\n32",
+  "unloaded": []
+}

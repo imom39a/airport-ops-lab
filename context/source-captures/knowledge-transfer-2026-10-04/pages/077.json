@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 77",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\nBOARDING AND BIOMETRIC \n\nIntroduction: \n\n \n\n\nThis document describes the overview of the Boarding and Biometric. \n\nBoarding \n\n\nBoarding process can be carried out through any of the following options. \n\n1.Gate Reader. \n\n2.Nomad (Mobile). \n\n3.Facial (Biometric). \n\n\nOnce the boarding audits and verification are passed, only then the passengers can board. \n\n\nIn Airline Ops Lab we have different components for boarding \n\n              1.Crew - This is used airplane crew boarding.  \n\n              2.Endeavour crew - This is used to another airline crew boarding. \n\n        3.Customer - This is used to board the customer in flight.  \n\n        4.OA – This is used to board the connecting flight customers. \n\n        5.Facial (Vendor) – This is one of the ways to board the customer by face reading. \n\n        6. Jump seat – This is used for flight attendants, government officials. \n\n        7.Infant - Infant is for Child above 2 years. \n\n              8.UMNR (Special Passenger) – this is for Special passenger, with band without adult.     \n\n        9.Employee - This for the employee of the craft/non-revenue.  \n\n       10.Baggage - Scanning the boarding pass tagging the tag and then board it to airline, can be through barcode reader and attached stickers. \n\n \n\nFunctions Available for Boarding Customer/Passenger \n\n\nBoard. \n\n\nDeplane. \n\n\nPrint bag tag. \n\n\nLink bag tag. \n\n\nSelectee board. \n\n\nCrew board. \n\n\nCrew plane. \n\n​​77​ \n\n \n\n77",
+  "unloaded": []
+}

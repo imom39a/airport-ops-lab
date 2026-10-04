@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 11",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\nPASSENGER MOVEMENT \n\n \n\nAs a result of the increase in number of apps, whole ACS (Airport Customer Service) is divided into three main areas. \n\n1)\nPassenger Movement Domain. \n\n2)\nBags Movement. \n\n3)\nOperations. \n\n \n\nPassenger Movement Domain \n\n​\n \n\n1)\nPassenger Check-in Management - This product mainly contains backend Api’s, and it is one of the prime dependencies for Airline Ops Lab. \n\na.\nCheck-in and Boarding Pass generation – This means providing data to generate boarding pass. \n\n​​11​ \n\n \n\n11",
+  "unloaded": []
+}

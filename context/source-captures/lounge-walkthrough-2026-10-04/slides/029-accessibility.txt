@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Picture 3"
+        - checkbox "Rectangle 7"
+        - checkbox "ADD COMPANIONS"
+        - paragraph:
+          - generic: ADD COMPANIONS

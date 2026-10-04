@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Picture 3"
+        - checkbox "Rectangle 5"
+        - checkbox "PAYMENT OPTIONS"
+        - paragraph:
+          - generic: PAYMENT OPTIONS

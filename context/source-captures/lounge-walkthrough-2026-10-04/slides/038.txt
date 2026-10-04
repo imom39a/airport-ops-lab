@@ -1,0 +1,34 @@
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+lounge​
+API'S​
+
+Customer API​
+
+BP scan​
+
+•https://api.airline-ops-lab.invalid/loungeCustomer/v1/eligibility​
+
+Manual Entry​
+
+•https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/​
+
+Payment API​
+
+•https://api.airline-ops-lab.invalid/loungeCustomer/v1/payments​
+
+ To get list of customer in Lounge Occupant table​
+
+•https://api.airline-ops-lab.invalid/loungeCustomer/v1/club/customers/ATL-T/20250623115822526​

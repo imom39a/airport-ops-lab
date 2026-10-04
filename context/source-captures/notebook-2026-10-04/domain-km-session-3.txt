@@ -1,0 +1,155 @@
+KM Session 3 
+
+Tuesday, January 28, 2025 
+
+10:04 AM 
+
+•Retail Intelligence in the Airline Industry 
+
+○Objective: 
+
+▪To enhance passenger experience through hyper-personalized offers. 
+
+▪To increase revenue by upselling and cross-selling. 
+
+○Key Elements: 
+
+▪Historical Data and Persona-Based Offers: 
+
+•Airlines collect and analyze passenger data (e.g., booking history, check-in data) using Big Data, AI, and ML. 
+
+•Personalized offers are tailored for individual passengers (e.g., seating preferences, travel patterns). 
+
+○Upselling: 
+
+▪Promoting upgrades (e.g., economy to business class) based on passenger profiles and past behavior. 
+
+○Cross-Selling: 
+
+▪Offering ancillary services like prepaid seats, meals, Wi-Fi, lounge access, baggage, etc. 
+
+○Dynamic Pricing: 
+
+▪Pricing that adjusts based on demand, persona, and availability. 
+
+○Examples: 
+
+▪Bob: A business traveler who booked an economy ticket but didn’t purchase an upgrade. The system targets him with business class offers. 
+
+▪Linda: A leisure traveler who booked a flight to Hawaii and prepaid for seats but didn’t buy hotel or tour packages. She is offered discounted packages. 
+
+ 
+
+•Challenges in Current Systems 
+
+○Static Pricing in GDS: 
+
+▪Traditional GDS systems lack dynamic pricing capabilities and don’t provide personalized offers. 
+
+○Fragmented Booking Process: 
+
+▪Separate systems for flights, hotels, cars, and ancillaries lead to a disjointed passenger experience. 
+
+○Limited Agency Access: 
+
+▪Travel agents often receive static content and cannot provide rich, dynamic offers like airlines’ direct channels. 
+
+•Hyper-Personalized Offers 
+
+○Tech Stack: 
+
+▪Airlines use AI and ML to analyze data and deliver dynamic, bundled packages. 
+
+○Dynamic Bundling: 
+
+▪Based on travel history, preferences, and booking data, airlines can bundle: 
+
+•Flights 
+
+•Hotels 
+
+•Car rentals 
+
+•Ancillary services (e.g., Wi-Fi, meals) 
+
+•One Order Concept 
+
+○Traditional Setup: 
+
+▪Separate identifiers for PNRs, tickets, and EMDs (Electronic Miscellaneous Documents). 
+
+○One Order Approach: 
+
+▪Combines all booking details (PNRs, tickets, EMDs) into a single Order ID for simplified management. 
+
+▪Benefits: 
+
+•Simplified passenger experience. 
+
+•Unified tracking of all travel components (flights, ancillaries, etc.) 
+
+•Dynamic Pricing 
+
+○Definition: 
+
+▪Pricing that varies based on supply, demand, and passenger persona. 
+
+○Influencing Factors: 
+
+▪Flight inventory (seat availability). 
+
+▪Booking time (e.g., last-minute bookings are more expensive). 
+
+▪Passenger behavior (e.g., frequent flyers may receive different pricing). 
+
+○Examples: 
+
+▪Advance Purchase Fares: Lower prices for bookings made months in advance. 
+
+▪Surge Pricing: Prices increase as seat inventory decreases. 
+
+•New Distribution Capability (NDC) 
+
+○What is NDC? 
+
+▪An IATA initiative to enable airlines to provide richer content (offers, ancillaries) directly to travel agents and customers via APIs. 
+
+○Benefits: 
+
+▪Moves from static pricing to dynamic, personalized offers. 
+
+▪Facilitates complex scenarios, such as bundling content from multiple carriers in a single booking. 
+
+○Example: 
+
+▪A flight involving Example Airline and Virgin Australia where both carriers provide rich, dynamic content for a single itinerary. 
+
+•Technology in Retail Intelligence 
+
+○Key Technologies Used: 
+
+▪Big Data: For analyzing historical booking and travel data. 
+
+▪AI/ML Models: To generate personalized recommendations and dynamic pricing. 
+
+▪Cloud Platforms: AWS, Google Cloud (GCP), etc., for scalability and processing large datasets. 
+
+•Challenges  
+
+○Lack of User Login: 
+
+▪Personalized offers depend on identifying passengers (e.g., via frequent flyer numbers). Incognito mode or guest bookings limit this capability. 
+
+○Integration Across Channels: 
+
+▪Ensuring dynamic offers are consistent across direct channels (e.g., Example Airline.com) and indirect channels (e.g., travel agencies). 
+
+○Adoption of One Order: 
+
+▪Transitioning from traditional systems (PNR, ticketing, EMD) to a single unified order system is still a work in progress. 
+
+○ 
+
+ 
+
+ 

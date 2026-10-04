@@ -1,0 +1,457 @@
+[
+  {
+    "title": "KM Session 1",
+    "screenshots": 14,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 2553,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 3191.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 3830,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 4468,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 5106.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 5744.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 6383,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 7021.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 7659.5,
+        "total": 8762
+      },
+      {
+        "height": 858,
+        "top": 7904,
+        "total": 8762
+      }
+    ]
+  },
+  {
+    "title": "KM Session 2",
+    "screenshots": 4,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2670
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2670
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2670
+      },
+      {
+        "height": 858,
+        "top": 1812,
+        "total": 2670
+      }
+    ]
+  },
+  {
+    "title": "KM Session 3",
+    "screenshots": 5,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2843
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2843
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2843
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 2843
+      },
+      {
+        "height": 858,
+        "top": 1985,
+        "total": 2843
+      }
+    ]
+  },
+  {
+    "title": "KM Session 4",
+    "screenshots": 5,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2951
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2951
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2951
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 2951
+      },
+      {
+        "height": 858,
+        "top": 2093,
+        "total": 2951
+      }
+    ]
+  },
+  {
+    "title": "KM Session 5",
+    "screenshots": 4,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2164
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2164
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2164
+      },
+      {
+        "height": 858,
+        "top": 1306,
+        "total": 2164
+      }
+    ]
+  },
+  {
+    "title": "KM Session 6",
+    "screenshots": 4,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2743
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2743
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2743
+      },
+      {
+        "height": 858,
+        "top": 1885,
+        "total": 2743
+      }
+    ]
+  },
+  {
+    "title": "KM Session 7",
+    "screenshots": 5,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2782
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2782
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2782
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 2782
+      },
+      {
+        "height": 858,
+        "top": 1924,
+        "total": 2782
+      }
+    ]
+  },
+  {
+    "title": "KM Session 8",
+    "screenshots": 4,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2516
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2516
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2516
+      },
+      {
+        "height": 858,
+        "top": 1658,
+        "total": 2516
+      }
+    ]
+  },
+  {
+    "title": "User Personas",
+    "screenshots": 3,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 1551
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 1551
+      },
+      {
+        "height": 858,
+        "top": 693,
+        "total": 1551
+      }
+    ]
+  },
+  {
+    "title": "PNR in detail",
+    "screenshots": 3,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2034
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2034
+      },
+      {
+        "height": 858,
+        "top": 1176,
+        "total": 2034
+      }
+    ]
+  },
+  {
+    "title": "E-Ticket in detail",
+    "screenshots": 4,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 2304
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 2304
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 2304
+      },
+      {
+        "height": 858,
+        "top": 1446,
+        "total": 2304
+      }
+    ]
+  },
+  {
+    "title": "Questions",
+    "screenshots": 1,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 858
+      }
+    ]
+  },
+  {
+    "title": "Acronyms",
+    "screenshots": 6,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 3952
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 3952
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 3952
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 3952
+      },
+      {
+        "height": 858,
+        "top": 2553,
+        "total": 3952
+      },
+      {
+        "height": 858,
+        "top": 3094,
+        "total": 3952
+      }
+    ]
+  },
+  {
+    "title": "Why Airline Ops Lab",
+    "screenshots": 5,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 3115
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 3115
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 3115
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 3115
+      },
+      {
+        "height": 858,
+        "top": 2257,
+        "total": 3115
+      }
+    ]
+  },
+  {
+    "title": "Overview",
+    "screenshots": 6,
+    "positions": [
+      {
+        "height": 858,
+        "top": 0,
+        "total": 3569
+      },
+      {
+        "height": 858,
+        "top": 638.5,
+        "total": 3569
+      },
+      {
+        "height": 858,
+        "top": 1276.5,
+        "total": 3569
+      },
+      {
+        "height": 858,
+        "top": 1915,
+        "total": 3569
+      },
+      {
+        "height": 858,
+        "top": 2553,
+        "total": 3569
+      },
+      {
+        "height": 858,
+        "top": 2711,
+        "total": 3569
+      }
+    ]
+  }
+]

@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Picture 4"
+        - checkbox "Rectangle 5"
+        - checkbox "PNR DETAILS"
+        - paragraph:
+          - generic: PNR DETAILS

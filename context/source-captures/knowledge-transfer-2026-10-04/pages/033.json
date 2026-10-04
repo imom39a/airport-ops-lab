@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 33",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\nLOGGING TOOLS \n\n \n\nIntroduction: \n\n \n\n\nThis document describes the logging, tools (SecureCRT, SumoLogic, Dynatrace), and list the development server details to see logs of Airline Ops Lab application. \n\n \n\nSecureCRT \n\n\nThe SecureCRT client for Windows, Mac and Linux provides terminal emulation for network administrators, system administrators and IT professionals. \n\n​​33​ \n\n \n\n33",
+  "unloaded": []
+}

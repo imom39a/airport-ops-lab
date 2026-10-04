@@ -1,0 +1,62 @@
+​
+​
+​
+ 
+
+
+From Airline Ops Lab UI the request goes to Airline Ops Lab BFF APIs. Airline Ops Lab BFF APIs frame the request and pass it into the SOA layer. 
+
+
+SOA layer in turn sends the commands to simulated reservation system. Finally, simulated reservation system processes the request and sends back the response to the SOA layer, which reaches the Airline Ops Lab UI layer via the Airline Ops Lab BFF API. 
+
+ 
+
+        
+​
+ 
+
+ 
+
+
+Here to mention that the simulated reservation system and SOA layer contain all the business logic. Airline Ops Lab BFF APIs do not contain any business logic. It is just requesting a response orchestration layer between SOA and Airline Ops Lab UI. 
+
+ 
+
+There are three types of Airline Ops Lab BFF APIs. 
+
+ 
+
+
+APIs for PNR view operations: Here record locator is passed with the request. These APIs interact with SOA layer. 
+
+
+For this type of APIs, after we receive the record locator, we open the itinerary, perform the operation, and then close it. For e.g., PetInCabinController.java, This class has the REST APIs for handling the Pet in cabin type SSR requests. 
+
+ 
+
+The control flows as follows. 
+
+​
+ 
+
+ 
+
+
+The APIs that require users to login or the machine ID to be provided are annotated with 'HeaderInfoValidationRequired'. 
+
+
+APIs for Flight View operations: These API interact with the cache layer. 
+
+
+APIs that interact with neither SOA nor the cache layer but directly with the database for static data.  
+
+
+These transactions are not related to either the Flight view or PNR view. 
+
+For eg.TravelStandardController.java. 
+
+​​28​ 
+
+ 
+
+28

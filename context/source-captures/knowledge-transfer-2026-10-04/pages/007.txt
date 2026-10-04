@@ -1,0 +1,80 @@
+​
+​
+​
+ 
+
+ it is not a user-friendly application, and a lot of commands need to be written to perform basic     operations like check-in or view a PNR. 
+
+ 
+
+Purpose of Airline Ops Lab Next Generation: 
+
+
+Airline Ops Lab Next Gen is an interactive web-based interface that eliminates needs to learn- 
+
+complex legacy command format for Airline Ops Lab Legacy.  
+
+
+Airline Ops Lab Next gen is built on Angular with backend services written using REST, targeted to be deployed on AWS.   
+
+
+It is a 24*7 active application with zero downtime.  
+
+
+Example Airline passenger queries that are not addressed by self-service portals like FlyExample Airline and require Example Airline agent intervention are handled by Airline Ops Lab such as Group travel, Special needs etc.  
+
+
+Airline Ops Lab has a partner airline Virgin Atlantic and shares the same underlying code with few configuration differences. 
+
+ 
+
+Airline Ops Lab sub applications: 
+
+Airline Ops Lab is divided into 4 sub applications  
+-  
+
+
+Lobby  
+
+
+Gate  
+
+
+Curb  
+
+
+Bag drop  
+
+ 
+
+Detailed View of Applications : 
+
+Lobby (also Agent Assisted Counter)  
+
+
+It is a fully agent assistant application.  
+
+
+With a flight ticket handy and a customer standing in front, they can get anything they want from the Airline Ops Lab Lobby. It caters to passengers with a wide range of business functions, such as check-in, any itinerary changes, special needs, bag check-in, and any inconveniences. It also helps with miscellaneous functions like flight shopping.  
+
+
+It is integrated into hardware like boarding pass scanners, bag weighing machines and so on at the airport.  
+
+
+Core features of Lobby are Search and Retrieve PNR, Check-in, Manage bags and Itinerary, Travel documents verification while travelling, UNMR (Unaccompanied minor) and Infant processing, Seat upgradation, any SSR i.e. special needs processing, Ticket reissue, any paid upgrades been offered to passenger. 
+
+
+Miscellaneous features of Lobby are Ticket Shopping, loyalty program handling. 
+
+
+Airline Ops Lab Lobby is commonly referred to as PNR view.  
+
+ 
+
+  Gate (also Departure System)  
+
+​​7​ 
+
+ 
+
+7

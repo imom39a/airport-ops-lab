@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 12",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n2)\nPassenger Servicing - This product contains backend API’s, and it is also one of the prime dependencies for Airline Ops Lab. Below are the tasks handled by this module. \n\na.\nSSR. \n\nb.\nAssistive devices fulfilment. \n\nc.\nSpecial Passenger requests. \n\nd.\nSpecial Meal. \n\ne.\nSpecial Passenger Fulfilment. \n\nf.\nWheelchair request. \n\ng.\nInfant handling. \n\n3)\nStandby-Upgrade Management - It provides functionality to add or remove the passenger from the list of passengers either waiting for seat allocation or wants to upgrade their seat.  \n\n4)\nStandby-Upgrade. \n\n5)\nEventing - It publishes events related to flights and passenger. Events from this are consumed by Airline Ops Lab. \n\na.\nPassenger (PIDS).  \n\nb.\nDeparture (DDE):  \n\n6)\nDeparture Processing - All about managing flights, customers, standby list, crew, departure activity most of the data is going to be published through eventing.   \n\n                   Below are the few functions handled by this product. \n\na.\nDenied Boarding. \n\nb.\nAnnouncements. \n\nc.\nConnections. \n\nd.\nArrivals Flight. \n\ne.\nPassenger manifest. \n\nf.\nDeparture event reporting. \n\ng.\nPassenger travel restrictions. \n\nh.\nFlight departure baggage threshold. \n\ni.\nDeparture tasks. \n\nj.\nJump seat. \n\nk.\nPassenger count. \n\n​​12​ \n\n \n\n12",
+  "unloaded": []
+}

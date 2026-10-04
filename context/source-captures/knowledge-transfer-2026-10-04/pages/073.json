@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 73",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nDelete BCN will delete a customer from the unable to board list and assign it to the boarded list after agent checks travel documents manually. \n\n \n\n \n\n \n\n \n\nSend Passenger Counts: \n\n \n\n\nAgents will send passenger counts to all crew members on the flight, including pilots and assistant agents. \n\n \n\nFlight Closeout: \n\n \n\n\nFlight closeout is the closing of the flight door. The agent will only be able to close this once all the above tasks are completed. \n\n \n\nCustomers: \n\n \n\n\nWhen we click on the customers button, we see all the passengers on the flight.\n​\n \n\n \n\n\nIn this it will show passengers seat number, status (RS, CV, CI), connection with other flight, ssr(special service request), fare, FF, bags, destination. \n\n\nSeat -> Passenger seat number. \n\n\nStatus -> Agents release seats of passenger.  \n\n\nSSR -> Special service request raised by passengers like meals, pets, wheelchair. \n\n\nCabin -> Type of class e.g. economy, business class etc. \n\n\nBags -> Bags of customer. \n\n\nDest -> Destination of passenger. \n\n​​73​ \n\n \n\n73",
+  "unloaded": []
+}

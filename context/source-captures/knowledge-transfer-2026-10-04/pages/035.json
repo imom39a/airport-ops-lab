@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "A screenshot of a computer\n\nDescription automatically generated, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 35",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n​\n \n\n \n\n\n$ cd /dvl/snp2/apps/logs: using this path on secureCRT we will be able to find logs related to selected server from above screen. \n\n \n\n \n\nSumologic: \n\n \n\n\nIt provides log management and analytics services. It also provides various ways to customize logs on the screen using selection process and different set of scripts to filter required set of data from logs. \n\n \n\nURLs: \n\n \n\n\nhttps://service.sumologic.com/ui/#/home?cm=true \n\n\nhttps://api.airline-ops-lab.invalid/idp/startSSO.ping?PartnerSpId=https://service.sumologic.com \n\n \n\nHow to use? \n\n \n\n\nhttps://service.sumologic.com/ui/#/home?cm=true \n\n\nClick on “+” new-->log search. \n\n​​35​ \n\n \n\n35",
+  "unloaded": []
+}

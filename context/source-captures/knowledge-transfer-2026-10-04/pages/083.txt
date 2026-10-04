@@ -1,0 +1,69 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Pangiam Flow 
+
+​
+ 
+
+ 
+
+ 
+
+1. Airline Ops Lab calls Vendor Token API and gets authorization Token. 
+
+2. Airline Ops Lab calls Command API and sends the command (START / STOP) to device, flight details to PANGIAM. 
+
+3. Pangiam turns ON/PAUSE the Ipad camera. 
+
+4. Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. 
+
+5. Pangiam calls biometric (/ProcessCustomer API) along with UID information. 
+
+6. Biometric API calls Boarding /scanData API to process facial customer to onboard and get respond back. Biometric API respond to the 
+
+vendor. 
+
+7. If there is a seat change and vendor PrintIndicator is N then publish the message to AMS "SEAT_RECEIPT_PRINT". 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Lobby Flow 
+
+ 
+
+​​83​ 
+
+ 
+
+83

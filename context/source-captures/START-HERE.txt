@@ -1,0 +1,29 @@
+Airline Ops Lab source context
+
+1. Airline operations notebook
+   Folder: notebook-2026-10-04/
+   Text: notebook-2026-10-04/all-pages.txt
+   Scope: 15 pages of application and airline domain notes.
+   Visuals: 73 overlapping screenshots.
+
+2. Knowledge transfer document
+   Folder: knowledge-transfer-2026-10-04/
+   Text: knowledge-transfer-2026-10-04/all-pages.txt
+   Scope: 85 pages of airport workflows and technical architecture.
+   Visuals: 153 overlapping screenshots.
+   Limitation: no native document export; one cover shape could not load.
+
+3. Lounge overview and walkthrough
+   Folder: lounge-walkthrough-2026-10-04/
+   Text: lounge-walkthrough-2026-10-04/all-slides.txt
+   Scope: 39 slides of lounge access, eligibility, workflows, and APIs.
+   Visuals: 39 complete slide screenshots.
+   Notes: no speaker notes present.
+   Limitation: browser capture; no native presentation export.
+
+Text, filenames, and metadata use generic demo names. Original source URLs
+are removed. Placeholder API hosts do not represent working integrations.
+Images retain their original pixels and remain local. Git excludes them.
+
+Each folder has a START-HERE.txt and manifest.json with capture details.
+Record interpretations separately. Start with README.md at the project root.

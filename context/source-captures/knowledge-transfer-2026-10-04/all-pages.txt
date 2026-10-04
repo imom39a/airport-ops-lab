@@ -1,0 +1,5949 @@
+Airline Ops Lab_KT_DOC 5 — original airline operations context
+Capture date: 2026-10-04
+Source: [source URL removed]
+
+This is the rendered text of all 85 pages. Use the numbered screenshots for images, text boxes, and visual layout. Text uses generic demo names.
+
+
+========================================================================
+PAGE 1
+========================================================================
+
+ 
+
+ 
+
+​
+​
+Unable to load the shape
+​
+​
+​
+ 
+
+1
+
+========================================================================
+PAGE 2
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+INDEX 
+
+ 
+
+ 
+
+Sl.no 
+
+	
+
+Topic 
+
+	
+
+Page No 
+
+
+
+
+1 
+
+	
+
+Topics and KT videos 
+
+	
+
+3 
+
+
+
+
+2 
+
+	
+
+Airline Ops Lab Overview 
+    
+
+	
+
+5 
+
+
+
+
+3 
+
+	
+
+Passenger Movement 
+
+	
+
+10 
+
+ 
+
+
+
+
+4 
+
+	
+
+Airline Ops Lab Technical Architecture 
+
+	
+
+13 
+
+
+
+
+5 
+
+	
+
+Airline Ops Lab Devops Process 
+
+	
+
+19 
+
+
+
+
+6 
+
+	
+
+Airline Ops Lab Code walkthrough 
+
+	
+
+26 
+
+
+
+
+7 
+
+	
+
+Airline Ops Lab Code walkthrough for Extreme Scale Server 
+
+	
+
+28 
+
+
+
+
+8 
+
+	
+
+Logging Tools 
+
+	
+
+32 
+
+
+
+
+9 
+
+	
+
+Curb/BagDrop 
+
+	
+
+36 
+
+
+
+
+10 
+
+	
+
+PNR View 
+
+	
+
+41 
+
+
+
+
+11 
+
+	
+
+Figma Tool 
+
+	
+
+64 
+
+
+
+
+12 
+
+	
+
+Flight View 
+
+	
+
+66 
+
+
+
+
+13 
+
+	
+
+Boarding and Biometric 
+
+	
+
+73 
+
+
+
+
+​​2​ 
+
+ 
+
+2
+
+========================================================================
+PAGE 3
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​3​ 
+
+ 
+
+3
+
+========================================================================
+PAGE 4
+========================================================================
+
+​
+​
+​
+ 
+
+TOPICS AND KT VIDEOS 
+
+ 
+
+Sl.no 
+
+	
+
+Topic 
+
+	
+
+Session Date 
+
+	
+
+Presenter 
+
+	
+
+Status 
+
+	
+
+Recordings 
+
+
+
+
+  
+
+	
+
+Week 1 
+
+	
+
+  
+
+	
+
+  
+
+
+
+
+1 
+
+	
+
+Airline Ops Lab Overview 
+    - What is Airline Ops Lab 
+    - Features Overview 
+    - CUTE 
+    - VS/AIR4 
+    - Airline Ops Lab Mobile 
+
+	
+
+8-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 001_Airline Ops Lab_NG_Overview_08Jan2024.mp4 
+
+ 002_Passenger_Movement_Domain_Overview.mp4 
+
+
+
+
+2 
+
+	
+
+App architecture and dependencies 
+
+	
+
+9-Jan 
+
+	
+
+Pranav 
+
+ 
+
+	
+
+Complete 
+
+	
+
+ 003_Airline Ops Lab_NG_Architecture.mp4 
+
+
+
+
+3 
+
+	
+
+Dev Ops 
+    - Pipelines 
+    - Code Repositories 
+
+	
+
+10-Jan 
+
+	
+
+Pranav 
+Rahul 
+
+	
+
+Complete 
+
+	
+
+ 004_Airline Ops Lab_NG_DevOps_Test Infrastructure.mp4 
+
+
+
+
+4 
+
+	
+
+Code Walkthrough 1 
+    - BFF 
+    - UI 
+    - WebSocket 
+
+	
+
+11-Jan 
+
+	
+
+Gonzalo 
+Alan 
+Manian 
+Sreedhar 
+
+	
+
+Complete 
+
+	
+
+ 005_Airline Ops Lab_NG_Code_Walk_Through_BFF_UI.mp4 
+
+
+
+
+ 
+
+	
+
+Week 2 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+5 
+
+	
+
+Code Walkthrough 2 
+    - Extreme Scale 
+    - Dynamic Updates 
+    - includes AMS, PIDS, FPES 
+
+	
+
+16-Jan 
+
+	
+
+Pranav 
+
+Jagadeesan 
+
+	
+
+Complete 
+
+	
+
+ 006_Airline Ops Lab_NG_Code_Walk_Through_Eventing.mp4 
+
+
+
+
+6 
+
+	
+
+Test Environments, Infrastructure and Logging 
+    - Dynatrace 
+    - Release plan/code cutoffs 
+
+	
+
+17-Jan 
+
+	
+
+Rahul 
+
+	
+
+Complete 
+
+	
+
+ 007_Airline Ops Lab_NG_Infrastructure_Monitoring_Tools.mp4 
+
+
+
+
+7 
+
+	
+
+Curb/BagDrop 
+
+	
+
+18-Jan 
+
+	
+
+Manian 
+
+	
+
+Complete 
+
+	
+
+ 008_Airline Ops Lab_NG_Curb_BagDrop_Overview.mp4 
+
+
+
+
+8 
+
+	
+
+PNR View 1 
+
+	
+
+19-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 009_Airline Ops Lab_NG_PNR_View_1.mp4 
+
+
+
+
+ 
+
+	
+
+Week 3 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+9 
+
+	
+
+Dev workspace Setup/UI 
+
+1.
+BFF 
+
+2.
+Cache   
+
+	
+
+24-Jan 
+
+	
+
+Manian ( BFF ) 
+
+Jagadeesan (Cache) 
+
+	
+
+Complete 
+
+	
+
+ 010_Airline Ops Lab_NG_Dev_Workspace.mp4 
+
+
+
+
+10 
+
+	
+
+UI/UX – Figma Designs 
+
+	
+
+25-Jan 
+
+	
+
+Lucia 
+
+	
+
+Complete 
+
+	
+
+  
+
+
+
+
+ 
+
+	
+
+Week 4 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+11 
+
+	
+
+PNR View 2 
+
+	
+
+29-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 011_Airline Ops Lab_NG_PNR_View_2.mp4 
+
+
+
+
+​​4​ 
+
+ 
+
+4
+
+========================================================================
+PAGE 5
+========================================================================
+
+​
+​
+​
+ 
+
+12 
+
+	
+
+Flight View 
+
+	
+
+30-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 012_Airline Ops Lab_NG_Flight_View.mp4 
+
+
+
+
+13 
+
+	
+
+Boarding (including biometrics) 
+
+	
+
+31-Jan 
+
+	
+
+Sreedhar 
+
+	
+
+Complete 
+
+	
+
+ 013_Airline Ops Lab_NG_Boarding_and_Biometrics.mp4 
+
+
+
+
+14 
+
+	
+
+Q&A 
+
+	
+
+01-Feb 
+
+	
+
+Team 
+
+	
+
+Complete 
+
+	
+
+  
+
+
+
+
+15 
+
+	
+
+Dev workspace Setup - UI 
+
+	
+
+02-Feb 
+
+	
+
+Alan (UI) 
+
+	
+
+Complete 
+
+	
+
+ 014_Airline Ops Lab_NG_UI_Dev_Workspace.mp4 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​5​ 
+
+ 
+
+5
+
+========================================================================
+PAGE 6
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Airline Ops Lab OVERVIEW 
+
+ 
+
+Introduction: 
+
+
+This document describes the overview of the Airline Ops Lab application. 
+
+ 
+
+What is ACS? 
+
+
+ACS stands for Airport Customer Service. 
+
+
+ACS is divided into two major business areas Above the wing and Below the wing   operations. 
+
+
+Above the Wing includes operations that travelers do as they step inside the airport like check-in their bags, boarding flights, accessing lounge etc.    
+
+
+Below the wing are activities that happen behind the scenes include bag sorting and operational assistance. 
+
+
+The primary focus for the project is Above the Wing, which is where Airline Ops Lab comes into play. 
+
+ 
+
+What is Airline Ops Lab?  
+
+
+Airline Ops Lab (Single Network Application) is the core application for managing passengers' travel experiences at the airport. It is used by the airport agents for above-the-wing airport activities.  
+
+
+Airline Ops Lab has everything airport agents and Example Airline employees need to serve customers during their travel day. 
+
+
+Travel day is a key term that defines the interaction between an agent and a           passenger who is traveling. 
+
+
+The primary goal for Airline Ops Lab is to improve the customer experience. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+What is Airline Ops Lab Legacy?  
+
+
+The earlier version of Airline Ops Lab is known as the legacy version. It was developed using JWT, SOA (service Oriented Architecture like SOAP) and mainframe by IBM. It is also referred to as a green screen. The major drawback of this system is that
+
+​​6​ 
+
+ 
+
+6
+
+========================================================================
+PAGE 7
+========================================================================
+
+​
+​
+​
+ 
+
+ it is not a user-friendly application, and a lot of commands need to be written to perform basic     operations like check-in or view a PNR. 
+
+ 
+
+Purpose of Airline Ops Lab Next Generation: 
+
+
+Airline Ops Lab Next Gen is an interactive web-based interface that eliminates needs to learn- 
+
+complex legacy command format for Airline Ops Lab Legacy.  
+
+
+Airline Ops Lab Next gen is built on Angular with backend services written using REST, targeted to be deployed on AWS.   
+
+
+It is a 24*7 active application with zero downtime.  
+
+
+Example Airline passenger queries that are not addressed by self-service portals like FlyExample Airline and require Example Airline agent intervention are handled by Airline Ops Lab such as Group travel, Special needs etc.  
+
+
+Airline Ops Lab has a partner airline Virgin Atlantic and shares the same underlying code with few configuration differences. 
+
+ 
+
+Airline Ops Lab sub applications: 
+
+Airline Ops Lab is divided into 4 sub applications  
+-  
+
+
+Lobby  
+
+
+Gate  
+
+
+Curb  
+
+
+Bag drop  
+
+ 
+
+Detailed View of Applications : 
+
+Lobby (also Agent Assisted Counter)  
+
+
+It is a fully agent assistant application.  
+
+
+With a flight ticket handy and a customer standing in front, they can get anything they want from the Airline Ops Lab Lobby. It caters to passengers with a wide range of business functions, such as check-in, any itinerary changes, special needs, bag check-in, and any inconveniences. It also helps with miscellaneous functions like flight shopping.  
+
+
+It is integrated into hardware like boarding pass scanners, bag weighing machines and so on at the airport.  
+
+
+Core features of Lobby are Search and Retrieve PNR, Check-in, Manage bags and Itinerary, Travel documents verification while travelling, UNMR (Unaccompanied minor) and Infant processing, Seat upgradation, any SSR i.e. special needs processing, Ticket reissue, any paid upgrades been offered to passenger. 
+
+
+Miscellaneous features of Lobby are Ticket Shopping, loyalty program handling. 
+
+
+Airline Ops Lab Lobby is commonly referred to as PNR view.  
+
+ 
+
+  Gate (also Departure System)  
+
+​​7​ 
+
+ 
+
+7
+
+========================================================================
+PAGE 8
+========================================================================
+
+​
+​
+​
+ 
+
+
+Airline Ops Lab Gate is also referred to as the Flight View.  
+
+
+Compared to Lobby which deals with one customer at a time, the scope of Gate application is to cater to the entire Flight. For e.g., list of passengers travelling, authorizing the passenger, standbys, crew etc.  
+
+
+The activities spread across from a successful departure to in-air activities such as from announcements until the landing.  
+
+
+Core features of Gate are to Open flights, Manage flight, Departure authorization of passengers, Manage the standby, Connection and Departure/Arrival information, Gate announcements, Travel documents verification, Unaccompanied minor processing, Flight closure etc. 
+
+Curb  
+
+
+Curb is a touch-based KIOSK application available at the airport for passengers travelling.  
+
+
+It has limited functionalities. For e.g., passenger/bag check-in, Retrieve a PNR. A very common KIOSK in US airports.  
+
+
+Core feature of Curb is Search retrieve PNR, Manage any special needs of passenger, Display PNR for bag acceptance, Manage frequent flyer information, Passenger check-in, Validate passport for international travel, Manage flight schedules and Flight information, Reprint boarding documentation. 
+
+ 
+
+Bag Drop  
+
+
+Bag drop is same as Curb just business rules are different.  
+
+
+It is a typical mouse and keyboard-based application used by agents.  
+
+
+For e.g., passengers should be checking in already, then only they can drop their bags.  
+
+
+Core features of Bag drop are Search and Retrieve PNR, Manage any special needs of passenger, Display PNR for bag acceptance, Manage frequent flyer information, Manage flight schedules, and Flight information, Reprint boarding documentation. 
+
+ 
+
+Core Features of Airline Ops Lab 
+
+
+Search And Display PNR - This is the first activity that an agent must do to provide service to the customer. 
+
+
+Manage Itinerary - Displays information about the customer's itinerary, flight options, and number of flights segments, handles the changes that the customer needs to make to their itinerary. 
+
+
+Travel Document Processing - Processing and validating of all kinds of travel documents, e.g. for international trips-visa, passports, and any other document that might require to travel to destination country and for domestic-local government IDs. 
+
+​​8​ 
+
+ 
+
+8
+
+========================================================================
+PAGE 9
+========================================================================
+
+​
+​
+​
+ 
+
+
+Seat Functions and Upsell - Requesting a specific seat based on the customer's choice and Upselling is upgrading the class in which the customer is traveling (economy, business etc.). 
+
+
+SSR (Special Service Request) Processing - e.g. Unaccompanied minor/UMNR processing (5-15 yrs.), infants processing(<2yrs), special services, wheelchair assist request, support in case of travelling with pet etc. 
+
+
+Check-in Audits - Detailed analysis of PNR (missing and non-missing information of PNR) which is required by agent to service customers. 
+
+
+Bag Acceptance(check-in) - Processing during bag check in (until the point customer check in the bag), if requires then placing special tags on bag to identify whether it contains some special things (small bike, ski device, golf equipment etc.) based on that additional charges can be yield. 
+
+
+Manage Bags(post-check-in) - After bag acceptance, this module is for tracking of bag, reroute bag if required. 
+
+
+loyalty tier Upgrade - Based on frequency of flight through Example Airline, customer accumulate loyalty tiers points(silver, gold, diamond, platinum), these loyalty tiers come with certain benefits. 
+
+
+Paid Upgrades - Customer can opt to upgrade his seat (if seats are available). 
+
+
+Ticket Display - Here, customers can see information on the ticket, such as the amount they have paid, whether there are valid coupons on the ticket's PNR, and so on. 
+
+·
+Ticket Functions - Hook/unhook PNR to the ticket, print mailing the ticket. 
+
+·
+SDTC (Same Day Travel Changes) - If the customer arrives late or early and wants to change their flight based on their loyalty tier, this change can be free of cost or at the same price. 
+
+·
+Involuntary Reissue - If customers encounter any inconvenience due to flight operations (such as flight cancellation or delay), Example Airline will take care of rebooking, accommodation, etc. 
+
+·
+Ticket Issuance - Related to ticket booking. Sometime customer books the ticket over the phone and later he will come to the counter and pay for them (very rare function). This is associated with the shopping function. 
+
+·
+Check-in - Check-in and printing boarding pass of customer. 
+
+ 
+
+MISC Features Of Airline Ops Lab 
+
+·
+Shopping - Where the selling of tickets happens. 
+
+·
+Agent BARTS - Agents can see all his transactions here that are done daily. 
+
+·
+SKY Miles (profile/activity/enrolment) - These are based on loyalty tier and loyalty. 
+
+·
+lounge Membership - It is for lounge facilities. Buy based or loyalty tier based. Managing, validation and checking of membership are done here. 
+
+·
+Issue EMD (Electronic Miscellaneous Document) - Standard way to collecting any kind of fee that airline wants to collect from customers. There are codes for each of the charges. 
+
+​​9​ 
+
+ 
+
+9
+
+========================================================================
+PAGE 10
+========================================================================
+
+​
+​
+​
+ 
+
+·
+Tools - Airport info, airline information, currency code, calculator etc. miscellaneous function which agent might need to service the customer. 
+
+·
+NRSA (Non-Revenue Space Available)/NRPS (Non- Revenue Positive space) - These are mostly for Example Airline employees who travel by themselves. 
+
+·
+NRPS - Example Airline employee travelling for business purposes. 
+
+·
+NRSA - Example Airline employees travel for their own purpose and are subject to seat availability. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​10​ 
+
+ 
+
+10
+
+========================================================================
+PAGE 11
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+PASSENGER MOVEMENT 
+
+ 
+
+As a result of the increase in number of apps, whole ACS (Airport Customer Service) is divided into three main areas. 
+
+1)
+Passenger Movement Domain. 
+
+2)
+Bags Movement. 
+
+3)
+Operations. 
+
+ 
+
+Passenger Movement Domain 
+
+​
+ 
+
+1)
+Passenger Check-in Management - This product mainly contains backend Api’s, and it is one of the prime dependencies for Airline Ops Lab. 
+
+a.
+Check-in and Boarding Pass generation – This means providing data to generate boarding pass. 
+
+​​11​ 
+
+ 
+
+11
+
+========================================================================
+PAGE 12
+========================================================================
+
+​
+​
+​
+ 
+
+2)
+Passenger Servicing - This product contains backend API’s, and it is also one of the prime dependencies for Airline Ops Lab. Below are the tasks handled by this module. 
+
+a.
+SSR. 
+
+b.
+Assistive devices fulfilment. 
+
+c.
+Special Passenger requests. 
+
+d.
+Special Meal. 
+
+e.
+Special Passenger Fulfilment. 
+
+f.
+Wheelchair request. 
+
+g.
+Infant handling. 
+
+3)
+Standby-Upgrade Management - It provides functionality to add or remove the passenger from the list of passengers either waiting for seat allocation or wants to upgrade their seat.  
+
+4)
+Standby-Upgrade. 
+
+5)
+Eventing - It publishes events related to flights and passenger. Events from this are consumed by Airline Ops Lab. 
+
+a.
+Passenger (PIDS).  
+
+b.
+Departure (DDE):  
+
+6)
+Departure Processing - All about managing flights, customers, standby list, crew, departure activity most of the data is going to be published through eventing.   
+
+                   Below are the few functions handled by this product. 
+
+a.
+Denied Boarding. 
+
+b.
+Announcements. 
+
+c.
+Connections. 
+
+d.
+Arrivals Flight. 
+
+e.
+Passenger manifest. 
+
+f.
+Departure event reporting. 
+
+g.
+Passenger travel restrictions. 
+
+h.
+Flight departure baggage threshold. 
+
+i.
+Departure tasks. 
+
+j.
+Jump seat. 
+
+k.
+Passenger count. 
+
+​​12​ 
+
+ 
+
+12
+
+========================================================================
+PAGE 13
+========================================================================
+
+​
+​
+​
+ 
+
+7)
+Airport Agent Servicing Experience - Airline Ops Lab is the backbone application for handling passenger’s travel experience at the airport. It is used by the airport agents for above-the-wing airport activities.  
+
+a.
+Airline Ops Lab. 
+
+b.
+Airline Ops Lab Mobile. 
+
+ 
+
+8)
+lounge Management - It is an independent product, and it is being built as micro-UI and will be integrated with Airline Ops Lab in future. It is responsible for managing membership and validating whether entry to club is valid or not. 
+
+a)
+Club entry validation and experience. 
+
+9)
+Boarding Management – Boarding related stuff is managed by this product. Airline Ops Lab is the only consumer of it. Below functions are handled by this product. 
+
+b)
+Unable to board list. 
+
+c)
+Boarding zone. 
+
+d)
+Biometric boarding. 
+
+e)
+Jump seat boarding: Employees and government officials who are authorized to board specific seats in flight. 
+
+f)
+Passenger boarding. 
+
+g)
+Crew boarding. 
+
+h)
+Deplane: Any issue related to boarding will be consider as deplane. 
+ 
+
+10)
+ CUTE / Device management – CUTE refers to Commonly Used Terminal Equipment, it is mainly used by airport & not specific to any airline. Below are the few CUTE devices. 
+
+i)
+Gate Reader Printer. 
+
+j)
+Barcode Reader. 
+
+k)
+Mobility Device. 
+
+l)
+Biometrics. 
+
+ 
+
+ 
+
+Page Break
+ 
+
+​​13​ 
+
+ 
+
+13
+
+========================================================================
+PAGE 14
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+Airline Ops Lab TECHNICAL ARCHITECTURE 
+
+ 
+
+Legacy Application Transition 
+
+
+The legacy application, Airline Ops Lab was retired a few months ago due to incompatibility with the new technology stack. 
+
+
+Existing agents are currently being migrated to align with the new technology stack. 
+
+User Interface Enhancement 
+
+
+The UI and Angular framework have been modified to improve the user experience. 
+
+
+Collaboration with the UX team has resulted in minimizing user interactions, ensuring seamless functionality. 
+
+Backend Infrastructure 
+
+
+Backend APIs have been developed using Spring Boot Rest, comprising approximately 7580 APIs. 
+
+
+The AMS Framework incorporates Light Streamer, a message streaming service, facilitating communication with the UI. 
+
+
+System Optimization. 
+
+
+In the previous system, each existing workstation had a separate package with inherent restrictions. 
+
+
+The new system eliminates these restrictions, providing a more flexible and streamlined operational environment. 
+
+Technology Stack 
+
+
+The new technology stack includes Java 8, Spring Boot, Spring Boot Rest, Angular, and additional tools such as Gradle, Sonar and Ansible. 
+
+Agile Development Methodology 
+
+
+Implementation has methodology implementation the Agile framework to ensure flexibility and responsiveness. 
+
+
+Builds are available in the cloud for different environments, promoting efficient development and testing processes. 
+
+​​14​ 
+
+ 
+
+14
+
+========================================================================
+PAGE 15
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+Cloud Compatibility 
+
+
+APIs are designed to be cloud ready, allowing for seamless deployment through pipelines, ensuring scalability and accessibility. 
+
+ 
+
+NOTABLE FUNCTION CHANGES: 
+
+DLTerm Flight Management Enhancements: 
+
+ Token Generation Enhancement 
+
+
+A primary token is now generated for each flight managed using DLTerm. 
+
+
+Backend service updates have been implemented to enhance the process of generating primary tokens.  
+
+ Token Integration 
+
+
+The primary token is associated with both the flight and the corresponding DLTerm for comprehensive tracking. 
+
+ Improved Travel Document Performance 
+
+
+ Substantial enhancements have been made to optimize the performance of travel documents. 
+
+ Streamlined Document Processing 
+
+
+Previously, each Passenger Name Record (PNR) necessitated individual document processing. 
+
+
+The new system processes all documents for each PNR concurrently, improving efficiency. 
+
+ Auto Flight Closeout Automation 
+
+
+Auto Flight Closeout has transitioned from manual agent intervention to an automated process post departure. 
+
+
+If an agent cannot close out the flight within 20 minutes of departure, an automatic closeout is triggered. 
+
+ Innovative Biometric Boarding 
+
+
+   Introduction of a biometric device for customer boarding. 
+
+
+   Implementation of a face recognition system for enhanced security. 
+
+ 
+
+​​15​ 
+
+ 
+
+15
+
+========================================================================
+PAGE 16
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ Efficient Bag Drop System 
+
+
+Deployment of a slimline bag drop for expedited and streamlined baggage handling. 
+
+
+Introduction of new APIs to facilitate self-service bag drop for improved passenger experience. 
+
+ 
+
+Airline Ops Lab Architecture 
+
+​
+ 
+
+ 
+
+Overall Big Picture of Architecture Flow 
+
+
+Users/agents interact with the Airline Ops Lab Launcher through Workstations, PDAs, and Scanners.  
+
+
+The Airline Ops Lab Launcher facilitates communication with all five Java Virtual Machines (JVMs), including the User Interface (UI), Backend (BFF) Web Services, and Background Services. 
+
+
+The Airline Ops Lab Launcher initiates the execution of JavaScript, which in turn loads data from Tibco AMS, Airline Ops Lab UI, and Airline Ops Lab API. Additionally, the Airline Ops Lab launcher invokes web services. These web services are used by the Extreme Scale Cache layer, encompassing UI, Data, and Processing Grids. 
+
+
+Furthermore, the web services/APIs transmit updates to the Service Oriented Architecture (SOA), which, in turn, updates simulated reservation system.  
+
+
+All five JVMs perform read operations from the Cache layers. 
+
+
+For instance, during passenger check-in, the system examines available data in the Data Grid and retrieves additional data through the Processing Grid if necessary.  
+
+​​16​ 
+
+ 
+
+16
+
+========================================================================
+PAGE 17
+========================================================================
+
+​
+​
+​
+ 
+
+
+It also updates the relevant information once a passenger is checked in. 
+
+
+The Processing Grid distributes updates to TIBCO EMS, subsequently updating TIBCO AMS, FPES, and PIDS.  
+
+
+Moreover, the Processing Grid receives/subscribes to PIDS and FEPS data through TIBCO EMS from TIBCO AMS, FPES, and PIDS. Cached data from the Processing Grid is processed and stored in the Data Grid. 
+
+
+The Airline Ops Lab API, accessible via URLs like https://api.airline-ops-lab.invalid 
+
+Note: 
+
+
+SOA can be invoked in multiple ways within the system.  
+
+
+Webservice, Airline Ops Lab API/BFF, and Background Services can be called SOA.  
+The SOA classes and stubs are generated and stored in the Git repository, and the necessary dependencies are added to each API. This allows BFF and Pollers to call SOA services with the required dependencies added to the Gradle build. 
+
+
+The flow involves Webservices/API sending updates to SOA, and subsequently, SOA updating DLTerm.  
+
+
+SOA is responsible for updating the DLTerm. While the system primarily operates through the UI, the interaction with SOA is crucial for backend processes.  
+Once the respective SOA service is called, SOA takes over and handles the next steps, including updating DLTerm through TPF (Transaction Processing Facility). 
+
+
+Regarding the interaction of all 5 JVMs with Cache layers, not all JVMs directly interact with the Cache layer. Specifically, JVM 2, where the API and processing manager are located, communicates with the Cache layer.  
+
+
+The code implementation can demonstrate how the Cache layer is accessed in these instances. This interaction with the Cache layer does not necessarily involve SOA or other layers/part of the system apart from the Cache. 
+
+
+Communication with the Cache layer is managed within the specified components of the system. 
+
+Airline Ops Lab Workstation 
+
+
+The Airline Ops Lab WORKSTATION, utilized by agents at the airport, houses the legacy application in the form of packages. 
+
+
+It encompasses various systems such as SWIPE, SIGPAD, PDS, DMA, and GRIP (devices installed/attached with the WS).  
+
+Airline Ops Lab Launcher Application 
+
+
+The Airline Ops Lab launcher is the application triggered when the user double clicks on the icon. 
+
+
+Upon launch, an API call to the database checks which Workstation (WS) and Environment (Env) have been invoked among the six production Environments. 
+
+Application Execution and Technology Stack 
+
+
+JavaScript is employed to call APIs and launch the application. 
+
+
+The browser is the platform through which the application is initiated. 
+
+​​17​ 
+
+ 
+
+17
+
+========================================================================
+PAGE 18
+========================================================================
+
+​
+​
+​
+ 
+
+
+Packages are executed within the Workstation. 
+
+WebSphere 
+
+WebSphere Components 
+
+
+WebSphere includes 5 JVMs. 
+
+
+Airline Ops Lab UI: Contains UI applications for Curd, Lobby, Gate, Bag Drop, etc. Angular is used for UI services. 
+
+
+Airline Ops Lab API: Encompasses all APIs and BFF layers, handling requests and responses made to SOA APIs. 
+
+
+Airline Ops Lab WebSvc: Integrates SOA and Web services, with SOA interacting with DLTerm and an APIGEE service. 
+
+
+Background Services: Involves Spring Boot APIs for operations like Crew, Crew DC, and Flight closeout. 
+
+Extreme Scale (Cache Layer) 
+
+ Cache Layers 
+
+
+UI Grid: Stores user related data and UI properties. 
+
+
+Data GRID: Manages flight and passenger data with 23 partitions. 
+
+
+Processing GRID: Interacts with FPES and PIDS, subscribing to events and pushing data to the Data Grid.  
+
+ System Flow 
+
+
+Upon Airline Ops Lab launch, data is fetched from the DB and stored in the cache layer. 
+
+
+Airline Ops Lab interacts with the metrics DB instead of directly interacting with Config DB. 
+
+
+Extreme Scale Server as an in-memory cache layer. 
+
+Oracle Layer 
+
+ Oracle Database Components 
+
+
+CONFIG DB: Stores configuration data, on/off features based on WorkStation and conditions, and internationalization configuration data. 
+
+
+METRICS DB: Captures transaction data from UI, logs metrics related to transactions, and stores data for at least 30 days (about 4 and a half weeks). 
+
+
+OPS DB: Contains operation related information for WorkStation and flight management. 
+
+APIGEE (Crew Monitoring and Crew DC Pipeline) 
+
+APIGEE Service 
+
+
+An external service contained within the Background Service JVM. 
+
+
+Background Service JVM pools data for the services it contains, retrieving required details. 
+
+​​18​ 
+
+ 
+
+18
+
+========================================================================
+PAGE 19
+========================================================================
+
+​
+​
+​
+ 
+
+SOA, RES, OSS, BEDS, UMNR, VOLS 
+
+
+Integration Services: BFF calls SOA services, triggering necessary operations and informing DLTerm about the performed operations. 
+
+
+Includes some DB and Vols DB storing voluntary data and other data. 
+
+ 
+
+ 
+
+TIBCO AMS 
+
+AMS Integration 
+
+
+Reads events through AMS, interacts with UI, handles dynamic updates, and contains snapshots. 
+
+
+UI subscribes to AMS events for updated information and announcements. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Airline Ops Lab DEVOPS PROCESS 
+
+ 
+
+Introduction: 
+
+​​19​ 
+
+ 
+
+19
+
+========================================================================
+PAGE 20
+========================================================================
+
+​
+​
+​
+ 
+
+
+This document describes the overview of the DevOps architecture and processes for Airline Ops Lab-Next Gen system in brief. 
+
+Environments: 
+
+
+Airline Ops Lab-Next Gen application is accessible through various environments broadly divided into three major categories. 
+
+ 
+
+​
+ 
+
+
+Note: In the above picture, we can see that the respective Airline Ops Lab application version is mentioned for each environment. For e.g. Version 2024.1.1.1 is deployed in DL-PD environment. Here, 2024(Year). 1(Month i.e. Jan).1.1(application package version). 
+
+ 
+
+1.
+Dev environments: These environments are used for development purpose. 
+
+a.
+DL-TA: When the code is pushed to the develop branch, it is deployed to the DL-TA environment through the Jenkins pipeline. 
+
+b.
+DL-TB: This environment is a replica of DL-TA, where the changes are copied from the DL-TA environment through an automated nightly cycle every day. This environment could be used for testing purposes. Both DL-TA and DL-TB environments are used for Example Airline system development. 
+
+c.
+DL-TC: This environment is another development environment used for    VS system. 
+
+d.
+DL-TE & DL-TF: These two environments are primarily being used for the Zulu project. 
+
+   Every environment is attached to the respective lab configurations such as DL-TA  
+
+   and DL-TB are attached to TPB lab, DL-TC is attached to TVTH environments.         
+
+​​20​ 
+
+ 
+
+20
+
+========================================================================
+PAGE 21
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+2.
+System Integration (SI) environments: These environments are used for UAT purposes. 
+
+a.
+DL-IA & DL-IB: Used for integration or user acceptance testing for Example Airline Systems. 
+
+b.
+TRN-B: Used to train the agents with the new versions. Access to these environments is limited to the training team. 
+
+c.
+VS-IA & VS-IB: Used for integration or user acceptance testing for VS system. 
+
+ 
+
+3.
+Production environments: These are production environments. 
+
+a.
+DL-PB, DL-PC, DL-PD: These are primary production environments for Example Airline systems. 
+
+b.
+DL-PF: Production environment used as backup or standby as a part of disaster recovery. 
+
+c.
+VS-PB, VS-PC, VS-PD: Primary production environments for VS systems. 
+
+d.
+VS-PE: Production environment used as backup or standby as a part of disaster recovery for VS systems. 
+
+Production environments are deployed across two different data centres – RCC and ATL. All the stable versions of Airline Ops Lab applications are deployed in RCC data centres. ATL data centre is used as a backup or standby for the application as a part of disaster recovery. In case, there is an issue with the production environment in any of the workstations, those can switch to the similar version in the ATL data centre. 
+
+ 
+
+Server Architecture: 
+
+Airline Ops Lab application is deployed into various servers. Server management tool can be accessed through the environment specific Admin Console. For that, we can visit https://api.airline-ops-lab.invalid > Airline Ops Lab Admin Console > environment. 
+
+ 
+
+​
+ 
+
+​​21​ 
+
+ 
+
+21
+
+========================================================================
+PAGE 22
+========================================================================
+
+​
+​
+​
+ 
+
+·
+Airline Ops Lab servers can be divided into two major categories – WAS (for Web applications), WXSI (for extreme scale i.e. caching layer). 
+
+·
+For the SI and PROD environments, there are 4 WAS servers against each environment and each server has 5 JVMs on which different applications are running. Also, there are 4 WXSI servers. 
+
+·
+From the below screenshots we can see for System Integration environment (DL-IA, DL-IB) there are 4 WAS servers - SNPI61, SNPI62, SNPI63, SNPI64. Each server has 5 JVMs. 
+
+·
+JVM 1(1101) – UI application, JVM 2(1102) – Airline Ops Lab BFF API, JVM 3(1103) – Airline Ops Lab Webservices, JVM 4(1104) – Processing manager that helps communicate with the caching layer, JVM 5(1105) – Standalone application (not owned by Example Airline)  
+
+·
+4 WXS servers – WXSI61, WXSI62, WXSI63, WXSI64. 
+
+​
+ 
+
+·
+We can use PuTTY or SecureCRT to connect to these servers. 
+
+​
+ 
+
+ 
+
+​​22​ 
+
+ 
+
+22
+
+========================================================================
+PAGE 23
+========================================================================
+
+​
+​
+​
+ 
+
+·
+The server configurations and properties are stored and maintained through the dedicated git repository https://api.airline-ops-lab.invalid/Airline Ops Lab/DevOps/ . 
+
+   
+
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+Jenkins Pipelines: 
+
+
+There are different Jenkins pipelines defined for different build and deployment jobs. 
+
+
+Jenkins URL for Airline Ops Lab https://api.airline-ops-lab.invalid/Airline Ops Lab/ 
+
+
+When we push the code into Airline Ops Lab API dev environment then the Airline Ops Lab-api-admin-dev pipeline gets triggered for build and deployment. 
+
+
+Similarly, there are other types of pipelines for different applications and operations such as AMS, Database, DevOps, Promotions etc. 
+
+​​23​ 
+
+ 
+
+23
+
+========================================================================
+PAGE 24
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+
+Similarly, when we make changes into Airline Ops Lab-UI, the changes are deployed through the DEPLOY-Airline Ops Lab-UI-NEXT pipeline, where we must supply the target environment name, application version and the option if we want only deployment or server restart along with that. 
+
+ 
+
+​
+ 
+
+​​24​ 
+
+ 
+
+24
+
+========================================================================
+PAGE 25
+========================================================================
+
+​
+​
+​
+ 
+
+If we want to restart the individual JVM, there is dedicated pipeline for that too.
+​
+  
+
+When we make any change into any of the Airline Ops Lab BFF APIs then several pipelines such as Airline Ops Lab-api-trigger-dev, Airline Ops Lab-api-dev are triggered along with the changed API specific pipeline and its dependent API specific pipelines. At the end of these pipelines, the jar is pushed to the Nexus repo. 
+
+​
+ 
+
+ 
+
+​​25​ 
+
+ 
+
+25
+
+========================================================================
+PAGE 26
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+The pipeline ENV-PROMOTION-DL-TB is triggered to promote the changes from DL-TA to DL-TB. 
+
+​​26​ 
+
+ 
+
+26
+
+========================================================================
+PAGE 27
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+CODE WALKTHROUGH 
+
+ 
+
+Introduction:  
+
+This document describes the code flow for the Airline Ops Lab BFF APIs and Airline Ops Lab UI. 
+
+ 
+
+Airline Ops Lab BFF APIs: 
+
+
+In Airline Ops Lab, all Lobby View and Gate View requests and responses are handled by the Airline Ops Lab BFF APIs. 
+
+
+The Airline Ops Lab BFF APIs are split across 45 different code repositories. These repositories are logically grouped based on the business functionalities. For e.g. Airline Ops Lab-api-bags has the code for all the bags related functionalities. 
+
+
+Similarly, Airline Ops Lab-api-biometrics has biometric functionalities related code. 
+
+
+The repositories, suffixed with v1, contain the code for the Curb/ Bag-drop functionalities. 
+
+
+The repositories, suffixed with v2, contain the code for the Airline Ops Lab application. 
+
+
+The repositories, without any version suffix, contain code for both Airline Ops Lab and Curb/ Bag-drop. 
+
+
+Most of the Airline Ops Lab BFF APIs are commonly used by Airline Ops Lab, Curb/ Bag-drop and Mobile devices applications. Therefore, one should be careful while making any code change in any of the Airline Ops Lab APIs, so that it does not disrupt the Curb/ Bag-drop and Mobile functionalities. 
+
+​​27​ 
+
+ 
+
+27
+
+========================================================================
+PAGE 28
+========================================================================
+
+​
+​
+​
+ 
+
+
+From Airline Ops Lab UI the request goes to Airline Ops Lab BFF APIs. Airline Ops Lab BFF APIs frame the request and pass it into the SOA layer. 
+
+
+SOA layer in turn sends the commands to simulated reservation system. Finally, simulated reservation system processes the request and sends back the response to the SOA layer, which reaches the Airline Ops Lab UI layer via the Airline Ops Lab BFF API. 
+
+ 
+
+        
+​
+ 
+
+ 
+
+
+Here to mention that the simulated reservation system and SOA layer contain all the business logic. Airline Ops Lab BFF APIs do not contain any business logic. It is just requesting a response orchestration layer between SOA and Airline Ops Lab UI. 
+
+ 
+
+There are three types of Airline Ops Lab BFF APIs. 
+
+ 
+
+
+APIs for PNR view operations: Here record locator is passed with the request. These APIs interact with SOA layer. 
+
+
+For this type of APIs, after we receive the record locator, we open the itinerary, perform the operation, and then close it. For e.g., PetInCabinController.java, This class has the REST APIs for handling the Pet in cabin type SSR requests. 
+
+ 
+
+The control flows as follows. 
+
+​
+ 
+
+ 
+
+
+The APIs that require users to login or the machine ID to be provided are annotated with 'HeaderInfoValidationRequired'. 
+
+
+APIs for Flight View operations: These API interact with the cache layer. 
+
+
+APIs that interact with neither SOA nor the cache layer but directly with the database for static data.  
+
+
+These transactions are not related to either the Flight view or PNR view. 
+
+For eg.TravelStandardController.java. 
+
+​​28​ 
+
+ 
+
+28
+
+========================================================================
+PAGE 29
+========================================================================
+
+​
+​
+​
+ 
+
+
+Airline Ops LabConfigurationService.java has APIs to fetch static data from config DB – UI data store during boot up of Airline Ops Lab application. 
+
+Airline Ops Lab UI: 
+
+
+Airline Ops Lab UI is the user interface module built on Angular 13. Airline Ops Lab UI can receive event data through Light streamer WebSocket. 
+
+
+Lobby or PNR view related code are present under customer folder. 
+
+
+Gate or Flight view related codes are present under Flight folder. 
+
+Git Repository: 
+
+a.
+Airline Ops Lab-UI:  
+
+
+https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  
+
+b.
+Airline Ops Lab-WORKSPACE: 
+
+
+ https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace 
+
+c.
+Curb Application: 
+
+
+https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI 
+
+ 
+
+ 
+
+ 
+
+ 
+
+CODE WALKTHROUGH FOR EXTREME SCALE SERVERS 
+
+Introduction: 
+
+
+This document explains the code flow for the events communication and caching mechanism of Airline Ops Lab. 
+
+ 
+
+Caching: 
+
+
+Airline Ops Lab application utilizes the caching technology from IBM WebSphere extreme Scale, to retrieve different data for the various operations. This in-memory caching helps Airline Ops Lab to improve the data retrieval and storage performance. 
+
+
+If we compare this to any RDBMS, a Data Grid is equivalent to a Database, and a Map in the Grid is equivalent to a Table. 
+
+
+These Grids work in a similar way to those in memory cache technology such as     Redis. 
+
+  
+The Data grid query tool can be accessed through the below URL.  
+
+https://api.airline-ops-lab.invalid/Airline Ops LabGridQueryTool/ 
+
+ 
+
+​​29​ 
+
+ 
+
+29
+
+========================================================================
+PAGE 30
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+There are multiple Grids available in this. These Grids can be broadly categorized into three different types - 
+
+I.
+UI Grid & RMUI Grid – When we launch Airline Ops Lab, static data such as countries, flight details, etc. from the config database are loaded into the UI grid. 
+
+II.
+Gate Grid -All the data, such as passenger details on a flight, flight schedule, and boarding details, consumed from FPES and PIDS events, is stored in the Gate Grid. 
+
+III.
+Processing Grid – Data related to background processes.  
+
+ 
+
+Events: 
+
+
+In Airline Ops Lab, in Gate View, the data related to the boarding schedule and other related events are sourced through the FPES and PIDS events. These messages are communicated through the Tibco EMS and AMS technologies. 
+
+
+FPES/ PIDS events data are of two types – Init state and Real time data. When we open a flight in Airline Ops Lab, we see the Init State data and then when there is any operation such as boarding of passengers done on that flight through DLTerm/ Airline Ops Lab, the Real Time data gets consumed by Airline Ops Lab UI through AMS events subscription. 
+
+ 
+
+Below is the flow of data being passed from the FPES and PIDS to the Airline Ops Lab UI. 
+
+ 
+
+​​30​ 
+
+ 
+
+30
+
+========================================================================
+PAGE 31
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+1.
+FPES/PIDS events are consumed by Airline Ops Lab through EMS subscription. 
+
+2.
+Airline Ops Lab processes the events data and writes the same to the extreme scale data grids. 
+
+3.
+Airline Ops Lab UI gets populated with the FPES/PIDS data through AMS subscription. 
+
+ 
+
+Component Details: 
+
+
+Airline Ops Lab-workspace/ Airline Ops Lab-cache-manager: Cache/Data Grid related configurations are written and maintained in the objectGrid-offshore.xml under Airline Ops Lab-cache-manager module.DepartureManager.java has the code to handle and process the AMS event data. 
+
+
+Airline Ops Lab-workspace/ Airline Ops Lab-cache-manager-client: This module has the code to insert and retrieve the events data into cache/ data grid. For eg.PassengerSegmentServiceImpl.java, PassengerSegmentSystemsServiceImpl.java The above classes have the code to insert , update and retrieve the Passenger data into the GateGrid. 
+
+
+Airline Ops Lab-workspace/ Airline Ops Lab-datagrid-model: This module has the model classes for the various data-grid. 
+
+
+Airline Ops Lab-workspace/ Airline Ops Lab-cache-model: This module has the model classes for the AMS/ EMS event data. 
+
+
+Airline Ops Lab-workspace/ Airline Ops Lab-fpes-pids-manager: This module has the FPES/PIDS event topic subscription configurations.Eg. FpesConnectionManager.java, FpesConnection.java etc. classes have the FPES connection. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Code Flow: 
+
+​
+ 
+
+ 
+
+​​31​ 
+
+ 
+
+31
+
+========================================================================
+PAGE 32
+========================================================================
+
+​
+​
+​
+ 
+
+When we do View Flight in Airline Ops Lab-UI, and go to the Customers tab, requests go to the 
+
+1.
+customer-ams.service.ts – Here the control goes to connect to the AMS adapter – CUSTOMER_DETAILS_ADAPTER to update the customer details. 
+
+2.
+Airline Ops Lab-ams-adapter-adapters.xml where all the AMS events adapters configurations are maintained. From Airline Ops Lab-UI the control moves to this module. 
+
+In the CUSTOMER_DETAILS_ADAPTER, there are 6 different search criteria such as  
+CUSTOMER_LIST_INIT_SEARCH, CUSTOMER_LIST_SEATS_SEARCH,  
+ 
+ 
+ 
+CUSTOMER_LIST_SSR_INFO_SEARCH etc., attached to six different model classes. 
+
+ 
+
+The customer details are split into 6 different models, so that the UI need not to  
+
+fetch the entire customer detail object for every partial change such seat update, 
+
+SSR change etc. 
+
+ 
+
+3.
+Airline Ops Lab-ams-service – from Airline Ops Lab-ams-adapter the control comes to this module. PassengerServiceImpl.java -> getPassengerSegments( String fpesLegId )  method is invoked, where all the passenger details are fetched from the cache through the CacheManagerService.getPassengerSegmentService.getPassengerSegments(fpesLegId). 
+
+ 
+
+Above code snippet moves the control to the Airline Ops Lab-cache-manager-client. 
+
+ 
+
+4.
+Airline Ops Lab-workspace/Airline Ops Lab-cache-manager-client PassengerSegmentSystemsServiceImpl.java->getPassengerSegments(String fpesFlightLegId)  has the code to fetch the detailsfrom the cache and returns it back to Airline Ops Lab-ams-service which in turn returns the response back to Airline Ops Lab-UI. 
+
+ 
+
+ 
+
+ 
+
+Git Repository: 
+
+1.
+AMS ADAPTER: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-adapter 
+
+2.
+AMS SERVICE: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-ams-services 
+
+3.
+Airline Ops Lab-UI: https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  
+
+4.
+Airline Ops Lab-WORKSPACE:  https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​32​ 
+
+ 
+
+32
+
+========================================================================
+PAGE 33
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+LOGGING TOOLS 
+
+ 
+
+Introduction: 
+
+ 
+
+
+This document describes the logging, tools (SecureCRT, SumoLogic, Dynatrace), and list the development server details to see logs of Airline Ops Lab application. 
+
+ 
+
+SecureCRT 
+
+
+The SecureCRT client for Windows, Mac and Linux provides terminal emulation for network administrators, system administrators and IT professionals. 
+
+​​33​ 
+
+ 
+
+33
+
+========================================================================
+PAGE 34
+========================================================================
+
+​
+​
+​
+ 
+
+
+IT provides secure remote access, file transfer, and data tunnelling for everyone in your organization.  
+
+
+It can also be used as a replacement of Telnet or Terminal, or any more capable secure remote access tool. 
+
+ 
+
+To access SecureCRT  
+
+
+Raise request for SecureCRT from https://api.airline-ops-lab.invalid/sp. 
+
+
+Search and create request for UNIX Server Access Add, Change & Delete from https://api.airline-ops-lab.invalid/sp?id=index. 
+
+
+Request to create A9 ID, then use same request and to raise request to access for below servers. 
+
+Dev server: 
+
+ 
+
+  
+
+	
+
+ sudo 
+
+	
+
+Hostname 
+
+	
+
+dnsname 
+
+
+
+
+dvl 
+
+	
+
+snp 
+
+	
+
+snpwd0151laa.Example Airline.com:17035/admin 
+
+	
+
+sxnda10323/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp2 
+
+	
+
+snpwd0151lab.Example Airline.com:17235/admin 
+
+	
+
+sxnda10325/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp3 
+
+	
+
+snpwd0151lac.Example Airline.com:17435/admin 
+
+	
+
+sxnda10327/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp5 
+
+	
+
+snpwd0151lae.Example Airline.com:18735/admin 
+
+	
+
+sxnda10331/CPU=2/MEM=32 
+
+
+
+
+dvl 
+
+	
+
+snp8 
+
+	
+
+snpwd0151lah.Example Airline.com:18435/admin 
+
+	
+
+sxnda10337/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp 
+
+	
+
+snpwd0152laa.Example Airline.com:17035/admin 
+
+	
+
+sxnda10324/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp2 
+
+	
+
+snpwd0152lab.Example Airline.com:17235/admin 
+
+	
+
+sxnda10326/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp3 
+
+	
+
+snpwd0152lac.Example Airline.com:17435/admin 
+
+	
+
+sxnda10328/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp5 
+
+	
+
+snpwd0152lae.Example Airline.com:18735/admin 
+
+	
+
+sxnda10332/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+snp8 
+
+	
+
+snpwd0152lah.Example Airline.com:18435/admin 
+
+	
+
+sxnda10338/CPU=2/MEM=33 
+
+
+
+
+dvl 
+
+	
+
+  
+
+	
+
+snpxdct51s.Example Airline.com 
+
+	
+
+sxnda10321 
+
+
+
+
+dvl 
+
+	
+
+  
+
+	
+
+snpxdct52s.Example Airline.com 
+
+	
+
+sxnda10322 
+
+
+
+
+ 
+
+ 
+
+ 
+
+​​34​ 
+
+ 
+
+34
+
+========================================================================
+PAGE 35
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+​
+ 
+
+ 
+
+
+$ cd /dvl/snp2/apps/logs: using this path on secureCRT we will be able to find logs related to selected server from above screen. 
+
+ 
+
+ 
+
+Sumologic: 
+
+ 
+
+
+It provides log management and analytics services. It also provides various ways to customize logs on the screen using selection process and different set of scripts to filter required set of data from logs. 
+
+ 
+
+URLs: 
+
+ 
+
+
+https://service.sumologic.com/ui/#/home?cm=true 
+
+
+https://api.airline-ops-lab.invalid/idp/startSSO.ping?PartnerSpId=https://service.sumologic.com 
+
+ 
+
+How to use? 
+
+ 
+
+
+https://service.sumologic.com/ui/#/home?cm=true 
+
+
+Click on “+” new-->log search. 
+
+​​35​ 
+
+ 
+
+35
+
+========================================================================
+PAGE 36
+========================================================================
+
+​
+​
+​
+ 
+
+
+Place required script. 
+
+​
+ 
+
+ 
+
+DL SI Logs: 
+
+ 
+
+
+Most of the logs can be found by the index provided for SI environment:  
+
+_index=infreq_si_Airline Ops Lab. 
+
+ 
+
+BFF logs: 
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/Airline Ops Labservices" 
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/webservicelog" 
+
+ 
+
+Cache logs :  
+
+(_index=infreq_si_Airline Ops Lab)  AND _sourcecategory = "si/Airline Ops Lab/extreme/processinggridlog" 
+
+ 
+
+Poller logs :  
+
+(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = "si/Airline Ops Lab/websphere/pollerlog" 
+
+ 
+
+VS SI logs 
+
+Most of the logs can be found by the index provided:  
+
+_index=infreq_vs01_Airline Ops Lab 
+
+  
+
+BFF logs: 
+
+(_index=infreq_vs01_Airline Ops Lab)AND sourcecategory = "vs01/Airline Ops Lab/websphere/Airline Ops Labservices" 
+
+(_index=infreq_vs01_Airline Ops Lab)AND_sourcecategory = "vs01/Airline Ops Lab/websphere/webservicelog" 
+
+ 
+
+ 
+
+​​36​ 
+
+ 
+
+36
+
+========================================================================
+PAGE 37
+========================================================================
+
+​
+​
+​
+ 
+
+Cache logs : 
+
+(_index=infreq_vs01_Airline Ops Lab) AND _sourcecategory = "vs01/Airline Ops Lab/websphere/pollerlog" 
+
+(_index=infreq_vs01_Airline Ops Lab) AND_sourcecategory="vs01/Airline Ops Lab/extreme/processinggridlog" 
+
+ 
+
+ 
+
+ 
+
+DL PROD Logs: 
+
+
+Similarly, the index is different and path for DL will have prod and vs will be vsprod. 
+
+1.(_index=infreq_Airline Ops Lab_prod OR _index=prod_Airline Ops Lab) 
+
+ 
+
+2.((_sourceCategory=prod/Airline Ops Lab/websphere/Airline Ops Labservices)OR (_index=infreq_Airline Ops Lab_prodOR_index=prod_Airline Ops Lab) and_sourceCategory=prod/Airline Ops Lab/websphere/Airline Ops Labservices) 
+
+ 
+
+ 
+
+Dynatrace:  
+
+
+Dynatrace is software, it helps to monitor, optimize, and manage the performance of the applications, infrastructure, and digital experiences.  
+
+
+One can use Example Airline login credentials to login into Dynatrace. 
+
+URL:  
+
+https://dlt1223.dynatrace-managed.com/e/dbbe1fe6-c1b9-4ef5-9063-f51ccbac76c8/#hosts/hostdetails;id=HOST-A692D1EE4C35486D;gtf=l_2_HOURS 
+
+ 
+
+ 
+
+​
+ 
+
+​​37​ 
+
+ 
+
+37
+
+========================================================================
+PAGE 38
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+CURB/BAGDROP 
+
+Curb: 
+
+
+Curb is a touch-based KIOSK application available at the airport for passengers travelling.   
+
+
+Airports offer Curbside check-in services, where passengers can check in for their flights, drop off their luggage, and receive their boarding pass without entering the terminal. 
+
+
+This is a limited check-in feature, at the entrance of airport. 
+
+ 
+
+​
+ 
+
+ 
+
+
+simulated reservation system credentials will be used to login to Curb. 
+
+
+Access Code – It is 2-digit number used to switch users after login. 
+
+ 
+
+​​38​ 
+
+ 
+
+38
+
+========================================================================
+PAGE 39
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Retrieve itinerary details using PNR or Passenger Last Name. 
+
+ 
+
+​
+ 
+
+ 
+
+
+As shown in the above image, the ticket tab shows a red alert saying No E-Ticket Present. This is mandatory thing that should be cleared by agent to check in. 
+
+
+In Curb, there are certain alerts which are shown when required, for which a customer needs to reach out to a full-service agent to get it cleared. A few of them are listed below. 
+
+a. Unaccompanied Minor Alert. 
+
+b. No E-Ticket Present Alert. 
+
+c. Too Early to Check-In Alert. 
+
+
+When the PNR opens successfully, then we get the screen as shown below, it contains all the details regarding flight and a passenger needs to validate the passport. 
+
+ 
+
+​​39​ 
+
+ 
+
+39
+
+========================================================================
+PAGE 40
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Passengers need to swipe their passports.  
+
+
+Swiping a passport is the only way to validate, passport details can’t be filled up manually on Curb. 
+
+
+After successful validation of passport, all the passport details will be seen on the screen as shown below.  
+
+ 
+
+​
+ 
+
+
+After everything is successfully completed. The details will be seen on the main screen of Curb as shown below. 
+
+ 
+
+​​40​ 
+
+ 
+
+40
+
+========================================================================
+PAGE 41
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+BagDrop: 
+
+ 
+
+
+Bag Drop is the same as Curb, but the business rules are different. 
+
+
+It is a typical mouse and keyboard-based application used by agents. 
+
+
+A passenger travelling internationally must be checked in to use the BagDrop application, while a domestic passenger can directly drop their bags even without check-in. 
+
+         Below are two categories of bags at airport. 
+
+1.
+Carry On Bags - These bags are taken by the passenger along with them. 
+
+2.
+Check In Bags - These bags cannot be taken by the passenger. They travel along with the passenger on the same flight and have an itinerary associated with them. 
+
+Features of BagDrop 
+
+1.
+Bag Acceptance - The fees and allowances for the bag are defined by all three conditions given below. 
+
+​​41​ 
+
+ 
+
+41
+
+========================================================================
+PAGE 42
+========================================================================
+
+​
+​
+​
+ 
+
+a.
+Type  
+
+i.
+Sport Equipment. 
+
+ii.
+Military Item. 
+
+iii.
+Media Item, etc. 
+
+b.
+Condition 
+
+i.
+Oversize. 
+
+ii.
+Dry Ice. 
+
+iii.
+Fire, etc. 
+
+c.
+Weight. 
+
+2.
+Pending / Paid Pending Bags – Passengers in advance tells through the Example Airline platform that they are bringing some bags along with them. These bags are categorized as Pending or Paid Pending Bags. 
+
+3.
+Bag Allowance – There are certain allowances available, such as the free travel with a bag. However, this is only applicable to frequent flyers and lounge members. 
+
+4.
+Bag Fee Pricing – Bag Fee Price is determined by most significant airline i.e., if a passenger has connecting flights, then the airline which will cover most of the distance among all the flights will be considered as most significant. 
+
+5.
+Bag Fee Payment/Print Tags - If there is any fee associated with the bag, the backend service will send the FOP (Form of Payment) details and print tags. 
+
+6.
+Specialised Process 
+
+
+Bag Fee Waiver/ Marking as prepaid. 
+
+
+Speciality Bag - It validates certain things before accepting speciality bags. For example, if we have firearm. The below image shows the checklist for that. 
+
+                                                                                                               
+​
+ 
+
+​​42​ 
+
+ 
+
+42
+
+========================================================================
+PAGE 43
+========================================================================
+
+​
+​
+​
+ 
+
+
+Bag Embargo - The bag restriction based on certain conditions, like if some airline defines any weather constraints that number of bags a passenger can carry, or it could be restriction due to vacation period, etc. 
+
+
+Bag Check Cut off / Late Check Bags – Check in bags between certain time before departure, late check bags mean, a passenger can check in bag after cut-off but it is not guaranteed that the bag would be carried in the same flight that he/she is travelling. 
+
+
+Manual Bag Tags – When traveling across multiple lines. 
+
+
+Modify Bag Destination – Bags destination can be modified as per the passenger request. 
+
+
+No Bag Remark – When travelling internationally, it is mandatory to provide bag remarks, but if passenger doesn’t carry any bag along with him, then No Bag Remark must be provided otherwise the chec- in will fail. 
+
+7.
+Bags Post Check 
+
+a.
+Modify Check Bags. 
+
+b.
+Bag Tracking. 
+
+c.
+Destroy Tag. 
+
+ 
+
+  
+
+ 
+
+  
+
+Airline Ops Lab PNR VIEW 
+
+Introduction 
+
+This document describes the operations for Airline Ops Lab Lobby application (basically the checkin part of the passenger). 
+
+ 
+
+Airline Ops Lab Lobby  
+
+To help in check-in, airport agent can pull up the PNR in several ways like through the name of passenger, itinerary, passport information or by scanning boarding pass.  
+
+ 
+
+Airline Ops Lab application offers a global search option with which agent can pull up a PNR. Global search can open the flight (for flight view) or check-in passenger (for PNR view). Below are the options for checking the passenger in the flight. Snippet shows the global search options available on Airline Ops Lab. 
+
+ 
+
+I.
+Customer or Flight. 
+
+​​43​ 
+
+ 
+
+43
+
+========================================================================
+PAGE 44
+========================================================================
+
+​
+​
+​
+ 
+
+II.
+Baggage. 
+
+III.
+Tickets. 
+
+IV.
+loyalty program. 
+
+V.
+Schedule. 
+
+VI.
+Crew. 
+
+VII.
+SkyTeam. 
+
+ 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Detailed View  
+
+Below are the various options used by the agent to service the customer. 
+
+ 
+
+Customer or Flight - 
+
+ 
+
+          
+​
+ 
+
+ 
+
+
+This is the most used option by the agent. 
+
+
+By default, search starts with Lastname of passenger or Flight number (this is part of Flight View). 
+
+​​44​ 
+
+ 
+
+44
+
+========================================================================
+PAGE 45
+========================================================================
+
+​
+​
+​
+ 
+
+
+There is a specific pattern which the backend API recognizes and based on which it fetches the result. 
+
+
+Below is a snippet of pattern query which searches for a passenger with last name as John and travelling to Amsterdam (AMS). 
+
+​
+ 
+
+ 
+
+
+To narrow down the search, the query must be specified accordingly. 
+
+
+If we search through PNR, then the PNR view is displayed directly. 
+
+           
+​
+ 
+
+ 
+
+          
+​
+ 
+
+ 
+
+
+Once the PNR view loads, in the flight header, there are details of the record locator, first flight, trip details, bag cut off time, date of travel, arrival/departure time and duration of the flight. 
+
+
+Based on the checkbox option, agents can make the selection of passengers to check-in. By default, all customers are selected for check-in. 
+
+​​45​ 
+
+ 
+
+45
+
+========================================================================
+PAGE 46
+========================================================================
+
+​
+​
+​
+ 
+
+
+Based on the customer’s selection the further tabs of Overview, Travel docs, Bags, Seats, Frequent Flyer, Special Requests etc. get populated. 
+
+
+Please note to check-in the passenger, there must be no red alerts for e.g. Below snippet shows ‘Verify travel docs’ in travel docs tab for the passengers travelling. The check-in tab in snippet is disabled. 
+
+ 
+
+             
+​
+ 
+
+ 
+
+
+Behind the scenes Audit framework runs audit on the PNR and populates the data/alerts on Airline Ops Lab. 
+
+
+There is a yellow alert which is like a warning. 
+
+
+Below snippet shows the overview of PNR. It shows the segments in the booking, Arrival/Departure station codes in each segment, Gate of departure, Time of departure, Date of departure, Cabin type, Segment status, Seat allotted. Segment status can be any of following – 
+
+
+HK(Confirmed). 
+
+
+CI (Check-in at the counter of airport). 
+
+
+CV (Check-in via the self-service like FlyExample Airline or Kiosk). 
+
+ 
+
+  
+​
+        
+
+ 
+
+
+Under the overview tab, there is a PNR history tab which shows the sequence of events that happen on the PNR like time of ticket purchase, check-in time, seat allotted time, boarding time etc. The information PNR history tab shows is same as simulated reservation system. 
+
+ 
+
+​​46​ 
+
+ 
+
+46
+
+========================================================================
+PAGE 47
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Below snippet shows another tab under overview called PNR remarks which shows remarks added in PNR like Contact information, Special requests like wheelchair or infant, OCI remarks, Operational remarks regarding flight change/schedule changes etc. Agent has the button to add or delete the remark in PNR. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Agent can also select the seat for a particular customer. Below is the snippet of the Seating view for that flight. There are options for paid as well as free seating. Options are available to change the seats. If the customer wishes to change the seat, they can pay for it at the counter of the airport. 
+
+​​47​ 
+
+ 
+
+47
+
+========================================================================
+PAGE 48
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+In the Frequent flyer tab, there is a dropdown to choose the loyalty programs or the frequent flyer number of Example Airline’s Sky team partner airlines. For e.g. Customers travelling by Example Airline can use Virgin Atlantic loyalty program number. There is reciprocal agreement between the partner airlines and Example Airline to use the loyalty program number. There is also an option available in this tab to create a new Frequent flyer account. 
+
+​
+ 
+
+
+Agent can book seats for Example Airline but for other airlines in the same booking agent may or may not have the option to book the seat. Like for e.g. In this below snippet agent can’t book a seat for flight operated by Virgin Atlantic. 
+
+​​48​ 
+
+ 
+
+48
+
+========================================================================
+PAGE 49
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+
+Travel Docs tab is mainly important if the passenger is travelling internationally. Not much significance if the flight is domestic, only one government approved id of that country is needed. Here travel docs refer to the passport/visas/other documents needed for passengers to travel. 
+
+​
+ 
+
+1.
+A secure flight option on the above snippet is an important aspect if the passenger is travelling internationally along with other documentation needed. 
+
+ Note: The driver’s license option gets enabled for the PNR if the passenger is travelling domestically. Outside of the US domestic driver license is not a valid document. 
+
+ 
+
+2.
+In Example Airline terms, Domestic PNR is if the passenger is travelling in the US and international PNR if the passenger is travelling outside US. Travel documents requirements are different for domestic and international. There is a corporate 
+
+​​49​ 
+
+ 
+
+49
+
+========================================================================
+PAGE 50
+========================================================================
+
+​
+​
+​
+ 
+
+security department which works with the government of various countries to capture the latest documents needed to travel to that country. Documents are validated both at Gate and Lobby. 
+
+ 
+
+​
+ 
+ 
+
+(1)
+Swipe devices at the airport populate the documents field information. If the agent manually fills out document information, then the popup below will show as its mandatory for airport agents to use the swipe devices to fill in the information. The documents provided should all be machine readable. Reason for non-swipe needs to be entered.
+​
+ 
+
+(2)
+If the passenger is coming to the US and is not a citizen of the US, they need to provide a US address for their place of stay inside the US. 
+
+(3)
+After clicking the submit button on the travel document page then this prompt may/may not appear based on certain checks. This comes up if the passenger is travelling one way, for e.g. This popup will come for an Indian citizen to know the duration of stay in the US. 
+
+​​50​ 
+
+ 
+
+50
+
+========================================================================
+PAGE 51
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+(4)
+ There are multiple status codes in alphabetical order which can be looked up in the Example Airline database and translated, it means that the agent takes additional steps to clear the customer for travel. 
+
+​
+ 
+
+ 
+
+ 
+
+(5)
+IATA is the most important step in travel documents validation. After the agent has seen the itinerary details and swiped the travel docs, all these details are put together and sent to the system called IATA which has a product TIAMATIC, which validates whether passenger is eligible for travel. 
+
+ 
+
+
+A third-party API call checks whether the passenger has provided sufficient documentation. Here Sufficient documentation is ‘NO’ as visa is mandatory for travel purpose for the PNR. The airport agent can manually validate the visa and click submit to confirm the passenger's travel. Though if in the documentation section as shown in (2), passenger has provided the visa documents, the 
+
+​​51​ 
+
+ 
+
+51
+
+========================================================================
+PAGE 52
+========================================================================
+
+​
+​
+​
+ 
+
+sufficient documentation would come as ‘Yes’ automatically. Once the agent clicks on accepts, the call goes to BFF layer to update simulated reservation system. 
+
+ 
+
+​
+ 
+
+ 
+
+(6)
+ Once all details in travel documentation are provided, the red alert goes away as shown in below snippet and is all green. Check-in button gets enabled. Please note that the tabs that need to be displayed for travel documents are a response from BFF like for e.g. Documents tab, US CBP tab, APP tab, Emergency contact tab. 
+
+​
+ 
+
+ 
+
+
+Bags have their own itinerary 99% it remains the same and travels on the same flight as passenger but in some cases, it may have a different itinerary of travel. Agent checks which type of bag it is. For e.g. Check-in bag, sports bag, infant seat 
+
+​​52​ 
+
+ 
+
+52
+
+========================================================================
+PAGE 53
+========================================================================
+
+​
+​
+​
+ 
+
+etc. and accordingly the fee for the extra bag is calculated based on the type as shown in the below snippet.  
+
+​
+ 
+
+ 
+
+
+The agent also checks the size of the bag and marks the bag as oversize if its more than the defined dimensions and collects extra luggage fee as applicable. The bag allowance is defined for all domestic and international flights. Below snippet shows that the first bag is free for the passenger and other additional bags are chargeable highlighted with a $ symbol. The weight of the bag in each field is automatically populated by the devices present at the airport to weigh. There are additional options for the different types and waiver conditions which might not be there in Curb/Bag Drop. 
+
+                                       
+​
+ 
+
+
+Once the agent collects the fee for the bag then the bag tag gets generated. If the bag weight is more than the allowance, the system alerts the agent to attach a heavy tag on the bag. At the airport agent would print and attach these bag tags on respective bags. The passenger can also purchase and prepay for extra bags on self-service websites. 
+
+​​53​ 
+
+ 
+
+53
+
+========================================================================
+PAGE 54
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+`
+​
+ 
+
+ 
+
+
+The agent also has an option to waive the fees on the bag with a valid reason, which would show as ‘W’ indictor. 
+
+​
+ 
+
+ 
+
+ 
+
+
+The Bag Details tab in Bags shows the tracking history of the bag. 
+
+​​54​ 
+
+ 
+
+54
+
+========================================================================
+PAGE 55
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+
+The reroute is an option to route the bag for e.g. in case of flight cancellation the agent would update the new itinerary for the bag to travel. 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+
+The bag remark in the bag is used to correlate the passenger’s itinerary with the bags checked in. The bag remarks are added to the PNR. 
+
+​​55​ 
+
+ 
+
+55
+
+========================================================================
+PAGE 56
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+
+There is also an option available to delete the already checked in bag highlighted in below snippet. The bag information also gets removed from the Bag remarks as well. 
+
+​
+ 
+
+
+The bag can also be mark as prepaid which means that bag fees have been collected outside of the baggage process. Let’s say for e.g. collected over the phone call. After the agent marks the bag as prepaid ‘P’ tag shows on that bag. 
+
+​
+ 
+
+ 
+
+​​56​ 
+
+ 
+
+56
+
+========================================================================
+PAGE 57
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Bags can only be checked in once a passenger has cleared the travel docs or else the below popup comes once you go on Bags tab. 
+
+​
+ 
+
+ 
+
+
+As we know PNR itinerary and Bag itinerary can be different. Let’s consider an e.g. If there is a segment ATL->LHR->DEL, from ATL to LHR on Example Airline and LHR to DEL on a Example Airline partner airline, then bags can be checked-in to the destination DEL without the need to check-in the bags again in LHR as per airlines mutual agreement. There is an option to do the same from ‘Modify bag destination’. Another segment can be added and then the bags can be checked for the destination. Only the PNR gets updated with the new segment details, but the ticket remains the same. The travel doc requirement gets updated as well.  
+
+ 
+
+​​57​ 
+
+ 
+
+57
+
+========================================================================
+PAGE 58
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+​
+ 
+
+ 
+
+
+In case of a long layover, if the customer wishes to take the bag at a stopover, there is an option to collect the bag at the stopover and check-in again. 
+
+
+Airline Ops Lab LOBBY, CURB/BAGDROP have the same BFF to process the baggage. 
+
+ 
+
+          
+
+ 
+
+  
+
+​​58​ 
+
+ 
+
+58
+
+========================================================================
+PAGE 59
+========================================================================
+
+​
+​
+​
+ 
+
+
+Special services (SSR) are an additional request the passenger makes on a PNR. Each SSR is a 4-letter predefined code that gets added in the PNR. For e.g. special meal, wheelchair assistance, blind assistance, infant assistance, pet in cabin etc. 
+
+​
+ 
+
+ 
+
+
+Below snippet shows wheelchair assistance been added in a PNR. The disability level needs to be updated for the passengers like WCHC. Once this SSR has been updated, the airport’s downline team agent arranges the required assistance. 
+
+​
+ 
+
+ 
+
+
+In the flight view, if filter has been made for SSRs, it shows per seat what special assistance is needed. 
+
+ 
+
+ 
+
+ 
+
+Baggage - 
+
+ 
+
+​​59​ 
+
+ 
+
+59
+
+========================================================================
+PAGE 60
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+
+This search offers to enter the bag tag number that helps in tracking the bag.  Bag tag number is total 8 characters which can be entered along with the last name that is optional.  
+
+
+The first 2 characters of bag tag are airline code, and the other 6 characters is alphanumeric bag tag number. 
+
+
+Once the agent enters the whole bag tag number, it will show the tracking history of the bag. 
+
+ 
+
+Tickets - 
+
+ 
+
+​
+ 
+
+
+A travel booking has 2 aspects – one is reservation, and one is the booking. 
+
+
+Reservation confirmation is denoted with a 6-letter alphanumeric code called PNR (Passenger name record). 
+
+
+Booking is denoted with the ticket id which is a 13-digit identifier. The ticket id contains the fare details and how the passenger has paid. The first 3 letters in the ticket id are the airline identifier and the last 10 digits are the ticket number. 
+
+
+The ticket number is not generated unless the passenger has paid for the booking. 
+
+
+Below is the snippet of a booking in simulated reservation system. 
+
+ 
+
+​​60​ 
+
+ 
+
+60
+
+========================================================================
+PAGE 61
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+The PNR number is HZGVWA and ticket number is 00651000860447. 
+
+
+Within a PNR we have the segments and within the ticket segments are referred as ticket coupons. Below are the ticket coupons. 
+
+ 
+
+      
+      
+​
+ 
+
+ 
+
+
+We can also see the fare details of a booking in the ticket which show the rate of the flights and the currency in which the booking is been paid for. The currency code is based on where the flight is originated. 
+
+ 
+
+​
+ 
+
+ 
+
+
+Below is the same ticket retrieved on Airline Ops Lab which is more readable. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+​​61​ 
+
+ 
+
+61
+
+========================================================================
+PAGE 62
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+The booking has 4 segments. Origin/Destination is depicted with the airport code. Ticket information also shows the fare details, taxes and currency information, remarks, and the ticket history. 
+
+
+Coupon status – FLWN means that the segment has flown and OPEN means that passenger is yet to travel. 
+
+
+There is a status called HOOKED which means that PNR and ticket number are attached to each other. If the travel has commenced, then we can unhook the ticket. 
+
+ 
+
+ 
+
+loyalty program  
+
+ 
+
+​
+ 
+
+
+loyalty program is a loyalty program in Example Airline. 
+
+
+If a passenger frequently travels (in airline term referred as a frequent flyer), he/she gets some reward points which are referred to as loyalty program. 
+
+
+These points can be redeemed for booking flights, hotels, rentals, shopping etc. 
+
+
+Based on the points accumulated passenger gets the loyalty tier status – Gold, Silver, Platinum and the highest is 360. 
+
+​​62​ 
+
+ 
+
+62
+
+========================================================================
+PAGE 63
+========================================================================
+
+​
+​
+​
+ 
+
+
+When we enter the frequent flyer number it pulls the passenger’s name, loyalty tier status, miles accumulated, contact information etc. 
+
+Schedule  
+
+ 
+
+​
+ 
+
+ 
+
+
+Schedule option helps the agents, service the customer in terms of options available for a particular route if passenger wishes to purchase the ticket from counter. 
+
+
+In this option following details are entered to fetch the flight schedules – 
+
+I.
+Origin. 
+
+II.
+Destination. 
+
+III.
+Connecting city (Optional). 
+
+IV.
+Date and time of travel. 
+
+V.
+Other airlines. 
+
+VI.
+Codeshares. 
+
+ 
+
+
+By default, Example Airline flights are displayed unless other airlines’ option is specified. 
+
+
+Below snippet shows flight scheduled from ATL(Atlanta) to MSP(Minneapolis). 
+
+ 
+
+​​63​ 
+
+ 
+
+63
+
+========================================================================
+PAGE 64
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Here in the Authorized availability column Past SKD Departure means Flight is departed. 
+
+
+In Example Airline terms different cabin class has different codes – 
+
+
+C is First class  
+
+
+W is Comfort class (Premium Economy). This further has 2 classes Comfort Plus (more leg space) and DPS (Example Airline Premium Select), mostly available on international routes. 
+
+
+Y3 is Main Cabin (Economy).  
+
+
+The number is written in the above snippet in front of all cabin class which shows the number of seats available in that cabin. For e.g. C1 means 1 seat in First class. Y3 means 3 seats in the Main cabin. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+Miscellenous Function of Airline Ops Lab 
+
+​​64​ 
+
+ 
+
+64
+
+========================================================================
+PAGE 65
+========================================================================
+
+​
+​
+​
+ 
+
+Booking a Flight – 
+
+
+Airline Ops Lab offers an agent to book a flight. 
+
+
+Below is the snippet of Book a Flight window.  
+
+​
+ 
+
+ 
+
+
+Travel could be of following types – 
+
+i)
+Round Trip. 
+
+ii)
+One way. 
+
+iii)
+Multi city. 
+
+
+Choose the travel type, date of travel, number of passengers and type of passenger and click on the search button. This will list the flight options available. 
+
+ 
+
+​
+ 
+
+ 
+
+
+Choose the flight, let’s say for example if it’s a return flight. Below is the snippet of the itinerary selected by the agent for a particular passenger. 
+
+​​65​ 
+
+ 
+
+65
+
+========================================================================
+PAGE 66
+========================================================================
+
+​
+​
+​
+ 
+
+            
+​
+ 
+
+ 
+
+
+Click on the Store option after selecting the itinerary and enter the details of the passenger travel and click on the sell and confirm button. 
+
+      
+       
+​
+ 
+
+ 
+
+​​66​ 
+
+ 
+
+66
+
+========================================================================
+PAGE 67
+========================================================================
+
+​
+​
+​
+ 
+
+
+Booking gets created and agent is shown the PNR view like below  
+​
+ 
+
+ 
+
+
+Booking can be made through GDS partners, Example Airline.com or through Airline Ops Lab and various other ticket purchasing websites. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+FIGMA TOOL(UI/UX) 
+
+ 
+
+Introduction: 
+
+ 
+
+Figma is a collaborative design tool that allows multiple users to work on projects in real-time. Its technical documentation covers features like design components, prototyping, version history, and collaboration tools.  
+
+ 
+
+PROS: 
+
+
+Collaboration: Real-time collaboration enables multiple users to work on the same design simultaneously. 
+
+​​67​ 
+
+ 
+
+67
+
+========================================================================
+PAGE 68
+========================================================================
+
+​
+​
+​
+ 
+
+
+Cloud-based: Figma operates in the cloud, facilitating easy access and sharing of design files from any device. 
+
+
+Cross-platform: Figma is accessible on various operating systems, including Windows, MacOS, and Linux. 
+
+
+Version History: Robust version control allows designers to track changes and revert to previous states. 
+
+
+Prototyping: Figma offers powerful prototyping features for creating interactive and animated designs. 
+
+
+Design Components: Efficient design system with reusable components for consistency across projects. 
+
+ 
+
+ 
+
+URLS: 
+
+ 
+
+Use shortcuts and quick actions – Figma Learn - Help Center 
+
+ 
+
+Link to the main Airline Ops Lab file: 
+
+https://api.airline-ops-lab.invalid/files/project/622268/Airline Ops Lab---Dev?fuid=560927931058520015 
+
+ 
+
+UI Kit: 
+
+https://www.figma.com/file/iepoFNliOeONrN7hyBmugl/UI-KIT?type=design&node-id=3744-23&mode=design&t=0rSmGkAqQj9FTrGv-0 
+
+ 
+
+Component Library: 
+
+https://www.figma.com/file/iepoFNliOeONrN7hyBmugl/UI-KIT?type=design&node-id=3744-23&mode=design&t=0rSmGkAqQj9FTrGv-0 
+
+ 
+
+ 
+
+To access above URLs 
+
+a. Open link. 
+
+b. Click on Single Sign On. 
+
+c. Provide your Example Airline ID. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​68​ 
+
+ 
+
+68
+
+========================================================================
+PAGE 69
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+FLIGHT VIEW 
+
+Introduction: 
+
+ 
+
+
+This document describes the overview of the Flight View. 
+
+Purpose of Flight View:  
+
+ 
+
+
+Agents use this flight view functionality to check all passengers’ details of a flight and do their tasks accordingly by using manage flight. 
+
+​​69​ 
+
+ 
+
+69
+
+========================================================================
+PAGE 70
+========================================================================
+
+​
+​
+​
+ 
+
+
+To check the flight view for a particular flight, we need to click the search option on Airline Ops Lab UI and enter flight number. 
+
+ 
+​
+ 
+
+ 
+
+
+After clicking enter, we will see the 'flight view' button. 
+
+​
+ 
+
+ 
+
+
+In these landing pages, we can see manage flight and view flight. Manage flight will be used by agents to modify customers' data if required. 
+
+
+View Inbound Flight will show all flights that come to origin. For example, Atlanta (ATL) is our origin, and flights coming from different locations to ATL will be shown in this section.  
+
+
+View the next flight will show the next flights in that day. 
+
+
+If we click on View More Details, it will provide additional details of the flight, including flight capacity, bookings, amenities and meals, aircraft details, and the flight status dashboard. 
+
+​​70​ 
+
+ 
+
+70
+
+========================================================================
+PAGE 71
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Flight view contains flight number, next task, arrival time, customers, standbys, unable to board connections, and additional functionalities. 
+
+​
+ 
+
+ 
+
+Next Task: 
+
+
+Agents use this functionality to check the next steps for boarding passengers.  
+
+
+Agents need to perform all the tasks mentioned in the Next task to board passenger before the flight departure. 
+
+​​71​ 
+
+ 
+
+71
+
+========================================================================
+PAGE 72
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+      
+
+Prepare Gate: 
+
+ 
+
+
+Agents use these as an initial step and will perform the boarding gate preparation activities such as checking boarding pass printers, cleaning the workspace, checking supply levels etc. 
+
+ 
+
+Aircraft Security Checklist: 
+
+ 
+
+
+This is a list of security checks done by agents to aircraft which includes checking of correct ship number (flight no), all names on checklist are listed by first name and last name etc. 
+
+ 
+
+Announcements: 
+
+ 
+
+
+Agents use announcement scripts to board passengers.  
+
+
+E.g. Dear passengers, flight number DL0072 is ready to board. 
+
+ 
+
+Release Seats: 
+
+ 
+
+
+Agents will release seats for passengers when they complete different steps.  
+
+
+E.g. When a passenger did a virtual check-in then status will be shown as CI and when customer boards on to flight agent will release his seat and status changes to RS(Reserved). 
+
+ 
+
+Delete BCN: 
+
+ 
+
+​​72​ 
+
+ 
+
+72
+
+========================================================================
+PAGE 73
+========================================================================
+
+​
+​
+​
+ 
+
+
+Delete BCN will delete a customer from the unable to board list and assign it to the boarded list after agent checks travel documents manually. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Send Passenger Counts: 
+
+ 
+
+
+Agents will send passenger counts to all crew members on the flight, including pilots and assistant agents. 
+
+ 
+
+Flight Closeout: 
+
+ 
+
+
+Flight closeout is the closing of the flight door. The agent will only be able to close this once all the above tasks are completed. 
+
+ 
+
+Customers: 
+
+ 
+
+
+When we click on the customers button, we see all the passengers on the flight.
+​
+ 
+
+ 
+
+
+In this it will show passengers seat number, status (RS, CV, CI), connection with other flight, ssr(special service request), fare, FF, bags, destination. 
+
+
+Seat -> Passenger seat number. 
+
+
+Status -> Agents release seats of passenger.  
+
+
+SSR -> Special service request raised by passengers like meals, pets, wheelchair. 
+
+
+Cabin -> Type of class e.g. economy, business class etc. 
+
+
+Bags -> Bags of customer. 
+
+
+Dest -> Destination of passenger. 
+
+​​73​ 
+
+ 
+
+73
+
+========================================================================
+PAGE 74
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Standbys: 
+
+ 
+
+
+It provides functionality to add or remove the passenger from the list of passengers either waiting for seat allocation or wants to upgrade their seat.  
+
+​
+ 
+
+ 
+
+HK: 
+
+
+Basic economy passenger. 
+
+
+The seat won’t get assigned to economy passenger until he goes up to gate. 
+
+ 
+
+Revenue: 
+
+
+People booked a later flight and came to the airport early, wanting to stand by for an earlier flight, which comes under revenue. 
+
+Non-Revenue: 
+
+
+Example Airline Employees will come under non-revenue standby by list. 
+
+
+Seats will be assigned after HK and revenue passengers have received seat allocations. 
+
+Unable to Board: 
+
+ 
+
+​​74​ 
+
+ 
+
+74
+
+========================================================================
+PAGE 75
+========================================================================
+
+​
+​
+​
+ 
+
+
+Passengers who are unable to board due to issues with boarding will be shown as Unable to Board. 
+
+​
+ 
+
+ 
+
+Connections: 
+
+
+Passengers who have connecting flights are shown in this Connections section. 
+
+
+It will show both Inbound and Outbound connection, and based on these connections, agents will manage flights. 
+
+​
+ 
+
+ 
+
+Other Functinalities: 
+
+ 
+
+
+Other functionalities like Announcements, Documents etc. are shown in this section. 
+
+​​75​ 
+
+ 
+
+75
+
+========================================================================
+PAGE 76
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+Crew: 
+
+ 
+
+
+Departure won't start until all crew member’s board. 
+
+
+The crew consists of 3 pilots and 4 assistant agents. 
+
+
+Agents check whether all crew members have been boarded or not and provide details about each crew member in this crew tab. 
+
+ 
+
+PPBM: 
+
+ 
+
+
+The agent ensures that all bags are boarded on the flight correctly. 
+
+
+Passengers whose bags are boarded first are shown in this PPBM tab, while passengers who have not boarded are shown in the next section. 
+
+BagThreshold: 
+
+
+Checking the bag limit on an aircraft. 
+
+
+If a flight exceeds any bag limit, i.e. more bags are loaded than needed for a passenger, it will reflect in this tab. 
+
+JumpSeats: 
+
+
+If any government officials are there in flight, then they will be assigned Jumpseats. 
+
+
+Passengers who have jump seats will be shown in the Jumpseats tab. 
+
+ 
+
+Denied Boarding: 
+
+
+If the number of passengers exceeds the number of seats, passengers who accept to cancel their journey and accept compensation will be displayed in this section. 
+
+ 
+
+ 
+
+ 
+
+​​76​ 
+
+ 
+
+76
+
+========================================================================
+PAGE 77
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+BOARDING AND BIOMETRIC 
+
+Introduction: 
+
+ 
+
+
+This document describes the overview of the Boarding and Biometric. 
+
+Boarding 
+
+
+Boarding process can be carried out through any of the following options. 
+
+1.Gate Reader. 
+
+2.Nomad (Mobile). 
+
+3.Facial (Biometric). 
+
+
+Once the boarding audits and verification are passed, only then the passengers can board. 
+
+
+In Airline Ops Lab we have different components for boarding 
+
+              1.Crew - This is used airplane crew boarding.  
+
+              2.Endeavour crew - This is used to another airline crew boarding. 
+
+        3.Customer - This is used to board the customer in flight.  
+
+        4.OA – This is used to board the connecting flight customers. 
+
+        5.Facial (Vendor) – This is one of the ways to board the customer by face reading. 
+
+        6. Jump seat – This is used for flight attendants, government officials. 
+
+        7.Infant - Infant is for Child above 2 years. 
+
+              8.UMNR (Special Passenger) – this is for Special passenger, with band without adult.     
+
+        9.Employee - This for the employee of the craft/non-revenue.  
+
+       10.Baggage - Scanning the boarding pass tagging the tag and then board it to airline, can be through barcode reader and attached stickers. 
+
+ 
+
+Functions Available for Boarding Customer/Passenger 
+
+
+Board. 
+
+
+Deplane. 
+
+
+Print bag tag. 
+
+
+Link bag tag. 
+
+
+Selectee board. 
+
+
+Crew board. 
+
+
+Crew plane. 
+
+​​77​ 
+
+ 
+
+77
+
+========================================================================
+PAGE 78
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+Audit Workstations: 
+
+
+Is Gate. 
+
+
+User Audit: To verify if the agent is logged into Airline Ops Lab. 
+
+
+Gate reader audit. 
+
+ 
+
+Flight Audit 
+
+
+Early Board: Boarding passenger before the boarding time starts. 
+
+
+Flight Mode Audit: (stop/deplane/Board Mode 
+
+
+Min Crew: Mandatory before boarding customer they need to board min crew.  
+
+
+Ship Number: It must be assigned to board the passenger. 
+
+ 
+
+Customer Audit 
+
+
+Dupe Booking: Duplicate booking for same customer. 
+
+
+Double Scan: Scanning the boarding twice so to check.  
+
+ 
+
+Boarding has 2 Step Process 
+
+     Audit and Boarding 
+
+
+A*Q – Demand code for boarding audits.  
+
+
+A@O – Demand code for boarding. 
+
+
+A*G – Demand code for Unable to Board list, based on the response from PIDS. 
+
+ 
+
+Boarding Flow Overview: 
+
+​
+ 
+
+ 
+
+​​78​ 
+
+ 
+
+78
+
+========================================================================
+PAGE 79
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+1.When Customer enters the gate, they scan the boarding passes.  
+
+​
+ 
+
+
+It will show the scan device connected to the machine.  
+
+
+Connection Count 
+
+
+It will show the number of gates reader. 
+
+
+GR Count 
+
+1.
+The Request comes through GRIM, and the GRIM will call the scan API. 
+
+2.
+The API is {server}/v1/gate/scanData. 
+
+3.
+ The initial request will be Airline Ops Lab Boarding Request with customerID, Gate Reader Name, and Raw data. 
+
+4.
+The Raw data is in encrypted format. 
+
+5.
+Once decoding completed there will be audit checks like, Gate_Reader, Seat_Chanage, Double_Scan etc. 
+
+6.
+All user data validated in transaction context with previous scan and current scan. 
+
+7.
+Also, some audit will happen for the transaction context. 
+
+8.
+For same gate reader you will get different type of scanning. 
+
+9.
+Once it identifies the customer scan it calls the customer service. 
+
+10.
+Then Audit Passenger will be called, and SOA called i.e. A*Q command. 
+
+11.
+Once you get success response, we need to validate the response. 
+
+12.
+Before validate audit response we need to do Preboard Audit. 
+
+13.
+Once all validation is done the validate response is being sent to Boarding i.e A@O (A change O) actual boarding response. 
+
+​​79​ 
+
+ 
+
+79
+
+========================================================================
+PAGE 80
+========================================================================
+
+​
+​
+​
+ 
+
+14.
+If there is an error, then agent can see the boarding issue in A*G Unable to Board list. 
+
+ 
+
+ 
+
+ 
+
+Biometric: 
+
+ 
+
+
+The US Customs and Border Protection (CBP) Agency is requiring confirmation of individuals departing the US on commercial flights. This is referred to as the US EXIT Program. This will be done using facial recognition technology via an IT system named Traveler Verification System (TVS). The TVS is provided and maintained by the US CBP. 
+
+ 
+
+Process: 
+
+
+48-72 hours prior to a commercial flight's scheduled departure, the operating airline will send to the CBP a manifest of the flight that includes the passenger's names and other details and a unique identification token (UID) generated by the airline. 
+
+
+When the flight departure time is near, the US CBP will in their data system gather the biometric information of the passengers to produce a gallery of images for that flight. 
+
+
+At the airport boarding gate, the software application operating on the gate will connect to the TVS via secure internet connection. The gate will report to the TVS the flight number that will be boarding. 
+
+
+As customers enter the lane, their facial image will be captured and sent to the TVS. The TVS will respond in the affirmative or negative along with the UID (unique Identifier). 
+
+
+That UID will then be sent to the airline host by the software application operating on the gate. 
+
+ 
+
+Summary: 
+
+
+The travelling passenger's picture is taken. 
+
+
+The picture is transmitted over a secure connection to US CBP TVS system. 
+
+
+The TVS system determines if the picture matches the image on file. 
+
+
+TVS provides a response UID. UID (PNR - Customer ID) this response UID is then passed to the Biometric provider(NEC/Pangiam).  
+
+For Gate reader-Customerld or loyalty program.  
+
+For crew members- NOUID (9-digit number). 
+
+
+The image taken of the passenger is not stored locally or anywhere in transit. 
+
+ 
+
+​​80​ 
+
+ 
+
+80
+
+========================================================================
+PAGE 81
+========================================================================
+
+​
+​
+​
+ 
+
+Biometric Functionalities: 
+
+
+Facial boarding for INTERNATIONAL & DOMESTIC. 
+
+
+Bag Drop → Single/Multi Party PNR works. 
+
+
+PNR view for lobby. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Client Software List: 
+
+
+GRIM (Gate Reader Interface Manager) - Interface between browser and peripherals. 
+
+
+AMS Listener - Async message. 
+
+
+ASYNC Boarding, communicate same message(boarding response) to 3 places (GateReader & Ul-browser & Receipt Printer). Hence there is only one option which is GRIM to communicate all 3 places at the same time. Pushing message to AMS and AMS communicate to GRIM. Currently Example Airline is proposing all SYNC call. 
+
+Devices: 
+
+
+NEC Cam. 
+
+
+iPad/iPhone. 
+
+ 
+
+Biometric Vendor List: 
+
+International  
+
+
+NEC(Async Call). 
+
+
+NEC SEA(Sync call since it is using separated endpoint). 
+
+
+NEC Collins (VS- Vendor calls our API directly). 
+
+International and Domestic 
+
+
+PANGIAM(Sync Call). 
+
+
+SITA(Biometric through GR Flow). 
+
+
+Collins. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​81​ 
+
+ 
+
+81
+
+========================================================================
+PAGE 82
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Biometric NEC Flow: 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+1.Airline Ops Lab opens manage flight and send SYNC call to NEC through DP. When the flight is open, workstation will let AMS listener subscribe to the events from Airline Ops Lab Server. When the flight is close, workstation will tell AMS listener to unsubscribe to the events. 
+
+
+2.NEC makes a call to Airline Ops Lab to get the machine Status and Airline Ops Lab responds with flight and device information. 
+
+
+3. NEC captures the image sends picture to CBP and CBP sends back confirmation in form of UID to NEC. 
+
+
+4.NEC calls Biometric API and sends UID information. 
+
+
+5.Biometric API will push the message to AMS listener to consume. 
+
+
+6.AMS listener calls Boarding API and process the boarding request and send the response. 
+
+
+ 7.Airline Ops Lab calls the NEC AgentDisplayProcessor to send the response of Boarding. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​82​ 
+
+ 
+
+82
+
+========================================================================
+PAGE 83
+========================================================================
+
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Pangiam Flow 
+
+​
+ 
+
+ 
+
+ 
+
+1. Airline Ops Lab calls Vendor Token API and gets authorization Token. 
+
+2. Airline Ops Lab calls Command API and sends the command (START / STOP) to device, flight details to PANGIAM. 
+
+3. Pangiam turns ON/PAUSE the Ipad camera. 
+
+4. Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. 
+
+5. Pangiam calls biometric (/ProcessCustomer API) along with UID information. 
+
+6. Biometric API calls Boarding /scanData API to process facial customer to onboard and get respond back. Biometric API respond to the 
+
+vendor. 
+
+7. If there is a seat change and vendor PrintIndicator is N then publish the message to AMS "SEAT_RECEIPT_PRINT". 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Lobby Flow 
+
+ 
+
+​​83​ 
+
+ 
+
+83
+
+========================================================================
+PAGE 84
+========================================================================
+
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+1.Airline Ops Lab calls Command API and sends the command (START / STOP) device, flight details to PANGIAM. 
+
+2.Pangiam turns ON/PAUSE the Ipadcamera. 
+
+3.Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. 
+
+4.Pangiam calls biometric (/ProcessCustomer API) along with UID information. 
+
+5.Biometric API puts the message to AMS. Airline Ops Lab UI will pick the message and calls /v1/biometrics/biometricsInfo. 
+
+6.Airline Ops Lab-api-biometrics makes PnrCommon SOA call to retrieve PNR details. 
+
+7.Bording details will be sent back to Airline Ops Lab UI. 
+
+ 
+
+ 
+
+Process Customer API Json 
+
+{ 
+
+    "uid": "HTKP3A-9966105584137", 
+
+    "hostAirline": "DL", 
+
+    "appId": "PANGIAM", 
+
+    "transId": "123456", 
+
+    "gateReaderId": "ABSDGATEREADER", 
+
+    "operatingCarrier": "DL", 
+
+    "operatingFlightNumber": "0018", 
+
+    "fltDepartureDate": "12AUG", 
+
+    "sourceDeviceId": "OZQTPWQQ-CAM-1", 
+
+​​84​ 
+
+ 
+
+84
+
+========================================================================
+PAGE 85
+========================================================================
+
+​
+​
+​
+ 
+
+    "machineName": "WATLCAMP08458", 
+
+    "necIdentificationTime": 10, 
+
+    "syncBoardingIndicator": "Y", 
+
+    "suppressPrintIndicator": "", 
+
+    "vendorPrintIndicator": "N", 
+
+    "environmentId": null, 
+
+    "password": null, 
+
+    "userId": null} 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​85​ 
+
+ 
+
+85

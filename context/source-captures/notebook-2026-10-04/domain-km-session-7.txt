@@ -1,0 +1,163 @@
+KM Session 7 
+
+Wednesday, January 29, 2025 
+
+10:04 AM 
+
+•Flight Status and Check-in Process 
+
+○Flight Modes: 
+
+▪Not Open for Check-in: Flight exists in the system but check-in isn’t allowed yet. 
+
+▪Through Check-in Mode: Only passengers with connecting flights can check in. 
+
+▪Open for Local Check-in: Passengers flying from the departing airport can check in. 
+
+▪Suspended / Closed Flights: Check-in isn’t possible due to operational reasons. 
+
+○Schedule Data: 
+
+▪Integrated with the scheduling system (flight number, departure/arrival times, etc.). 
+
+▪Check-in usually opens 24 hours before departure for domestic flights. 
+
+•Passenger Acceptance & Booking Systems 
+
+○Classes & Seat Availability: First Class, Business Class, Economy, etc. 
+
+○Jump Seats: Reserved for crew; may be offered to passengers only with pilot approval. 
+
+○Revenue vs. Non-Revenue Passengers: 
+
+▪Revenue: Regular paying passengers. 
+
+▪Non-Revenue: Employees or those flying on industry discount (ID tickets). 
+
+○Reservation & PNR Data: 
+
+▪Check-in system retrieves passenger name list (PNL) from the reservation system. 
+
+▪If DCS and reservation system are linked, passenger details sync automatically. 
+
+•Ticketing & Electronic Ticketing (E-Ticket) 
+
+○E-Ticket & Coupons: 
+
+▪A segment in PNR = A coupon in an E-ticket. 
+
+▪Status changes dynamically: 
+
+•OK (Valid Ticket) 
+
+•CHECKED-IN (CKIN) (Passenger has checked in) 
+
+•NO-SHOW (Passenger didn’t board) 
+
+▪Conjunctive Tickets: 
+
+•One ticket booklet has 4 coupons. 
+
+•A PNR can have up to 16 segments (16 coupons). 
+
+▪Arrival Unknown (ARNK) Segment: 
+
+•Required when there’s a gap between flights (e.g., traveling from JFK to ORD by car). 
+
+•System won’t allow PNR creation unless an ARN segment is added. 
+
+•Baggage Processing & Check-in 
+
+○Baggage Allowance: 
+
+•Domestic: 7 kg hand baggage, 15-20 kg checked baggage. 
+
+•International: More generous baggage limits, typically 23 kg per piece. 
+
+▪Excess Baggage Handling: 
+
+•If a passenger carries more than the allowed limit, the check-in system prompts: 
+
+○Extra fee payment required (collected via payment system). 
+
+○Prepaid baggage option (Ancillary service purchase before check-in). 
+
+▪Self-Service Check-in & Baggage Drop: 
+
+•Kiosk Check-in: Passengers can print boarding passes & bag tags. 
+
+•Curbside Check-in & Drop-off: Direct baggage check-in at drop-off points. 
+
+•Security & Government Mandates 
+
+○Secure Flight & Blacklist Checks: 
+
+▪Government screening of passengers 3 days before departure. 
+
+▪Possible statuses: 
+
+•Cleared (Authorized to board) 
+
+•Selected (Requires extra screening) 
+
+•Inhibited (Not allowed to board) 
+
+○Real-time Messaging: 
+
+▪Secure Flight (US TSA) & API Messaging: 
+
+•Some are asynchronous (sent without waiting for a response). 
+
+•Some require immediate response before allowing check-in. 
+
+•Passenger Experience & Ancillary Services 
+
+○Seat Selection & Paid Upgrades: 
+
+▪Passengers can pre-select seats for a fee. 
+
+▪Frequent flyers may get free premium seats. 
+
+○Additional Revenue Streams (Ancillaries): 
+
+▪Extra baggage purchase 
+
+▪Lounge access 
+
+▪Priority boarding 
+
+▪Wi-Fi on board 
+
+▪Meal selection 
+
+•Interline Communication & Airline Messaging 
+
+○DCS Integration with Other Airlines (e.g., Example Airline to Air France): 
+
+▪Uses EDIFACT messages (industry-standard airline messaging). 
+
+▪Example Airline must request seat maps & interline check-in permissions from Air France. 
+
+○Baggage Transfer Messages: 
+
+▪BSM (Baggage Source Message): Sent to Baggage Reconciliation System (BRS). 
+
+▪BTM (Baggage Transfer Message): Sent to a connecting airline to inform them of baggage details. 
+
+•Data Storage, Reporting & Disruptions 
+
+○Passenger Data Lake: 
+
+▪Airlines store passenger data for analytics & reporting. 
+
+▪Helps in predicting no-shows, overbooking, & flight optimization. 
+
+○Disruptions & Flight Rescheduling: 
+
+▪If a flight is canceled or delayed, the system: 
+
+•Automatically rebooks passengers based on availability. 
+
+•Moves priority passengers first. 
+
+ 

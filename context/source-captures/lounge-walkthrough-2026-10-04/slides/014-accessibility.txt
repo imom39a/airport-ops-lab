@@ -1,0 +1,56 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "American Express – Amex Platinum/centurion American Express – premium airline card American Express – premium airline card (PAID) American Express – Platinum (PAID)"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex
+            - generic: Platinum/centurion
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express –
+            - generic: Platinum (PAID)
+        - paragraph
+        - paragraph
+        - checkbox "American Express – Platinum & Centurion Cardholders Untracked Cards (Centurion/Platinum) Enjoy unlimited complimentary lounge access. May bring up to 9 guests, each paying the standard fee(guest entry payment also valid for 24 hours)."
+        - paragraph:
+          - generic: American Express – Platinum & Centurion Cardholders
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Untracked Cards (Centurion/Platinum)
+          - paragraph:
+            - text: •
+            - generic: Enjoy
+            - generic: unlimited complimentary lounge access
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", each paying the standard"
+            - generic: fee(guest entry payment also valid for 24 hours).
+        - paragraph
+        - paragraph

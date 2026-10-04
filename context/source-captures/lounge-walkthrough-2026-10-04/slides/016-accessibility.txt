@@ -1,0 +1,52 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "American Express – Amex Platinum/centurion American Express – Platinum (PAID) American Express – premium airline card American Express – premium airline card (PAID)"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex
+            - generic: Platinum/centurion
+            - generic: American Express – Platinum
+            - generic: (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve (PAID)
+          - paragraph:
+            - generic: •
+          - paragraph:
+            - generic: •
+        - checkbox "2. Platinum Paid Access (After Visit Limit Exhausted) Cardholder must pay for entry once the 10-visit limit is exceeded. May bring up to 9 guests, each paying the standard fee(guest entry payment also valid for 24 hours)."
+        - paragraph:
+          - generic: 2. Platinum Paid Access (After Visit Limit Exhausted)
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Cardholder must
+            - generic: pay for entry
+            - generic: once the 10-visit limit is
+            - generic: exceeded.
+          - paragraph:
+            - text: •
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", each paying the standard"
+            - generic: fee(guest entry payment also valid for 24 hours).

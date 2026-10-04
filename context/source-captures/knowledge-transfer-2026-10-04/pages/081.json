@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 81",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nBiometric Functionalities: \n\n\nFacial boarding for INTERNATIONAL & DOMESTIC. \n\n\nBag Drop → Single/Multi Party PNR works. \n\n\nPNR view for lobby. \n\n \n\n \n\n \n\n \n\nClient Software List: \n\n\nGRIM (Gate Reader Interface Manager) - Interface between browser and peripherals. \n\n\nAMS Listener - Async message. \n\n\nASYNC Boarding, communicate same message(boarding response) to 3 places (GateReader & Ul-browser & Receipt Printer). Hence there is only one option which is GRIM to communicate all 3 places at the same time. Pushing message to AMS and AMS communicate to GRIM. Currently Example Airline is proposing all SYNC call. \n\nDevices: \n\n\nNEC Cam. \n\n\niPad/iPhone. \n\n \n\nBiometric Vendor List: \n\nInternational  \n\n\nNEC(Async Call). \n\n\nNEC SEA(Sync call since it is using separated endpoint). \n\n\nNEC Collins (VS- Vendor calls our API directly). \n\nInternational and Domestic \n\n\nPANGIAM(Sync Call). \n\n\nSITA(Biometric through GR Flow). \n\n\nCollins. \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n​​81​ \n\n \n\n81",
+  "unloaded": []
+}

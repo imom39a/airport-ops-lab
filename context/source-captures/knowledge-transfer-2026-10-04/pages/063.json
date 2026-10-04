@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 63",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nWhen we enter the frequent flyer number it pulls the passenger’s name, loyalty tier status, miles accumulated, contact information etc. \n\nSchedule  \n\n \n\n​\n \n\n \n\n\nSchedule option helps the agents, service the customer in terms of options available for a particular route if passenger wishes to purchase the ticket from counter. \n\n\nIn this option following details are entered to fetch the flight schedules – \n\nI.\nOrigin. \n\nII.\nDestination. \n\nIII.\nConnecting city (Optional). \n\nIV.\nDate and time of travel. \n\nV.\nOther airlines. \n\nVI.\nCodeshares. \n\n \n\n\nBy default, Example Airline flights are displayed unless other airlines’ option is specified. \n\n\nBelow snippet shows flight scheduled from ATL(Atlanta) to MSP(Minneapolis). \n\n \n\n​​63​ \n\n \n\n63",
+  "unloaded": []
+}

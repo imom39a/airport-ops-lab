@@ -1,0 +1,24 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+In the Frequent flyer tab, there is a dropdown to choose the loyalty programs or the frequent flyer number of Example Airline’s Sky team partner airlines. For e.g. Customers travelling by Example Airline can use Virgin Atlantic loyalty program number. There is reciprocal agreement between the partner airlines and Example Airline to use the loyalty program number. There is also an option available in this tab to create a new Frequent flyer account. 
+
+​
+ 
+
+
+Agent can book seats for Example Airline but for other airlines in the same booking agent may or may not have the option to book the seat. Like for e.g. In this below snippet agent can’t book a seat for flight operated by Virgin Atlantic. 
+
+​​48​ 
+
+ 
+
+48

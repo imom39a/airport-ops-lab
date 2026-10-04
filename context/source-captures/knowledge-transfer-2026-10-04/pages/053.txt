@@ -1,0 +1,27 @@
+​
+​
+​
+ 
+
+etc. and accordingly the fee for the extra bag is calculated based on the type as shown in the below snippet.  
+
+​
+ 
+
+ 
+
+
+The agent also checks the size of the bag and marks the bag as oversize if its more than the defined dimensions and collects extra luggage fee as applicable. The bag allowance is defined for all domestic and international flights. Below snippet shows that the first bag is free for the passenger and other additional bags are chargeable highlighted with a $ symbol. The weight of the bag in each field is automatically populated by the devices present at the airport to weigh. There are additional options for the different types and waiver conditions which might not be there in Curb/Bag Drop. 
+
+                                       
+​
+ 
+
+
+Once the agent collects the fee for the bag then the bag tag gets generated. If the bag weight is more than the allowance, the system alerts the agent to attach a heavy tag on the bag. At the airport agent would print and attach these bag tags on respective bags. The passenger can also purchase and prepay for extra bags on self-service websites. 
+
+​​53​ 
+
+ 
+
+53

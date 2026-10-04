@@ -1,0 +1,21 @@
+​
+​
+​
+ 
+
+​
+ 
+
+
+Similarly, when we make changes into Airline Ops Lab-UI, the changes are deployed through the DEPLOY-Airline Ops Lab-UI-NEXT pipeline, where we must supply the target environment name, application version and the option if we want only deployment or server restart along with that. 
+
+ 
+
+​
+ 
+
+​​24​ 
+
+ 
+
+24

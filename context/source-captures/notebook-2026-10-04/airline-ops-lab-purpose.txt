@@ -1,0 +1,169 @@
+Why Airline Ops Lab 
+
+Wednesday, January 29, 2025 
+
+10:49 AM 
+
+•Why Airline Ops Lab? 
+
+○UI-Based Access: 
+
+▪Airline Ops Lab provides a graphical user interface (GUI) to reduce the complexity of working directly in mainframe-based systems (e.g., “blue screen” code entries). 
+
+▪Agents no longer need to memorize cryptic commands; they can use a friendlier UI. 
+
+○Separation of Concerns: 
+
+▪Core business logic (fare rules, seat inventory, passenger validations) still resides on Example Airline’s mainframe (often known as simulated reservation system or other legacy PSS components). 
+
+▪Airline Ops Lab is primarily a front-end that calls APIs or middleware to execute operations. 
+
+○Time & Efficiency: 
+
+▪Simplifies above-the-wing processes (passenger-facing operations). 
+
+▪Reduces manual steps and speeds up airport workflows for Example Airline’s agents. 
+
+•Application Scope: Above-the-Wing vs. Below-the-Wing 
+
+○Above the Wing: 
+
+▪From the moment a passenger arrives at the airport entrance, checks baggage, goes through security, up until boarding at the gate. 
+
+▪Airline Ops Lab handles tasks like check-in, seat selection, passenger documentation, and minor flight edits (e.g., no-show offloads). 
+
+○Below the Wing: 
+
+▪Operations involving the aircraft itself (loading baggage into cargo, fueling, maintenance, crew ops). 
+
+▪These are typically managed by other systems (not in Airline Ops Lab’s primary scope) 
+
+•Airline Ops Lab Modules & Workstation IDs 
+
+○Airline Ops Lab comprises multiple modes or “modules,” each corresponding to a different airport area or agent workflow. 
+
+▪Lobby Mode 
+
+•Used at check-in counters where passengers first present their PNR (Passenger Name Record). 
+
+•Agents can: 
+
+○Search PNRs by name, flight number, or booking reference. 
+
+○Capture Travel Docs (passport, visa). 
+
+○Check baggage and collect fees if needed. 
+
+○Select or pay for seats (standard vs. premium). 
+
+○Issue boarding passes. 
+
+▪Gate Mode 
+
+•Used at boarding gates post-security. 
+
+•Agents can: 
+
+○View and manage flights (open, close, or suspend flights). 
+
+○See real-time passenger lists, no-shows, or SSR (Special Service Request) statuses. 
+
+○Perform last-minute seat changes or upgrades. 
+
+○Board or offload passengers if they lack valid documentation or are inhibited by security checks. 
+
+▪Curb Mode (Carb or “Scarb”) 
+
+•Some international airports have a curbside counter for quick bag drop or initial check-in before entering the main terminal. 
+
+•Subset of lobby features: PNR search, baggage acceptance, limited seat selection. 
+
+•Still agent-operated, not passenger self-service. 
+
+▪Bag Drop (Backdrop) 
+
+•A specialized mode for bag-drop-only stations. 
+
+•Agents can add baggage to an existing check-in, handle fees, reprint bag tags. 
+
+○Key Features & Functionalities 
+
+▪PNR View & Search 
+
+•Agents can search by passenger name, flight #, or direct PNR locator. 
+
+•Overview shows flight segments, open/used ticket coupons, frequent flyer details, and contact info. 
+
+▪Travel Docs Capture 
+
+•Airline Ops Lab integrates with a scanner device (in a real airport scenario) for passports or visas. 
+
+•Agents can also manually enter documents if the scanner is unavailable. 
+
+•Validation may use Timatic (3rd-party doc verification). 
+
+▪Seat Selection & Paid Upgrades 
+
+•Agents assign seats or collect premium seat fees. 
+
+•Tracks loyalty membership (e.g., loyalty tier) for complimentary seat upgrades. 
+
+▪Baggage Handling 
+
+•Weigh baggage and apply potential bag fees. 
+
+•Generate bag tags, update the baggage system with bag info (BSM, BTM). 
+
+•In gate mode, can still modify baggage if last-minute changes occur. 
+
+▪Flight Management 
+
+•Manage Flight vs. View Flight: 
+
+○Manage allows editing flight/boarding status, no-show offloads, or seat reassignments. 
+
+○View is read-only if the station isn’t authorized to manage that flight’s departure. 
+
+▪Gate Boarding 
+
+•Scans boarding passes, checks passenger doc compliance, and finalizes seat counts. 
+
+•Can deny boarding for security or doc issues at the last moment. 
+
+•Receives real-time flight status events (e.g., delays, min-crew not met). 
+
+▪Special Services (SSR) 
+
+•Wheelchair requests, traveling with pets, sports equipment, strollers, etc. 
+
+•Agents can add or remove SSR codes and see if fees apply. 
+
+▪Staff & Non-Revenue Travel 
+
+•Supports NRSA (non-revenue space-available) or NRSP (employee business travel). 
+
+•Agents can confirm seats for staff travelers if space is open. 
+
+○Technical Underpinnings 
+
+▪Mainframe Integration 
+
+•Airline Ops Lab is a front-end that communicates with Example Airline’s legacy PSS (mainframe) via APIs or middleware. 
+
+•All business logic (fare rules, seat inventory, passenger validations) remains in the mainframe. 
+
+▪APIs & Events 
+
+•Subscribes to flight and passenger event feeds (e.g., FPES, BITS). 
+
+•Real-time updates on flight delays, gate changes, or passenger status changes. 
+
+▪Multiple Environments 
+
+•TA, TB, IA, IB: Dev or QA setups. 
+
+•SA: Staging environment. 
+
+•PCPD: Production environment. 
+
+•Also environment variations for Virgin Atlantic flights (Example Airline’s JV partner). 

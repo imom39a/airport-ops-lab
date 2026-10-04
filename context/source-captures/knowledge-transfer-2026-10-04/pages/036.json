@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 19, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 36",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nPlace required script. \n\n​\n \n\n \n\nDL SI Logs: \n\n \n\n\nMost of the logs can be found by the index provided for SI environment:  \n\n_index=infreq_si_Airline Ops Lab. \n\n \n\nBFF logs: \n\n(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = \"si/Airline Ops Lab/websphere/Airline Ops Labservices\" \n\n(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = \"si/Airline Ops Lab/websphere/webservicelog\" \n\n \n\nCache logs :  \n\n(_index=infreq_si_Airline Ops Lab)  AND _sourcecategory = \"si/Airline Ops Lab/extreme/processinggridlog\" \n\n \n\nPoller logs :  \n\n(_index=infreq_si_Airline Ops Lab) AND _sourcecategory = \"si/Airline Ops Lab/websphere/pollerlog\" \n\n \n\nVS SI logs \n\nMost of the logs can be found by the index provided:  \n\n_index=infreq_vs01_Airline Ops Lab \n\n  \n\nBFF logs: \n\n(_index=infreq_vs01_Airline Ops Lab)AND sourcecategory = \"vs01/Airline Ops Lab/websphere/Airline Ops Labservices\" \n\n(_index=infreq_vs01_Airline Ops Lab)AND_sourcecategory = \"vs01/Airline Ops Lab/websphere/webservicelog\" \n\n \n\n \n\n​​36​ \n\n \n\n36",
+  "unloaded": []
+}

@@ -1,0 +1,85 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+BOARDING AND BIOMETRIC 
+
+Introduction: 
+
+ 
+
+
+This document describes the overview of the Boarding and Biometric. 
+
+Boarding 
+
+
+Boarding process can be carried out through any of the following options. 
+
+1.Gate Reader. 
+
+2.Nomad (Mobile). 
+
+3.Facial (Biometric). 
+
+
+Once the boarding audits and verification are passed, only then the passengers can board. 
+
+
+In Airline Ops Lab we have different components for boarding 
+
+              1.Crew - This is used airplane crew boarding.  
+
+              2.Endeavour crew - This is used to another airline crew boarding. 
+
+        3.Customer - This is used to board the customer in flight.  
+
+        4.OA – This is used to board the connecting flight customers. 
+
+        5.Facial (Vendor) – This is one of the ways to board the customer by face reading. 
+
+        6. Jump seat – This is used for flight attendants, government officials. 
+
+        7.Infant - Infant is for Child above 2 years. 
+
+              8.UMNR (Special Passenger) – this is for Special passenger, with band without adult.     
+
+        9.Employee - This for the employee of the craft/non-revenue.  
+
+       10.Baggage - Scanning the boarding pass tagging the tag and then board it to airline, can be through barcode reader and attached stickers. 
+
+ 
+
+Functions Available for Boarding Customer/Passenger 
+
+
+Board. 
+
+
+Deplane. 
+
+
+Print bag tag. 
+
+
+Link bag tag. 
+
+
+Selectee board. 
+
+
+Crew board. 
+
+
+Crew plane. 
+
+​​77​ 
+
+ 
+
+77

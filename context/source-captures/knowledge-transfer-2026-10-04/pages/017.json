@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 17",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nIt also updates the relevant information once a passenger is checked in. \n\n\nThe Processing Grid distributes updates to TIBCO EMS, subsequently updating TIBCO AMS, FPES, and PIDS.  \n\n\nMoreover, the Processing Grid receives/subscribes to PIDS and FEPS data through TIBCO EMS from TIBCO AMS, FPES, and PIDS. Cached data from the Processing Grid is processed and stored in the Data Grid. \n\n\nThe Airline Ops Lab API, accessible via URLs like https://api.airline-ops-lab.invalid \n\nNote: \n\n\nSOA can be invoked in multiple ways within the system.  \n\n\nWebservice, Airline Ops Lab API/BFF, and Background Services can be called SOA.  \nThe SOA classes and stubs are generated and stored in the Git repository, and the necessary dependencies are added to each API. This allows BFF and Pollers to call SOA services with the required dependencies added to the Gradle build. \n\n\nThe flow involves Webservices/API sending updates to SOA, and subsequently, SOA updating DLTerm.  \n\n\nSOA is responsible for updating the DLTerm. While the system primarily operates through the UI, the interaction with SOA is crucial for backend processes.  \nOnce the respective SOA service is called, SOA takes over and handles the next steps, including updating DLTerm through TPF (Transaction Processing Facility). \n\n\nRegarding the interaction of all 5 JVMs with Cache layers, not all JVMs directly interact with the Cache layer. Specifically, JVM 2, where the API and processing manager are located, communicates with the Cache layer.  \n\n\nThe code implementation can demonstrate how the Cache layer is accessed in these instances. This interaction with the Cache layer does not necessarily involve SOA or other layers/part of the system apart from the Cache. \n\n\nCommunication with the Cache layer is managed within the specified components of the system. \n\nAirline Ops Lab Workstation \n\n\nThe Airline Ops Lab WORKSTATION, utilized by agents at the airport, houses the legacy application in the form of packages. \n\n\nIt encompasses various systems such as SWIPE, SIGPAD, PDS, DMA, and GRIP (devices installed/attached with the WS).  \n\nAirline Ops Lab Launcher Application \n\n\nThe Airline Ops Lab launcher is the application triggered when the user double clicks on the icon. \n\n\nUpon launch, an API call to the database checks which Workstation (WS) and Environment (Env) have been invoked among the six production Environments. \n\nApplication Execution and Technology Stack \n\n\nJavaScript is employed to call APIs and launch the application. \n\n\nThe browser is the platform through which the application is initiated. \n\n​​17​ \n\n \n\n17",
+  "unloaded": []
+}

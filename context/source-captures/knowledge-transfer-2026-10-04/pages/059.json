@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 59",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nSpecial services (SSR) are an additional request the passenger makes on a PNR. Each SSR is a 4-letter predefined code that gets added in the PNR. For e.g. special meal, wheelchair assistance, blind assistance, infant assistance, pet in cabin etc. \n\n​\n \n\n \n\n\nBelow snippet shows wheelchair assistance been added in a PNR. The disability level needs to be updated for the passengers like WCHC. Once this SSR has been updated, the airport’s downline team agent arranges the required assistance. \n\n​\n \n\n \n\n\nIn the flight view, if filter has been made for SSRs, it shows per seat what special assistance is needed. \n\n \n\n \n\n \n\nBaggage - \n\n \n\n​​59​ \n\n \n\n59",
+  "unloaded": []
+}

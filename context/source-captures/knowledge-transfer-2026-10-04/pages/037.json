@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "A screenshot of a computer\n\nDescription automatically generated, Picture",
+      "role": null
+    }
+  ],
+  "label": "Page 37",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nCache logs : \n\n(_index=infreq_vs01_Airline Ops Lab) AND _sourcecategory = \"vs01/Airline Ops Lab/websphere/pollerlog\" \n\n(_index=infreq_vs01_Airline Ops Lab) AND_sourcecategory=\"vs01/Airline Ops Lab/extreme/processinggridlog\" \n\n \n\n \n\n \n\nDL PROD Logs: \n\n\nSimilarly, the index is different and path for DL will have prod and vs will be vsprod. \n\n1.(_index=infreq_Airline Ops Lab_prod OR _index=prod_Airline Ops Lab) \n\n \n\n2.((_sourceCategory=prod/Airline Ops Lab/websphere/Airline Ops Labservices)OR (_index=infreq_Airline Ops Lab_prodOR_index=prod_Airline Ops Lab) and_sourceCategory=prod/Airline Ops Lab/websphere/Airline Ops Labservices) \n\n \n\n \n\nDynatrace:  \n\n\nDynatrace is software, it helps to monitor, optimize, and manage the performance of the applications, infrastructure, and digital experiences.  \n\n\nOne can use Example Airline login credentials to login into Dynatrace. \n\nURL:  \n\nhttps://dlt1223.dynatrace-managed.com/e/dbbe1fe6-c1b9-4ef5-9063-f51ccbac76c8/#hosts/hostdetails;id=HOST-A692D1EE4C35486D;gtf=l_2_HOURS \n\n \n\n \n\n​\n \n\n​​37​ \n\n \n\n37",
+  "unloaded": []
+}

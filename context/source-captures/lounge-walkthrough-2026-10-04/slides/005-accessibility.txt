@@ -1,0 +1,53 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge ELIGIBILITY"
+        - paragraph:
+          - generic: lounge
+          - generic: ELIGIBILITY
+        - checkbox "Most Common Credential Types for Business Account Access Eligibility premium cabin – International & Transcontinental Bookings Executive Members Individual Members Lifetime Members invitation-only status Members elite loyalty status – Gold, Platinum, Diamond Diners Club International Japan Cardholders Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders SkyTeam Members traveling in Premium Cabin or with eligible Frequent Flyer Program (FFP) status"
+        - paragraph:
+          - generic: Most Common Credential Types for Business Account Access
+          - generic: Eligibility
+        - list:
+          - paragraph:
+            - text: •
+            - generic: premium cabin – International & Transcontinental Bookings
+          - paragraph:
+            - text: •
+            - generic: Executive Members
+          - paragraph:
+            - text: •
+            - generic: Individual Members
+          - paragraph:
+            - text: •
+            - generic: Lifetime Members
+          - paragraph:
+            - text: •
+            - generic: invitation-only status Members
+          - paragraph:
+            - text: •
+            - generic: elite loyalty status – Gold, Platinum, Diamond
+          - paragraph:
+            - text: •
+            - generic: Diners Club International Japan Cardholders
+          - paragraph:
+            - text: •
+            - generic: Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders
+          - paragraph:
+            - text: •
+            - generic: SkyTeam Members traveling in Premium Cabin or with eligible Frequent
+            - generic: Flyer Program (FFP) status

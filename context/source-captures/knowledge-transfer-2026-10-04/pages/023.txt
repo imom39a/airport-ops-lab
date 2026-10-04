@@ -1,0 +1,39 @@
+​
+​
+​
+ 
+
+·
+The server configurations and properties are stored and maintained through the dedicated git repository https://api.airline-ops-lab.invalid/Airline Ops Lab/DevOps/ . 
+
+   
+
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+Jenkins Pipelines: 
+
+
+There are different Jenkins pipelines defined for different build and deployment jobs. 
+
+
+Jenkins URL for Airline Ops Lab https://api.airline-ops-lab.invalid/Airline Ops Lab/ 
+
+
+When we push the code into Airline Ops Lab API dev environment then the Airline Ops Lab-api-admin-dev pipeline gets triggered for build and deployment. 
+
+
+Similarly, there are other types of pipelines for different applications and operations such as AMS, Database, DevOps, Promotions etc. 
+
+​​23​ 
+
+ 
+
+23

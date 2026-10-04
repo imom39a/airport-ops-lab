@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 6",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\n \n\nAirline Ops Lab OVERVIEW \n\n \n\nIntroduction: \n\n\nThis document describes the overview of the Airline Ops Lab application. \n\n \n\nWhat is ACS? \n\n\nACS stands for Airport Customer Service. \n\n\nACS is divided into two major business areas Above the wing and Below the wing   operations. \n\n\nAbove the Wing includes operations that travelers do as they step inside the airport like check-in their bags, boarding flights, accessing lounge etc.    \n\n\nBelow the wing are activities that happen behind the scenes include bag sorting and operational assistance. \n\n\nThe primary focus for the project is Above the Wing, which is where Airline Ops Lab comes into play. \n\n \n\nWhat is Airline Ops Lab?  \n\n\nAirline Ops Lab (Single Network Application) is the core application for managing passengers' travel experiences at the airport. It is used by the airport agents for above-the-wing airport activities.  \n\n\nAirline Ops Lab has everything airport agents and Example Airline employees need to serve customers during their travel day. \n\n\nTravel day is a key term that defines the interaction between an agent and a           passenger who is traveling. \n\n\nThe primary goal for Airline Ops Lab is to improve the customer experience. \n\n \n\n \n\n \n\n \n\n \n\nWhat is Airline Ops Lab Legacy?  \n\n\nThe earlier version of Airline Ops Lab is known as the legacy version. It was developed using JWT, SOA (service Oriented Architecture like SOAP) and mainframe by IBM. It is also referred to as a green screen. The major drawback of this system is that\n\n​​6​ \n\n \n\n6",
+  "unloaded": []
+}

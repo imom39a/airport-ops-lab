@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Picture 3"
+        - checkbox "Rectangle 1"
+        - checkbox "SERVICING"
+        - paragraph:
+          - generic: SERVICING

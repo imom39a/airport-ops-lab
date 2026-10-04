@@ -1,0 +1,74 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "American Express – Amex Platinum/centurion American Express – Platinum (PAID) American Express – premium airline card (PAID) American Express – premium airline card"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex
+            - generic: Platinum/centurion
+          - paragraph:
+            - text: •
+            - generic: American Express – Platinum
+            - generic: (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "American Express – Platinum & Centurion Cardholders 1. Locked Cards (Platinum – Threshold Not Met) Receive 10 complimentary visits per year (each visit valid for 24 hours). May bring up to 9 guests, each paying the standard fee (guest entry payment also valid for 24 hours). Unlocked Cards (Platinum – Spending Threshold Met) Must meet a $75,000 annual spend threshold. Receive unlimited free access for the cardholder. May bring up to 9 guests, each paying the standard fee(guest entry payment also valid for 24 hours)."
+        - paragraph:
+          - generic: American Express – Platinum & Centurion Cardholders
+        - paragraph:
+          - generic: 1. Locked Cards (Platinum – Threshold Not Met)
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Receive
+            - generic: 10 complimentary visits per year
+            - generic: (each visit
+            - generic: valid for 24 hours).
+          - paragraph:
+            - text: •
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", each paying the standard fee"
+            - generic: (guest entry payment also valid for 24 hours).
+          - paragraph:
+            - text: •
+            - generic: Unlocked Cards (Platinum – Spending Threshold Met)
+          - paragraph:
+            - text: •
+            - generic: Must meet a
+            - generic: $75,000 annual spend
+            - generic: threshold.
+          - paragraph:
+            - text: •
+            - generic: Receive
+            - generic: unlimited free access
+            - generic: for the cardholder.
+          - paragraph:
+            - text: •
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", each paying the standard"
+            - generic: fee(guest entry payment also valid for 24 hours).

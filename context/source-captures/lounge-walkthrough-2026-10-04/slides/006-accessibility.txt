@@ -1,0 +1,38 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "Most Common Credential Types for AMEX Account Access Eligibility American Express – Amex Platinum/centurion American Express – Platinum (PAID) American Express – premium airline card American Express – premium airline card (PAID)"
+        - paragraph:
+          - generic: Most Common Credential Types for AMEX Account Access
+          - generic: Eligibility
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex Platinum/centurion
+          - paragraph:
+            - text: •
+            - generic: American Express – Platinum (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – premium airline card
+          - paragraph:
+            - text: •
+            - generic: American Express – premium airline card (PAID)
+        - paragraph
+        - checkbox "lounge ELIGIBILITY"
+        - paragraph:
+          - generic: lounge
+          - generic: ELIGIBILITY

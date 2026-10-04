@@ -1,0 +1,163 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 4",
+  "tables": [
+    [
+      [
+        "Sl.no ",
+        "Topic ",
+        "Session Date ",
+        "Presenter ",
+        "Status ",
+        "Recordings "
+      ],
+      [
+        "  ",
+        "Week 1 ",
+        " ",
+        " ",
+        "  ",
+        "  "
+      ],
+      [
+        "1 ",
+        "Airline Ops Lab Overview \n    - What is Airline Ops Lab \n    - Features Overview \n    - CUTE \n    - VS/AIR4 \n    - Airline Ops Lab Mobile ",
+        "8-Jan ",
+        "Balaji ",
+        "Complete ",
+        " 001_Airline Ops Lab_NG_Overview_08Jan2024.mp4 \n\n 002_Passenger_Movement_Domain_Overview.mp4 "
+      ],
+      [
+        "2 ",
+        "App architecture and dependencies ",
+        "9-Jan ",
+        "Pranav \n\n ",
+        "Complete ",
+        " 003_Airline Ops Lab_NG_Architecture.mp4 "
+      ],
+      [
+        "3 ",
+        "Dev Ops \n    - Pipelines \n    - Code Repositories ",
+        "10-Jan ",
+        "Pranav \nRahul ",
+        "Complete ",
+        " 004_Airline Ops Lab_NG_DevOps_Test Infrastructure.mp4 "
+      ],
+      [
+        "4 ",
+        "Code Walkthrough 1 \n    - BFF \n    - UI \n    - WebSocket ",
+        "11-Jan ",
+        "Gonzalo \nAlan \nManian \nSreedhar ",
+        "Complete ",
+        " 005_Airline Ops Lab_NG_Code_Walk_Through_BFF_UI.mp4 "
+      ],
+      [
+        " ",
+        "Week 2 ",
+        " ",
+        " ",
+        " ",
+        "  "
+      ],
+      [
+        "5 ",
+        "Code Walkthrough 2 \n    - Extreme Scale \n    - Dynamic Updates \n    - includes AMS, PIDS, FPES ",
+        "16-Jan ",
+        "Pranav \n\nJagadeesan ",
+        "Complete ",
+        " 006_Airline Ops Lab_NG_Code_Walk_Through_Eventing.mp4 "
+      ],
+      [
+        "6 ",
+        "Test Environments, Infrastructure and Logging \n    - Dynatrace \n    - Release plan/code cutoffs ",
+        "17-Jan ",
+        "Rahul ",
+        "Complete ",
+        " 007_Airline Ops Lab_NG_Infrastructure_Monitoring_Tools.mp4 "
+      ],
+      [
+        "7 ",
+        "Curb/BagDrop ",
+        "18-Jan ",
+        "Manian ",
+        "Complete ",
+        " 008_Airline Ops Lab_NG_Curb_BagDrop_Overview.mp4 "
+      ],
+      [
+        "8 ",
+        "PNR View 1 ",
+        "19-Jan ",
+        "Balaji ",
+        "Complete ",
+        " 009_Airline Ops Lab_NG_PNR_View_1.mp4 "
+      ],
+      [
+        " ",
+        "Week 3 ",
+        " ",
+        " ",
+        " ",
+        "  "
+      ],
+      [
+        "9 ",
+        "Dev workspace Setup/UI \n\n1.\nBFF \n\n2.\nCache   ",
+        "24-Jan ",
+        "Manian ( BFF ) \n\nJagadeesan (Cache) ",
+        "Complete ",
+        " 010_Airline Ops Lab_NG_Dev_Workspace.mp4 "
+      ],
+      [
+        "10 ",
+        "UI/UX – Figma Designs ",
+        "25-Jan ",
+        "Lucia ",
+        "Complete ",
+        "  "
+      ],
+      [
+        " ",
+        "Week 4 ",
+        " ",
+        " ",
+        " ",
+        "  "
+      ],
+      [
+        "11 ",
+        "PNR View 2 ",
+        "29-Jan ",
+        "Balaji ",
+        "Complete ",
+        " 011_Airline Ops Lab_NG_PNR_View_2.mp4 "
+      ]
+    ]
+  ],
+  "text": "​\n​\n​\n \n\nTOPICS AND KT VIDEOS \n\n \n\nSl.no \n\n\t\n\nTopic \n\n\t\n\nSession Date \n\n\t\n\nPresenter \n\n\t\n\nStatus \n\n\t\n\nRecordings \n\n\n\n\n  \n\n\t\n\nWeek 1 \n\n\t\n\n  \n\n\t\n\n  \n\n\n\n\n1 \n\n\t\n\nAirline Ops Lab Overview \n    - What is Airline Ops Lab \n    - Features Overview \n    - CUTE \n    - VS/AIR4 \n    - Airline Ops Lab Mobile \n\n\t\n\n8-Jan \n\n\t\n\nBalaji \n\n\t\n\nComplete \n\n\t\n\n 001_Airline Ops Lab_NG_Overview_08Jan2024.mp4 \n\n 002_Passenger_Movement_Domain_Overview.mp4 \n\n\n\n\n2 \n\n\t\n\nApp architecture and dependencies \n\n\t\n\n9-Jan \n\n\t\n\nPranav \n\n \n\n\t\n\nComplete \n\n\t\n\n 003_Airline Ops Lab_NG_Architecture.mp4 \n\n\n\n\n3 \n\n\t\n\nDev Ops \n    - Pipelines \n    - Code Repositories \n\n\t\n\n10-Jan \n\n\t\n\nPranav \nRahul \n\n\t\n\nComplete \n\n\t\n\n 004_Airline Ops Lab_NG_DevOps_Test Infrastructure.mp4 \n\n\n\n\n4 \n\n\t\n\nCode Walkthrough 1 \n    - BFF \n    - UI \n    - WebSocket \n\n\t\n\n11-Jan \n\n\t\n\nGonzalo \nAlan \nManian \nSreedhar \n\n\t\n\nComplete \n\n\t\n\n 005_Airline Ops Lab_NG_Code_Walk_Through_BFF_UI.mp4 \n\n\n\n\n \n\n\t\n\nWeek 2 \n\n\t\n\n \n\n\t\n\n  \n\n\n\n\n5 \n\n\t\n\nCode Walkthrough 2 \n    - Extreme Scale \n    - Dynamic Updates \n    - includes AMS, PIDS, FPES \n\n\t\n\n16-Jan \n\n\t\n\nPranav \n\nJagadeesan \n\n\t\n\nComplete \n\n\t\n\n 006_Airline Ops Lab_NG_Code_Walk_Through_Eventing.mp4 \n\n\n\n\n6 \n\n\t\n\nTest Environments, Infrastructure and Logging \n    - Dynatrace \n    - Release plan/code cutoffs \n\n\t\n\n17-Jan \n\n\t\n\nRahul \n\n\t\n\nComplete \n\n\t\n\n 007_Airline Ops Lab_NG_Infrastructure_Monitoring_Tools.mp4 \n\n\n\n\n7 \n\n\t\n\nCurb/BagDrop \n\n\t\n\n18-Jan \n\n\t\n\nManian \n\n\t\n\nComplete \n\n\t\n\n 008_Airline Ops Lab_NG_Curb_BagDrop_Overview.mp4 \n\n\n\n\n8 \n\n\t\n\nPNR View 1 \n\n\t\n\n19-Jan \n\n\t\n\nBalaji \n\n\t\n\nComplete \n\n\t\n\n 009_Airline Ops Lab_NG_PNR_View_1.mp4 \n\n\n\n\n \n\n\t\n\nWeek 3 \n\n\t\n\n \n\n\t\n\n  \n\n\n\n\n9 \n\n\t\n\nDev workspace Setup/UI \n\n1.\nBFF \n\n2.\nCache   \n\n\t\n\n24-Jan \n\n\t\n\nManian ( BFF ) \n\nJagadeesan (Cache) \n\n\t\n\nComplete \n\n\t\n\n 010_Airline Ops Lab_NG_Dev_Workspace.mp4 \n\n\n\n\n10 \n\n\t\n\nUI/UX – Figma Designs \n\n\t\n\n25-Jan \n\n\t\n\nLucia \n\n\t\n\nComplete \n\n\t\n\n  \n\n\n\n\n \n\n\t\n\nWeek 4 \n\n\t\n\n \n\n\t\n\n  \n\n\n\n\n11 \n\n\t\n\nPNR View 2 \n\n\t\n\n29-Jan \n\n\t\n\nBalaji \n\n\t\n\nComplete \n\n\t\n\n 011_Airline Ops Lab_NG_PNR_View_2.mp4 \n\n\n\n\n​​4​ \n\n \n\n4",
+  "unloaded": []
+}

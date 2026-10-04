@@ -1,0 +1,12 @@
+Airline Ops Lab_KT_DOC 5 original context
+
+Read all-pages.txt for the rendered text of all 85 pages.
+Use pages/001.txt through pages/085.txt for individual page text.
+Use the matching JSON files for table cells and image descriptions.
+Use screenshots/001.jpg through screenshots/153.jpg for visual content.
+Screenshots overlap from the top of the document to the bottom.
+Use screenshots/positions.json to find the page numbers in each capture.
+Read manifest.json for the source URL, version, checks, and limitations.
+
+No native DOCX was downloaded. Word reports one unavailable shape on the cover.
+Preserve the anonymized demo wording. Treat source statements as source evidence during demo design.

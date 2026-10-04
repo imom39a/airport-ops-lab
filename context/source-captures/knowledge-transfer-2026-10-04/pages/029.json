@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 29",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nAirline Ops LabConfigurationService.java has APIs to fetch static data from config DB – UI data store during boot up of Airline Ops Lab application. \n\nAirline Ops Lab UI: \n\n\nAirline Ops Lab UI is the user interface module built on Angular 13. Airline Ops Lab UI can receive event data through Light streamer WebSocket. \n\n\nLobby or PNR view related code are present under customer folder. \n\n\nGate or Flight view related codes are present under Flight folder. \n\nGit Repository: \n\na.\nAirline Ops Lab-UI:  \n\n\nhttps://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  \n\nb.\nAirline Ops Lab-WORKSPACE: \n\n\n https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace \n\nc.\nCurb Application: \n\n\nhttps://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI \n\n \n\n \n\n \n\n \n\nCODE WALKTHROUGH FOR EXTREME SCALE SERVERS \n\nIntroduction: \n\n\nThis document explains the code flow for the events communication and caching mechanism of Airline Ops Lab. \n\n \n\nCaching: \n\n\nAirline Ops Lab application utilizes the caching technology from IBM WebSphere extreme Scale, to retrieve different data for the various operations. This in-memory caching helps Airline Ops Lab to improve the data retrieval and storage performance. \n\n\nIf we compare this to any RDBMS, a Data Grid is equivalent to a Database, and a Map in the Grid is equivalent to a Table. \n\n\nThese Grids work in a similar way to those in memory cache technology such as     Redis. \n\n  \nThe Data grid query tool can be accessed through the below URL.  \n\nhttps://api.airline-ops-lab.invalid/Airline Ops LabGridQueryTool/ \n\n \n\n​​29​ \n\n \n\n29",
+  "unloaded": []
+}

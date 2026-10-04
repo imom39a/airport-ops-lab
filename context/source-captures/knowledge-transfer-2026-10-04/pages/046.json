@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 46",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nBased on the customer’s selection the further tabs of Overview, Travel docs, Bags, Seats, Frequent Flyer, Special Requests etc. get populated. \n\n\nPlease note to check-in the passenger, there must be no red alerts for e.g. Below snippet shows ‘Verify travel docs’ in travel docs tab for the passengers travelling. The check-in tab in snippet is disabled. \n\n \n\n             \n​\n \n\n \n\n\nBehind the scenes Audit framework runs audit on the PNR and populates the data/alerts on Airline Ops Lab. \n\n\nThere is a yellow alert which is like a warning. \n\n\nBelow snippet shows the overview of PNR. It shows the segments in the booking, Arrival/Departure station codes in each segment, Gate of departure, Time of departure, Date of departure, Cabin type, Segment status, Seat allotted. Segment status can be any of following – \n\n\nHK(Confirmed). \n\n\nCI (Check-in at the counter of airport). \n\n\nCV (Check-in via the self-service like FlyExample Airline or Kiosk). \n\n \n\n  \n​\n        \n\n \n\n\nUnder the overview tab, there is a PNR history tab which shows the sequence of events that happen on the PNR like time of ticket purchase, check-in time, seat allotted time, boarding time etc. The information PNR history tab shows is same as simulated reservation system. \n\n \n\n​​46​ \n\n \n\n46",
+  "unloaded": []
+}

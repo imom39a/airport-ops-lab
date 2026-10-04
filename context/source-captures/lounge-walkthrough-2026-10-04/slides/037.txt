@@ -1,0 +1,34 @@
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+​
+
+lounge​
+API'S​
+
+ENDPOINTS Used in lounge​
+
+Device API - SI​
+
+https://api.airline-ops-lab.invalid/loungeDevice/v1/devices/QATLDCUSKYC01​
+
+Credential API -SI​
+
+•   To get carriers list​
+
+https://api.airline-ops-lab.invalid/loungeCredentials/v1/carriers​
+
+•   To get credential list​
+
+https://api.airline-ops-lab.invalid/loungeCredentials/v1/credentials​
+
+•​

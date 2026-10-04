@@ -1,0 +1,66 @@
+​
+​
+​
+ 
+
+
+Bag Embargo - The bag restriction based on certain conditions, like if some airline defines any weather constraints that number of bags a passenger can carry, or it could be restriction due to vacation period, etc. 
+
+
+Bag Check Cut off / Late Check Bags – Check in bags between certain time before departure, late check bags mean, a passenger can check in bag after cut-off but it is not guaranteed that the bag would be carried in the same flight that he/she is travelling. 
+
+
+Manual Bag Tags – When traveling across multiple lines. 
+
+
+Modify Bag Destination – Bags destination can be modified as per the passenger request. 
+
+
+No Bag Remark – When travelling internationally, it is mandatory to provide bag remarks, but if passenger doesn’t carry any bag along with him, then No Bag Remark must be provided otherwise the chec- in will fail. 
+
+7.
+Bags Post Check 
+
+a.
+Modify Check Bags. 
+
+b.
+Bag Tracking. 
+
+c.
+Destroy Tag. 
+
+ 
+
+  
+
+ 
+
+  
+
+Airline Ops Lab PNR VIEW 
+
+Introduction 
+
+This document describes the operations for Airline Ops Lab Lobby application (basically the checkin part of the passenger). 
+
+ 
+
+Airline Ops Lab Lobby  
+
+To help in check-in, airport agent can pull up the PNR in several ways like through the name of passenger, itinerary, passport information or by scanning boarding pass.  
+
+ 
+
+Airline Ops Lab application offers a global search option with which agent can pull up a PNR. Global search can open the flight (for flight view) or check-in passenger (for PNR view). Below are the options for checking the passenger in the flight. Snippet shows the global search options available on Airline Ops Lab. 
+
+ 
+
+I.
+Customer or Flight. 
+
+​​43​ 
+
+ 
+
+43

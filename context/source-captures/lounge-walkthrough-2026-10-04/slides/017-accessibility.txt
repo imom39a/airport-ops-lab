@@ -1,0 +1,81 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "American Express – Amex Platinum/centurion American Express – Platinum (PAID) American Express – premium airline card American Express – premium airline card (PAID)"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex
+            - generic: Platinum/centurion
+          - paragraph:
+            - text: •
+            - generic: American Express – Platinum
+            - generic: (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve (PAID)
+        - paragraph
+        - paragraph
+        - paragraph
+        - 'checkbox "3. American Express – premium airline card Card Access Locked card : Cardholders receive 15 complimentary visits per year for themselves. May bring up to 9 guests, all of whom must pay the applicable guest fee. Cardholders are issued 4 guest vouchers annually, which can be used to cover guest entry. Unlocked card : Cardholders receive unlimited complimentary visits. May bring up to 9 guests, all of whom must pay the applicable guest fee. Cardholders are issued 4 guest vouchers annually, which can be used to cover guest entry."'
+        - paragraph:
+          - generic: 3. American Express – premium airline card Card Access
+        - paragraph:
+          - generic: "Locked card :"
+        - paragraph:
+          - generic: Cardholders receive
+          - generic: 15 complimentary visits per year
+          - generic: for
+          - generic: themselves.
+        - list:
+          - paragraph:
+            - text: "1."
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", all of whom must pay the applicable"
+            - generic: guest fee.
+          - paragraph:
+            - text: "2."
+            - generic: Cardholders are issued
+            - generic: 4 guest vouchers annually
+            - generic: ", which can"
+            - generic: be used to cover guest entry.
+        - paragraph:
+          - generic: "Unlocked card :"
+        - paragraph:
+          - generic: Cardholders receive
+          - generic: unlimited complimentary visits.
+        - list:
+          - paragraph:
+            - text: "1."
+            - generic: May bring up to
+            - generic: 9 guests
+            - generic: ", all of whom must pay the applicable"
+            - generic: guest fee.
+          - paragraph:
+            - text: "2."
+            - generic: Cardholders are issued
+            - generic: 4 guest vouchers annually
+            - generic: ", which can"
+            - generic: be used to cover guest entry.
+        - paragraph
+        - paragraph
+        - paragraph

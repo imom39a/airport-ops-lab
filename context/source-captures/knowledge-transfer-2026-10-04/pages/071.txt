@@ -1,0 +1,31 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Flight view contains flight number, next task, arrival time, customers, standbys, unable to board connections, and additional functionalities. 
+
+​
+ 
+
+ 
+
+Next Task: 
+
+
+Agents use this functionality to check the next steps for boarding passengers.  
+
+
+Agents need to perform all the tasks mentioned in the Next task to board passenger before the flight departure. 
+
+​​71​ 
+
+ 
+
+71

@@ -1,0 +1,90 @@
+​
+​
+​
+ 
+
+Biometric Functionalities: 
+
+
+Facial boarding for INTERNATIONAL & DOMESTIC. 
+
+
+Bag Drop → Single/Multi Party PNR works. 
+
+
+PNR view for lobby. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Client Software List: 
+
+
+GRIM (Gate Reader Interface Manager) - Interface between browser and peripherals. 
+
+
+AMS Listener - Async message. 
+
+
+ASYNC Boarding, communicate same message(boarding response) to 3 places (GateReader & Ul-browser & Receipt Printer). Hence there is only one option which is GRIM to communicate all 3 places at the same time. Pushing message to AMS and AMS communicate to GRIM. Currently Example Airline is proposing all SYNC call. 
+
+Devices: 
+
+
+NEC Cam. 
+
+
+iPad/iPhone. 
+
+ 
+
+Biometric Vendor List: 
+
+International  
+
+
+NEC(Async Call). 
+
+
+NEC SEA(Sync call since it is using separated endpoint). 
+
+
+NEC Collins (VS- Vendor calls our API directly). 
+
+International and Domestic 
+
+
+PANGIAM(Sync Call). 
+
+
+SITA(Biometric through GR Flow). 
+
+
+Collins. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​81​ 
+
+ 
+
+81

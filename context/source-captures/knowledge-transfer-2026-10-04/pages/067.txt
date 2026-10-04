@@ -1,0 +1,57 @@
+​
+​
+​
+ 
+
+
+Booking gets created and agent is shown the PNR view like below  
+​
+ 
+
+ 
+
+
+Booking can be made through GDS partners, Example Airline.com or through Airline Ops Lab and various other ticket purchasing websites. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+FIGMA TOOL(UI/UX) 
+
+ 
+
+Introduction: 
+
+ 
+
+Figma is a collaborative design tool that allows multiple users to work on projects in real-time. Its technical documentation covers features like design components, prototyping, version history, and collaboration tools.  
+
+ 
+
+PROS: 
+
+
+Collaboration: Real-time collaboration enables multiple users to work on the same design simultaneously. 
+
+​​67​ 
+
+ 
+
+67

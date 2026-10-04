@@ -1,0 +1,20 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge Airline Ops Lab WALKTHROUGH"
+        - paragraph:
+          - generic: lounge
+          - generic: Airline Ops Lab WALKTHROUGH
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"

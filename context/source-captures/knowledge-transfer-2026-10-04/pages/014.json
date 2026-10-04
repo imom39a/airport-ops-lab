@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 14",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\nAirline Ops Lab TECHNICAL ARCHITECTURE \n\n \n\nLegacy Application Transition \n\n\nThe legacy application, Airline Ops Lab was retired a few months ago due to incompatibility with the new technology stack. \n\n\nExisting agents are currently being migrated to align with the new technology stack. \n\nUser Interface Enhancement \n\n\nThe UI and Angular framework have been modified to improve the user experience. \n\n\nCollaboration with the UX team has resulted in minimizing user interactions, ensuring seamless functionality. \n\nBackend Infrastructure \n\n\nBackend APIs have been developed using Spring Boot Rest, comprising approximately 7580 APIs. \n\n\nThe AMS Framework incorporates Light Streamer, a message streaming service, facilitating communication with the UI. \n\n\nSystem Optimization. \n\n\nIn the previous system, each existing workstation had a separate package with inherent restrictions. \n\n\nThe new system eliminates these restrictions, providing a more flexible and streamlined operational environment. \n\nTechnology Stack \n\n\nThe new technology stack includes Java 8, Spring Boot, Spring Boot Rest, Angular, and additional tools such as Gradle, Sonar and Ansible. \n\nAgile Development Methodology \n\n\nImplementation has methodology implementation the Agile framework to ensure flexibility and responsiveness. \n\n\nBuilds are available in the cloud for different environments, promoting efficient development and testing processes. \n\n​​14​ \n\n \n\n14",
+  "unloaded": []
+}

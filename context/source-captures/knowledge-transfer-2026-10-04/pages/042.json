@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 42",
+  "tables": [],
+  "text": "​\n​\n​\n \n\na.\nType  \n\ni.\nSport Equipment. \n\nii.\nMilitary Item. \n\niii.\nMedia Item, etc. \n\nb.\nCondition \n\ni.\nOversize. \n\nii.\nDry Ice. \n\niii.\nFire, etc. \n\nc.\nWeight. \n\n2.\nPending / Paid Pending Bags – Passengers in advance tells through the Example Airline platform that they are bringing some bags along with them. These bags are categorized as Pending or Paid Pending Bags. \n\n3.\nBag Allowance – There are certain allowances available, such as the free travel with a bag. However, this is only applicable to frequent flyers and lounge members. \n\n4.\nBag Fee Pricing – Bag Fee Price is determined by most significant airline i.e., if a passenger has connecting flights, then the airline which will cover most of the distance among all the flights will be considered as most significant. \n\n5.\nBag Fee Payment/Print Tags - If there is any fee associated with the bag, the backend service will send the FOP (Form of Payment) details and print tags. \n\n6.\nSpecialised Process \n\n\nBag Fee Waiver/ Marking as prepaid. \n\n\nSpeciality Bag - It validates certain things before accepting speciality bags. For example, if we have firearm. The below image shows the checklist for that. \n\n                                                                                                               \n​\n \n\n​​42​ \n\n \n\n42",
+  "unloaded": []
+}

@@ -1,0 +1,61 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "American Express – Amex Platinum/centurion American Express – Platinum (PAID) American Express – premium airline card American Express – premium airline card (PAID)"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: American Express – Amex
+            - generic: Platinum/centurion
+          - paragraph:
+            - text: •
+            - generic: American Express – Platinum
+            - generic: (PAID)
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve
+          - paragraph:
+            - text: •
+            - generic: American Express – Example Airline
+            - generic: Reserve (PAID)
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "4. American Express – premium airline card (Paid Access) After the 15 complimentary visits are used, cardholders must pay for lounge access. Up to 9 paying guests are still allowed per visit. The 4 annual guest vouchers remain valid and can continue to be applied toward guest entry fees."
+        - paragraph
+        - paragraph:
+          - generic: 4. American Express – premium airline card (Paid Access)
+        - list:
+          - paragraph:
+            - text: •
+            - generic: After the 15 complimentary visits are used,
+            - generic: cardholders must
+            - generic: pay
+            - generic: for lounge access.
+          - paragraph:
+            - text: •
+            - generic: Up to
+            - generic: 9 paying guests
+            - generic: are still allowed per visit.
+          - paragraph:
+            - text: •
+            - generic: The
+            - generic: 4 annual guest vouchers
+            - generic: remain valid and can continue to
+            - generic: be applied toward guest entry fees.
+        - paragraph
+        - paragraph

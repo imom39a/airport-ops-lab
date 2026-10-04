@@ -1,0 +1,82 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "premium cabin – International & Transcontinental Bookings Executive Membership Individual Membership Lifetime Membership invitation-only status Membership elite loyalty status – Gold, Platinum, Diamond Diners Club International Japan Cardholders Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: premium cabin – International &
+            - generic: Transcontinental Bookings
+          - paragraph:
+            - text: •
+            - generic: Executive Membership
+          - paragraph:
+            - text: •
+            - generic: Individual Membership
+          - paragraph:
+            - text: •
+            - generic: Lifetime Membership
+          - paragraph:
+            - text: •
+            - generic: invitation-only status Membership
+          - paragraph:
+            - text: •
+            - generic: elite loyalty status – Gold,
+            - generic: Platinum, Diamond
+          - paragraph:
+            - text: •
+            - generic: Diners Club International
+            - generic: Japan Cardholders
+          - paragraph:
+            - text: •
+            - generic: Visa – Sumitomo Mitsui Trust
+            - generic: Club Gold & Platinum Credit
+            - generic: Cardholders
+          - paragraph:
+            - generic: •
+          - paragraph:
+            - generic: •
+        - 'checkbox "360° and Lifetime Membership Access These memberships are exclusively available to Executive members. Lounge access rules for both mirror those of Executive membership regarding payment and companion entry. Lifetime Membership Exception: Members may access the lounge without a flight booking. They are also permitted entry when traveling in Basic Economy—a unique benefit not extended to other credential types."'
+        - paragraph:
+          - generic: 360° and Lifetime Membership Access
+        - list:
+          - paragraph:
+            - text: •
+            - generic: These memberships are
+            - generic: exclusively available
+            - generic: to Executive
+            - generic: members.
+          - paragraph:
+            - text: •
+            - generic: Lounge access rules for both mirror those of Executive
+            - generic: membership regarding payment and companion entry.
+          - paragraph:
+            - text: •
+            - generic: Lifetime Membership Exception
+            - generic: ":"
+          - paragraph:
+            - text: •
+            - generic: Members may access the lounge
+            - generic: without a flight
+            - generic: booking
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: They are also permitted entry when traveling in
+        - paragraph:
+          - generic: Basic Economy
+          - generic: —a unique benefit not extended to other
+          - generic: credential types.

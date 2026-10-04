@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 52",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nsufficient documentation would come as ‘Yes’ automatically. Once the agent clicks on accepts, the call goes to BFF layer to update simulated reservation system. \n\n \n\n​\n \n\n \n\n(6)\n Once all details in travel documentation are provided, the red alert goes away as shown in below snippet and is all green. Check-in button gets enabled. Please note that the tabs that need to be displayed for travel documents are a response from BFF like for e.g. Documents tab, US CBP tab, APP tab, Emergency contact tab. \n\n​\n \n\n \n\n\nBags have their own itinerary 99% it remains the same and travels on the same flight as passenger but in some cases, it may have a different itinerary of travel. Agent checks which type of bag it is. For e.g. Check-in bag, sports bag, infant seat \n\n​​52​ \n\n \n\n52",
+  "unloaded": []
+}

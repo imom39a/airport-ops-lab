@@ -1,0 +1,79 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "premium cabin – International &Transcontinental Bookings Executive Membership Individual Membership Lifetime Membership invitation-only status Membership elite loyalty status – Gold, Platinum, Diamond Diners Club International Japan Cardholders Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: premium cabin – International
+            - generic: "&Transcontinental Bookings"
+          - paragraph:
+            - text: •
+            - generic: Executive Membership
+          - paragraph:
+            - text: •
+            - generic: Individual Membership
+          - paragraph:
+            - text: •
+            - generic: Lifetime Membership
+          - paragraph:
+            - text: •
+            - generic: invitation-only status Membership
+          - paragraph:
+            - text: •
+            - generic: elite loyalty status – Gold,
+            - generic: Platinum, Diamond
+          - paragraph:
+            - text: •
+            - generic: Diners Club International
+            - generic: Japan Cardholders
+          - paragraph:
+            - text: •
+            - generic: Visa – Sumitomo Mitsui Trust
+            - generic: Club Gold & Platinum Credit
+            - generic: Cardholders
+        - paragraph
+        - list:
+          - paragraph:
+            - generic: •
+        - paragraph
+        - 'checkbox "Example Airline loyalty program Diners Club Card Access Valid for bookings in any class of service, excluding Basic Economy. Lounge access includes: 3 paid visits per year allowed for the cardholder Up to 2 complimentary guests No additional guest access beyond the free allowance"'
+        - paragraph:
+          - generic: Example Airline loyalty program Diners Club Card Access
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Valid for bookings in
+            - generic: any class of service
+            - generic: ","
+            - generic: excluding Basic
+            - generic: Economy
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: "Lounge access includes:"
+          - paragraph:
+            - text: •
+            - generic: 3 paid visits per year
+            - generic: allowed for the cardholder
+          - paragraph:
+            - text: •
+            - generic: Up to 2 complimentary guests
+          - paragraph:
+            - text: •
+            - generic: No additional guest access
+            - generic: beyond the free allowance
+        - paragraph

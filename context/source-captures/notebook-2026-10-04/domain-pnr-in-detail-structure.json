@@ -1,0 +1,54 @@
+{
+  "imageDescriptions": [],
+  "tables": [
+    [
+      [
+        "Segment ",
+        "Flight Number ",
+        "Departure ",
+        "Arrival ",
+        "Class ",
+        "Seat ",
+        " \n\nStatus "
+      ],
+      [
+        "1 ",
+        "DL123 ",
+        "JFK (New York) ",
+        "ATL (Atlanta) ",
+        "Economy (Y) ",
+        "25A ",
+        "Confirmed (HK) "
+      ],
+      [
+        "2 ",
+        "DL456 ",
+        "ATL (Atlanta) ",
+        "LHR (London) ",
+        "Premium (W) ",
+        "7B ",
+        "Confirmed (HK) "
+      ]
+    ],
+    [
+      [
+        "Ticket Number ",
+        "Flight Segment ",
+        "Fare Basis ",
+        " \n\nTicket Status "
+      ],
+      [
+        "001-2345678901 ",
+        "DL123 ",
+        "Y-Class ",
+        "Issued "
+      ],
+      [
+        "001-2345678902 ",
+        "DL456 ",
+        "W-Class ",
+        "Issued "
+      ]
+    ]
+  ]
+}

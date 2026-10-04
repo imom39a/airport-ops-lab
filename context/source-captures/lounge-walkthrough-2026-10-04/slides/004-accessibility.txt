@@ -1,0 +1,61 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge ACCESS"
+        - paragraph:
+          - generic: lounge
+          - generic: ACCESS
+        - 'checkbox "Access Restrictions: Basic Economy ticket holders are not permitted in the lounge. Entry is denied without a valid boarding pass. Duplicate check-ins are allowed only with agent override. Guests may check in up to 3 hours prior to departure. Special guidelines apply for minor passengers. Guest Policy: A maximum of 9 companions may be admitted, depending on the guest eligibility rules associated with the traveler''s membership or credential type."'
+        - paragraph:
+          - generic: Access Restrictions
+          - generic: ":"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Basic Economy
+            - generic: ticket holders are
+            - generic: not permitted
+            - generic: in the lounge.
+          - paragraph:
+            - text: •
+            - generic: Entry is
+            - generic: denied without a valid boarding pass
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: Duplicate check-ins are allowed only with agent override.
+          - paragraph:
+            - text: •
+            - generic: Guests may check in
+            - generic: up to 3 hours prior
+            - generic: to departure.
+          - paragraph:
+            - text: •
+            - generic: Special guidelines apply for
+            - generic: minor passengers
+            - generic: .
+        - paragraph:
+          - generic: Guest Policy
+          - generic: ":"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: A maximum of
+            - generic: 9 companions
+            - generic: may be admitted, depending on the
+            - generic: guest eligibility rules
+            - generic: associated with the traveler's membership or
+            - generic: credential type.

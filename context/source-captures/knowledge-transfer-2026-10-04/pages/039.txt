@@ -1,0 +1,44 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Retrieve itinerary details using PNR or Passenger Last Name. 
+
+ 
+
+​
+ 
+
+ 
+
+
+As shown in the above image, the ticket tab shows a red alert saying No E-Ticket Present. This is mandatory thing that should be cleared by agent to check in. 
+
+
+In Curb, there are certain alerts which are shown when required, for which a customer needs to reach out to a full-service agent to get it cleared. A few of them are listed below. 
+
+a. Unaccompanied Minor Alert. 
+
+b. No E-Ticket Present Alert. 
+
+c. Too Early to Check-In Alert. 
+
+
+When the PNR opens successfully, then we get the screen as shown below, it contains all the details regarding flight and a passenger needs to validate the passport. 
+
+ 
+
+​​39​ 
+
+ 
+
+39

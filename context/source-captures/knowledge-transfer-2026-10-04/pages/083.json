@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 83",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\nPangiam Flow \n\n​\n \n\n \n\n \n\n1. Airline Ops Lab calls Vendor Token API and gets authorization Token. \n\n2. Airline Ops Lab calls Command API and sends the command (START / STOP) to device, flight details to PANGIAM. \n\n3. Pangiam turns ON/PAUSE the Ipad camera. \n\n4. Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. \n\n5. Pangiam calls biometric (/ProcessCustomer API) along with UID information. \n\n6. Biometric API calls Boarding /scanData API to process facial customer to onboard and get respond back. Biometric API respond to the \n\nvendor. \n\n7. If there is a seat change and vendor PrintIndicator is N then publish the message to AMS \"SEAT_RECEIPT_PRINT\". \n\n \n\n \n\n \n\n \n\n \n\n \n\nLobby Flow \n\n \n\n​​83​ \n\n \n\n83",
+  "unloaded": []
+}

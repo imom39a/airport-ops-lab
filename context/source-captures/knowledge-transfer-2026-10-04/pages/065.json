@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 65",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nBooking a Flight – \n\n\nAirline Ops Lab offers an agent to book a flight. \n\n\nBelow is the snippet of Book a Flight window.  \n\n​\n \n\n \n\n\nTravel could be of following types – \n\ni)\nRound Trip. \n\nii)\nOne way. \n\niii)\nMulti city. \n\n\nChoose the travel type, date of travel, number of passengers and type of passenger and click on the search button. This will list the flight options available. \n\n \n\n​\n \n\n \n\n\nChoose the flight, let’s say for example if it’s a return flight. Below is the snippet of the itinerary selected by the agent for a particular passenger. \n\n​​65​ \n\n \n\n65",
+  "unloaded": []
+}

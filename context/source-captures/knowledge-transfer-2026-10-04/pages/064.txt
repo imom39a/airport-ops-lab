@@ -1,0 +1,46 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Here in the Authorized availability column Past SKD Departure means Flight is departed. 
+
+
+In Example Airline terms different cabin class has different codes – 
+
+
+C is First class  
+
+
+W is Comfort class (Premium Economy). This further has 2 classes Comfort Plus (more leg space) and DPS (Example Airline Premium Select), mostly available on international routes. 
+
+
+Y3 is Main Cabin (Economy).  
+
+
+The number is written in the above snippet in front of all cabin class which shows the number of seats available in that cabin. For e.g. C1 means 1 seat in First class. Y3 means 3 seats in the Main cabin. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+Miscellenous Function of Airline Ops Lab 
+
+​​64​ 
+
+ 
+
+64

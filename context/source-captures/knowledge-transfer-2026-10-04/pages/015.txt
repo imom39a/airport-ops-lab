@@ -1,0 +1,67 @@
+​
+​
+​
+ 
+
+ 
+
+Cloud Compatibility 
+
+
+APIs are designed to be cloud ready, allowing for seamless deployment through pipelines, ensuring scalability and accessibility. 
+
+ 
+
+NOTABLE FUNCTION CHANGES: 
+
+DLTerm Flight Management Enhancements: 
+
+ Token Generation Enhancement 
+
+
+A primary token is now generated for each flight managed using DLTerm. 
+
+
+Backend service updates have been implemented to enhance the process of generating primary tokens.  
+
+ Token Integration 
+
+
+The primary token is associated with both the flight and the corresponding DLTerm for comprehensive tracking. 
+
+ Improved Travel Document Performance 
+
+
+ Substantial enhancements have been made to optimize the performance of travel documents. 
+
+ Streamlined Document Processing 
+
+
+Previously, each Passenger Name Record (PNR) necessitated individual document processing. 
+
+
+The new system processes all documents for each PNR concurrently, improving efficiency. 
+
+ Auto Flight Closeout Automation 
+
+
+Auto Flight Closeout has transitioned from manual agent intervention to an automated process post departure. 
+
+
+If an agent cannot close out the flight within 20 minutes of departure, an automatic closeout is triggered. 
+
+ Innovative Biometric Boarding 
+
+
+   Introduction of a biometric device for customer boarding. 
+
+
+   Implementation of a face recognition system for enhanced security. 
+
+ 
+
+​​15​ 
+
+ 
+
+15

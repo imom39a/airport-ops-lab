@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 41",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\nBagDrop: \n\n \n\n\nBag Drop is the same as Curb, but the business rules are different. \n\n\nIt is a typical mouse and keyboard-based application used by agents. \n\n\nA passenger travelling internationally must be checked in to use the BagDrop application, while a domestic passenger can directly drop their bags even without check-in. \n\n         Below are two categories of bags at airport. \n\n1.\nCarry On Bags - These bags are taken by the passenger along with them. \n\n2.\nCheck In Bags - These bags cannot be taken by the passenger. They travel along with the passenger on the same flight and have an itinerary associated with them. \n\nFeatures of BagDrop \n\n1.\nBag Acceptance - The fees and allowances for the bag are defined by all three conditions given below. \n\n​​41​ \n\n \n\n41",
+  "unloaded": []
+}

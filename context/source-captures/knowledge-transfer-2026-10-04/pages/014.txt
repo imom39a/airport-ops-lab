@@ -1,0 +1,62 @@
+​
+​
+​
+ 
+
+ 
+
+Airline Ops Lab TECHNICAL ARCHITECTURE 
+
+ 
+
+Legacy Application Transition 
+
+
+The legacy application, Airline Ops Lab was retired a few months ago due to incompatibility with the new technology stack. 
+
+
+Existing agents are currently being migrated to align with the new technology stack. 
+
+User Interface Enhancement 
+
+
+The UI and Angular framework have been modified to improve the user experience. 
+
+
+Collaboration with the UX team has resulted in minimizing user interactions, ensuring seamless functionality. 
+
+Backend Infrastructure 
+
+
+Backend APIs have been developed using Spring Boot Rest, comprising approximately 7580 APIs. 
+
+
+The AMS Framework incorporates Light Streamer, a message streaming service, facilitating communication with the UI. 
+
+
+System Optimization. 
+
+
+In the previous system, each existing workstation had a separate package with inherent restrictions. 
+
+
+The new system eliminates these restrictions, providing a more flexible and streamlined operational environment. 
+
+Technology Stack 
+
+
+The new technology stack includes Java 8, Spring Boot, Spring Boot Rest, Angular, and additional tools such as Gradle, Sonar and Ansible. 
+
+Agile Development Methodology 
+
+
+Implementation has methodology implementation the Agile framework to ensure flexibility and responsiveness. 
+
+
+Builds are available in the cloud for different environments, promoting efficient development and testing processes. 
+
+​​14​ 
+
+ 
+
+14

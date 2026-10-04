@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 72",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n      \n\nPrepare Gate: \n\n \n\n\nAgents use these as an initial step and will perform the boarding gate preparation activities such as checking boarding pass printers, cleaning the workspace, checking supply levels etc. \n\n \n\nAircraft Security Checklist: \n\n \n\n\nThis is a list of security checks done by agents to aircraft which includes checking of correct ship number (flight no), all names on checklist are listed by first name and last name etc. \n\n \n\nAnnouncements: \n\n \n\n\nAgents use announcement scripts to board passengers.  \n\n\nE.g. Dear passengers, flight number DL0072 is ready to board. \n\n \n\nRelease Seats: \n\n \n\n\nAgents will release seats for passengers when they complete different steps.  \n\n\nE.g. When a passenger did a virtual check-in then status will be shown as CI and when customer boards on to flight agent will release his seat and status changes to RS(Reserved). \n\n \n\nDelete BCN: \n\n \n\n​​72​ \n\n \n\n72",
+  "unloaded": []
+}

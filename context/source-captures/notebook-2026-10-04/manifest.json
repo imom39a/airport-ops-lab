@@ -1,0 +1,172 @@
+{
+  "sourceUrl": null,
+  "notebook": "Example Airline",
+  "captureDate": "2026-10-04",
+  "method": "Anonymized local browser capture. Text and filenames use generic demo names. Images remain unchanged.",
+  "scope": "All 15 pages listed in the two notebook sections: Airline Ops Lab and Domain Knowledge.",
+  "notes": [
+    "All rendered text was verified after scrolling to the end of each page.",
+    "Each *-scroll directory contains overlapping screenshots from page top to page bottom. positions.json records their coverage.",
+    "KM Session 1 includes four diagrams, captured in km-session-1-scroll. Its structure file retains image descriptions.",
+    "*-structure.json files retain table rows and cells.",
+    "The original top-level JPEG files are viewport samples. Use the *-scroll directories for complete visual coverage.",
+    "Questions contains a title and date only.",
+    "This directory is under the repository’s existing ignored research/ path.",
+    "Text and filenames were anonymized for Airline Ops Lab. Images retain their original pixels and are kept local."
+  ],
+  "pages": [
+    {
+      "section": "Airline Ops Lab",
+      "title": "Overview",
+      "file": "airline-ops-lab-overview.txt",
+      "characters": 6840
+    },
+    {
+      "section": "Airline Ops Lab",
+      "title": "Why Airline Ops Lab",
+      "file": "airline-ops-lab-purpose.txt",
+      "characters": 5118
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 1",
+      "file": "domain-km-session-1.txt",
+      "characters": 13179
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 2",
+      "file": "domain-km-session-2.txt",
+      "characters": 3594
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 3",
+      "file": "domain-km-session-3.txt",
+      "characters": 4082
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 4",
+      "file": "domain-km-session-4.txt",
+      "characters": 4278
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 5",
+      "file": "domain-km-session-5.txt",
+      "characters": 3067
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 6",
+      "file": "domain-km-session-6.txt",
+      "characters": 4127
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 7",
+      "file": "domain-km-session-7.txt",
+      "characters": 3999
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "KM Session 8",
+      "file": "domain-km-session-8.txt",
+      "characters": 3772
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "User Personas",
+      "file": "domain-user-personas.txt",
+      "characters": 1218
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "PNR in detail",
+      "file": "domain-pnr-in-detail.txt",
+      "characters": 1657
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "E-Ticket in detail",
+      "file": "domain-e-ticket-in-detail.txt",
+      "characters": 2612
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "Questions",
+      "file": "domain-questions.txt",
+      "characters": 48
+    },
+    {
+      "section": "Domain Knowledge",
+      "title": "Acronyms",
+      "file": "domain-acronyms.txt",
+      "characters": 7327
+    }
+  ],
+  "visualCoverage": [
+    {
+      "title": "KM Session 1",
+      "screenshots": 14
+    },
+    {
+      "title": "KM Session 2",
+      "screenshots": 4
+    },
+    {
+      "title": "KM Session 3",
+      "screenshots": 5
+    },
+    {
+      "title": "KM Session 4",
+      "screenshots": 5
+    },
+    {
+      "title": "KM Session 5",
+      "screenshots": 4
+    },
+    {
+      "title": "KM Session 6",
+      "screenshots": 4
+    },
+    {
+      "title": "KM Session 7",
+      "screenshots": 5
+    },
+    {
+      "title": "KM Session 8",
+      "screenshots": 4
+    },
+    {
+      "title": "User Personas",
+      "screenshots": 3
+    },
+    {
+      "title": "PNR in detail",
+      "screenshots": 3
+    },
+    {
+      "title": "E-Ticket in detail",
+      "screenshots": 4
+    },
+    {
+      "title": "Questions",
+      "screenshots": 1
+    },
+    {
+      "title": "Acronyms",
+      "screenshots": 6
+    },
+    {
+      "title": "Why Airline Ops Lab",
+      "screenshots": 5
+    },
+    {
+      "title": "Overview",
+      "screenshots": 6
+    }
+  ],
+  "anonymized": true
+}

@@ -1,0 +1,55 @@
+​
+​
+​
+ 
+
+
+Based on the customer’s selection the further tabs of Overview, Travel docs, Bags, Seats, Frequent Flyer, Special Requests etc. get populated. 
+
+
+Please note to check-in the passenger, there must be no red alerts for e.g. Below snippet shows ‘Verify travel docs’ in travel docs tab for the passengers travelling. The check-in tab in snippet is disabled. 
+
+ 
+
+             
+​
+ 
+
+ 
+
+
+Behind the scenes Audit framework runs audit on the PNR and populates the data/alerts on Airline Ops Lab. 
+
+
+There is a yellow alert which is like a warning. 
+
+
+Below snippet shows the overview of PNR. It shows the segments in the booking, Arrival/Departure station codes in each segment, Gate of departure, Time of departure, Date of departure, Cabin type, Segment status, Seat allotted. Segment status can be any of following – 
+
+
+HK(Confirmed). 
+
+
+CI (Check-in at the counter of airport). 
+
+
+CV (Check-in via the self-service like FlyExample Airline or Kiosk). 
+
+ 
+
+  
+​
+        
+
+ 
+
+
+Under the overview tab, there is a PNR history tab which shows the sequence of events that happen on the PNR like time of ticket purchase, check-in time, seat allotted time, boarding time etc. The information PNR history tab shows is same as simulated reservation system. 
+
+ 
+
+​​46​ 
+
+ 
+
+46

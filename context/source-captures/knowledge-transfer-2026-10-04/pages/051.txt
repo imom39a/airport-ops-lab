@@ -1,0 +1,33 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+(4)
+ There are multiple status codes in alphabetical order which can be looked up in the Example Airline database and translated, it means that the agent takes additional steps to clear the customer for travel. 
+
+​
+ 
+
+ 
+
+ 
+
+(5)
+IATA is the most important step in travel documents validation. After the agent has seen the itinerary details and swiped the travel docs, all these details are put together and sent to the system called IATA which has a product TIAMATIC, which validates whether passenger is eligible for travel. 
+
+ 
+
+
+A third-party API call checks whether the passenger has provided sufficient documentation. Here Sufficient documentation is ‘NO’ as visa is mandatory for travel purpose for the PNR. The airport agent can manually validate the visa and click submit to confirm the passenger's travel. Though if in the documentation section as shown in (2), passenger has provided the visa documents, the 
+
+​​51​ 
+
+ 
+
+51

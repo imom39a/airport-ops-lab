@@ -1,0 +1,299 @@
+Acronyms  
+
+Tuesday, January 28, 2025 
+
+9:12 AM 
+
+•Passenger & Booking Related Acronyms 
+
+•PNR – Passenger Name Record 
+
+A unique identifier for a passenger's reservation. 
+
+•O&D – Origin and Destination 
+
+Refers to the starting and ending points of a journey. 
+
+•SSR – Special Service Request 
+
+Used for passenger-specific needs like wheelchair assistance, special meals, etc. 
+
+•TTL – Ticketing Time Limit 
+
+The deadline for issuing a ticket before a reservation is automatically canceled. 
+
+•MCT – Minimum Connection Time 
+
+The shortest allowable time to transfer between flights at an airport. 
+
+•IET – Interline Electronic Ticketing 
+
+A system that allows passengers to use a single electronic ticket for multiple airlines. 
+
+•GDS – Global Distribution System 
+
+Platforms like Sabre, Amadeus, and Travelport used by airlines and travel agencies for booking and managing reservations. 
+
+•OTS – Online Travel System 
+
+Platforms like Expedia or MakeMyTrip that allow customers to book tickets directly online. 
+
+•IATA – International Air Transport Association 
+
+A trade association that standardizes procedures and regulations for airlines globally. 
+
+•OAG – Official Airline Guide 
+
+A system where airlines publish their schedules for distribution across booking platforms. 
+
+•DCS – Departure Control System 
+
+A system used to manage check-ins, seat assignments, and flight departure processes. 
+
+•NDC – New Distribution Capability 
+
+An IATA initiative to enable airlines to provide richer content (offers, ancillaries) directly to travel agents and customers via APIs. 
+
+•ITCI – Interline Through Check-In 
+
+A process that allows a passenger to check in for multiple connecting flights on different airlines at the first departure point. 
+
+•ID Ticket – Industry Discount Ticket 
+
+A discounted ticket offered to airline employees and their families. 
+
+•PS – Positive Space 
+
+A confirmed reservation for airline staff (usually senior employees). 
+
+•NRSA – Non-Revenue Space Available 
+
+A standby reservation for airline employees, only confirmed if space is available. 
+
+•BRD – Branded Fares 
+
+Fare structures with different levels of flexibility and benefits. 
+
+•CBBG – Cabin Baggage (Extra Seat for Baggage) 
+
+When a passenger purchases an extra seat for oversized carry-on items. 
+
+ 
+
+ 
+
+Passenger Types & Special Cases 
+
+•UMNR – Unaccompanied Minor 
+
+A child traveling alone, requiring special airline services. 
+
+•ADT – Adult Passenger Type 
+
+Standard fare-paying passenger classification. 
+
+•CHD – Child Passenger Type 
+
+A passenger under a certain age, eligible for discounted fares. 
+
+•INF – Infant 
+
+Passenger under 2 years of age, with or without a seat. 
+
+•YTH – Youth Passenger Type 
+
+Passenger classification for teenagers or young adults, offered by some airlines. 
+
+•SRC – Senior Passenger Type 
+
+Passengers above a certain age, eligible for discounted fares. 
+
+•WCHR/WCHS/WCHC – Wheelchair Assistance 
+
+Different levels of wheelchair assistance for passengers requiring mobility support. 
+
+•PETC – Pet in Cabin 
+
+When a pet is allowed to travel inside the cabin. 
+
+•AVIH – Animal in Hold 
+
+When a pet is transported as checked baggage in the aircraft hold. 
+
+ 
+
+ 
+
+Security & Compliance 
+
+•API – Advanced Passenger Information 
+
+Data collected about passengers before departure for security screening. 
+
+•APP – Advanced Passenger Processing 
+
+Real-time government approval process for passenger departures. 
+
+•APIS – Advance Passenger Information System 
+
+U.S. system for collecting passenger data for security and border control. 
+
+•DHS – Department of Homeland Security 
+
+U.S. government agency overseeing aviation security. 
+
+•CBP – Customs and Border Protection 
+
+U.S. agency responsible for immigration and customs at airports. 
+
+•APS – Advanced Passenger System 
+
+Used in India for flight closeout and security compliance. 
+
+•E-Borders – Electronic Borders 
+
+UK system for screening passenger data before arrival or departure. 
+
+•PNL – Passenger Name List 
+
+A list of all booked passengers sent to airlines before departure. 
+
+•ADL – Addition/Deletion List 
+
+A list of last-minute additions or removals from the passenger list. 
+
+•DOF – Date of Flight 
+
+The scheduled departure date of a flight. 
+
+ 
+
+ 
+
+Baggage & Load Management 
+
+•BSM – Baggage Source Message 
+
+A message sent from the check-in system to baggage handling systems with details of checked baggage. 
+
+•BTM – Baggage Transfer Message 
+
+Sent when baggage needs to be transferred between connecting flights. 
+
+•BRS – Baggage Reconciliation System 
+
+Tracks baggage to ensure it is loaded onto the correct flight. 
+
+•BAG – Baggage Allowance Group 
+
+Defines how much baggage a passenger is allowed based on fare type. 
+
+•PIR – Property Irregularity Report 
+
+Filed when baggage is delayed, lost, or damaged. 
+
+•Rush Bag – Delayed baggage being sent on a later flight to catch up with the passenger.* 
+
+ 
+
+ 
+
+Operational & Airline-Specific Acronyms 
+
+•FQTV – Frequent Traveler Number 
+
+Loyalty program number for airline mileage programs. 
+
+•ETC – Electronic Ticket Coupon 
+
+A portion of an e-ticket associated with a specific flight segment. 
+
+•ETR – Electronic Ticket Record 
+
+The digital record of an issued electronic ticket. 
+
+•TKT – Ticket Number 
+
+Unique identifier for an airline ticket. 
+
+•EMD – Electronic Miscellaneous Document 
+
+Used for ancillary services like extra baggage, meals, or lounge access. 
+
+•E-Ticket – Electronic Ticket 
+
+A digital version of a traditional paper airline ticket. 
+
+•NOREC (No Record) – Passenger has a valid ticket but no record in the check-in system. 
+
+•NOSHOW – Passenger did not arrive for check-in or boarding. 
+
+•STDBY – Standby Passenger 
+
+Passenger without a confirmed seat, waiting for space to become available. 
+
+•DHC – Deadhead Crew 
+
+Crew member traveling as a passenger to reposition for duty on another flight. 
+
+•MEL – Minimum Equipment List 
+
+List of aircraft components that must be operational for a flight to depart. 
+
+•AOG – Aircraft on Ground 
+
+Aircraft is grounded due to maintenance or technical issues. 
+
+•IRROPS (Irregular Operations) – Flight disruptions due to weather, technical issues, or staff shortages. 
+
+ 
+
+ 
+
+Messaging & Communication 
+
+•PIL – Passenger Information List 
+
+Sent to the next station with details of incoming passengers. 
+
+•IDM – Industry Discount Message 
+
+Message indicating that a passenger is traveling on an industry-discounted ticket. 
+
+•PSM – Passenger Status Message 
+
+Updates about a passenger’s check-in or boarding status. 
+
+•CRM – Customer Relationship Management 
+
+Airline system for managing customer interactions and loyalty programs. 
+
+•EOT – End of Transaction 
+
+Finalization of a booking, ticketing, or check-in transaction. 
+
+•PDC – Post Departure Checkout 
+
+Final reconciliation process after a flight departs. 
+
+ 
+
+ 
+
+Technology & Industry Trends 
+
+•ONE Order – A future airline industry concept where booking, ticketing, and EMDs are consolidated into a single order. 
+
+•AIDX – Airline Information Data Exchange 
+
+Standard format for exchanging real-time flight data between airlines and airports. 
+
+•RFID – Radio-Frequency Identification 
+
+Used in baggage tracking and airport security. 
+
+•ML/AI – Machine Learning & Artificial Intelligence 
+
+Used in predictive analytics, pricing, and customer service in the airline industry. 
+
+ 

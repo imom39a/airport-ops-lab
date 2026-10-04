@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 13",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n7)\nAirport Agent Servicing Experience - Airline Ops Lab is the backbone application for handling passenger’s travel experience at the airport. It is used by the airport agents for above-the-wing airport activities.  \n\na.\nAirline Ops Lab. \n\nb.\nAirline Ops Lab Mobile. \n\n \n\n8)\nlounge Management - It is an independent product, and it is being built as micro-UI and will be integrated with Airline Ops Lab in future. It is responsible for managing membership and validating whether entry to club is valid or not. \n\na)\nClub entry validation and experience. \n\n9)\nBoarding Management – Boarding related stuff is managed by this product. Airline Ops Lab is the only consumer of it. Below functions are handled by this product. \n\nb)\nUnable to board list. \n\nc)\nBoarding zone. \n\nd)\nBiometric boarding. \n\ne)\nJump seat boarding: Employees and government officials who are authorized to board specific seats in flight. \n\nf)\nPassenger boarding. \n\ng)\nCrew boarding. \n\nh)\nDeplane: Any issue related to boarding will be consider as deplane. \n \n\n10)\n CUTE / Device management – CUTE refers to Commonly Used Terminal Equipment, it is mainly used by airport & not specific to any airline. Below are the few CUTE devices. \n\ni)\nGate Reader Printer. \n\nj)\nBarcode Reader. \n\nk)\nMobility Device. \n\nl)\nBiometrics. \n\n \n\n \n\nPage Break\n \n\n​​13​ \n\n \n\n13",
+  "unloaded": []
+}

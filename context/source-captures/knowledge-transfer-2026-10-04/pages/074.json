@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 74",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\n \n\n \n\n \n\n \n\nStandbys: \n\n \n\n\nIt provides functionality to add or remove the passenger from the list of passengers either waiting for seat allocation or wants to upgrade their seat.  \n\n​\n \n\n \n\nHK: \n\n\nBasic economy passenger. \n\n\nThe seat won’t get assigned to economy passenger until he goes up to gate. \n\n \n\nRevenue: \n\n\nPeople booked a later flight and came to the airport early, wanting to stand by for an earlier flight, which comes under revenue. \n\nNon-Revenue: \n\n\nExample Airline Employees will come under non-revenue standby by list. \n\n\nSeats will be assigned after HK and revenue passengers have received seat allocations. \n\nUnable to Board: \n\n \n\n​​74​ \n\n \n\n74",
+  "unloaded": []
+}

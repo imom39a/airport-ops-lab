@@ -1,0 +1,44 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+PASSENGER MOVEMENT 
+
+ 
+
+As a result of the increase in number of apps, whole ACS (Airport Customer Service) is divided into three main areas. 
+
+1)
+Passenger Movement Domain. 
+
+2)
+Bags Movement. 
+
+3)
+Operations. 
+
+ 
+
+Passenger Movement Domain 
+
+​
+ 
+
+1)
+Passenger Check-in Management - This product mainly contains backend Api’s, and it is one of the prime dependencies for Airline Ops Lab. 
+
+a.
+Check-in and Boarding Pass generation – This means providing data to generate boarding pass. 
+
+​​11​ 
+
+ 
+
+11

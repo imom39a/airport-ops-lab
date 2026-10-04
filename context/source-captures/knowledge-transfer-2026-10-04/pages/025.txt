@@ -1,0 +1,21 @@
+​
+​
+​
+ 
+
+If we want to restart the individual JVM, there is dedicated pipeline for that too.
+​
+  
+
+When we make any change into any of the Airline Ops Lab BFF APIs then several pipelines such as Airline Ops Lab-api-trigger-dev, Airline Ops Lab-api-dev are triggered along with the changed API specific pipeline and its dependent API specific pipelines. At the end of these pipelines, the jar is pushed to the Nexus repo. 
+
+​
+ 
+
+ 
+
+​​25​ 
+
+ 
+
+25

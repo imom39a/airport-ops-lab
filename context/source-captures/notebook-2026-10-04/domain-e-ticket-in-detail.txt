@@ -1,0 +1,332 @@
+E-Ticket in detail 
+
+Wednesday, January 29, 2025 
+
+10:01 AM 
+
+Example of an Electronic Ticket (E-Ticket) 
+
+An Electronic Ticket (E-Ticket) is a digital version of a paper ticket stored in an airline's database. It consists of multiple coupons, each representing a segment of the journey. 
+
+ 
+
+Example Scenario: 
+
+A passenger, John Doe, books a round-trip flight from New York (JFK) to Paris (CDG) via London (LHR) on British Airways (BA). The ticket includes multiple flight segments. 
+
+E-Ticket Details: 
+
+Field 
+
+	
+ 
+
+Details 
+
+
+
+
+Passenger Name 
+
+	
+
+John Doe 
+
+
+
+
+E-Ticket Number 
+
+	
+
+125-9876543210 
+
+
+
+
+Issuing Airline 
+
+	
+
+British Airways (BA) 
+
+
+
+
+Booking Reference (PNR) 
+
+	
+
+XYZ123 
+
+
+
+
+Form of Payment 
+
+	
+
+Credit Card (Visa) 
+
+
+
+
+Ticket Issue Date 
+
+	
+
+May 15, 2024 
+
+
+
+
+ 
+
+ 
+
+Ticket Coupons (Flight Segments): 
+
+Each segment of the journey is represented as a coupon in the E-Ticket. 
+
+Coupon No. 
+
+	
+
+Flight 
+
+	
+
+Date 
+
+	
+
+From 
+
+	
+
+To 
+
+	
+ 
+
+Status 
+
+
+
+
+1 
+
+	
+
+BA 178 
+
+	
+
+May 20, 2024 
+
+	
+
+JFK (New York) 
+
+	
+
+LHR (London) 
+
+	
+
+Open 
+
+
+
+
+2 
+
+	
+
+BA 324 
+
+	
+
+May 20, 2024 
+
+	
+
+LHR (London) 
+
+	
+
+CDG (Paris) 
+
+	
+
+Open 
+
+
+
+
+3 
+
+	
+
+BA 323 
+
+	
+
+May 30, 2024 
+
+	
+
+CDG (Paris) 
+
+	
+
+LHR (London) 
+
+	
+
+Open 
+
+
+
+
+4 
+
+	
+
+BA 179 
+
+	
+
+May 30, 2024 
+
+	
+
+LHR (London) 
+
+	
+
+JFK (New York) 
+
+	
+
+Open 
+
+
+
+
+•Each coupon represents a flight segment. 
+
+•The "Status" field indicates if the coupon is "Open" (unused), "Used", "Voided", or "Exchanged". 
+
+•If John modifies or cancels his ticket, the airline updates the coupon status. 
+
+ 
+
+ 
+
+Other Key E-Ticket Details 
+
+Field 
+
+	
+ 
+
+Details 
+
+
+
+
+Fare Basis Code 
+
+	
+
+Y26K (Economy) 
+
+
+
+
+Total Fare 
+
+	
+
+$1,250.00 
+
+
+
+
+Taxes & Fees 
+
+	
+
+$250.00 
+
+
+
+
+Total Amount Paid 
+
+	
+
+$1,500.00 
+
+
+
+
+Baggage Allowance 
+
+	
+
+1 Checked Bag (23kg) 
+
+
+
+
+Ticket Validity 
+
+	
+
+1 Year from Issue Date 
+
+
+
+
+Seat Assignment 
+
+	
+
+BA 178: 23A, BA 324: 15C 
+
+
+
+
+ 
+
+ 
+
+How an E-Ticket Works 
+
+1.Booking: Passenger books the ticket online or via an agent. 
+
+2.Storage: The ticket is stored in the airline’s database (no physical copy needed). 
+
+3.Check-in: Passenger presents a passport/ID at check-in, and the airline retrieves the ticket from its system. 
+
+4.Status Updates: As the passenger completes each flight segment, the coupon status is updated from Open → Used. 
+
+5.Changes & Refunds: If changes are made, the airline updates the E-Ticket instead of issuing a new paper ticket. 
+
+ 
+
+ 
+
+Advantages of an E-Ticket 
+
+✅ No risk of losing a ticket – stored electronically 
+
+✅ Easier modifications & rebooking 
+
+✅ Reduces fraud – linked to the passenger’s ID 
+
+✅ Faster check-in & boarding 
+
+ 

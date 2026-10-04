@@ -1,0 +1,61 @@
+​
+​
+​
+ 
+
+​
+ 
+
+      
+
+Prepare Gate: 
+
+ 
+
+
+Agents use these as an initial step and will perform the boarding gate preparation activities such as checking boarding pass printers, cleaning the workspace, checking supply levels etc. 
+
+ 
+
+Aircraft Security Checklist: 
+
+ 
+
+
+This is a list of security checks done by agents to aircraft which includes checking of correct ship number (flight no), all names on checklist are listed by first name and last name etc. 
+
+ 
+
+Announcements: 
+
+ 
+
+
+Agents use announcement scripts to board passengers.  
+
+
+E.g. Dear passengers, flight number DL0072 is ready to board. 
+
+ 
+
+Release Seats: 
+
+ 
+
+
+Agents will release seats for passengers when they complete different steps.  
+
+
+E.g. When a passenger did a virtual check-in then status will be shown as CI and when customer boards on to flight agent will release his seat and status changes to RS(Reserved). 
+
+ 
+
+Delete BCN: 
+
+ 
+
+​​72​ 
+
+ 
+
+72

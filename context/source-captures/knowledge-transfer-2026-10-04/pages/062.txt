@@ -1,0 +1,47 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+The booking has 4 segments. Origin/Destination is depicted with the airport code. Ticket information also shows the fare details, taxes and currency information, remarks, and the ticket history. 
+
+
+Coupon status – FLWN means that the segment has flown and OPEN means that passenger is yet to travel. 
+
+
+There is a status called HOOKED which means that PNR and ticket number are attached to each other. If the travel has commenced, then we can unhook the ticket. 
+
+ 
+
+ 
+
+loyalty program  
+
+ 
+
+​
+ 
+
+
+loyalty program is a loyalty program in Example Airline. 
+
+
+If a passenger frequently travels (in airline term referred as a frequent flyer), he/she gets some reward points which are referred to as loyalty program. 
+
+
+These points can be redeemed for booking flights, hotels, rentals, shopping etc. 
+
+
+Based on the points accumulated passenger gets the loyalty tier status – Gold, Silver, Platinum and the highest is 360. 
+
+​​62​ 
+
+ 
+
+62

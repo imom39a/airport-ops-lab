@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 60",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n\nThis search offers to enter the bag tag number that helps in tracking the bag.  Bag tag number is total 8 characters which can be entered along with the last name that is optional.  \n\n\nThe first 2 characters of bag tag are airline code, and the other 6 characters is alphanumeric bag tag number. \n\n\nOnce the agent enters the whole bag tag number, it will show the tracking history of the bag. \n\n \n\nTickets - \n\n \n\n​\n \n\n\nA travel booking has 2 aspects – one is reservation, and one is the booking. \n\n\nReservation confirmation is denoted with a 6-letter alphanumeric code called PNR (Passenger name record). \n\n\nBooking is denoted with the ticket id which is a 13-digit identifier. The ticket id contains the fare details and how the passenger has paid. The first 3 letters in the ticket id are the airline identifier and the last 10 digits are the ticket number. \n\n\nThe ticket number is not generated unless the passenger has paid for the booking. \n\n\nBelow is the snippet of a booking in simulated reservation system. \n\n \n\n​​60​ \n\n \n\n60",
+  "unloaded": []
+}

@@ -1,0 +1,62 @@
+​
+​
+​
+ 
+
+a.
+Type  
+
+i.
+Sport Equipment. 
+
+ii.
+Military Item. 
+
+iii.
+Media Item, etc. 
+
+b.
+Condition 
+
+i.
+Oversize. 
+
+ii.
+Dry Ice. 
+
+iii.
+Fire, etc. 
+
+c.
+Weight. 
+
+2.
+Pending / Paid Pending Bags – Passengers in advance tells through the Example Airline platform that they are bringing some bags along with them. These bags are categorized as Pending or Paid Pending Bags. 
+
+3.
+Bag Allowance – There are certain allowances available, such as the free travel with a bag. However, this is only applicable to frequent flyers and lounge members. 
+
+4.
+Bag Fee Pricing – Bag Fee Price is determined by most significant airline i.e., if a passenger has connecting flights, then the airline which will cover most of the distance among all the flights will be considered as most significant. 
+
+5.
+Bag Fee Payment/Print Tags - If there is any fee associated with the bag, the backend service will send the FOP (Form of Payment) details and print tags. 
+
+6.
+Specialised Process 
+
+
+Bag Fee Waiver/ Marking as prepaid. 
+
+
+Speciality Bag - It validates certain things before accepting speciality bags. For example, if we have firearm. The below image shows the checklist for that. 
+
+                                                                                                               
+​
+ 
+
+​​42​ 
+
+ 
+
+42

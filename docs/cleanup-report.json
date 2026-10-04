@@ -1,0 +1,1134 @@
+{
+  "date": "2026-10-04",
+  "project": "airline-ops-lab",
+  "changedTextFiles": 244,
+  "remainingBrandingMatchesOutsideImages": 0,
+  "preservedImages": 281,
+  "imageFiles": [
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/cover.jpg",
+      "sha256": "00eaba0082682d9c7655b6079cd09293556ebf67c87fe435daa7e6972003c5de"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-user-personas.jpg",
+      "sha256": "fe18d739cf02b17ae98cf84a133ceaa9c5e76b20619010a222e7c5f636f552e4"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-8.jpg",
+      "sha256": "644ea0109ed5497677b62e4212bf6028df544be6e8d875eb3236c288db8b35b7"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose.jpg",
+      "sha256": "3c47c3c7ea0dab1fc009e013c01b610345f531a082e64f575c75b73280cde6ef"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview.jpg",
+      "sha256": "6adb7099f2af7d19162ffabb752bafb7a1dfab7bef6b022bf909656215fa893b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-6.jpg",
+      "sha256": "989b037a2def0996ffdaead35d5c43053283d8fb6e093d2df6cf19399ec85192"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7.jpg",
+      "sha256": "39e36a374a36e05609b63f54965d60f5b0d87bffbaff5a48be043ac31a345556"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-e-ticket-in-detail.jpg",
+      "sha256": "05e6b5cc815a072bd6d78b7bcd9416d2f458e6fa0de8d855672b5ca69da1ea5d"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-5.jpg",
+      "sha256": "41c2df1d9557f00779b8f4191913114278555aef514ec29c1bcac4d44ca5e496"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4.jpg",
+      "sha256": "1357b8990cf3f3d497891b23f660960bbe59638603167c1a7bd64451dcc437a6"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-questions.jpg",
+      "sha256": "4d73b7e13c9da7d486cbc6fc104252dd4bfcbcbc977f5b27ca907a93c8637db9"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-1.jpg",
+      "sha256": "af5b0a7d9d63026b0995c247a8a84242afbbb70168612ef01dc79638307c4454"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-pnr-in-detail.jpg",
+      "sha256": "a3b474205cf9cee0df4bb2342fcde304890864701c19f54b8257a594b6048921"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3.jpg",
+      "sha256": "7da85c6c1887c29e0797eeea3b6764f25b59a17368a464c9075fb00c21722083"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-2.jpg",
+      "sha256": "36c9b004ccdc9478ee74e8977c6146cb6da0db9f68492da0d74d0c5e8837cb7b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms.jpg",
+      "sha256": "f020c81b86d6de2eccf83f0b6d43a3b793c1464db2651273dab1f8b0a83ab77d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/016.jpg",
+      "sha256": "f6d56684fe0796c63f61606d73c04892bbbcd8cb81a0bfc2fdb88bdf492ae28d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/002.jpg",
+      "sha256": "3af964ff30826ffa6152fe313d185201a70c2c5eb31ecda37a7622960bd80fd0"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/003.jpg",
+      "sha256": "465a5a96e0aad66f5dc1b9ec6d2c03af1d340ba6f26ddc9a53ec614dbe6d0a5b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/017.jpg",
+      "sha256": "2c84d359d034aa22e0f6903fbd2febccab785e43c4ef68967bacf429115d8b1b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/149.jpg",
+      "sha256": "dc0678ff7857d9ebf719ac551072a3dc8eb6ef80ba1b4afac62f91f752966327"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/029.jpg",
+      "sha256": "68eee5b7f18a93f5655a1e0568424cb1a4b29052020bd661c3cd3ad70bb50afb"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/001.jpg",
+      "sha256": "0ba25ab47a805a947ccd74cc7f14e3b10304a0a75164236d74e9ba80987bf89b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/015.jpg",
+      "sha256": "e679af41d4ccd0d373f71cb3555badfd5b768152ef2204155a279504b129fba7"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/014.jpg",
+      "sha256": "a99275fb590c8dafe0af1acec90b320ea5557f921a696fd2e465f535ee8da2a3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/028.jpg",
+      "sha256": "1d8e499762cd03bdc4f3de8a0fc17d11c7199a8142cc16feda8d6bd3154bdede"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/148.jpg",
+      "sha256": "7bfc63fabada5d4ae21b255544e6652de67fcd1d22919328d25baa29deec1ec8"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/004.jpg",
+      "sha256": "12940f73d4712c37f9231aa62cb93ed902ec15605ba98ce62cc6e1864698d28a"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/010.jpg",
+      "sha256": "847d66a94816d32ed2700ea2aeda81cd1dd25a0321e8690d3bcc4f0b09dd2bfc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/038.jpg",
+      "sha256": "f2384ff23841bf9d797914ed6f68fcc04b7c8eee35c6cf26313c1a03abaffeb5"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/039.jpg",
+      "sha256": "4847518f267bb6dd7f98b7ee384d060cb698745d40fb6acda8dfc80131e7c528"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/011.jpg",
+      "sha256": "a9a4bc601e6ae0df07007a3285e4ad5f84295221c8894c5797535dd0c526d2a0"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/005.jpg",
+      "sha256": "20e848fa4912cb1e0494b6651c4b7eb43c127728058fc4b3436084abd164e8e3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/013.jpg",
+      "sha256": "8d06ba6c2d15a527ad3e3756d162657bd484bc68c2dd25a90481131b94ab7f94"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/007.jpg",
+      "sha256": "bb70a95ffe6686764414425dfc7e01de1e24415f7dc046033133d9968d92df21"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/006.jpg",
+      "sha256": "3f050a593ad62f37d3bddadc6ace35f97b826ed648d42ab0cbd06bdbd8867d56"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/012.jpg",
+      "sha256": "636ce39838198ff47006b02f8831dd2c0c316c5781d84fa5de610dfe43b14be3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/129.jpg",
+      "sha256": "28feb796b9c9c41449c637534bdcc67f55ef85e2b0ba529bc2845675b47200b0"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/101.jpg",
+      "sha256": "813efe10812d0cb07acad1fb2b7d03b25aa20c3c4e1c202cdd7b0d8d48d4501a"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/115.jpg",
+      "sha256": "1a444e609277e90acd301485802fce3976490403203fb251982e92d71b9d2fa9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/049.jpg",
+      "sha256": "1b213e8aff44a0c9b8e883fe6f3016b6d916c07a9c0bf4e76adb71d6b7a494b2"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/075.jpg",
+      "sha256": "2441da10d88a883ddf60c815747e09cff76b7a661758d7d86ba2019f117d09bc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/061.jpg",
+      "sha256": "4cdfd9816dedf3f7c4cf1f1bfde321974756ea64db9ddca6b7fb071850d10ca9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/060.jpg",
+      "sha256": "e2db1f16a1d2782ab1371074c610b635c4bba34f875c33fe5328d1aefe99311e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/074.jpg",
+      "sha256": "d56cc739832d53f1db52bd05cd5c21b69a1d5b4e994dc6c76902f1c0b7a61817"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/048.jpg",
+      "sha256": "762e6ca95156e20890e38c344b5bbeb6c7a050955e1effc39aabef1634d25d8b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/114.jpg",
+      "sha256": "d19938a5fbe428c3b11ef3bff1877be4ddcaed2aed693d38d6f69c75927194e8"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/100.jpg",
+      "sha256": "e8d03bd18e62c0d3ffd13d84771f124e6f4693ef69207e4bcd52f36d2018e2e6"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/128.jpg",
+      "sha256": "515670022dd24b44ffddd3049f8c35041b34062abb8a2afe50e110a445d55f31"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/116.jpg",
+      "sha256": "9a33763ace16b7b4e990e7654d1440e9f6e4b57e347b0ea0ce6b59e69acccaa9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/102.jpg",
+      "sha256": "0e1badf94ccc45ca467a6fb6a6342d3f35df96147eb7ccfe01d89cdbb3ce40b5"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/089.jpg",
+      "sha256": "01e70170e8924e4004591f49a5d8e32f1e5c64c0b9d471c7e525ec9f31240c55"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/062.jpg",
+      "sha256": "1ef1bc7bff6054642ad429a9b12f9508f17384f3b4743111804699463fc6e8a8"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/076.jpg",
+      "sha256": "b68debfe1b0d0f7c6987b9df13d77435f840af933b1cb8b8255723adb5913099"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/077.jpg",
+      "sha256": "3318be9d5a8b7fc093f389d0d441e1d2e73398141157b14ef570867d0de02261"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/063.jpg",
+      "sha256": "f306238824d0c78a77354c18ee2dee20a2e5c57994e5dea62635f02a66656098"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/088.jpg",
+      "sha256": "3eb880f6d608d0dbe87d4db7e9a53887ccfaef86bdc2c2ccd093bb2f335887ff"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/103.jpg",
+      "sha256": "9907d6161fa2abc6c4f52426c9683ed9708dd2cca80c7bd430a476b06ed81148"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/117.jpg",
+      "sha256": "f612d8fa0d2445b34692873dcffaced53903720f554175584ecd1b2b15b1ab46"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/113.jpg",
+      "sha256": "b0b12d21163b225d6b89a91d933cf57c78881d35bbdd183f712050ef2081dbb2"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/107.jpg",
+      "sha256": "c87c4e7a88b71df7751da77b90060fc7d9d01a47b60272c2407a0215f615e3dc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/098.jpg",
+      "sha256": "b83d3dfa87f0a22fdf85b30744ea09e1cfddccd29d014b9123d0820331fdedb9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/067.jpg",
+      "sha256": "fbcf003bac2060707b320b48761fb8d0ba026f734508670228bfbf27367095d6"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/073.jpg",
+      "sha256": "f975afe2b6483055572c36b246febad557473a3fe48797e6716be1f030125b5b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/072.jpg",
+      "sha256": "53f35840c99bfd2d6a8ea9a6ad2355921875cc2b7821b470cf8a28bf36cc6569"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/066.jpg",
+      "sha256": "64cbe067961468382d74f74cf4f991ae97c8427a140462c67d7937e8dc9da1bc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/099.jpg",
+      "sha256": "705ce66e4e7d4ccc4a5cbbaf3e4138121b2f669b4d810e8633e940e4c8ab936e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/106.jpg",
+      "sha256": "552f7d97bd925eb715378d184b89b1dda5468bf5c9b21d037dd8e561bd5061cc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/112.jpg",
+      "sha256": "cfe54baa53620e92443464b89fbf39ba76dabbb623596574d34ab7f132d784a9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/104.jpg",
+      "sha256": "b1476432031539d2174e0560bbfe280fc4a8c00e47bccbc854667338d332273b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/110.jpg",
+      "sha256": "5d574c642eb875e81388de806c5284f20e0b09621f945d1e27eb4d00af5bba8f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/138.jpg",
+      "sha256": "0e96ff0fae88057abc9937064a22be6908e07cb40375fe2548ff6d28776203d6"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/070.jpg",
+      "sha256": "f92cf23a1d1f15de71795204c6e27f831e16c9e123e5a276e620101ca410691d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/064.jpg",
+      "sha256": "01ea0242f6fe8779e75031c9b4c49ebee90ae3073b00582b28079bc836648e3d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/058.jpg",
+      "sha256": "0a4d9bac9a7edff1b01a28bae98bdea15d703f3e4530fd741acc7c585058683e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/059.jpg",
+      "sha256": "48975c542b6e4e61e6c7f6982781a547324489aaa1111ab7857b317675ef6f2f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/065.jpg",
+      "sha256": "86382751f39dab0fc4f65a52ef73e555aaf53ee3a38fc3df6bb99f0792d492db"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/071.jpg",
+      "sha256": "196e2c6d54831a44b0f1f10ae24d29865f2499c758e93a99e31f9ced775f141f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/139.jpg",
+      "sha256": "aa39d522b87876b66b917b1b709801a93dc42bcbf8ffb83e26f9cb7dd3bddafe"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/111.jpg",
+      "sha256": "08332166e1e9d8ed307cf2a85f5ef3ee573c484cf42d4d78e1c683d1bbf32f30"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/105.jpg",
+      "sha256": "31ccf69b9fb20fa12672b0a81857467b43da87b0ebd715612dd84d3a49bfbbe2"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/108.jpg",
+      "sha256": "87bcc3cf8eadebbe208c6a3df3505247c2903f6770e722ec3ed1cb3f14fd0acf"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/120.jpg",
+      "sha256": "59e003a0506a29532cd9f769ab7dc1aaf2e3f36da5462697e3a1f5031e236651"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/134.jpg",
+      "sha256": "63d00ca1b70940ea670b42cfb59d242df1256b5a895e714b06106af1a256f1de"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/097.jpg",
+      "sha256": "8c4f0afb2834413b5b9e74af7fde2cf29555ea86404d482fa4a8fe22448d9c34"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/083.jpg",
+      "sha256": "49dc23dac2c097b97d769d275990c3e79faea2213b0b3a3d5edfe1ab8627b8af"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/068.jpg",
+      "sha256": "9ce936b2d1a0b2329fec4d3a01ef380b0c4efc3b42444a55e7c580bbb4c0a5ea"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/054.jpg",
+      "sha256": "23fd3e41d5031282a154f0a824274514004c7cd82200226d58d75b12ac8e87a3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/040.jpg",
+      "sha256": "7c754738ea6d3552bd8a66d6320f48832ed11e1e63810597036814d42faa821f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/041.jpg",
+      "sha256": "652e97a9e52e6843b59ec116367aba2bf05a06e3b1d594e0db2dfc189549324c"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/055.jpg",
+      "sha256": "240c369bd5e0b443c71a752d27e7ed989bb720989e7133a4ae4779228dce4dd7"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/069.jpg",
+      "sha256": "fe490d791add845d4d1b725261ff9c2741c5af1b9c04957648d31c2186598b53"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/082.jpg",
+      "sha256": "5e87fb1aad94d459389428cd21db8112dfa4571326e1670d0b6ba92ed913ad39"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/096.jpg",
+      "sha256": "d44b7a67e8a0a99fc1afc715f5b736a77dff1ea784c36aa1b24c94d10f894aaa"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/135.jpg",
+      "sha256": "eb1b75920fc572b360dd9d64308b894c353c7cbfff8cd783f3c32f5d042a093d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/121.jpg",
+      "sha256": "27e534871fc6715523fe1ebc201f3d9fb7cc444c7cbcd468bbbcff59777cac2e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/109.jpg",
+      "sha256": "6321a19d5d18e94e1d0302bcf9a6d3da220cd78d597bf7495b7394709334cce9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/137.jpg",
+      "sha256": "3f4313ea43659b64471151a081bda2abb4312ac4bb4e502dc17f8e23cb00418a"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/123.jpg",
+      "sha256": "b73f20723454b8ad1d66528965ad9ffaca8e5119eff3e774cf9ded85b4678b13"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/080.jpg",
+      "sha256": "840b397df2ffabc25770a89e699f3dc47ab168a39c72b66840bfc06c244cee9d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/094.jpg",
+      "sha256": "9fe8fcc49c601ffdb78e6071c380a13b64708b563dac156b3a7ba27ebed985b5"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/043.jpg",
+      "sha256": "4479e14372eb9ef7e182f2d190de6297eb3d0cc40ade65d7ad811c636facaabb"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/057.jpg",
+      "sha256": "d15d87052fcec3087400cc2235b763de84a121df5b28163b9541f97e4e384ed5"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/056.jpg",
+      "sha256": "36fe01d8cda734fba7bf3c4d7df403e8ce5cf53217b3d7d4555c28979485cb55"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/042.jpg",
+      "sha256": "99a827be8d9d438df2d1fc9de1f82ab558c9340ad6e395278116bbfcb15a0a10"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/095.jpg",
+      "sha256": "362af3162b1fb3e6f5f13cc2ec7ea9e8f5e8c5cd487eec0f948a71514285c4fa"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/081.jpg",
+      "sha256": "abe9624e9848bdede7178bdf51cffe0acd0ff0474d26f9f89e5959fb228e26d4"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/122.jpg",
+      "sha256": "9182ef9f03916b56c90ef581c3ff58feebc9314a94d3dcd73e94e2a453af34ed"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/136.jpg",
+      "sha256": "0099cb8360a924d52350f5aa250096a9282f190b7bb63c83005b770eec3a74ba"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/132.jpg",
+      "sha256": "e446a78da86c953dc1d38b0e9a8acef66f5197e85b1075c48482d08177ee8fdc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/126.jpg",
+      "sha256": "9e44577e325852dcdb6c3a77d7cc90e3588f418071411f29a8e41d7abf363ecc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/085.jpg",
+      "sha256": "09b39e8b32d9b03c0bb1330b0b1d0e3a80c19f063a65ed3e98b9b95f9de7db5f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/091.jpg",
+      "sha256": "a6d1fb3800b7699cd9fe7c182119976b882cd4649880c0c6d20525464f58b122"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/046.jpg",
+      "sha256": "6773d245f2dc3dcdc7e021c407f6a9cc8aae1ed1b5a649000f464c1cdb34893e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/052.jpg",
+      "sha256": "497a3ea393b86362e9c324c90c43a451b7be04a3faaee4d2c792840ec4e3a442"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/053.jpg",
+      "sha256": "7d9a45b6d29bebd551270d955be56469d886f45abf92e43ff4da927006a4ff0d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/047.jpg",
+      "sha256": "08ab1b25ddb20e4d4322fe5a603aa9161c47bf1af78a20a7709dee87835a12e3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/090.jpg",
+      "sha256": "6b55838823adc97a484fd33f4a1cd0a0e22c99cbbe831f011f98314186a57aa4"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/084.jpg",
+      "sha256": "3b8b529b0303ddd1474512180c8d16033adfed80d9bfd5f1d3521a047c30c816"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/127.jpg",
+      "sha256": "fca72680661728f7bf1880b1494a8be70e1350a96d49c303abe5d649891b67e5"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/133.jpg",
+      "sha256": "7fd607634b7777459d2aa10cf1557577d0560fc8ae858dc473db74ec7d47142c"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/125.jpg",
+      "sha256": "221ca265babb46c0bfe70cf3373ba2200686f77deccf5b7098bd8f189e603f7a"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/131.jpg",
+      "sha256": "8e574e2e449b06e0b8dfe2f552c9613522bf3c0dc9978e98b9dcc5ee9c2ee0fb"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/119.jpg",
+      "sha256": "194b2eb8022bc4ce00e7631a294978a1121cc98a09b8287279f5ec2de4cfcb19"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/092.jpg",
+      "sha256": "f0920e08e3c5ce52a5965200885d6ae7d0776cb01b36e2af730942efe71de4b3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/086.jpg",
+      "sha256": "9cd517afc7570aebcd289515f3e2cda5209259bf5acd4abdb380a6c4d9eb60b0"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/051.jpg",
+      "sha256": "61aa19c5613e3bd46144126276b014cc882eda52e4e1301a2e834a3c26e31178"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/045.jpg",
+      "sha256": "144058ea7c6e87b01442a32de204042fd9261eacacac742fdbca7f90202b8fd9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/079.jpg",
+      "sha256": "478664831ed22442a423ce2d456e741d278a056e65b91dfde2443ce0ed7ae664"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/078.jpg",
+      "sha256": "45947b03c606865fc715608fbe76914249e59dd88765bf58c8bb32f8375639b1"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/044.jpg",
+      "sha256": "3751486c2318233dfb78796659cfcf79b73651c1e33e00f82cab95a4537a80e7"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/050.jpg",
+      "sha256": "1698e9e1af6526e1c69bc034f5d2bbf5696f408de59886b9baea40c1bdb0c631"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/087.jpg",
+      "sha256": "23228d5ceedcfd2d2eb3c51f509d4fff38dd6a9e0e07785e16efa38019641cb3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/093.jpg",
+      "sha256": "14b0274e3c368750cee4aa178d2b28f1ae2bba4a98275104730067bb04bb4e34"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/118.jpg",
+      "sha256": "8f0b6af5c23d17645a4c25bbea1cc1bec875794dfe228602b38c372b4671cf19"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/130.jpg",
+      "sha256": "35f43891279e82713e96920122f7903ea4ebbee07c71a0173fd772225b797007"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/124.jpg",
+      "sha256": "582c6ae30b43dbcf51fead471755a6dbc757c9cdde695ec4b5df1d155b5f867e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/143.jpg",
+      "sha256": "b673ecc08a8ebb2bacb784885033500608caec75cbc4c6e3632f2de1e89b7b5b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/037.jpg",
+      "sha256": "23f62cc24ddbc04d60a4ef884aa3073ac9e380b3fc1563d89a51557b6a8504e2"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/023.jpg",
+      "sha256": "b5aedbda2405b30c7b13e2d19da4f89cfdc930a4e4485b11f13fea54a2185e52"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/022.jpg",
+      "sha256": "e8438e27789f69fad5764ea755ee4b49c29a4984097134c03c98106a22c02a7f"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/036.jpg",
+      "sha256": "209908209a2e906532255880d0c2eff4f56a194561353b6b4a78f025309ab266"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/142.jpg",
+      "sha256": "6f76947ffc64289c1b6f29d4a4f3fb0625c70d0a4d617115c91c7ebddf490dd6"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/140.jpg",
+      "sha256": "18a18c20ae2c902be2b70c3b290ce3e076ea28ff0f8b7053ff1ae96df05daab7"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/008.jpg",
+      "sha256": "8f72e91686891f2d4bce58dd1fbb8ae5060799d42da7db3808487ae97ed5db95"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/020.jpg",
+      "sha256": "ba9a516786a89a41aa4f22c418098ac9639c7b6fe17035246bff0259225f2cb8"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/034.jpg",
+      "sha256": "5424b49b37a1c57344a2b9702648931fa5afddc5dd3eefb27f04ac54c9cc238d"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/035.jpg",
+      "sha256": "87db0d9441d17416c4a115c1a6bab246c0dd1bebf2669fed566266f0d197a3ef"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/021.jpg",
+      "sha256": "f083b24e291c6a0a186d007fc79a7cb9bb3669d275aac9a1618e7f154cc30b7e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/009.jpg",
+      "sha256": "620b182ecd978305a83d5920db2960c6cc231e6757e58e824a59f1b773147597"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/141.jpg",
+      "sha256": "b0b7e63ad51b8176b27b697a3d7fde014895a78d12b780e4d689fb6136228fa9"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/151.jpg",
+      "sha256": "50ae4621635863208d20872d0d483f95d18929b31624624cae0857af56cf3ce6"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/145.jpg",
+      "sha256": "3284d0b1fda9ca90a269da05be83d98fcb4b87ce8779c2a9241dbbf2640963ec"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/025.jpg",
+      "sha256": "d1f5ff368730be4fb82c9349a7b10b0b3c6e821a9d43f3e3457d942ace1ba922"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/031.jpg",
+      "sha256": "d4446cf6e10cb33f7b9db22f825de3413239cd3cfdc1e3646e218e14f81e73c3"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/019.jpg",
+      "sha256": "1de14184acc681bff0ef8e779273c7a59e5af21239df6fe3c1e4b5ae86e3e38b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/018.jpg",
+      "sha256": "b9e236aa270e5647ebf877c9fb7e3c9e962276ea1c668fc60b46767edc9dba18"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/030.jpg",
+      "sha256": "bb56e2aebade54feffe534f080d155392bb223659b50588707a1a5d037dbe2bc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/024.jpg",
+      "sha256": "68e2c1fbdd6bb86932796d44669aa28a2bd447249aafdfc8b4f378676823d799"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/144.jpg",
+      "sha256": "659fc65517f3c6e1b1903d710109f2bb6bac480d99b95278a64aeb0915f4f7de"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/150.jpg",
+      "sha256": "a195c3525f0e313d48af1caa2db1d4b3d99ab32d429faa68e4d4f37d02c9a99c"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/146.jpg",
+      "sha256": "ccac5e0850afedaeb3e1d842874e746086372168e55e8b222eef04416847ab0b"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/152.jpg",
+      "sha256": "e85de8a02db3b6eaf8eee6142e07327bd59a541f3e854ec34f1e0b1f52202cfc"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/032.jpg",
+      "sha256": "47893ce9a1e7a5a20d8baf2dd79c4cffd16eb8c0ecd1d24d676664da423e5b41"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/026.jpg",
+      "sha256": "2bd743341d12ae56deccec1d373bcdf0aca153c7fe685b2652c275870e025980"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/027.jpg",
+      "sha256": "b8f9804c95ba5baef1d345d659e09effbe6cfa39e096ae83326c7f2c9a73a47e"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/033.jpg",
+      "sha256": "46846dfd9b7a2e64b6f7f94459372cc88b4af626e037f1a88969eaeda73b9b06"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/153.jpg",
+      "sha256": "3ec39e4d753d31327e96ddf42dcf57f7b1beffb404e25b3757724e4c526d17af"
+    },
+    {
+      "path": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/147.jpg",
+      "sha256": "ed7cfc6740d3c27f7fd1be3aaf91af982bc23a6118710521f9c8727c602d343a"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/016.jpg",
+      "sha256": "c33d1127a76f590455a87b0a8080cce43d695bda9ae147691458e53abc59f6e4"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/002.jpg",
+      "sha256": "4a8beb788da035cb89eb496af69c4253b3fdaf4b0e5fa977520662bc9274ebbf"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/003.jpg",
+      "sha256": "d68f198204287424d9f33a2c42429a58456453c32d697332840ecef63810f559"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/017.jpg",
+      "sha256": "69aa931e906c482ff258111fa56a34c4ee6430bddf64dfc2aa24033f1803bce5"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/029.jpg",
+      "sha256": "90705b96afccc12810ced2adc3209b90823a11eeecbf31d77a2fbf22e3d2ade1"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/001.jpg",
+      "sha256": "016bbf9911cd413969c55b9d4ee67ced8cf91211c132169d3dc0391a121f72f7"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/015.jpg",
+      "sha256": "fc8fdc7f2cc36b80e5aa4885aa1a56b1f1a184bdba87cff1f2c41fba2523f7c8"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/014.jpg",
+      "sha256": "24d106f2bccd112eb6030749baf8af4ad967b842d5364c78f86dd4de24676ff5"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/028.jpg",
+      "sha256": "ef2c60ec501733e2340b45d1ea7f15e30fc1538b2f40b178bafb9e4124dd82c6"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/004.jpg",
+      "sha256": "b9034ad256f6890e55f416cfa205b2a49522cb9c4f0b546a7add2847e7d08385"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/010.jpg",
+      "sha256": "25e62c47a2581c394c125de7b072b270f789860143efd84412d18e7655e3562c"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/038.jpg",
+      "sha256": "3f9f3c65a119ba1f7ff2ef003041427f914ca193a9faede14e5ed5e9dfea58cb"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/039.jpg",
+      "sha256": "51004add3f28c3854bcb313e702a134553eeac617a9cf41e0bd9cc0d3123f6a4"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/011.jpg",
+      "sha256": "3367ebc5b437d2e20aec53c0ab1ab7b2aeefe8a5199aa8fbfe9c3f041dd816fb"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/005.jpg",
+      "sha256": "433545e1599f570b7dc4c81e3b447730950fb6323e0d03db36d3045591aad4ec"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/013.jpg",
+      "sha256": "843d2e2dcdd604347923d694a14cf79648e89154963da29c1dcf1a293b133c3f"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/007.jpg",
+      "sha256": "8ea6b6b7c646b1448d4c8398cdd4419408155f171cc3e409a34de3c5308d4d19"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/006.jpg",
+      "sha256": "7be225bb4ffacb16a144021dacf56625debbb37a14dbdb310fb28d3a1850da53"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/012.jpg",
+      "sha256": "a1fec00f8c41993aff2c25999c47a7c384938fec31df6cd29aa1db29545154d8"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/037.jpg",
+      "sha256": "187c71be52be861c0e6b8c43c7122d18cb623b784311f709ab3c029a7375e4c0"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/023.jpg",
+      "sha256": "564005f7897826990eb44211b1bdefa61e8cc88ee1aa64f48b0a84d11c985bf5"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/022.jpg",
+      "sha256": "b23a845cb3b7ffb5127994fc9e542a0d9684046517c12e3cd6cbca72d15ee774"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/036.jpg",
+      "sha256": "cd3f2b1a210bb65b8e5289d762e9413c38ba7b19f2437011b51bdade29884d22"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/008.jpg",
+      "sha256": "239a1ddf9eda540f8726cad21abe8faae23ba33be357fcc93fc592ae409a5571"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/020.jpg",
+      "sha256": "8e900c0ee92abd704cf88ca5132d31846a4293b88a7038c4f7dc612b46c441bf"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/034.jpg",
+      "sha256": "d9e23eea99b67b7e139f0ff2af454349f18c7376e05a3d352d6db39f3eb825a0"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/035.jpg",
+      "sha256": "12a8e8dd6ef0f039b9b0a388326ea037842de8a700eb592aa9f0db5eefff1b0b"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/021.jpg",
+      "sha256": "909cf1368ce09bfaf97e4d7f0e4f4a36ec1bbec9f68e11ac52bcbfb69f581406"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/009.jpg",
+      "sha256": "88d71516e2e8c475e07493384732efb426ad675d2bf844db4a9339e503a06881"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/025.jpg",
+      "sha256": "7b611b42a2868995d74a9cd7cdeff48920b357c7b68ecfb3c9b8a15444092194"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/031.jpg",
+      "sha256": "6496f7336d5a1d89940858a09256f1ba31e31f49f0b1790834a5fd525f82dfad"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/019.jpg",
+      "sha256": "3c5b033f3f15759f4935f91a2b2723494179c77d7be25ca83c73f4092f9d1891"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/018.jpg",
+      "sha256": "a7b94e69d8d4975549258780ed5d43abb4a5631278174a9fe683bbc81435de64"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/030.jpg",
+      "sha256": "aa7115951e97c1770e0fcf874ad66b38f8c64730b6a301c8dcac22d119173325"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/024.jpg",
+      "sha256": "6f439d2be8c58e3c679503224025e2bc4a4b9f0367fa918e24cf0dceb39059e3"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/032.jpg",
+      "sha256": "3dd37e89ac87c08770bda26d663e4f9da934f2e94de52787e28dec91f89bfe1e"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/026.jpg",
+      "sha256": "51eaa93a4e792f43e23d3438a18d3aaf0235c796d698dc7e6b16b8889251ea7e"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/027.jpg",
+      "sha256": "bc6c95f57b2ddcdcbc40baca6d3b159393fcbcd2ad87b13a05a9d7f8761c702a"
+    },
+    {
+      "path": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/033.jpg",
+      "sha256": "f27082975fe798ce3b89fc016a05a76dd2703dedc2280c54fd78daa7a56d5060"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-2-scroll/01.jpg",
+      "sha256": "cbe267cd4d81fef57ec0c28bf94449f7c8901d6ffcb8bcc8bbcb4dc9d9bd86a2"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-2-scroll/03.jpg",
+      "sha256": "f7a02ffc90e3f0d76b0b34e647193b7702b53b9ced7da1d94a2f921b7e701060"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-2-scroll/02.jpg",
+      "sha256": "3a202328563731e169eb7b0f2933683c9c9d4019548e327c945da9d6254fb954"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-2-scroll/04.jpg",
+      "sha256": "2a26ffd787a4501d6512f487b7d049ea8e338c877f2e715802c0a36ca8870e58"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-pnr-in-detail-scroll/01.jpg",
+      "sha256": "7258e2d71b74dc5f69a02405a8b32ccb45573ba4d40cfb57c2be6da404a08e06"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-pnr-in-detail-scroll/03.jpg",
+      "sha256": "f4d91ff238a2d5f6a528dd37750c84adbbc7179e2fc69cba20bc457b18ac3c1c"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-pnr-in-detail-scroll/02.jpg",
+      "sha256": "6646bcd3c9210cb1b0d1704f0255d5d1c677eb6121e3d44e8b07dcdd86760ca7"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-user-personas-scroll/01.jpg",
+      "sha256": "cda8a8a06a33f9c36c85c314c6b989d3e928a0c88d46b12a5685ab1156a0239f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-user-personas-scroll/03.jpg",
+      "sha256": "0f242b10c0ef2a54b87335550c4ef37007a41d012e7142f63a132a1714738494"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-user-personas-scroll/02.jpg",
+      "sha256": "4bdab3bc5e8ab5f7653dcd447a8088221adeec37e70be94a4528cd422286a57c"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4-scroll/01.jpg",
+      "sha256": "f0423f5f2d10f40f2ffca46f00b13c79aa560df337f2700eb6b6589bd1cc9840"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4-scroll/03.jpg",
+      "sha256": "898c7734411b41039290203d121be7cc816a8d9403eb8716afca23fba3324718"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4-scroll/02.jpg",
+      "sha256": "811ebb94c6cac218ae55b0e28d8ff19002cf76b7cf04ca2b84dcfb36870b742f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4-scroll/05.jpg",
+      "sha256": "dca4b1b2a7d5f5c897fd3d8e6bba356c8b2ff73e8edcdc9ed880c9cd3f586365"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-4-scroll/04.jpg",
+      "sha256": "8b23c9cb493d3f068c4817caf2be4bb52e95181a8e4c06b89694607daded5bf3"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/14.jpg",
+      "sha256": "633ddf0c4c8966bd5b045f195eeda5d88af68def537567f04d9b136006bbd622"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/01.jpg",
+      "sha256": "b2c9d5bf929a1121e8fffed56ab2b2046a666fdc94cf2ef42ee0d60dfb796055"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/03.jpg",
+      "sha256": "49deb9cfb270fae3b2fd61be5c5fb986c304c0b223d1e6fce7041b0bdffaff56"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/02.jpg",
+      "sha256": "2ca95839c45d7eb77b20529e5d0eeaf60c50a01c629ee67966b305bccc2afa87"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/12.jpg",
+      "sha256": "68b7e719f5f9f864f5309569b581264205554678d7604822ef0c0ba5df150e02"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/06.jpg",
+      "sha256": "78dd696566f48d5cdb3dd8154a27596e5d1c8bf6405f2000f55caa3cb949be25"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/07.jpg",
+      "sha256": "96086303a82220b441312176b17d280c5c08ca48e940bdbb1a82652d6f7c8d94"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/13.jpg",
+      "sha256": "545999a34cee4c247296143ad4a58476568ee6b38f32989d2da6bfca9e8f42be"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/05.jpg",
+      "sha256": "09cf84f5cfcbbf4d8b74f3aa8c9a769195ac54fc4cb890076e744a678aa3717d"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/11.jpg",
+      "sha256": "2f488c0acf7c1fb1112ae11c6107bbf1e3827135ee2eafb7668f2fc63d765303"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/10.jpg",
+      "sha256": "f50d8211be66a630e6d252ff3f9af9ed5ba5a2038dd23cfd0418bc19c801add9"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/04.jpg",
+      "sha256": "16928160acf8b82be3b3a466b14581ce38515a782806971c81b333e5ae38628b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/09.jpg",
+      "sha256": "7247522b4f2133150e11285892c3a1633eac987c8f506ef1208dba96e52580a8"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/km-session-1-scroll/08.jpg",
+      "sha256": "82f7a97b03116783b12db7c3024d37baa84d168703a502a6a833e71b1c624763"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-8-scroll/01.jpg",
+      "sha256": "c22b0d8a759e80774005b5a38a318fe4f27b98b80d7a0515865febd0570f7c4a"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-8-scroll/03.jpg",
+      "sha256": "400b762105e8ec32b9bbf16aa40a3ec6124adfb267d2adeafffa9e65d47a6b3b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-8-scroll/02.jpg",
+      "sha256": "1a7e1879abb6965993e25111235fadcfc48e2bfd5feae5fa19056dccc52eba98"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-8-scroll/04.jpg",
+      "sha256": "23994e69e1ba6b969397d195f8f82ab2161ec50faac630b07921527fff260d7b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose-scroll/01.jpg",
+      "sha256": "97bb821470c8de2b70fff52e74449c3cb23b6ceb6d42d5857d5de4e15eaf41d3"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose-scroll/03.jpg",
+      "sha256": "dc7b27995ab8000a51df1077f9a34689179a85dbf2c70830ae4678f8d910c8d4"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose-scroll/02.jpg",
+      "sha256": "2871733fa18faf2d9c54213f88dc4e4b0b28d41d2d24bf3095007aa06e5b0a3b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose-scroll/05.jpg",
+      "sha256": "6dbd7fb63d94ee48901d9ef4ce0c37ea06b9158f5bbe62f3cba7bb50cf8bfa05"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-purpose-scroll/04.jpg",
+      "sha256": "8d4c63234303adba7d04549fa5f1188fb57bef32f4e43d46b7b1f9df8b137806"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-questions-scroll/01.jpg",
+      "sha256": "152b306688028c53e96e9dd2977345aaa394791dcc68432d69c160ed8e48dd0e"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-6-scroll/01.jpg",
+      "sha256": "2d019c8cf5ce238732c72aaf3ef1da63937bf12209274c036942d13ad5a307a7"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-6-scroll/03.jpg",
+      "sha256": "d19604a302c2b3a0e155010531d55333278c030975df57c417222646c9a2075a"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-6-scroll/02.jpg",
+      "sha256": "44fd856369a282f4c1f833e4d5638b575d6931bd5c44244aed1ed4e55acb2394"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-6-scroll/04.jpg",
+      "sha256": "8f3a4e5113abeb9cf548cbbc6f561ccd05800c5077089f616fc96b6be1e575f5"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/01.jpg",
+      "sha256": "0804c41ed4c50d3866855e83286f890bb7716b2a37c6f180bfc8a3a176785c48"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/03.jpg",
+      "sha256": "bb60128b7e1bef5cee65f094516934613f7a6d131d251f2f91c56b8106369122"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/02.jpg",
+      "sha256": "74bd9bf7a96b821eb9cf3211319a8b1b108dcc7dfe4f9905858a879549d2a968"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/06.jpg",
+      "sha256": "0c4839da9ba0ec2d04c1e8373ccf14dd1143ff9da030637b872336dc249eaf75"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/05.jpg",
+      "sha256": "eed81147df72f7f51c6f630bb6d7fdf5be6e08a03524c87eb20cca98f66b4904"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-acronyms-scroll/04.jpg",
+      "sha256": "7a390b85837e6a4a0d1fd6d2a9dcbe1339b07bd578e3cb5990f277def8be776f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-e-ticket-in-detail-scroll/01.jpg",
+      "sha256": "1a14b3e964aeac28603fc8630d01d5c55d9d0f67784c37defe6c530c26a07f5f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-e-ticket-in-detail-scroll/03.jpg",
+      "sha256": "4c72e1d38dcaf76b571df8bb713c19c9125a273cc48aaffd28bf958ea8b3d445"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-e-ticket-in-detail-scroll/02.jpg",
+      "sha256": "5cb98f68a08dd17378a651a6640eb167a71ea7b30b2254b964e57f8b9157fcd3"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-e-ticket-in-detail-scroll/04.jpg",
+      "sha256": "42db990e6a10e5d987860e44ff33d669c126582101c00be51d0e96b843523c94"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3-scroll/01.jpg",
+      "sha256": "b6e77f4ebccd8b10bd98cefbed8a0a534c08bbc3f0833921804436057d62e636"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3-scroll/03.jpg",
+      "sha256": "b8e544a5220f1eade75cfbaf020ddf2b933bfed986ed09adbe68c4c4ce007057"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3-scroll/02.jpg",
+      "sha256": "653426b92e15429be0f0eb6167da7db363b0fa99432c60cd3bf383619eecb986"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3-scroll/05.jpg",
+      "sha256": "bd821c7b57e305e64ce7987586fdab5745b0d4225e19966c31b3765f59f7cf5f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-3-scroll/04.jpg",
+      "sha256": "501ee9fc372a51fc8f79273af34af4f50c091feb0b58ab602a8efe4c7bc48a03"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/01.jpg",
+      "sha256": "f1973f8c1857398cc41121fc61dec9f8858676a88bcad3488954e9d2bc9ee2e2"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/03.jpg",
+      "sha256": "35bf6b5bcc03b0503670f6c577e3ba395ee0d9cd38d2dd887a124f2e915b344b"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/02.jpg",
+      "sha256": "8bdf9e1fb3f71d126f6957ce7ac21557fa491c5a108cb73d7d430dd5f9f9175e"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/06.jpg",
+      "sha256": "f7ea2676faa23c4a449e153b30983d4a8d908e8c79f26ac1a899946b60e1d179"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/05.jpg",
+      "sha256": "978904330637f9dda0578896db7640455904cedac9b972689bf1c68332d0108a"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/airline-ops-lab-overview-scroll/04.jpg",
+      "sha256": "a69c576250fe2e7243bd7a9114d490e3ca0607888c547c539a56b87a9b026ed7"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-5-scroll/01.jpg",
+      "sha256": "510692ee6e43139da39a5891af5dcd1e7b2e7e9e33f7af2481adb1dcf7dc3573"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-5-scroll/03.jpg",
+      "sha256": "9b8a816e2ce7760b83ad79d26c0c2e2238ccaa1f1dd1e7dfee6a55a0a0e0f4ba"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-5-scroll/02.jpg",
+      "sha256": "b8ff194299b260e56c173bdf260a93ec7a36083ad9f171cc9462767625c699ae"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-5-scroll/04.jpg",
+      "sha256": "95c3a69ff84c804a0cffe0f1fdc9a9750250ef51669f558e78699082713ecf5e"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7-scroll/01.jpg",
+      "sha256": "5263f5a24d31d1266b4f499ff7eb91637014f3e0c76b27b157cbb05ac83a9b35"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7-scroll/03.jpg",
+      "sha256": "4047994dbe13737b48b740dd048b82e5b6bc04e3e1b7d5dbe5cd53f8991cf6bb"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7-scroll/02.jpg",
+      "sha256": "9a5a0e7a4d5cd18dd2b622d8d056676517dc33a650932db7230c3049a74b2ef1"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7-scroll/05.jpg",
+      "sha256": "548ad47e43f5e827c7e221f4abd2d04379f780aab5fe926f7ce6e59720babf0f"
+    },
+    {
+      "path": "context/source-captures/notebook-2026-10-04/domain-km-session-7-scroll/04.jpg",
+      "sha256": "869971ec981aab54b63afb3e7248ae989b7ddf16699f8db4db5c2e1b2bce6598"
+    }
+  ],
+  "githubChanges": "None. Local project only."
+}

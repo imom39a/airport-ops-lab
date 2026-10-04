@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 16",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n Efficient Bag Drop System \n\n\nDeployment of a slimline bag drop for expedited and streamlined baggage handling. \n\n\nIntroduction of new APIs to facilitate self-service bag drop for improved passenger experience. \n\n \n\nAirline Ops Lab Architecture \n\n​\n \n\n \n\nOverall Big Picture of Architecture Flow \n\n\nUsers/agents interact with the Airline Ops Lab Launcher through Workstations, PDAs, and Scanners.  \n\n\nThe Airline Ops Lab Launcher facilitates communication with all five Java Virtual Machines (JVMs), including the User Interface (UI), Backend (BFF) Web Services, and Background Services. \n\n\nThe Airline Ops Lab Launcher initiates the execution of JavaScript, which in turn loads data from Tibco AMS, Airline Ops Lab UI, and Airline Ops Lab API. Additionally, the Airline Ops Lab launcher invokes web services. These web services are used by the Extreme Scale Cache layer, encompassing UI, Data, and Processing Grids. \n\n\nFurthermore, the web services/APIs transmit updates to the Service Oriented Architecture (SOA), which, in turn, updates simulated reservation system.  \n\n\nAll five JVMs perform read operations from the Cache layers. \n\n\nFor instance, during passenger check-in, the system examines available data in the Data Grid and retrieves additional data through the Processing Grid if necessary.  \n\n​​16​ \n\n \n\n16",
+  "unloaded": []
+}

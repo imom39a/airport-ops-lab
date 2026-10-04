@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 7",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n it is not a user-friendly application, and a lot of commands need to be written to perform basic     operations like check-in or view a PNR. \n\n \n\nPurpose of Airline Ops Lab Next Generation: \n\n\nAirline Ops Lab Next Gen is an interactive web-based interface that eliminates needs to learn- \n\ncomplex legacy command format for Airline Ops Lab Legacy.  \n\n\nAirline Ops Lab Next gen is built on Angular with backend services written using REST, targeted to be deployed on AWS.   \n\n\nIt is a 24*7 active application with zero downtime.  \n\n\nExample Airline passenger queries that are not addressed by self-service portals like FlyExample Airline and require Example Airline agent intervention are handled by Airline Ops Lab such as Group travel, Special needs etc.  \n\n\nAirline Ops Lab has a partner airline Virgin Atlantic and shares the same underlying code with few configuration differences. \n\n \n\nAirline Ops Lab sub applications: \n\nAirline Ops Lab is divided into 4 sub applications  \n-  \n\n\nLobby  \n\n\nGate  \n\n\nCurb  \n\n\nBag drop  \n\n \n\nDetailed View of Applications : \n\nLobby (also Agent Assisted Counter)  \n\n\nIt is a fully agent assistant application.  \n\n\nWith a flight ticket handy and a customer standing in front, they can get anything they want from the Airline Ops Lab Lobby. It caters to passengers with a wide range of business functions, such as check-in, any itinerary changes, special needs, bag check-in, and any inconveniences. It also helps with miscellaneous functions like flight shopping.  \n\n\nIt is integrated into hardware like boarding pass scanners, bag weighing machines and so on at the airport.  \n\n\nCore features of Lobby are Search and Retrieve PNR, Check-in, Manage bags and Itinerary, Travel documents verification while travelling, UNMR (Unaccompanied minor) and Infant processing, Seat upgradation, any SSR i.e. special needs processing, Ticket reissue, any paid upgrades been offered to passenger. \n\n\nMiscellaneous features of Lobby are Ticket Shopping, loyalty program handling. \n\n\nAirline Ops Lab Lobby is commonly referred to as PNR view.  \n\n \n\n  Gate (also Departure System)  \n\n​​7​ \n\n \n\n7",
+  "unloaded": []
+}

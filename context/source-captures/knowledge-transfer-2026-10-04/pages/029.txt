@@ -1,0 +1,79 @@
+​
+​
+​
+ 
+
+
+Airline Ops LabConfigurationService.java has APIs to fetch static data from config DB – UI data store during boot up of Airline Ops Lab application. 
+
+Airline Ops Lab UI: 
+
+
+Airline Ops Lab UI is the user interface module built on Angular 13. Airline Ops Lab UI can receive event data through Light streamer WebSocket. 
+
+
+Lobby or PNR view related code are present under customer folder. 
+
+
+Gate or Flight view related codes are present under Flight folder. 
+
+Git Repository: 
+
+a.
+Airline Ops Lab-UI:  
+
+
+https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI-NEXT  
+
+b.
+Airline Ops Lab-WORKSPACE: 
+
+
+ https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops Lab-workspace 
+
+c.
+Curb Application: 
+
+
+https://api.airline-ops-lab.invalid/Airline Ops Lab/Airline Ops LabUI 
+
+ 
+
+ 
+
+ 
+
+ 
+
+CODE WALKTHROUGH FOR EXTREME SCALE SERVERS 
+
+Introduction: 
+
+
+This document explains the code flow for the events communication and caching mechanism of Airline Ops Lab. 
+
+ 
+
+Caching: 
+
+
+Airline Ops Lab application utilizes the caching technology from IBM WebSphere extreme Scale, to retrieve different data for the various operations. This in-memory caching helps Airline Ops Lab to improve the data retrieval and storage performance. 
+
+
+If we compare this to any RDBMS, a Data Grid is equivalent to a Database, and a Map in the Grid is equivalent to a Table. 
+
+
+These Grids work in a similar way to those in memory cache technology such as     Redis. 
+
+  
+The Data grid query tool can be accessed through the below URL.  
+
+https://api.airline-ops-lab.invalid/Airline Ops LabGridQueryTool/ 
+
+ 
+
+​​29​ 
+
+ 
+
+29

@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 15",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\nCloud Compatibility \n\n\nAPIs are designed to be cloud ready, allowing for seamless deployment through pipelines, ensuring scalability and accessibility. \n\n \n\nNOTABLE FUNCTION CHANGES: \n\nDLTerm Flight Management Enhancements: \n\n Token Generation Enhancement \n\n\nA primary token is now generated for each flight managed using DLTerm. \n\n\nBackend service updates have been implemented to enhance the process of generating primary tokens.  \n\n Token Integration \n\n\nThe primary token is associated with both the flight and the corresponding DLTerm for comprehensive tracking. \n\n Improved Travel Document Performance \n\n\n Substantial enhancements have been made to optimize the performance of travel documents. \n\n Streamlined Document Processing \n\n\nPreviously, each Passenger Name Record (PNR) necessitated individual document processing. \n\n\nThe new system processes all documents for each PNR concurrently, improving efficiency. \n\n Auto Flight Closeout Automation \n\n\nAuto Flight Closeout has transitioned from manual agent intervention to an automated process post departure. \n\n\nIf an agent cannot close out the flight within 20 minutes of departure, an automatic closeout is triggered. \n\n Innovative Biometric Boarding \n\n\n   Introduction of a biometric device for customer boarding. \n\n\n   Implementation of a face recognition system for enhanced security. \n\n \n\n​​15​ \n\n \n\n15",
+  "unloaded": []
+}

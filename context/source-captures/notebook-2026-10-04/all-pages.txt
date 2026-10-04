@@ -1,0 +1,3176 @@
+Example Airline notebook — local airline analysis context
+Captured: 2026-10-04
+Source: [source URL removed]
+
+Original rendered text follows. Keep source claims separate from verified facts.
+
+
+========================================================================
+Airline Ops Lab / Overview
+File: airline-ops-lab-overview.txt
+========================================================================
+
+Overview 
+
+Wednesday, January 29, 2025 
+
+10:34 AM 
+
+Full Name: Single Network Application. 
+
+ 
+
+ 
+
+Airline Ops Lab  is a Departure Control System (DCS) used by Example Airline to manage  (above-the-wing operations) check-in, boarding, and departure operations. It is a DCS application that interfaces with other airline systems, including Passenger Service Systems (PSS), reservation systems, ticketing, baggage handling, and government security checks 
+
+ 
+
+•Identity of Airline Ops Lab 
+
+○Example Airline’s Proprietary DCS 
+
+▪Airline Ops Lab is the Departure Control System used by Example Airline. 
+
+▪It manages the check-in process, seat assignments, boarding passes, baggage acceptance, and departure operations. 
+
+○Integrated with Other Airline Systems 
+
+▪Airline Ops Lab sits at the heart of Example Airline’s operational flow, connecting to: 
+
+•Reservation/PSS (Passenger Service System), 
+
+•Ticketing (E-Tickets, EMDs), 
+
+•Baggage Reconciliation Systems, 
+
+•Government/Immigration agencies (APIS, Secure Flight), 
+
+•Loyalty program for upgrades and status recognition. 
+
+▪Modernization Context 
+
+•Airline Ops Lab is part of Example Airline’s IT modernization strategy, aiming to replace or upgrade older mainframe-based or siloed DCS components. 
+
+•It may leverage cloud services, APIs, or new frameworks, but the conversation primarily focuses on the operational side of the system. 
+
+•Functional Details 
+
+○Core DCS Functions 
+
+▪Open, Close, Finalize Flights: Airport agents using Airline Ops Lab can set flight modes (e.g., open for check-in, suspended, or closed). 
+
+▪Check-In Management: Generates boarding passes, captures SSRs (Special Service Requests), handles seat assignments. 
+
+▪Baggage Handling: Sends BSM/BTM (Baggage Source/Transfer Messages) to baggage systems and ensures baggage is only loaded if the passenger is boarded. 
+
+▪Gate Operations: Facilitates scanning of boarding passes, offloading no-shows, or reassigning seats at the gate. 
+
+▪Departure Operations: Finalizing passenger lists, sending post-departure messages, and reconciling data with reservations. 
+
+○Interactions with Reservation Systems 
+
+▪Airline Ops Lab pulls passenger details (PNR data) once the flight is initialized. 
+
+▪Checks or updates ticket coupon status (OK, CHECKED-IN, NO-SHOW) in real time. 
+
+▪Offloads or reaccommodates passengers for overbooking or irregular operations (IROPS). 
+
+○Interline & Code Share Support 
+
+▪Allows interline check-ins (ITCI) for passengers traveling partly on Example Airline, partly on partner airlines. 
+
+▪Uses standard messaging (EDIFACT) to request and confirm seats on partner flights. 
+
+○Baggage Reconciliation & Security 
+
+▪Airline Ops Lab integrates with the Baggage Reconciliation System (BRS) to ensure each checked bag is matched to a boarded passenger. 
+
+▪Communicates with government watchlist systems (e.g., Secure Flight, APIS) to confirm “cleared” or “inhibited” statuses. 
+
+○Staff Travel & Standby Handling 
+
+▪Manages non-revenue space-available (NRSA) staff travelers on standby lists, only confirming them if open seats remain. 
+
+▪Handles positive space (PS) bookings for certain employees or executives. 
+
+○Integration with Loyalty/Upgrades 
+
+▪Identifies loyalty program members for seat upgrades or priority seating. 
+
+▪Potentially integrates with dynamic or automatic upgrades if premium seats remain unsold. 
+
+○Agent View & Roles 
+
+▪Airport agents can retrieve flight rosters, see SSR requests, handle special needs (e.g., wheelchair). 
+
+▪Gate agents finalize boarding, manage standby lists, and coordinate with operations for final passenger counts. 
+
+○Post-Departure Checkout 
+
+▪After the flight departs, Airline Ops Lab sends final passenger and baggage data back to the reservation system (or internal data lakes). 
+
+▪It may also trigger advanced passenger information updates (APS for India, or E-Borders for the UK). 
+
+• Key Points & Value of Airline Ops Lab 
+
+○Seamless Operations 
+
+▪Streamlines passenger flow from curbside check-in (or online check-in) to boarding. 
+
+▪Reduces agent workload through automation and integrated messaging. 
+
+○Regulatory Compliance 
+
+▪Ensures compliance with security mandates, automatically flags or offloads restricted passengers. 
+
+▪Aligns with APIS/APP for real-time passenger screening. 
+
+○Customer Service & Revenue 
+
+▪Supports ancillary sales (e.g., upgraded seats, extra baggage). 
+
+▪Minimizes disruptions by reaccommodating passengers quickly, especially during IROPS. 
+
+○Agent & Passenger Experience 
+
+▪Agents get a comprehensive interface to manage flights, seat maps, baggage, and special requests. 
+
+▪Passengers benefit from faster check-ins, more self-service options, and accurate boarding data. 
+
+○Integration & Scalability 
+
+▪Connects to loyalty, baggage, e-ticketing, partner airlines—offering consistent data across systems. 
+
+▪Potentially scalable to handle millions of passenger transactions daily. 
+
+•Future Developments 
+
+○Extended Personalization 
+
+▪With loyalty data and AI, Airline Ops Lab may enable dynamic seat upgrades or personalized offers at check-in. 
+
+○Biometric Enhancements 
+
+▪Conversations hint that some airlines use facial recognition at check-in or boarding. Airline Ops Lab could integrate similar solutions for Example Airline. 
+
+○Alignment with ONE Order & NDC 
+
+▪Though DCS typically works post-booking, NDC and ONE Order might impact how Airline Ops Lab receives traveler data in the future. 
+
+▪Could unify passenger data beyond traditional PNR and ticket models. 
+
+ 
+
+Other notes below  
+
+ 
+
+•Key Functions of Airline Ops Lab (as inferred from the discussion): 
+
+○Passenger Check-in Management 
+
+▪Handles online, mobile, kiosk, and airport check-ins. 
+
+▪Assigns seats and issues boarding passes. 
+
+▪Manages ancillary services like seat selection, extra baggage, and upgrades. 
+
+○Baggage Handling & Reconciliation 
+
+▪Sends BSM (Baggage Source Messages) to the BRS (Baggage Reconciliation System). 
+
+▪Tracks checked-in baggage and its loading status. 
+
+▪Supports baggage transfers between flights (BTM - Baggage Transfer Messages). 
+
+○Interfacing with External Systems 
+
+▪Works with Reservation Systems (e.g., Sabre, Amadeus, or Example Airline's PSS). 
+
+▪Interfaces with Government Security Systems (e.g., APIS, Secure Flight, and APP). 
+
+▪Connects with Partner Airlines for Interline Through Check-in (ITCI). 
+
+○Boarding & Departure Management 
+
+▪Supports automated and manual boarding processes. 
+
+▪Sends real-time status updates to reservation and government systems. 
+
+▪Handles last-minute check-ins, no-shows, and standby passengers. 
+
+○Operational Control for Agents 
+
+▪Allows airport agents to open, finalize, suspend, and close flights. 
+
+▪Facilitates gate announcements, seat reassignments, and disruptions handling. 
+
+▪Ensures compliance with airline policies and security mandates. 
+
+ 
+
+========================================================================
+Airline Ops Lab / Why Airline Ops Lab
+File: airline-ops-lab-purpose.txt
+========================================================================
+
+Why Airline Ops Lab 
+
+Wednesday, January 29, 2025 
+
+10:49 AM 
+
+•Why Airline Ops Lab? 
+
+○UI-Based Access: 
+
+▪Airline Ops Lab provides a graphical user interface (GUI) to reduce the complexity of working directly in mainframe-based systems (e.g., “blue screen” code entries). 
+
+▪Agents no longer need to memorize cryptic commands; they can use a friendlier UI. 
+
+○Separation of Concerns: 
+
+▪Core business logic (fare rules, seat inventory, passenger validations) still resides on Example Airline’s mainframe (often known as simulated reservation system or other legacy PSS components). 
+
+▪Airline Ops Lab is primarily a front-end that calls APIs or middleware to execute operations. 
+
+○Time & Efficiency: 
+
+▪Simplifies above-the-wing processes (passenger-facing operations). 
+
+▪Reduces manual steps and speeds up airport workflows for Example Airline’s agents. 
+
+•Application Scope: Above-the-Wing vs. Below-the-Wing 
+
+○Above the Wing: 
+
+▪From the moment a passenger arrives at the airport entrance, checks baggage, goes through security, up until boarding at the gate. 
+
+▪Airline Ops Lab handles tasks like check-in, seat selection, passenger documentation, and minor flight edits (e.g., no-show offloads). 
+
+○Below the Wing: 
+
+▪Operations involving the aircraft itself (loading baggage into cargo, fueling, maintenance, crew ops). 
+
+▪These are typically managed by other systems (not in Airline Ops Lab’s primary scope) 
+
+•Airline Ops Lab Modules & Workstation IDs 
+
+○Airline Ops Lab comprises multiple modes or “modules,” each corresponding to a different airport area or agent workflow. 
+
+▪Lobby Mode 
+
+•Used at check-in counters where passengers first present their PNR (Passenger Name Record). 
+
+•Agents can: 
+
+○Search PNRs by name, flight number, or booking reference. 
+
+○Capture Travel Docs (passport, visa). 
+
+○Check baggage and collect fees if needed. 
+
+○Select or pay for seats (standard vs. premium). 
+
+○Issue boarding passes. 
+
+▪Gate Mode 
+
+•Used at boarding gates post-security. 
+
+•Agents can: 
+
+○View and manage flights (open, close, or suspend flights). 
+
+○See real-time passenger lists, no-shows, or SSR (Special Service Request) statuses. 
+
+○Perform last-minute seat changes or upgrades. 
+
+○Board or offload passengers if they lack valid documentation or are inhibited by security checks. 
+
+▪Curb Mode (Carb or “Scarb”) 
+
+•Some international airports have a curbside counter for quick bag drop or initial check-in before entering the main terminal. 
+
+•Subset of lobby features: PNR search, baggage acceptance, limited seat selection. 
+
+•Still agent-operated, not passenger self-service. 
+
+▪Bag Drop (Backdrop) 
+
+•A specialized mode for bag-drop-only stations. 
+
+•Agents can add baggage to an existing check-in, handle fees, reprint bag tags. 
+
+○Key Features & Functionalities 
+
+▪PNR View & Search 
+
+•Agents can search by passenger name, flight #, or direct PNR locator. 
+
+•Overview shows flight segments, open/used ticket coupons, frequent flyer details, and contact info. 
+
+▪Travel Docs Capture 
+
+•Airline Ops Lab integrates with a scanner device (in a real airport scenario) for passports or visas. 
+
+•Agents can also manually enter documents if the scanner is unavailable. 
+
+•Validation may use Timatic (3rd-party doc verification). 
+
+▪Seat Selection & Paid Upgrades 
+
+•Agents assign seats or collect premium seat fees. 
+
+•Tracks loyalty membership (e.g., loyalty tier) for complimentary seat upgrades. 
+
+▪Baggage Handling 
+
+•Weigh baggage and apply potential bag fees. 
+
+•Generate bag tags, update the baggage system with bag info (BSM, BTM). 
+
+•In gate mode, can still modify baggage if last-minute changes occur. 
+
+▪Flight Management 
+
+•Manage Flight vs. View Flight: 
+
+○Manage allows editing flight/boarding status, no-show offloads, or seat reassignments. 
+
+○View is read-only if the station isn’t authorized to manage that flight’s departure. 
+
+▪Gate Boarding 
+
+•Scans boarding passes, checks passenger doc compliance, and finalizes seat counts. 
+
+•Can deny boarding for security or doc issues at the last moment. 
+
+•Receives real-time flight status events (e.g., delays, min-crew not met). 
+
+▪Special Services (SSR) 
+
+•Wheelchair requests, traveling with pets, sports equipment, strollers, etc. 
+
+•Agents can add or remove SSR codes and see if fees apply. 
+
+▪Staff & Non-Revenue Travel 
+
+•Supports NRSA (non-revenue space-available) or NRSP (employee business travel). 
+
+•Agents can confirm seats for staff travelers if space is open. 
+
+○Technical Underpinnings 
+
+▪Mainframe Integration 
+
+•Airline Ops Lab is a front-end that communicates with Example Airline’s legacy PSS (mainframe) via APIs or middleware. 
+
+•All business logic (fare rules, seat inventory, passenger validations) remains in the mainframe. 
+
+▪APIs & Events 
+
+•Subscribes to flight and passenger event feeds (e.g., FPES, BITS). 
+
+•Real-time updates on flight delays, gate changes, or passenger status changes. 
+
+▪Multiple Environments 
+
+•TA, TB, IA, IB: Dev or QA setups. 
+
+•SA: Staging environment. 
+
+•PCPD: Production environment. 
+
+•Also environment variations for Virgin Atlantic flights (Example Airline’s JV partner). 
+
+========================================================================
+Domain Knowledge / KM Session 1
+File: domain-km-session-1.txt
+========================================================================
+
+KM Session 1 
+
+Tuesday, January 28, 2025 
+
+6:34 AM 
+
+•Core Concepts of airline domain 
+
+•Trip types 
+
+•One way trip  
+
+•Travel from origin O to destination  
+
+graph LR 
+
+A(Bangalore) --> B(London) 
+
+ 
+
+•Round trip 
+
+•Travel from O to D and back to O 
+
+graph LR 
+
+A(Bangalore) --> B(London) 
+
+B --> A 
+
+ 
+
+•Multi-City trip: 
+
+•Travel with multiple destinations  
+
+graph LR 
+
+C(Chicago) --> D(JFK) 
+
+D --> E(Dallas) 
+
+E --> F(Seattle) 
+
+•Key Terminologies 
+
+•Origin and destination (O&D): the startin  and ending points of the trip 
+
+•PNR (Passenger Name record): The booking record for a trip 
+
+•Max 16 segments per PNR 
+
+•Each segment corresponds to a leg of the journey  
+
+•Connecting flight 
+
+•Involves change in equipment (aircract) and flight numbner 
+
+•graph LR 
+
+•ORD -->|Example Airline 123| JFK -->|Example Airline 234| DFW 
+
+•Stopover vs Layover 
+
+•Layover: Less than 24 hours between flights 
+
+•Stopover: More than 24 hours between flights  
+
+ 
+
+•Airline Agreements  
+
+•Code Share 
+
+•Definition: An agreement where one airline markets a flight under its own brand and flight number, but the flight is operated by a different airline. 
+
+•Key Features: 
+
+•The marketing airline sells the ticket and displays its own flight number, but the operating airline manages the flight. 
+
+•Passengers may not realize they’re flying with a different airline until they check the operating carrier details. 
+
+•Example: 
+
+○Lufthansa markets a flight from Frankfurt → Delhi → Mumbai, but the segment from Delhi → Mumbai is operated by SpiceJet. 
+
+○The ticket says “Lufthansa 2344,” but the flight from Delhi → Mumbai is on a SpiceJet aircraft. 
+
+•Settlement: The marketing airline collects the full ticket fare and later pays the operating airline for its share. 
+
+•Use Case: Enables airlines to expand their route network without actually operating all flights. 
+
+ 
+
+•Interlining 
+
+•Definition: An agreement between two or more airlines to handle passengers and their baggage on connecting flights across carriers. The primary goal is to simplify travel for passengers by allowing them to book a single ticket for a multi-airline journey. 
+
+•Key Features: 
+
+•A passenger can book a single PNR (Passenger Name Record) for a journey that involves multiple airlines. 
+
+•Airlines handle the transfer of baggage between flights seamlessly. 
+
+•Each airline operates its own segment of the journey. 
+
+•Example: 
+
+○Booking: ORD → JFK on Example Airline, then JFK → Paris on Air France. 
+
+○You receive one ticket for the entire journey, even though it involves two different airlines. 
+
+•Settlement: Airlines settle payments between themselves based on the fare and services provided. 
+
+•Use Case: Typically used for connecting flights across different airlines, especially for international routes where a single carrier doesn’t cover the entire journey. 
+
+ 
+
+Key Differences 
+
+Aspect 
+
+	
+
+Interlining 
+
+	
+ 
+
+Code Share 
+
+
+
+
+Purpose 
+
+	
+
+Simplifies multi-airline journeys. 
+
+	
+
+Expands an airline's marketed routes. 
+
+
+
+
+Ticketing 
+
+	
+
+One PNR for multiple airlines. 
+
+	
+
+One airline markets; another operates. 
+
+
+
+
+Operation 
+
+	
+
+Each airline operates its own segment. 
+
+	
+
+One airline operates, another markets. 
+
+
+
+
+Passenger Experience 
+
+	
+
+Seamless baggage and ticket transfer. 
+
+	
+
+Passengers might not realize they’re flying with a different airline. 
+
+
+
+
+Example 
+
+	
+
+Example Airline + Air France for ORD → JFK → Paris. 
+
+	
+
+Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. 
+
+
+
+
+ 
+
+Analogy: Think of interlining as a relay race: each airline runs its own segment of the race, handing off the baton (passenger and baggage) to the next airline. 
+
+Code sharing, on the other hand, is like branding a product: one company markets the product, but another company makes it. 
+
+ 
+
+•Cabin classes 
+
+•First Class: Most premium experience, fewer seats. 
+
+•Business Class: For business travelers, includes premium services. 
+
+•Premium Economy: Enhanced economy experience. 
+
+•Economy: Standard seating and services. 
+
+ 
+
+ 
+
+ 
+
+•Common Industry Concepts  
+
+•Dynamic Pricing: 
+
+•Ticket prices vary based on demand and availability. 
+
+•Example: Economy seats may cost $75, while First Class costs $150. 
+
+•No Show: 
+
+•Passenger books a ticket but does not show up for the flight. 
+
+•Airlines block subsequent segments of a multi-city trip if a segment is skipped. 
+
+•Advanced topics to explore 
+
+•GDS (Global Distribution System): A system used by travel agents for bookings. 
+
+•OTS (Online Travel Systems): Platforms like Expedia for booking tickets. 
+
+•Seat Maps: 
+
+•Each aircraft has a unique seat configuration. 
+
+•Passengers can prepay for specific seats or let the system assign them. 
+
+ 
+
+graph LR 
+
+Agent -->|GDS| Airline 
+
+Passenger -->|OTS| Airline 
+
+ 
+
+•IT Integration in Airlines 
+
+•Code Sharing in IT: 
+
+•Shared infrastructure and services between airlines (e.g., Virgin Atlantic uses Example Airline's IT systems). 
+
+•Example Airline is compensated for supporting infrastructure. 
+
+•Code Share IT workfflow  
+
+ 
+
+ 
+
+ 
+ 
+
+Key Questions to Clarify  
+
+ 
+
+What is the difference between code share and interlining? 
+
+ 
+
+1. Interlining 
+
+•Definition: An agreement between two or more airlines to handle passengers and their baggage on connecting flights across carriers. The primary goal is to simplify travel for passengers by allowing them to book a single ticket for a multi-airline journey. 
+
+•Key Features: 
+
+•A passenger can book a single PNR (Passenger Name Record) for a journey that involves multiple airlines. 
+
+•Airlines handle the transfer of baggage between flights seamlessly. 
+
+•Each airline operates its own segment of the journey. 
+
+•Example: 
+
+•Booking: ORD → JFK on Example Airline, then JFK → Paris on Air France. 
+
+•You receive one ticket for the entire journey, even though it involves two different airlines. 
+
+•Settlement: Airlines settle payments between themselves based on the fare and services provided. 
+
+•Use Case: Typically used for connecting flights across different airlines, especially for international routes where a single carrier doesn’t cover the entire journey. 
+
+ 
+
+ 
+
+2. Code Share 
+
+•Definition: An agreement where one airline markets a flight under its own brand and flight number, but the flight is operated by a different airline. 
+
+•Key Features: 
+
+•The marketing airline sells the ticket and displays its own flight number, but the operating airline manages the flight. 
+
+•Passengers may not realize they’re flying with a different airline until they check the operating carrier details. 
+
+•Example: 
+
+•Lufthansa markets a flight from Frankfurt → Delhi → Mumbai, but the segment from Delhi → Mumbai is operated by SpiceJet. 
+
+•The ticket says “Lufthansa 2344,” but the flight from Delhi → Mumbai is on a SpiceJet aircraft. 
+
+•Settlement: The marketing airline collects the full ticket fare and later pays the operating airline for its share. 
+
+•Use Case: Enables airlines to expand their route network without actually operating all flights. 
+
+ 
+
+ 
+
+Key Differences 
+
+Aspect 
+
+	
+
+Interlining 
+
+	
+ 
+
+Code Share 
+
+
+
+
+Purpose 
+
+	
+
+Simplifies multi-airline journeys. 
+
+	
+
+Expands an airline's marketed routes. 
+
+
+
+
+Ticketing 
+
+	
+
+One PNR for multiple airlines. 
+
+	
+
+One airline markets; another operates. 
+
+
+
+
+Operation 
+
+	
+
+Each airline operates its own segment. 
+
+	
+
+One airline operates, another markets. 
+
+
+
+
+Passenger Experience 
+
+	
+
+Seamless baggage and ticket transfer. 
+
+	
+
+Passengers might not realize they’re flying with a different airline. 
+
+
+
+
+Example 
+
+	
+
+Example Airline + Air France for ORD → JFK → Paris. 
+
+	
+
+Lufthansa markets Delhi → Mumbai, but SpiceJet operates it. 
+
+
+
+
+ 
+
+ 
+
+Analogy 
+
+Think of interlining as a relay race: each airline runs its own segment of the race, handing off the baton (passenger and baggage) to the next airline. 
+
+Code sharing, on the other hand, is like branding a product: one company markets the product, but another company makes it. 
+
+ 
+
+How does the airline determine the pricing tiers for branded fares? 
+
+ 
+
+Airlines determine the pricing tiers for branded fares using a combination of market dynamics, customer segmentation, and business strategies. Branded fares are structured to cater to different customer needs, from budget travelers to those seeking premium services, while maximizing revenue. Here's how the pricing tiers are determined: 
+
+ 
+
+1. Customer Segmentation 
+
+•Airlines classify passengers into segments based on their travel preferences and willingness to pay: 
+
+•Leisure Travelers: Price-sensitive; prefer economy fares with minimal extras. 
+
+•Business Travelers: Time-sensitive; prioritize flexibility and premium services. 
+
+•Frequent Flyers: Loyal customers seeking rewards and benefits. 
+
+•Special Groups: Families, students, or senior citizens with specific needs. 
+
+The pricing tiers for branded fares are designed to appeal to these segments. 
+
+ 
+
+2. Fare Structure and Branded Tiers 
+
+Branded fares typically include several tiers, each with different features: 
+
+•Basic Economy: 
+
+•Lowest fare, no frills (e.g., no seat selection, carry-on restrictions). 
+
+•Targets price-sensitive travelers. 
+
+•Main Cabin (Standard Economy): 
+
+•Includes seat selection and basic flexibility. 
+
+•Appeals to most economy travelers. 
+
+•Premium Economy: 
+
+•More legroom, priority boarding, better meal options. 
+
+•Targets leisure travelers willing to pay extra for comfort. 
+
+•Business Class: 
+
+•Full-flat seats, lounge access, premium service. 
+
+•Designed for corporate and affluent travelers. 
+
+•First Class: 
+
+•The highest tier with luxurious services. 
+
+•Limited seats, targeted at the ultra-premium segment. 
+
+ 
+
+3. Revenue Management and Dynamic Pricing 
+
+•Airlines use Revenue Management Systems (RMS) to set and adjust fares dynamically: 
+
+•Demand Forecasting: RMS predicts demand for a flight based on historical data, seasonality, and booking trends. 
+
+•Load Factor Optimization: Pricing is adjusted to fill as many seats as possible at the highest revenue per seat. 
+
+•Competitive Analysis: Airlines monitor competitor prices and adjust fares to remain competitive while maximizing profits. 
+
+•Real-Time Adjustments: Fares may fluctuate depending on booking pace, remaining seat inventory, and time to departure. 
+
+ 
+
+4. Features and Value-Added Services 
+
+•Branded fares are priced based on the value of included features: 
+
+•Baggage Allowance: Lower fares exclude checked bags; higher fares include them. 
+
+•Flexibility: Higher tiers allow free changes or refunds; lower tiers have strict restrictions. 
+
+•Seat Selection: Basic fares exclude this; premium fares include preferred seating. 
+
+•Extras: Lounge access, priority boarding, meal upgrades, and Wi-Fi are bundled into higher tiers. 
+
+Each feature adds to the perceived value, influencing the price. 
+
+ 
+
+5. Market-Based Factors 
+
+•Route-Specific Pricing: 
+
+•Pricing varies by route based on competition, distance, and demand. 
+
+•Example: A heavily traveled route like New York → Los Angeles may have more competitive pricing than a less popular route. 
+
+•Seasonality: 
+
+•Prices rise during peak travel seasons (e.g., holidays, summer) and fall during off-peak times. 
+
+•Competitor Strategies: 
+
+•Airlines monitor competitors’ pricing for similar routes and adjust their fares accordingly. 
+
+ 
+
+6. Ancillary Revenue Opportunities 
+
+•Airlines encourage passengers to upgrade fares or purchase add-ons to boost revenue: 
+
+•Example: A traveler booking Basic Economy is offered an upgrade to Main Cabin for an additional fee. 
+
+•This upselling strategy ensures customers find value in higher fare tiers. 
+
+ 
+
+7. Loyalty Program Integration 
+
+•Frequent Flyer Miles: 
+
+•Higher branded fare tiers offer more miles, incentivizing frequent travelers to book premium fares. 
+
+•Elite Status Benefits: 
+
+•Premium tiers often include perks like upgrades and waived fees, attracting loyalty program members. 
+
+ 
+
+8. Example of Example Airline's Branded Fare Tiers 
+
+Fare Type 
+
+	
+
+Features 
+
+	
+ 
+
+Target Audience 
+
+
+
+
+Basic Economy 
+
+	
+
+No seat selection, no refunds, restricted carry-on. 
+
+	
+
+Budget travelers. 
+
+
+
+
+Main Cabin 
+
+	
+
+Seat selection, standard flexibility, carry-on and checked bag included. 
+
+	
+
+General economy travelers. 
+
+
+
+
+Comfort+ 
+
+	
+
+Extra legroom, dedicated overhead space, priority boarding. 
+
+	
+
+Leisure travelers seeking comfort. 
+
+
+
+
+First Class 
+
+	
+
+Priority boarding, better meals, lounge access, full-flat seats on long-haul flights. 
+
+	
+
+Business and affluent travelers. 
+
+
+
+
+premium cabin 
+
+	
+
+Top-tier product with lie-flat seats, fine dining, and luxury services. 
+
+	
+
+Ultra-premium customers. 
+
+
+
+
+ 
+
+ 
+
+ 
+
+ 
+
+What business rules impact seat selection and availability? 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Key Components of a PNR 
+
+A PNR typically contains: 
+
+•Passenger Details: 
+
+•Name, contact information, special requests (e.g., wheelchair, meal preferences). 
+
+•Flight Segments: 
+
+•Origin, destination, flight numbers, and dates. 
+
+•Fare Information: 
+
+•Fare class, ticket price, and applicable taxes. 
+
+•Ancillary Services: 
+
+•Seat selection, extra baggage, priority boarding, etc. 
+
+•Booking Status: 
+
+•Indicates whether the ticket is confirmed, waitlisted, or canceled. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 2
+File: domain-km-session-2.txt
+========================================================================
+
+KM Session 2 
+
+Tuesday, January 28, 2025 
+
+9:34 AM 
+
+ 
+
+•Recap on session 1 
+
+ 
+
+•OXI Segments: Integration of bus, rail, hotel, and car rentals in PNRs 
+
+○PNRs can include non-flight segments like: 
+
+▪Bus Services: Example: Dubai → Bahrain. 
+
+▪Rail Services: Common in Europe (e.g., EuroRail). 
+
+▪Hotel and Car Rentals: These can also be added as segments in the PNR for a complete travel package. 
+
+•Passenger Types (PAX Types) 
+
+○Categories and Pricing Rules: 
+
+▪Adult (ADT): Standard fare. 
+
+▪Child (CHD): Discounted fare (usually 75% of adult fare). 
+
+▪Infant Without Seat (INF): Travels on a parent’s lap (charges around 10% of the fare). 
+
+▪Infant With Seat: Full or partial fare if a separate seat is purchased. 
+
+▪Unaccompanied Minor (UMNR): Children traveling alone (specific rules per airline). 
+
+▪Youth (YTH) and Senior (SRC): Special fares vary by airline. 
+
+○Airlines classify passengers by age, with policies differing across carriers and regions. 
+
+•Direct vs. Indirect Bookings 
+
+○Direct Channels: 
+
+▪Airline websites (e.g., Example Airline.com), mobile apps, or customer service centers. 
+
+○Indirect Channels: 
+
+▪Travel Agencies: Use GDS platforms like Sabre, Amadeus, Galileo, Worldspan. 
+
+▪OTAs (Online Travel Agencies): Platforms like Expedia, Booking.com, MakeMyTrip. 
+
+○Key Difference: 
+
+▪Direct bookings only show flights from the operating carrier or its partners. 
+
+▪Indirect channels aggregate flights from multiple airlines, allowing broader options and sometimes lower fares due to agency commissions. 
+
+•Group Bookings 
+
+○Definition: For groups of 10 or more passengers. 
+
+○Process: 
+
+▪Must contact the airline directly for group booking procedures. 
+
+▪Offers discounted fares and special handling via queue-based systems for processing PNRs. 
+
+•Branded Fares and Ancillary Revenue 
+
+○Branded Fares: 
+
+▪Example Airline Example: 
+
+•Basic Economy: Lowest fare, no seat selection, restrictions on changes. 
+
+•Main Cabin: Standard economy with seat selection. 
+
+•Comfort+: Extra legroom and priority boarding. 
+
+•First Class: Premium seats and services. 
+
+•premium cabin: Lie-flat seats and luxury experience. 
+
+○Ancillary Services: 
+
+▪Prepaid seats, extra baggage, meals, lounge access, Wi-Fi, and in-flight entertainment. 
+
+○Revenue Strategy: 
+
+▪Airlines charge separately for these services, boosting ancillary revenue. 
+
+ 
+
+•Schedules, Inventory, and Ticketing 
+
+○Schedules: 
+
+▪Airlines publish flight schedules via systems like OAG (Official Airline Guide) to make them visible across all booking channels (GDS, airline websites, etc.). 
+
+○Inventory: 
+
+▪Total seats on a flight divided by class (e.g., First Class: 10, Economy: 250). 
+
+○Ticketing: 
+
+▪Payment options include credit cards, loyalty program, or vouchers (e.g., EMDs – Electronic Miscellaneous Documents). 
+
+○Confirmation Numbers and PNRs: 
+
+▪Passengers receive a confirmation number upon ticket issuance. 
+
+•Partner Airlines 
+
+○Example Airline has agreements with 23 partner airlines, including Air France, Virgin Australia, KLM, and others. 
+
+○Code Share vs. Non-Code Share: 
+
+▪Partner airlines (e.g., Virgin Australia) require code share agreements for seamless bookings. 
+
+▪Without code share, passengers must book separately. 
+
+•Example Airline-Specific Features 
+
+○Branded Fares: 
+
+▪Example Airline’s branded fares differentiate by flexibility, seat type, and additional privileges. 
+
+○Base Locations: 
+
+▪Example Airline’s key bases include Atlanta and Minneapolis. 
+
+○loyalty program and Loyalty: 
+
+▪loyalty program members can use miles to book tickets or ancillary services. 
+
+• 
+
+ 
+
+ 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 3
+File: domain-km-session-3.txt
+========================================================================
+
+KM Session 3 
+
+Tuesday, January 28, 2025 
+
+10:04 AM 
+
+•Retail Intelligence in the Airline Industry 
+
+○Objective: 
+
+▪To enhance passenger experience through hyper-personalized offers. 
+
+▪To increase revenue by upselling and cross-selling. 
+
+○Key Elements: 
+
+▪Historical Data and Persona-Based Offers: 
+
+•Airlines collect and analyze passenger data (e.g., booking history, check-in data) using Big Data, AI, and ML. 
+
+•Personalized offers are tailored for individual passengers (e.g., seating preferences, travel patterns). 
+
+○Upselling: 
+
+▪Promoting upgrades (e.g., economy to business class) based on passenger profiles and past behavior. 
+
+○Cross-Selling: 
+
+▪Offering ancillary services like prepaid seats, meals, Wi-Fi, lounge access, baggage, etc. 
+
+○Dynamic Pricing: 
+
+▪Pricing that adjusts based on demand, persona, and availability. 
+
+○Examples: 
+
+▪Bob: A business traveler who booked an economy ticket but didn’t purchase an upgrade. The system targets him with business class offers. 
+
+▪Linda: A leisure traveler who booked a flight to Hawaii and prepaid for seats but didn’t buy hotel or tour packages. She is offered discounted packages. 
+
+ 
+
+•Challenges in Current Systems 
+
+○Static Pricing in GDS: 
+
+▪Traditional GDS systems lack dynamic pricing capabilities and don’t provide personalized offers. 
+
+○Fragmented Booking Process: 
+
+▪Separate systems for flights, hotels, cars, and ancillaries lead to a disjointed passenger experience. 
+
+○Limited Agency Access: 
+
+▪Travel agents often receive static content and cannot provide rich, dynamic offers like airlines’ direct channels. 
+
+•Hyper-Personalized Offers 
+
+○Tech Stack: 
+
+▪Airlines use AI and ML to analyze data and deliver dynamic, bundled packages. 
+
+○Dynamic Bundling: 
+
+▪Based on travel history, preferences, and booking data, airlines can bundle: 
+
+•Flights 
+
+•Hotels 
+
+•Car rentals 
+
+•Ancillary services (e.g., Wi-Fi, meals) 
+
+•One Order Concept 
+
+○Traditional Setup: 
+
+▪Separate identifiers for PNRs, tickets, and EMDs (Electronic Miscellaneous Documents). 
+
+○One Order Approach: 
+
+▪Combines all booking details (PNRs, tickets, EMDs) into a single Order ID for simplified management. 
+
+▪Benefits: 
+
+•Simplified passenger experience. 
+
+•Unified tracking of all travel components (flights, ancillaries, etc.) 
+
+•Dynamic Pricing 
+
+○Definition: 
+
+▪Pricing that varies based on supply, demand, and passenger persona. 
+
+○Influencing Factors: 
+
+▪Flight inventory (seat availability). 
+
+▪Booking time (e.g., last-minute bookings are more expensive). 
+
+▪Passenger behavior (e.g., frequent flyers may receive different pricing). 
+
+○Examples: 
+
+▪Advance Purchase Fares: Lower prices for bookings made months in advance. 
+
+▪Surge Pricing: Prices increase as seat inventory decreases. 
+
+•New Distribution Capability (NDC) 
+
+○What is NDC? 
+
+▪An IATA initiative to enable airlines to provide richer content (offers, ancillaries) directly to travel agents and customers via APIs. 
+
+○Benefits: 
+
+▪Moves from static pricing to dynamic, personalized offers. 
+
+▪Facilitates complex scenarios, such as bundling content from multiple carriers in a single booking. 
+
+○Example: 
+
+▪A flight involving Example Airline and Virgin Australia where both carriers provide rich, dynamic content for a single itinerary. 
+
+•Technology in Retail Intelligence 
+
+○Key Technologies Used: 
+
+▪Big Data: For analyzing historical booking and travel data. 
+
+▪AI/ML Models: To generate personalized recommendations and dynamic pricing. 
+
+▪Cloud Platforms: AWS, Google Cloud (GCP), etc., for scalability and processing large datasets. 
+
+•Challenges  
+
+○Lack of User Login: 
+
+▪Personalized offers depend on identifying passengers (e.g., via frequent flyer numbers). Incognito mode or guest bookings limit this capability. 
+
+○Integration Across Channels: 
+
+▪Ensuring dynamic offers are consistent across direct channels (e.g., Example Airline.com) and indirect channels (e.g., travel agencies). 
+
+○Adoption of One Order: 
+
+▪Transitioning from traditional systems (PNR, ticketing, EMD) to a single unified order system is still a work in progress. 
+
+○ 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 4
+File: domain-km-session-4.txt
+========================================================================
+
+KM Session 4 
+
+Tuesday, January 28, 2025 
+
+11:07 AM 
+
+•Departure Control System (DCS) Overview 
+
+○Definition: 
+
+▪The DCS is a mission-critical system at the heart of airport operations, streamlining passenger journeys from check-in to boarding and beyond. 
+
+○Functions: 
+
+▪Check-in Process: 
+
+•Generates boarding passes and baggage tags. 
+
+•Manages passenger and baggage acceptance. 
+
+▪Load Control: 
+
+•Ensures aircraft weight and balance compliance. 
+
+▪Passenger Boarding: 
+
+•Handles gate operations and passenger finalization before takeoff. 
+
+•Check-in Methods 
+
+○Available Channels: 
+
+▪Online (via airline websites). 
+
+▪Mobile apps. 
+
+▪Airport kiosks (self-service). 
+
+▪Traditional counters (handled by agents). 
+
+▪Curbside check-in (outside the terminal). 
+
+▪Baggage drop-off areas. 
+
+○Innovative Methods: 
+
+▪Touchless Check-in: Using facial recognition or biometrics. 
+
+▪Short Check-in: Bags are tagged only to an intermediate stop if the passenger terminates their journey at the connecting city. 
+
+•Interactions with Other Systems 
+
+○Government and Security Mandates: 
+
+▪Secure Flight (U.S.):  
+
+•Airlines must send passenger data to the Department of Homeland Security (DHS) 72 hours before departure for screening. 
+
+▪Advanced Passenger Information (API):  
+
+•Sent to governments after flight closure in countries like India, Kuwait, and Australia. 
+
+▪Advanced Passenger Processing (APP):  
+
+•Used to get pre-departure clearance from destination governments. 
+
+▪Travel Document Validation: 
+
+•Validates visas, passports, and other travel documents to ensure compliance with destination country requirements. 
+
+•Systems like Timatic assist agents in verifying document requirements. 
+
+ 
+
+Key Differences Between API and APP 
+
+ 
+
+Feature 
+
+	
+
+Advanced Passenger Information (API) 
+
+	
+ 
+
+Advanced Passenger Processing (APP) 
+
+
+
+
+Timing 
+
+	
+
+Sent hours/days before departure. 
+
+	
+
+Sent in real-time during check-in. 
+
+
+
+
+Response 
+
+	
+
+No immediate feedback; approval comes after analysis. 
+
+	
+
+Real-time decision on whether the passenger can board. 
+
+
+
+
+Scope 
+
+	
+
+Focused on data collection and risk assessment. 
+
+	
+
+Focused on real-time clearance and boarding decisions. 
+
+
+
+
+Examples 
+
+	
+
+U.S. Secure Flight, Indian API. 
+
+	
+
+Australian APP, UAE APP. 
+
+
+
+
+ 
+
+ 
+
+•Airline Responsibilities 
+
+○Data Collection: 
+
+▪Ensure that all required passenger details are collected at booking and check-in. 
+
+▪Validate passport and visa information. 
+
+○Data Transmission: 
+
+▪Use secure channels to transmit data to government systems. 
+
+▪Comply with regulations specific to each country (e.g., format, timeline). 
+
+○Managing Denials: 
+
+▪Inform passengers if their boarding is denied due to API/APP responses. 
+
+▪Reaccommodate passengers or assist them in resolving the issue (e.g., visa updates). 
+
+•Benefits of API/APP 
+
+○For Governments: 
+
+▪Improved border security. 
+
+▪Advanced screening of passengers reduces the risk of unauthorized entries. 
+
+○For Airlines: 
+
+▪Avoid penalties for transporting inadmissible passengers. 
+
+▪Reduce the likelihood of last-minute disruptions at boarding. 
+
+○For Passengers: 
+
+▪Faster processing at immigration upon arrival. 
+
+▪Reduced likelihood of being turned back after arriving at the destination. 
+
+•Challenges in API/APP 
+
+○Data Accuracy: 
+
+▪Errors in passenger details can lead to boarding denials. 
+
+▪Airlines must ensure data collection systems are robust. 
+
+○Real-Time Integration: 
+
+▪APP systems require seamless integration with airline check-in systems to avoid delays. 
+
+▪High transaction volumes can strain systems during peak travel times. 
+
+○Regulatory Compliance: 
+
+▪Different countries have varying requirements, making it challenging for airlines to standardize processes. 
+
+▪Airlines must continuously update systems to meet evolving regulations. 
+
+•Examples of API/APP in Action 
+
+○Secure Flight (U.S.): 
+
+▪Operated by the DHS. 
+
+▪Airlines must send passenger data 72 hours before departure and at check-in. 
+
+▪Ensures passengers are not on the U.S. No-Fly List. 
+
+○Australia’s APP: 
+
+▪Real-time validation of passenger data against immigration databases. 
+
+▪A denial response prevents the passenger from boarding. 
+
+○Indian API: 
+
+▪API data is sent to Indian immigration authorities after flight closure for clearance. 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 5
+File: domain-km-session-5.txt
+========================================================================
+
+KM Session 5 
+
+Tuesday, January 28, 2025 
+
+1:07 PM 
+
+•Departure Control System (DCS): 
+
+•Core Functions: Manage check-in, boarding pass issuance, bag tag creation, baggage acceptance, and dispatch of flights. 
+
+•Load Control: Ensures the aircraft's weight and balance are managed for safety. 
+
+•Multiple Check-in Options: 
+
+○Online/Mobile 
+
+○Airport kiosk 
+
+○Check-in counters (economy/business/first class-specific) 
+
+○Curbside check-in (innovative outside terminal check-in) 
+
+•Reservation and Check-In Systems Integration: 
+
+•Reservation Linked Flights: When reservation and check-in systems are on the same platform (e.g., Airline Ops Lab for Example Airline). 
+
+•Non-Reservation Linked Flights: When different airlines or systems handle reservations (e.g., Example Airline reservation system, British Airways check-in system). 
+
+•Communication Standards: PNL (Passenger Name List) and ADL (Addition/Deletion List) are used to share passenger details across systems. 
+
+•Passenger Status Management: 
+
+•No Record: A valid ticket holder whose record is missing in the check-in system. 
+
+•No Show: A passenger who did not show up for their flight. 
+
+•Advanced Passenger Data Screening: 
+
+•Secure Flight Program (US): Passenger details are shared with the Department of Homeland Security (DHS) 3 days before departure for security clearance. 
+
+•International Compliance Systems: 
+
+○APS (India) 
+
+○APP (Middle East – Advanced Passenger Processing) 
+
+○E-Borders (UK) 
+
+•Indicators: Cleared, Selected (needs further screening), or Inhibited (not allowed to travel). 
+
+•Overbooking: 
+
+•Airlines overbook flights (~5-10%) to account for no-shows. 
+
+•Passenger Handling: 
+
+○Voluntary Offload: Compensation offered to passengers willing to delay travel. 
+
+○Involuntary Offload: Airline selects passengers for rebooking when overbooked. 
+
+•Through Check-In: 
+
+•Baggage and boarding pass issuance for connecting flights, even across airlines (e.g., Example Airline to Air France). 
+
+•Short Check-In: Option to retrieve baggage at an intermediate stop if a passenger terminates their journey mid-itinerary. 
+
+•Staff Travel: 
+
+•ID Tickets (Industry Discount Tickets): 
+
+○Examples: ID50 (50% discount), ID90 (90% discount). 
+
+•Types of Staff Travel: 
+
+○Non-Revenue Space Available (NRSA): Staff can travel only if there are empty seats. 
+
+○Positive Space (PS): Priority space reserved for high-ranking employees (e.g., VPs). 
+
+•Flight Modes and Operations: 
+
+•Initialization: Flight created in the system 3 days before departure to allow data sharing with governments. 
+
+•Modes: 
+
+○Flight open for check-in (local and through check-in). 
+
+○Flight closed for check-in (finalized for departure). 
+
+○Suspended or canceled flights. 
+
+•Special Requests: 
+
+•Wheelchairs, meals (veg/non-veg), unaccompanied minors, group bookings, and corporate travel. 
+
+•Captured as SSR (Special Service Requests) in the system. 
+
+•Loopholes and Issues: 
+
+•Errors in passenger data due to manual entry at check-in counters. 
+
+•Loopholes in government systems despite rigorous airline compliance 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 6
+File: domain-km-session-6.txt
+========================================================================
+
+KM Session 6 
+
+Tuesday, January 28, 2025 
+
+1:16 PM 
+
+•Recap of Previous Topics 
+
+○Covered reservations, seat assignments, boarding passes, baggage tags, travel documentation, and government mandates. 
+
+○Discussed how airlines send passenger and travel data to governments for screening and approval. 
+
+○If a passenger is on a watch list or screening list, they might need special screening or could be denied travel. 
+
+○EDIFACT messages for interline check-in and staff travel concepts were reviewed. 
+
+•Staff Travel Categories 
+
+○Non-revenue Space Available (SA): Staff can book flights, but travel is only permitted if seats are available. 
+
+○Positive Space (PS): Staff travel is guaranteed, meaning the seat is confirmed, regardless of availability. 
+
+•How Staff Travel Appears in Check-In System 
+
+○Standby List:  
+
+▪If a flight is full, non-revenue staff are put on standby. If space frees up, they are assigned a seat. 
+
+○Standby passengers can include: 
+
+▪Overbooked passengers 
+
+▪Voluntary bumped passengers 
+
+▪Staff travelers 
+
+○The boarding pass and baggage tag for staff are generated only when confirmed. 
+
+○Revenue passengers get priority over non-revenue staff. 
+
+•No Record (NORAC) and No-Show Passengers 
+
+○No Record (NORAC): The passenger has a valid ticket & booking, but doesn’t appear in the check-in system due to a sync issue. 
+
+▪The agent creates a manual check-in entry for them. 
+
+○No Show: Passenger doesn’t arrive at the airport and is marked as a no-show in the system. 
+
+▪If a flight closes and a passenger is a no-show, they may need to reschedule or rebook. 
+
+•4. Electronic Ticket (E-Ticket) & Coupon System 
+
+○An E-ticket contains multiple coupons, each representing a segment of a journey. 
+
+○Airlines use E-ticket status codes to manage different stages of travel. 
+
+○Low-cost carriers (LCCs) sometimes do not issue E-tickets, using only PNRs (Passenger Name Records). 
+
+•Deadhead Crew Concept 
+
+○A crew member is a passenger on one leg of a journey but is working on the next leg. 
+
+○Example: A pilot flies as a passenger from Bangalore to London but works on London to JFK. 
+
+•Biometrics & Facial Recognition in Check-In 
+
+○Airports (e.g., Bangalore’s Digi Yatra program) now use facial recognition for a touchless check-in. 
+
+○Once a passenger uploads biometric data via an app, the system automatically recognizes them at the airport. 
+
+•Boarding Process & Baggage Handling 
+
+○At the boarding gate, agents scan boarding passes to update real-time flight occupancy. 
+
+○Baggage Screening & Reconciliation: 
+
+▪At check-in, a BSM (Baggage Source Message) is sent to the Baggage Reconciliation System (BRS). 
+
+▪Baggage cannot be loaded onto a flight until a passenger has boarded. 
+
+▪If a passenger is offloaded, their baggage must also be removed for security reasons. 
+
+•Post-Flight Messages & Compliance 
+
+○Airlines send real-time messages (EDIFACT/IATA standards) to different stakeholders after flight departure. 
+
+○Types of Post-Flight Messages: 
+
+▪APIS (Advanced Passenger Information System): Sent to governments (e.g., US DHS, Indian A.P.I.). 
+
+▪PIL (Passenger Information List): Sent to connecting airports for better transit management. 
+
+▪BTM (Baggage Transfer Message): Ensures baggage is routed correctly for connecting flights. 
+
+▪PSM (Passenger Service Message): Informs next station about passengers needing special assistance (e.g., wheelchair). 
+
+•Lost & Mishandled Baggage 
+
+○Airlines use tracking systems like WorldTracer (SITA) to locate and recover lost baggage. 
+
+○Passengers report lost baggage at the Lost & Found counter, and the airline initiates tracking. 
+
+•Denied Boarding & Security Measures 
+
+○Passengers can be denied boarding due to: 
+
+▪Security concerns 
+
+▪Overbooking 
+
+▪Visa issues 
+
+▪Last-minute screening failures 
+
+○Airlines cannot transport baggage without the passenger (post-9/11 security measure). 
+
+•Flight Closeout & Finalization 
+
+○After departure, the check-in system updates downstream systems (e.g., reservations). 
+
+○Finalized data includes: 
+
+▪Boarded passengers 
+
+▪No-shows 
+
+▪Standby passengers confirmed on flight 
+
+▪Baggage details 
+
+• 
+
+========================================================================
+Domain Knowledge / KM Session 7
+File: domain-km-session-7.txt
+========================================================================
+
+KM Session 7 
+
+Wednesday, January 29, 2025 
+
+10:04 AM 
+
+•Flight Status and Check-in Process 
+
+○Flight Modes: 
+
+▪Not Open for Check-in: Flight exists in the system but check-in isn’t allowed yet. 
+
+▪Through Check-in Mode: Only passengers with connecting flights can check in. 
+
+▪Open for Local Check-in: Passengers flying from the departing airport can check in. 
+
+▪Suspended / Closed Flights: Check-in isn’t possible due to operational reasons. 
+
+○Schedule Data: 
+
+▪Integrated with the scheduling system (flight number, departure/arrival times, etc.). 
+
+▪Check-in usually opens 24 hours before departure for domestic flights. 
+
+•Passenger Acceptance & Booking Systems 
+
+○Classes & Seat Availability: First Class, Business Class, Economy, etc. 
+
+○Jump Seats: Reserved for crew; may be offered to passengers only with pilot approval. 
+
+○Revenue vs. Non-Revenue Passengers: 
+
+▪Revenue: Regular paying passengers. 
+
+▪Non-Revenue: Employees or those flying on industry discount (ID tickets). 
+
+○Reservation & PNR Data: 
+
+▪Check-in system retrieves passenger name list (PNL) from the reservation system. 
+
+▪If DCS and reservation system are linked, passenger details sync automatically. 
+
+•Ticketing & Electronic Ticketing (E-Ticket) 
+
+○E-Ticket & Coupons: 
+
+▪A segment in PNR = A coupon in an E-ticket. 
+
+▪Status changes dynamically: 
+
+•OK (Valid Ticket) 
+
+•CHECKED-IN (CKIN) (Passenger has checked in) 
+
+•NO-SHOW (Passenger didn’t board) 
+
+▪Conjunctive Tickets: 
+
+•One ticket booklet has 4 coupons. 
+
+•A PNR can have up to 16 segments (16 coupons). 
+
+▪Arrival Unknown (ARNK) Segment: 
+
+•Required when there’s a gap between flights (e.g., traveling from JFK to ORD by car). 
+
+•System won’t allow PNR creation unless an ARN segment is added. 
+
+•Baggage Processing & Check-in 
+
+○Baggage Allowance: 
+
+•Domestic: 7 kg hand baggage, 15-20 kg checked baggage. 
+
+•International: More generous baggage limits, typically 23 kg per piece. 
+
+▪Excess Baggage Handling: 
+
+•If a passenger carries more than the allowed limit, the check-in system prompts: 
+
+○Extra fee payment required (collected via payment system). 
+
+○Prepaid baggage option (Ancillary service purchase before check-in). 
+
+▪Self-Service Check-in & Baggage Drop: 
+
+•Kiosk Check-in: Passengers can print boarding passes & bag tags. 
+
+•Curbside Check-in & Drop-off: Direct baggage check-in at drop-off points. 
+
+•Security & Government Mandates 
+
+○Secure Flight & Blacklist Checks: 
+
+▪Government screening of passengers 3 days before departure. 
+
+▪Possible statuses: 
+
+•Cleared (Authorized to board) 
+
+•Selected (Requires extra screening) 
+
+•Inhibited (Not allowed to board) 
+
+○Real-time Messaging: 
+
+▪Secure Flight (US TSA) & API Messaging: 
+
+•Some are asynchronous (sent without waiting for a response). 
+
+•Some require immediate response before allowing check-in. 
+
+•Passenger Experience & Ancillary Services 
+
+○Seat Selection & Paid Upgrades: 
+
+▪Passengers can pre-select seats for a fee. 
+
+▪Frequent flyers may get free premium seats. 
+
+○Additional Revenue Streams (Ancillaries): 
+
+▪Extra baggage purchase 
+
+▪Lounge access 
+
+▪Priority boarding 
+
+▪Wi-Fi on board 
+
+▪Meal selection 
+
+•Interline Communication & Airline Messaging 
+
+○DCS Integration with Other Airlines (e.g., Example Airline to Air France): 
+
+▪Uses EDIFACT messages (industry-standard airline messaging). 
+
+▪Example Airline must request seat maps & interline check-in permissions from Air France. 
+
+○Baggage Transfer Messages: 
+
+▪BSM (Baggage Source Message): Sent to Baggage Reconciliation System (BRS). 
+
+▪BTM (Baggage Transfer Message): Sent to a connecting airline to inform them of baggage details. 
+
+•Data Storage, Reporting & Disruptions 
+
+○Passenger Data Lake: 
+
+▪Airlines store passenger data for analytics & reporting. 
+
+▪Helps in predicting no-shows, overbooking, & flight optimization. 
+
+○Disruptions & Flight Rescheduling: 
+
+▪If a flight is canceled or delayed, the system: 
+
+•Automatically rebooks passengers based on availability. 
+
+•Moves priority passengers first. 
+
+ 
+
+========================================================================
+Domain Knowledge / KM Session 8
+File: domain-km-session-8.txt
+========================================================================
+
+KM Session 8 
+
+Wednesday, January 29, 2025 
+
+10:11 AM 
+
+•User Personas in Airline Operations 
+
+•Passenger Experience 
+
+○Passengers can book tickets via: 
+
+▪Airline Websites (Example Airline.com, Lufthansa.com) 
+
+▪Mobile Apps 
+
+▪Online Travel Agencies (OTAs) (Booking.com, Makemytrip, etc.) 
+
+○Ancillary Services (Paid Add-ons) 
+
+▪Seat Selection 
+
+▪Extra Baggage 
+
+▪In-flight WiFi 
+
+▪Airport Lounge Access 
+
+▪Insurance 
+
+○Branded Fares Concept: 
+
+▪Airlines categorize fares (e.g., Basic, Premium, Business, First). 
+
+▪Higher fares offer flexibility, cancellations, and seat selection benefits. 
+
+•Airline Agents & Their Roles 
+
+○Check-in Agents 
+
+▪Open, close, finalize, and suspend flights. 
+
+▪Assign seats, issue boarding passes & bag tags. 
+
+▪Process passengers and handle special requests (e.g., wheelchair assistance). 
+
+○Boarding Gate Agents 
+
+▪Ensure smooth boarding process. 
+
+▪Scan boarding passes (approve or deny boarding). 
+
+▪Handle last-minute seat changes & upgrades. 
+
+▪Make boarding announcements and manage standby lists. 
+
+○Baggage Handling Agents 
+
+▪Manage baggage loading and sorting. 
+
+▪Handle baggage transfers between connecting flights. 
+
+▪Manage lost & found services using WorldTracer. 
+
+ 
+
+•Baggage Handling & Lost Baggage Tracking 
+
+•Automated Baggage Sorting & Transfers 
+
+○Self-service baggage drop allows passengers to print bag tags at kiosks. 
+
+○Bags are scanned and sorted automatically to the correct flights. 
+
+○Baggage transfer process: 
+
+▪Example: If a passenger flies Bangalore → London (IndiGo) and London → Chicago (Example Airline), IndiGo must transfer the baggage to Example Airline’s flight. 
+
+•Baggage Tracking & Reconciliation 
+
+○BSM (Baggage Source Message): Sent when a bag is checked in. 
+
+○BTM (Baggage Transfer Message): Sent to notify connecting airlines. 
+
+○Authorized to Load Indicator: Ensures baggage is only loaded when the passenger has boarded. 
+
+○If a passenger is offloaded, their baggage must also be removed. 
+
+•Lost & Mishandled Baggage 
+
+○WorldTracer (SITA product) helps track lost baggage globally. 
+
+○Baggage reconciliation systems (BRS) ensure baggage reaches its correct destination. 
+
+•Baggage Management Products (SITA) 
+
+○WorldTracer – Locates lost baggage. 
+
+○BagJourney – Tracks baggage movement in real time. 
+
+○BagMessage – Handles baggage status messages. 
+
+○BagFast – Emergency fallback bag tag printer in case of system failures. 
+
+•Industry Trends & Digital Transformation 
+
+•Major DCS Providers 
+
+○Different airlines use different Departure Control Systems (DCS): 
+
+○Amadeus – Used by Lufthansa, British Airways, Air Canada. 
+
+○Sabre – Used by American Airlines, JetBlue. 
+
+○SITA DCS – Used by Air India, many regional airlines. 
+
+○Example Airline Airline Ops Lab DCS – Used internally by Example Airline. 
+
+•Shift Towards Cloud & AI Integration 
+
+○Airlines are moving from legacy mainframes (TPF, IBM systems) to cloud-based architectures. 
+
+○AI and machine learning enhance passenger personalization. 
+
+○Example: Automated upgrades for frequent flyers if premium seats are available. 
+
+•NDC (New Distribution Capability) & Offer Management 
+
+○Future Airline Ticketing Model: 
+
+▪Transition from PNRs & E-Tickets → One Order Concept. 
+
+▪Passengers will have one unique order number instead of separate booking numbers. 
+
+•Disruptions & Reaccommodation 
+
+○Irregular Operations (IROP): 
+
+▪Flight reschedules/cancellations due to weather, strikes, or technical issues. 
+
+▪AI-driven auto-rebooking systems assign passengers to alternative flights. 
+
+▪Airlines send alerts via email & SMS. 
+
+•Biometric Check-in & Contactless Travel 
+
+○Facial recognition & fingerprint scanning improve security & speed. 
+
+○Example: DigiYatra in India allows seamless airport entry using facial recognition. 
+
+• 
+
+========================================================================
+Domain Knowledge / User Personas
+File: domain-user-personas.txt
+========================================================================
+
+User Personas 
+
+Wednesday, January 29, 2025 
+
+10:12 AM 
+
+•User Personas in Airline Operations 
+
+•Passenger Experience 
+
+○Passengers can book tickets via: 
+
+▪Airline Websites (Example Airline.com, Lufthansa.com) 
+
+▪Mobile Apps 
+
+▪Online Travel Agencies (OTAs) (Booking.com, Makemytrip, etc.) 
+
+○Ancillary Services (Paid Add-ons) 
+
+▪Seat Selection 
+
+▪Extra Baggage 
+
+▪In-flight WiFi 
+
+▪Airport Lounge Access 
+
+▪Insurance 
+
+○Branded Fares Concept: 
+
+▪Airlines categorize fares (e.g., Basic, Premium, Business, First). 
+
+▪Higher fares offer flexibility, cancellations, and seat selection benefits. 
+
+•Airline Agents & Their Roles 
+
+○Check-in Agents 
+
+▪Open, close, finalize, and suspend flights. 
+
+▪Assign seats, issue boarding passes & bag tags. 
+
+▪Process passengers and handle special requests (e.g., wheelchair assistance). 
+
+○Boarding Gate Agents 
+
+▪Ensure smooth boarding process. 
+
+▪Scan boarding passes (approve or deny boarding). 
+
+▪Handle last-minute seat changes & upgrades. 
+
+▪Make boarding announcements and manage standby lists. 
+
+○Baggage Handling Agents 
+
+▪Manage baggage loading and sorting. 
+
+▪Handle baggage transfers between connecting flights. 
+
+▪Manage lost & found services using WorldTracer. 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / PNR in detail
+File: domain-pnr-in-detail.txt
+========================================================================
+
+PNR in detail 
+
+Tuesday, January 28, 2025 
+
+9:56 AM 
+
+PNR Details 
+
+ 
+
+General Information 
+
+•PNR Code (Locator): ABC123 
+
+•Passenger Name: John Doe 
+
+•Contact Details: 
+
+•Email: johndoe@example.com 
+
+•Phone: +1-555-123-4567 
+
+ 
+
+Flight Segments 
+
+Segment 
+
+	
+
+Flight Number 
+
+	
+
+Departure 
+
+	
+
+Arrival 
+
+	
+
+Class 
+
+	
+
+Seat 
+
+	
+ 
+
+Status 
+
+
+
+
+1 
+
+	
+
+DL123 
+
+	
+
+JFK (New York) 
+
+	
+
+ATL (Atlanta) 
+
+	
+
+Economy (Y) 
+
+	
+
+25A 
+
+	
+
+Confirmed (HK) 
+
+
+
+
+2 
+
+	
+
+DL456 
+
+	
+
+ATL (Atlanta) 
+
+	
+
+LHR (London) 
+
+	
+
+Premium (W) 
+
+	
+
+7B 
+
+	
+
+Confirmed (HK) 
+
+
+
+
+ 
+
+Baggage Allowance 
+
+•Checked Baggage: 1 piece (23kg max) 
+
+•Carry-On: 1 piece (7kg max) 
+
+ 
+
+Special Service Requests (SSR) 
+
+•Meal Preference: Vegetarian (VGML) 
+
+•Wheelchair Assistance: Required (WCHR) 
+
+ 
+
+Payment Details 
+
+•Total Fare: $1,250 USD 
+
+•Payment Method: Credit Card (XXXX-XXXX-XXXX-1234) 
+
+ 
+
+Ticket Information 
+
+Ticket Number 
+
+	
+
+Flight Segment 
+
+	
+
+Fare Basis 
+
+	
+ 
+
+Ticket Status 
+
+
+
+
+001-2345678901 
+
+	
+
+DL123 
+
+	
+
+Y-Class 
+
+	
+
+Issued 
+
+
+
+
+001-2345678902 
+
+	
+
+DL456 
+
+	
+
+W-Class 
+
+	
+
+Issued 
+
+
+
+
+ 
+
+Remarks 
+
+•Connection time at ATL: 2 hours. 
+
+•Frequent Flyer Number: Example Airline loyalty program - 1234567890. 
+
+ 
+
+How It Appears to an Agent 
+
+ 
+
+When agents view the PNR in a GDS system like Sabre or Amadeus, it would look like this: 
+
+ 
+
+*PNR ABC123 
+
+1. JOHN/DOE MR 
+
+2. DL123 Y 15MAY JFKATL HK1 1230 1435 /E 
+
+3. DL456 W 15MAY ATLLHR HK1 1830 0635+1 /E 
+
+4. AP +1-555-123-4567 
+
+5. TK OK/SI 0012345678901 
+
+6. SSR VGML DL HK1 JFKATL/JOHN DOE 
+
+7. SSR WCHR DL HK1 JFKATL/JOHN DOE 
+
+8. FQTV DL 1234567890 
+
+9. BAG 1PC 23KG MAX 
+
+10. RMK/TKT ISSUED VIA Example Airline.COM 
+
+ 
+
+ 
+
+========================================================================
+Domain Knowledge / E-Ticket in detail
+File: domain-e-ticket-in-detail.txt
+========================================================================
+
+E-Ticket in detail 
+
+Wednesday, January 29, 2025 
+
+10:01 AM 
+
+Example of an Electronic Ticket (E-Ticket) 
+
+An Electronic Ticket (E-Ticket) is a digital version of a paper ticket stored in an airline's database. It consists of multiple coupons, each representing a segment of the journey. 
+
+ 
+
+Example Scenario: 
+
+A passenger, John Doe, books a round-trip flight from New York (JFK) to Paris (CDG) via London (LHR) on British Airways (BA). The ticket includes multiple flight segments. 
+
+E-Ticket Details: 
+
+Field 
+
+	
+ 
+
+Details 
+
+
+
+
+Passenger Name 
+
+	
+
+John Doe 
+
+
+
+
+E-Ticket Number 
+
+	
+
+125-9876543210 
+
+
+
+
+Issuing Airline 
+
+	
+
+British Airways (BA) 
+
+
+
+
+Booking Reference (PNR) 
+
+	
+
+XYZ123 
+
+
+
+
+Form of Payment 
+
+	
+
+Credit Card (Visa) 
+
+
+
+
+Ticket Issue Date 
+
+	
+
+May 15, 2024 
+
+
+
+
+ 
+
+ 
+
+Ticket Coupons (Flight Segments): 
+
+Each segment of the journey is represented as a coupon in the E-Ticket. 
+
+Coupon No. 
+
+	
+
+Flight 
+
+	
+
+Date 
+
+	
+
+From 
+
+	
+
+To 
+
+	
+ 
+
+Status 
+
+
+
+
+1 
+
+	
+
+BA 178 
+
+	
+
+May 20, 2024 
+
+	
+
+JFK (New York) 
+
+	
+
+LHR (London) 
+
+	
+
+Open 
+
+
+
+
+2 
+
+	
+
+BA 324 
+
+	
+
+May 20, 2024 
+
+	
+
+LHR (London) 
+
+	
+
+CDG (Paris) 
+
+	
+
+Open 
+
+
+
+
+3 
+
+	
+
+BA 323 
+
+	
+
+May 30, 2024 
+
+	
+
+CDG (Paris) 
+
+	
+
+LHR (London) 
+
+	
+
+Open 
+
+
+
+
+4 
+
+	
+
+BA 179 
+
+	
+
+May 30, 2024 
+
+	
+
+LHR (London) 
+
+	
+
+JFK (New York) 
+
+	
+
+Open 
+
+
+
+
+•Each coupon represents a flight segment. 
+
+•The "Status" field indicates if the coupon is "Open" (unused), "Used", "Voided", or "Exchanged". 
+
+•If John modifies or cancels his ticket, the airline updates the coupon status. 
+
+ 
+
+ 
+
+Other Key E-Ticket Details 
+
+Field 
+
+	
+ 
+
+Details 
+
+
+
+
+Fare Basis Code 
+
+	
+
+Y26K (Economy) 
+
+
+
+
+Total Fare 
+
+	
+
+$1,250.00 
+
+
+
+
+Taxes & Fees 
+
+	
+
+$250.00 
+
+
+
+
+Total Amount Paid 
+
+	
+
+$1,500.00 
+
+
+
+
+Baggage Allowance 
+
+	
+
+1 Checked Bag (23kg) 
+
+
+
+
+Ticket Validity 
+
+	
+
+1 Year from Issue Date 
+
+
+
+
+Seat Assignment 
+
+	
+
+BA 178: 23A, BA 324: 15C 
+
+
+
+
+ 
+
+ 
+
+How an E-Ticket Works 
+
+1.Booking: Passenger books the ticket online or via an agent. 
+
+2.Storage: The ticket is stored in the airline’s database (no physical copy needed). 
+
+3.Check-in: Passenger presents a passport/ID at check-in, and the airline retrieves the ticket from its system. 
+
+4.Status Updates: As the passenger completes each flight segment, the coupon status is updated from Open → Used. 
+
+5.Changes & Refunds: If changes are made, the airline updates the E-Ticket instead of issuing a new paper ticket. 
+
+ 
+
+ 
+
+Advantages of an E-Ticket 
+
+✅ No risk of losing a ticket – stored electronically 
+
+✅ Easier modifications & rebooking 
+
+✅ Reduces fraud – linked to the passenger’s ID 
+
+✅ Faster check-in & boarding 
+
+ 
+
+========================================================================
+Domain Knowledge / Questions
+File: domain-questions.txt
+========================================================================
+
+Questions 
+
+Tuesday, January 28, 2025 
+
+9:21 AM 
+
+========================================================================
+Domain Knowledge / Acronyms
+File: domain-acronyms.txt
+========================================================================
+
+Acronyms  
+
+Tuesday, January 28, 2025 
+
+9:12 AM 
+
+•Passenger & Booking Related Acronyms 
+
+•PNR – Passenger Name Record 
+
+A unique identifier for a passenger's reservation. 
+
+•O&D – Origin and Destination 
+
+Refers to the starting and ending points of a journey. 
+
+•SSR – Special Service Request 
+
+Used for passenger-specific needs like wheelchair assistance, special meals, etc. 
+
+•TTL – Ticketing Time Limit 
+
+The deadline for issuing a ticket before a reservation is automatically canceled. 
+
+•MCT – Minimum Connection Time 
+
+The shortest allowable time to transfer between flights at an airport. 
+
+•IET – Interline Electronic Ticketing 
+
+A system that allows passengers to use a single electronic ticket for multiple airlines. 
+
+•GDS – Global Distribution System 
+
+Platforms like Sabre, Amadeus, and Travelport used by airlines and travel agencies for booking and managing reservations. 
+
+•OTS – Online Travel System 
+
+Platforms like Expedia or MakeMyTrip that allow customers to book tickets directly online. 
+
+•IATA – International Air Transport Association 
+
+A trade association that standardizes procedures and regulations for airlines globally. 
+
+•OAG – Official Airline Guide 
+
+A system where airlines publish their schedules for distribution across booking platforms. 
+
+•DCS – Departure Control System 
+
+A system used to manage check-ins, seat assignments, and flight departure processes. 
+
+•NDC – New Distribution Capability 
+
+An IATA initiative to enable airlines to provide richer content (offers, ancillaries) directly to travel agents and customers via APIs. 
+
+•ITCI – Interline Through Check-In 
+
+A process that allows a passenger to check in for multiple connecting flights on different airlines at the first departure point. 
+
+•ID Ticket – Industry Discount Ticket 
+
+A discounted ticket offered to airline employees and their families. 
+
+•PS – Positive Space 
+
+A confirmed reservation for airline staff (usually senior employees). 
+
+•NRSA – Non-Revenue Space Available 
+
+A standby reservation for airline employees, only confirmed if space is available. 
+
+•BRD – Branded Fares 
+
+Fare structures with different levels of flexibility and benefits. 
+
+•CBBG – Cabin Baggage (Extra Seat for Baggage) 
+
+When a passenger purchases an extra seat for oversized carry-on items. 
+
+ 
+
+ 
+
+Passenger Types & Special Cases 
+
+•UMNR – Unaccompanied Minor 
+
+A child traveling alone, requiring special airline services. 
+
+•ADT – Adult Passenger Type 
+
+Standard fare-paying passenger classification. 
+
+•CHD – Child Passenger Type 
+
+A passenger under a certain age, eligible for discounted fares. 
+
+•INF – Infant 
+
+Passenger under 2 years of age, with or without a seat. 
+
+•YTH – Youth Passenger Type 
+
+Passenger classification for teenagers or young adults, offered by some airlines. 
+
+•SRC – Senior Passenger Type 
+
+Passengers above a certain age, eligible for discounted fares. 
+
+•WCHR/WCHS/WCHC – Wheelchair Assistance 
+
+Different levels of wheelchair assistance for passengers requiring mobility support. 
+
+•PETC – Pet in Cabin 
+
+When a pet is allowed to travel inside the cabin. 
+
+•AVIH – Animal in Hold 
+
+When a pet is transported as checked baggage in the aircraft hold. 
+
+ 
+
+ 
+
+Security & Compliance 
+
+•API – Advanced Passenger Information 
+
+Data collected about passengers before departure for security screening. 
+
+•APP – Advanced Passenger Processing 
+
+Real-time government approval process for passenger departures. 
+
+•APIS – Advance Passenger Information System 
+
+U.S. system for collecting passenger data for security and border control. 
+
+•DHS – Department of Homeland Security 
+
+U.S. government agency overseeing aviation security. 
+
+•CBP – Customs and Border Protection 
+
+U.S. agency responsible for immigration and customs at airports. 
+
+•APS – Advanced Passenger System 
+
+Used in India for flight closeout and security compliance. 
+
+•E-Borders – Electronic Borders 
+
+UK system for screening passenger data before arrival or departure. 
+
+•PNL – Passenger Name List 
+
+A list of all booked passengers sent to airlines before departure. 
+
+•ADL – Addition/Deletion List 
+
+A list of last-minute additions or removals from the passenger list. 
+
+•DOF – Date of Flight 
+
+The scheduled departure date of a flight. 
+
+ 
+
+ 
+
+Baggage & Load Management 
+
+•BSM – Baggage Source Message 
+
+A message sent from the check-in system to baggage handling systems with details of checked baggage. 
+
+•BTM – Baggage Transfer Message 
+
+Sent when baggage needs to be transferred between connecting flights. 
+
+•BRS – Baggage Reconciliation System 
+
+Tracks baggage to ensure it is loaded onto the correct flight. 
+
+•BAG – Baggage Allowance Group 
+
+Defines how much baggage a passenger is allowed based on fare type. 
+
+•PIR – Property Irregularity Report 
+
+Filed when baggage is delayed, lost, or damaged. 
+
+•Rush Bag – Delayed baggage being sent on a later flight to catch up with the passenger.* 
+
+ 
+
+ 
+
+Operational & Airline-Specific Acronyms 
+
+•FQTV – Frequent Traveler Number 
+
+Loyalty program number for airline mileage programs. 
+
+•ETC – Electronic Ticket Coupon 
+
+A portion of an e-ticket associated with a specific flight segment. 
+
+•ETR – Electronic Ticket Record 
+
+The digital record of an issued electronic ticket. 
+
+•TKT – Ticket Number 
+
+Unique identifier for an airline ticket. 
+
+•EMD – Electronic Miscellaneous Document 
+
+Used for ancillary services like extra baggage, meals, or lounge access. 
+
+•E-Ticket – Electronic Ticket 
+
+A digital version of a traditional paper airline ticket. 
+
+•NOREC (No Record) – Passenger has a valid ticket but no record in the check-in system. 
+
+•NOSHOW – Passenger did not arrive for check-in or boarding. 
+
+•STDBY – Standby Passenger 
+
+Passenger without a confirmed seat, waiting for space to become available. 
+
+•DHC – Deadhead Crew 
+
+Crew member traveling as a passenger to reposition for duty on another flight. 
+
+•MEL – Minimum Equipment List 
+
+List of aircraft components that must be operational for a flight to depart. 
+
+•AOG – Aircraft on Ground 
+
+Aircraft is grounded due to maintenance or technical issues. 
+
+•IRROPS (Irregular Operations) – Flight disruptions due to weather, technical issues, or staff shortages. 
+
+ 
+
+ 
+
+Messaging & Communication 
+
+•PIL – Passenger Information List 
+
+Sent to the next station with details of incoming passengers. 
+
+•IDM – Industry Discount Message 
+
+Message indicating that a passenger is traveling on an industry-discounted ticket. 
+
+•PSM – Passenger Status Message 
+
+Updates about a passenger’s check-in or boarding status. 
+
+•CRM – Customer Relationship Management 
+
+Airline system for managing customer interactions and loyalty programs. 
+
+•EOT – End of Transaction 
+
+Finalization of a booking, ticketing, or check-in transaction. 
+
+•PDC – Post Departure Checkout 
+
+Final reconciliation process after a flight departs. 
+
+ 
+
+ 
+
+Technology & Industry Trends 
+
+•ONE Order – A future airline industry concept where booking, ticketing, and EMDs are consolidated into a single order. 
+
+•AIDX – Airline Information Data Exchange 
+
+Standard format for exchanging real-time flight data between airlines and airports. 
+
+•RFID – Radio-Frequency Identification 
+
+Used in baggage tracking and airport security. 
+
+•ML/AI – Machine Learning & Artificial Intelligence 
+
+Used in predictive analytics, pricing, and customer service in the airline industry. 
+
+ 

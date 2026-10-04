@@ -1,0 +1,57 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+1.Airline Ops Lab calls Command API and sends the command (START / STOP) device, flight details to PANGIAM. 
+
+2.Pangiam turns ON/PAUSE the Ipadcamera. 
+
+3.Pangiam capture the image and send to CBP and CBP sends back confirmation in form of UID to Pangiam. 
+
+4.Pangiam calls biometric (/ProcessCustomer API) along with UID information. 
+
+5.Biometric API puts the message to AMS. Airline Ops Lab UI will pick the message and calls /v1/biometrics/biometricsInfo. 
+
+6.Airline Ops Lab-api-biometrics makes PnrCommon SOA call to retrieve PNR details. 
+
+7.Bording details will be sent back to Airline Ops Lab UI. 
+
+ 
+
+ 
+
+Process Customer API Json 
+
+{ 
+
+    "uid": "HTKP3A-9966105584137", 
+
+    "hostAirline": "DL", 
+
+    "appId": "PANGIAM", 
+
+    "transId": "123456", 
+
+    "gateReaderId": "ABSDGATEREADER", 
+
+    "operatingCarrier": "DL", 
+
+    "operatingFlightNumber": "0018", 
+
+    "fltDepartureDate": "12AUG", 
+
+    "sourceDeviceId": "OZQTPWQQ-CAM-1", 
+
+​​84​ 
+
+ 
+
+84

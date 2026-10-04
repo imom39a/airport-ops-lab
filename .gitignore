@@ -1,0 +1,19 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+__pycache__/
+.scratch/
+tmp/
+# Reference screenshots remain local.
+context/source-captures/**/*.jpg
+context/source-captures/**/*.jpeg
+context/source-captures/**/*.png
+context/source-captures/**/*.gif
+context/source-captures/**/*.webp
+context/source-captures/**/*.svg
+context/source-captures/**/*.bmp
+context/source-captures/**/*.tif
+context/source-captures/**/*.tiff

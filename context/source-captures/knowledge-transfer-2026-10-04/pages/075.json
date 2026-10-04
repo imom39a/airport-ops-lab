@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 75",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nPassengers who are unable to board due to issues with boarding will be shown as Unable to Board. \n\n​\n \n\n \n\nConnections: \n\n\nPassengers who have connecting flights are shown in this Connections section. \n\n\nIt will show both Inbound and Outbound connection, and based on these connections, agents will manage flights. \n\n​\n \n\n \n\nOther Functinalities: \n\n \n\n\nOther functionalities like Announcements, Documents etc. are shown in this section. \n\n​​75​ \n\n \n\n75",
+  "unloaded": []
+}

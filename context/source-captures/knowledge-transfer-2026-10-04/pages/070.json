@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 70",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nTo check the flight view for a particular flight, we need to click the search option on Airline Ops Lab UI and enter flight number. \n\n \n​\n \n\n \n\n\nAfter clicking enter, we will see the 'flight view' button. \n\n​\n \n\n \n\n\nIn these landing pages, we can see manage flight and view flight. Manage flight will be used by agents to modify customers' data if required. \n\n\nView Inbound Flight will show all flights that come to origin. For example, Atlanta (ATL) is our origin, and flights coming from different locations to ATL will be shown in this section.  \n\n\nView the next flight will show the next flights in that day. \n\n\nIf we click on View More Details, it will provide additional details of the flight, including flight capacity, bookings, amenities and meals, aircraft details, and the flight status dashboard. \n\n​​70​ \n\n \n\n70",
+  "unloaded": []
+}

@@ -1,0 +1,32 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Below snippet shows another tab under overview called PNR remarks which shows remarks added in PNR like Contact information, Special requests like wheelchair or infant, OCI remarks, Operational remarks regarding flight change/schedule changes etc. Agent has the button to add or delete the remark in PNR. 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+
+Agent can also select the seat for a particular customer. Below is the snippet of the Seating view for that flight. There are options for paid as well as free seating. Options are available to change the seats. If the customer wishes to change the seat, they can pay for it at the counter of the airport. 
+
+​​47​ 
+
+ 
+
+47

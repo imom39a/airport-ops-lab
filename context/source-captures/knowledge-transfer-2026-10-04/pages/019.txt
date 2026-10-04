@@ -1,0 +1,74 @@
+​
+​
+​
+ 
+
+SOA, RES, OSS, BEDS, UMNR, VOLS 
+
+
+Integration Services: BFF calls SOA services, triggering necessary operations and informing DLTerm about the performed operations. 
+
+
+Includes some DB and Vols DB storing voluntary data and other data. 
+
+ 
+
+ 
+
+TIBCO AMS 
+
+AMS Integration 
+
+
+Reads events through AMS, interacts with UI, handles dynamic updates, and contains snapshots. 
+
+
+UI subscribes to AMS events for updated information and announcements. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Airline Ops Lab DEVOPS PROCESS 
+
+ 
+
+Introduction: 
+
+​​19​ 
+
+ 
+
+19

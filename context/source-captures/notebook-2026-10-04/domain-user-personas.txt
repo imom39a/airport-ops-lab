@@ -1,0 +1,67 @@
+User Personas 
+
+Wednesday, January 29, 2025 
+
+10:12 AM 
+
+•User Personas in Airline Operations 
+
+•Passenger Experience 
+
+○Passengers can book tickets via: 
+
+▪Airline Websites (Example Airline.com, Lufthansa.com) 
+
+▪Mobile Apps 
+
+▪Online Travel Agencies (OTAs) (Booking.com, Makemytrip, etc.) 
+
+○Ancillary Services (Paid Add-ons) 
+
+▪Seat Selection 
+
+▪Extra Baggage 
+
+▪In-flight WiFi 
+
+▪Airport Lounge Access 
+
+▪Insurance 
+
+○Branded Fares Concept: 
+
+▪Airlines categorize fares (e.g., Basic, Premium, Business, First). 
+
+▪Higher fares offer flexibility, cancellations, and seat selection benefits. 
+
+•Airline Agents & Their Roles 
+
+○Check-in Agents 
+
+▪Open, close, finalize, and suspend flights. 
+
+▪Assign seats, issue boarding passes & bag tags. 
+
+▪Process passengers and handle special requests (e.g., wheelchair assistance). 
+
+○Boarding Gate Agents 
+
+▪Ensure smooth boarding process. 
+
+▪Scan boarding passes (approve or deny boarding). 
+
+▪Handle last-minute seat changes & upgrades. 
+
+▪Make boarding announcements and manage standby lists. 
+
+○Baggage Handling Agents 
+
+▪Manage baggage loading and sorting. 
+
+▪Handle baggage transfers between connecting flights. 
+
+▪Manage lost & found services using WorldTracer. 
+
+ 
+
+ 

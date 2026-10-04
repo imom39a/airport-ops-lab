@@ -1,0 +1,415 @@
+​
+​
+​
+ 
+
+TOPICS AND KT VIDEOS 
+
+ 
+
+Sl.no 
+
+	
+
+Topic 
+
+	
+
+Session Date 
+
+	
+
+Presenter 
+
+	
+
+Status 
+
+	
+
+Recordings 
+
+
+
+
+  
+
+	
+
+Week 1 
+
+	
+
+  
+
+	
+
+  
+
+
+
+
+1 
+
+	
+
+Airline Ops Lab Overview 
+    - What is Airline Ops Lab 
+    - Features Overview 
+    - CUTE 
+    - VS/AIR4 
+    - Airline Ops Lab Mobile 
+
+	
+
+8-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 001_Airline Ops Lab_NG_Overview_08Jan2024.mp4 
+
+ 002_Passenger_Movement_Domain_Overview.mp4 
+
+
+
+
+2 
+
+	
+
+App architecture and dependencies 
+
+	
+
+9-Jan 
+
+	
+
+Pranav 
+
+ 
+
+	
+
+Complete 
+
+	
+
+ 003_Airline Ops Lab_NG_Architecture.mp4 
+
+
+
+
+3 
+
+	
+
+Dev Ops 
+    - Pipelines 
+    - Code Repositories 
+
+	
+
+10-Jan 
+
+	
+
+Pranav 
+Rahul 
+
+	
+
+Complete 
+
+	
+
+ 004_Airline Ops Lab_NG_DevOps_Test Infrastructure.mp4 
+
+
+
+
+4 
+
+	
+
+Code Walkthrough 1 
+    - BFF 
+    - UI 
+    - WebSocket 
+
+	
+
+11-Jan 
+
+	
+
+Gonzalo 
+Alan 
+Manian 
+Sreedhar 
+
+	
+
+Complete 
+
+	
+
+ 005_Airline Ops Lab_NG_Code_Walk_Through_BFF_UI.mp4 
+
+
+
+
+ 
+
+	
+
+Week 2 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+5 
+
+	
+
+Code Walkthrough 2 
+    - Extreme Scale 
+    - Dynamic Updates 
+    - includes AMS, PIDS, FPES 
+
+	
+
+16-Jan 
+
+	
+
+Pranav 
+
+Jagadeesan 
+
+	
+
+Complete 
+
+	
+
+ 006_Airline Ops Lab_NG_Code_Walk_Through_Eventing.mp4 
+
+
+
+
+6 
+
+	
+
+Test Environments, Infrastructure and Logging 
+    - Dynatrace 
+    - Release plan/code cutoffs 
+
+	
+
+17-Jan 
+
+	
+
+Rahul 
+
+	
+
+Complete 
+
+	
+
+ 007_Airline Ops Lab_NG_Infrastructure_Monitoring_Tools.mp4 
+
+
+
+
+7 
+
+	
+
+Curb/BagDrop 
+
+	
+
+18-Jan 
+
+	
+
+Manian 
+
+	
+
+Complete 
+
+	
+
+ 008_Airline Ops Lab_NG_Curb_BagDrop_Overview.mp4 
+
+
+
+
+8 
+
+	
+
+PNR View 1 
+
+	
+
+19-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 009_Airline Ops Lab_NG_PNR_View_1.mp4 
+
+
+
+
+ 
+
+	
+
+Week 3 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+9 
+
+	
+
+Dev workspace Setup/UI 
+
+1.
+BFF 
+
+2.
+Cache   
+
+	
+
+24-Jan 
+
+	
+
+Manian ( BFF ) 
+
+Jagadeesan (Cache) 
+
+	
+
+Complete 
+
+	
+
+ 010_Airline Ops Lab_NG_Dev_Workspace.mp4 
+
+
+
+
+10 
+
+	
+
+UI/UX – Figma Designs 
+
+	
+
+25-Jan 
+
+	
+
+Lucia 
+
+	
+
+Complete 
+
+	
+
+  
+
+
+
+
+ 
+
+	
+
+Week 4 
+
+	
+
+ 
+
+	
+
+  
+
+
+
+
+11 
+
+	
+
+PNR View 2 
+
+	
+
+29-Jan 
+
+	
+
+Balaji 
+
+	
+
+Complete 
+
+	
+
+ 011_Airline Ops Lab_NG_PNR_View_2.mp4 
+
+
+
+
+​​4​ 
+
+ 
+
+4

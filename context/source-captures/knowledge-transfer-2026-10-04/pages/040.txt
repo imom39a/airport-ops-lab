@@ -1,0 +1,34 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+
+Passengers need to swipe their passports.  
+
+
+Swiping a passport is the only way to validate, passport details can’t be filled up manually on Curb. 
+
+
+After successful validation of passport, all the passport details will be seen on the screen as shown below.  
+
+ 
+
+​
+ 
+
+
+After everything is successfully completed. The details will be seen on the main screen of Curb as shown below. 
+
+ 
+
+​​40​ 
+
+ 
+
+40

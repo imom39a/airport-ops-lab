@@ -1,0 +1,105 @@
+KM Session 5 
+
+Tuesday, January 28, 2025 
+
+1:07 PM 
+
+•Departure Control System (DCS): 
+
+•Core Functions: Manage check-in, boarding pass issuance, bag tag creation, baggage acceptance, and dispatch of flights. 
+
+•Load Control: Ensures the aircraft's weight and balance are managed for safety. 
+
+•Multiple Check-in Options: 
+
+○Online/Mobile 
+
+○Airport kiosk 
+
+○Check-in counters (economy/business/first class-specific) 
+
+○Curbside check-in (innovative outside terminal check-in) 
+
+•Reservation and Check-In Systems Integration: 
+
+•Reservation Linked Flights: When reservation and check-in systems are on the same platform (e.g., Airline Ops Lab for Example Airline). 
+
+•Non-Reservation Linked Flights: When different airlines or systems handle reservations (e.g., Example Airline reservation system, British Airways check-in system). 
+
+•Communication Standards: PNL (Passenger Name List) and ADL (Addition/Deletion List) are used to share passenger details across systems. 
+
+•Passenger Status Management: 
+
+•No Record: A valid ticket holder whose record is missing in the check-in system. 
+
+•No Show: A passenger who did not show up for their flight. 
+
+•Advanced Passenger Data Screening: 
+
+•Secure Flight Program (US): Passenger details are shared with the Department of Homeland Security (DHS) 3 days before departure for security clearance. 
+
+•International Compliance Systems: 
+
+○APS (India) 
+
+○APP (Middle East – Advanced Passenger Processing) 
+
+○E-Borders (UK) 
+
+•Indicators: Cleared, Selected (needs further screening), or Inhibited (not allowed to travel). 
+
+•Overbooking: 
+
+•Airlines overbook flights (~5-10%) to account for no-shows. 
+
+•Passenger Handling: 
+
+○Voluntary Offload: Compensation offered to passengers willing to delay travel. 
+
+○Involuntary Offload: Airline selects passengers for rebooking when overbooked. 
+
+•Through Check-In: 
+
+•Baggage and boarding pass issuance for connecting flights, even across airlines (e.g., Example Airline to Air France). 
+
+•Short Check-In: Option to retrieve baggage at an intermediate stop if a passenger terminates their journey mid-itinerary. 
+
+•Staff Travel: 
+
+•ID Tickets (Industry Discount Tickets): 
+
+○Examples: ID50 (50% discount), ID90 (90% discount). 
+
+•Types of Staff Travel: 
+
+○Non-Revenue Space Available (NRSA): Staff can travel only if there are empty seats. 
+
+○Positive Space (PS): Priority space reserved for high-ranking employees (e.g., VPs). 
+
+•Flight Modes and Operations: 
+
+•Initialization: Flight created in the system 3 days before departure to allow data sharing with governments. 
+
+•Modes: 
+
+○Flight open for check-in (local and through check-in). 
+
+○Flight closed for check-in (finalized for departure). 
+
+○Suspended or canceled flights. 
+
+•Special Requests: 
+
+•Wheelchairs, meals (veg/non-veg), unaccompanied minors, group bookings, and corporate travel. 
+
+•Captured as SSR (Special Service Requests) in the system. 
+
+•Loopholes and Issues: 
+
+•Errors in passenger data due to manual entry at check-in counters. 
+
+•Loopholes in government systems despite rigorous airline compliance 
+
+ 
+
+ 

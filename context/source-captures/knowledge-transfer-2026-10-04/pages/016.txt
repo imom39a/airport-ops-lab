@@ -1,0 +1,51 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ Efficient Bag Drop System 
+
+
+Deployment of a slimline bag drop for expedited and streamlined baggage handling. 
+
+
+Introduction of new APIs to facilitate self-service bag drop for improved passenger experience. 
+
+ 
+
+Airline Ops Lab Architecture 
+
+​
+ 
+
+ 
+
+Overall Big Picture of Architecture Flow 
+
+
+Users/agents interact with the Airline Ops Lab Launcher through Workstations, PDAs, and Scanners.  
+
+
+The Airline Ops Lab Launcher facilitates communication with all five Java Virtual Machines (JVMs), including the User Interface (UI), Backend (BFF) Web Services, and Background Services. 
+
+
+The Airline Ops Lab Launcher initiates the execution of JavaScript, which in turn loads data from Tibco AMS, Airline Ops Lab UI, and Airline Ops Lab API. Additionally, the Airline Ops Lab launcher invokes web services. These web services are used by the Extreme Scale Cache layer, encompassing UI, Data, and Processing Grids. 
+
+
+Furthermore, the web services/APIs transmit updates to the Service Oriented Architecture (SOA), which, in turn, updates simulated reservation system.  
+
+
+All five JVMs perform read operations from the Cache layers. 
+
+
+For instance, during passenger check-in, the system examines available data in the Data Grid and retrieves additional data through the Processing Grid if necessary.  
+
+​​16​ 
+
+ 
+
+16

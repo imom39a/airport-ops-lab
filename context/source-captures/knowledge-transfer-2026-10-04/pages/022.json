@@ -1,0 +1,44 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 22",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n·\nAirline Ops Lab servers can be divided into two major categories – WAS (for Web applications), WXSI (for extreme scale i.e. caching layer). \n\n·\nFor the SI and PROD environments, there are 4 WAS servers against each environment and each server has 5 JVMs on which different applications are running. Also, there are 4 WXSI servers. \n\n·\nFrom the below screenshots we can see for System Integration environment (DL-IA, DL-IB) there are 4 WAS servers - SNPI61, SNPI62, SNPI63, SNPI64. Each server has 5 JVMs. \n\n·\nJVM 1(1101) – UI application, JVM 2(1102) – Airline Ops Lab BFF API, JVM 3(1103) – Airline Ops Lab Webservices, JVM 4(1104) – Processing manager that helps communicate with the caching layer, JVM 5(1105) – Standalone application (not owned by Example Airline)  \n\n·\n4 WXS servers – WXSI61, WXSI62, WXSI63, WXSI64. \n\n​\n \n\n·\nWe can use PuTTY or SecureCRT to connect to these servers. \n\n​\n \n\n \n\n​​22​ \n\n \n\n22",
+  "unloaded": []
+}

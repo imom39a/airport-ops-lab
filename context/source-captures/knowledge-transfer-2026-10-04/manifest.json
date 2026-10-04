@@ -1,0 +1,709 @@
+{
+  "title": "Airline Ops Lab knowledge transfer",
+  "sourceUrl": null,
+  "captureDate": "2026-10-04",
+  "sourceRole": "Original context supplied by the user for the agent-streamer airline operations demo.",
+  "coverVersion": "Ver. 1.0/05-Jan-2024",
+  "sourcePageCount": 85,
+  "wordUiCount": 11089,
+  "method": "Anonymized local browser capture. Text and filenames use generic demo names. Images remain unchanged.",
+  "nativeDocxDownloaded": false,
+  "screenshotCount": 153,
+  "verification": {
+    "anonymizedText": "Branding scan and text file references checked after cleanup.",
+    "images": "Original image bytes preserved."
+  },
+  "limitations": [
+    "The browser security policy rejected access to the invalid empty download-result tab. No native DOCX was obtained.",
+    "Word reports Unable to load the shape on page 1. The browser capture preserves this source rendering limitation.",
+    "Text boxes and images can contain words not present in rendered text extraction. Use screenshots alongside text files.",
+    "Screenshots preserve the document as Word displayed it. This is a browser capture, not a native file export.",
+    "These sources are original context, not independently verified current system specifications."
+  ],
+  "pages": [
+    {
+      "number": 1,
+      "file": "pages/001.txt",
+      "characters": 45,
+      "sha256": "02ddf5b594a20b1e525813d39f8295a8246d849149682c006c33d3bddbb92246",
+      "tableCount": 0,
+      "imageObjectCount": 5
+    },
+    {
+      "number": 2,
+      "file": "pages/002.txt",
+      "characters": 695,
+      "sha256": "6dac602e7195966e9733eef83ecda3131ad40b968b7fedc37f87304198d9b69c",
+      "tableCount": 1,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 3,
+      "file": "pages/003.txt",
+      "characters": 131,
+      "sha256": "af4faed243eac2a79bdd0f68c6026374578fd51fb35bdf55568fdff040d4b3ac",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 4,
+      "file": "pages/004.txt",
+      "characters": 2036,
+      "sha256": "9e746c3b8d259fc3e131b44348271dea2749de695b9027c9811388d4e760029e",
+      "tableCount": 1,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 5,
+      "file": "pages/005.txt",
+      "characters": 552,
+      "sha256": "4eaf322c75244c15dfb90debdad0344fab933f451e4dff9367e20653d64b1581",
+      "tableCount": 1,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 6,
+      "file": "pages/006.txt",
+      "characters": 1559,
+      "sha256": "d9d5c58d4db08b0c820912c2403d9d18f64f3c3882e8f41e9a2be01e6596140d",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 7,
+      "file": "pages/007.txt",
+      "characters": 2140,
+      "sha256": "8a52ab2227b72e51c8977078805acc2a8940507f4acb8059a9761fa1c4c189e2",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 8,
+      "file": "pages/008.txt",
+      "characters": 2322,
+      "sha256": "e64a29828400961c4bb9fca9a88a6191d7d38b76ba23c5fe5369e5224caa11d6",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 9,
+      "file": "pages/009.txt",
+      "characters": 2784,
+      "sha256": "ce76f53534d45ad82e7dee1ca1446ae803ce02060fa91d9835c4cfbb2cda87a5",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 10,
+      "file": "pages/010.txt",
+      "characters": 578,
+      "sha256": "f4e4fff6fcbea38817665ac05ee4cb78046fd897dfdde78a3c7c7590cda055e2",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 11,
+      "file": "pages/011.txt",
+      "characters": 520,
+      "sha256": "deca2dacf5f1a7a125f1410a7cf536ce766951f22f76028be3a85c39d86acfbb",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 12,
+      "file": "pages/012.txt",
+      "characters": 1269,
+      "sha256": "c645924db7b4f541e732e7cc08f8de47be08db26f89ebd67d91b01a94dd9de76",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 13,
+      "file": "pages/013.txt",
+      "characters": 1331,
+      "sha256": "d29b1753ca64962356e22221311e25d6ca3163dc13b3bdcc294c9db046e5e55d",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 14,
+      "file": "pages/014.txt",
+      "characters": 1459,
+      "sha256": "fdbaa1ba42e95e703fd731510007c00244e555f1a81956df152bbae879ae2bdd",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 15,
+      "file": "pages/015.txt",
+      "characters": 1388,
+      "sha256": "82cd55275f330b6b9b93cbdbffc9b4bdfa66b76c40a43380cb2876efa692ab06",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 16,
+      "file": "pages/016.txt",
+      "characters": 1342,
+      "sha256": "99e48d2f45df9563e296e568eec71500e72f3e1a5f32cc7aacf1c845c8f866b8",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 17,
+      "file": "pages/017.txt",
+      "characters": 2619,
+      "sha256": "4024028c24bc33cec3ea453571d1610c2711191c53daf3b4a8a26615a67eb9f9",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 18,
+      "file": "pages/018.txt",
+      "characters": 1794,
+      "sha256": "e4b861c137389a4e4eb385b2664e5932e91f4c6ac2038d5508e54f90ed1ca1a7",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 19,
+      "file": "pages/019.txt",
+      "characters": 578,
+      "sha256": "0ee9f3e5f252b1eb6f4a0867d75e86b9ef7ab8a40c433565c1355828ca771427",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 20,
+      "file": "pages/020.txt",
+      "characters": 1419,
+      "sha256": "e8e7f740ce626399abe28db77625d9c00e57bee0c3ecf00a60ca8759f2561aa0",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 21,
+      "file": "pages/021.txt",
+      "characters": 1575,
+      "sha256": "82c653081559153650f79af1171b00918632d2d9c7a8f09fa02189dece2c1ebe",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 22,
+      "file": "pages/022.txt",
+      "characters": 924,
+      "sha256": "ddd89dbbbe0dfafddf0f90e7fd055ff9cfea639239e7f716967e90144f891525",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 23,
+      "file": "pages/023.txt",
+      "characters": 709,
+      "sha256": "81c7e2af2f3bc9239be8634502f16b279d89380707351a5217b4bceacf43cf0f",
+      "tableCount": 0,
+      "imageObjectCount": 5
+    },
+    {
+      "number": 24,
+      "file": "pages/024.txt",
+      "characters": 321,
+      "sha256": "a20dc1f5554249635746364a5ff64aeb9adcb69848baf4b8d5d66be87ef3760a",
+      "tableCount": 0,
+      "imageObjectCount": 5
+    },
+    {
+      "number": 25,
+      "file": "pages/025.txt",
+      "characters": 444,
+      "sha256": "93d027cd24711a16c016e866a3286766d60cb47a36251f5243382409572ae1ed",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 26,
+      "file": "pages/026.txt",
+      "characters": 140,
+      "sha256": "f15b5837c55ccfaff9b0adeceffc90b929a037648919ac73e6b77c6be57971b9",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 27,
+      "file": "pages/027.txt",
+      "characters": 1264,
+      "sha256": "4f44e07ed5c0a310611781f45b132267d6690d779fe1bc19462127954a1c84bd",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 28,
+      "file": "pages/028.txt",
+      "characters": 1594,
+      "sha256": "12cafc962fbb68673aa9d0dcaca250e7da1f9613933970798f7e81030f9c55c0",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 29,
+      "file": "pages/029.txt",
+      "characters": 1635,
+      "sha256": "4860ea9e9a814828361197331be7c1e7b4c88ba163c6fde9acf5ce2d20103a76",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 30,
+      "file": "pages/030.txt",
+      "characters": 1243,
+      "sha256": "ae0d88c5659616a91dcea6cfde43d5adea99a4576681d72549db4fd902c71503",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 31,
+      "file": "pages/031.txt",
+      "characters": 1448,
+      "sha256": "2629225d7336ecabe2dad4a847de0a5b90e00a802d937f14e38de828f828074e",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 32,
+      "file": "pages/032.txt",
+      "characters": 2060,
+      "sha256": "3bf7ce7ef30fc7b0b934ab64b4488953fceaffe9791bf1f09b3ad73f653f0158",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 33,
+      "file": "pages/033.txt",
+      "characters": 474,
+      "sha256": "c40b56e2b9b66144619ca44928e1d5603c5920a17284c0ca0a3078c7bf2533a4",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 34,
+      "file": "pages/034.txt",
+      "characters": 1759,
+      "sha256": "c46534f7a8aad0265454fa25f600bdec391358f2b28a4314eb7da97b4a4559c5",
+      "tableCount": 1,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 35,
+      "file": "pages/035.txt",
+      "characters": 674,
+      "sha256": "c3cf423038d34a9022698fc0714c59e368406a85a98791eedccc5394a318e09f",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 36,
+      "file": "pages/036.txt",
+      "characters": 1019,
+      "sha256": "df96c3931d6d7b3ab9bf240b92bd74456a0832f2ae897c94420c12447ba68667",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 37,
+      "file": "pages/037.txt",
+      "characters": 1060,
+      "sha256": "9cb7711c676273402944f45ae9e61e7d2f83af9f9bb3519cd688409ba880c3f5",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    },
+    {
+      "number": 38,
+      "file": "pages/038.txt",
+      "characters": 581,
+      "sha256": "b632dcc2fe83d5148c28acea723d1ae859adfb7619c89b5a50ecc85f8d76ba43",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 39,
+      "file": "pages/039.txt",
+      "characters": 726,
+      "sha256": "5de6e190e54e1eb596bfdf1d7c07e10c2ccf1e90da60b2f3e1e2663370c7ea1f",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 40,
+      "file": "pages/040.txt",
+      "characters": 424,
+      "sha256": "dc56c006df96c5f79bdc0d13346e7652354665f8d5dd2398727ed10f6bf51be2",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 41,
+      "file": "pages/041.txt",
+      "characters": 804,
+      "sha256": "03313c2c771e022652cebd4aaab7969a960dac1fff1dc3f181b49676f37b1873",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 42,
+      "file": "pages/042.txt",
+      "characters": 1299,
+      "sha256": "c5e8e6686c4405311c118e53e715d6e4a8b33d70a61665963a7b299023035230",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 43,
+      "file": "pages/043.txt",
+      "characters": 1687,
+      "sha256": "9976d81bd4cbd47c179de3ff89a99577e6fe83a644f7fff02d576ea669fd6083",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 44,
+      "file": "pages/044.txt",
+      "characters": 446,
+      "sha256": "2f91d45ae20346731307aec3e52aee61d3163e072451cf325945361be58b5fed",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 45,
+      "file": "pages/045.txt",
+      "characters": 797,
+      "sha256": "6d56ffa9208e29a80b4527ad97acefb898e6ff74a6968f98281fcbe36ea56a85",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 46,
+      "file": "pages/046.txt",
+      "characters": 1279,
+      "sha256": "519db93bd1138ed6d8b76682c011357c19c355520f38ebd0603d485252d9b292",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 47,
+      "file": "pages/047.txt",
+      "characters": 665,
+      "sha256": "9defdec65cfd22bb0c7dcddb8c4289742a160626b0f33ee21a025dd54949bdd8",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 48,
+      "file": "pages/048.txt",
+      "characters": 734,
+      "sha256": "0d67137fd227f96207599955f96b8a041bad64e954887127964ab7bdae3dd2bd",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 49,
+      "file": "pages/049.txt",
+      "characters": 907,
+      "sha256": "34320db5120cc4a78c74561674e5123bfe782c825da8f4bc4ad4c2e2ab1f36ef",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 50,
+      "file": "pages/050.txt",
+      "characters": 994,
+      "sha256": "9e364da10e1b54bf4a069b8bb8dc4c162ebcd350b2456bd3d9916b92318d9116",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 51,
+      "file": "pages/051.txt",
+      "characters": 950,
+      "sha256": "3b4207f5fb5e8d6ea7f1a905baec6961f5ba16ddabe121b785a9b4c0287014f7",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 52,
+      "file": "pages/052.txt",
+      "characters": 785,
+      "sha256": "61566a04bb61b40bdb54f238946f7e648f7628816f5b9cdada414137da28efc1",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 53,
+      "file": "pages/053.txt",
+      "characters": 1139,
+      "sha256": "9fb14f0abc7811a28d0db5edc9b771738b216460561bd0e1b7c80abf9f9c092f",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 54,
+      "file": "pages/054.txt",
+      "characters": 239,
+      "sha256": "dab728796fbb9380a54cb5c9ef0d010b16a9dd0386106b0bd915cc6bbd64dd7b",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 55,
+      "file": "pages/055.txt",
+      "characters": 347,
+      "sha256": "96f171f0f00f655d2b08bde14b959615cba55b1b73af417fa7ef73e7f2a3e47b",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 56,
+      "file": "pages/056.txt",
+      "characters": 449,
+      "sha256": "ab6d0f08a06f20526bbbec7aee14c485a101c6604f00fcbab9dd7a20cc4826f9",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 57,
+      "file": "pages/057.txt",
+      "characters": 809,
+      "sha256": "20f24809cac7bbb9b52d86a616e66d4229aa0507cbc0d26fdcd8d9c9372bb9d3",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 58,
+      "file": "pages/058.txt",
+      "characters": 301,
+      "sha256": "0ead8192ae9f164a7ff3144c720f4beaef4a5b7884f1af2b0c335df0510fdc5f",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 59,
+      "file": "pages/059.txt",
+      "characters": 662,
+      "sha256": "7915d35f22092aa53f45ba3ef15539963f7a26c3bf8019bb2906673dd5e679b1",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 60,
+      "file": "pages/060.txt",
+      "characters": 1056,
+      "sha256": "dbf039fc882d93eb01324c6c82f9ce92f0dedb66901aa32158e347b05ffdbfb7",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 61,
+      "file": "pages/061.txt",
+      "characters": 576,
+      "sha256": "7e2bd79244fda44665949602834b6341c72a230adb92d56b8f41338e26d1ab8f",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 62,
+      "file": "pages/062.txt",
+      "characters": 960,
+      "sha256": "09909df15c9a35b30eb65b74d8670d7c07d67ba42cdb799c47acfe53c65584cc",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 63,
+      "file": "pages/063.txt",
+      "characters": 756,
+      "sha256": "9ed700306a76cbe57d2b67ef05c350fb910a2b1dd490d60c3fce008d26c30dc4",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 64,
+      "file": "pages/064.txt",
+      "characters": 702,
+      "sha256": "e76a6af7cca83136112fdf5a75b8edf549d82b7de2a647766a8fe6394df200cc",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 65,
+      "file": "pages/065.txt",
+      "characters": 581,
+      "sha256": "cfb9dd3fa089a2913577b79ffe44230304eb00da54d937a7d215ff6568a5e57a",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 66,
+      "file": "pages/066.txt",
+      "characters": 214,
+      "sha256": "621339882aeab1135067a8a6ffc55b595176c3f992f6ab2c4a3b5544ca278c1b",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 67,
+      "file": "pages/067.txt",
+      "characters": 653,
+      "sha256": "bb9c74238939358805c48eecac9c5c2ecc69fc4ac9678991ec7b13849435fddf",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 68,
+      "file": "pages/068.txt",
+      "characters": 1214,
+      "sha256": "1cb01f530dfa0cb9b8d32adec87aad19f62514f6e0a1f3c80cc90f18a8637af5",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 69,
+      "file": "pages/069.txt",
+      "characters": 388,
+      "sha256": "811f136370b82ec718f4b5b318a7943d03ee05b17653f95526251cf8774c5810",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 70,
+      "file": "pages/070.txt",
+      "characters": 840,
+      "sha256": "f9c7cb203b9767a9fe204c8276a3b313fbc8f30355171bacc8513870c0731491",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 71,
+      "file": "pages/071.txt",
+      "characters": 398,
+      "sha256": "6b09d181041fee8f8df1867c724d9331cce6bbd3a66eca3c35bb37a71b9b6fdf",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 72,
+      "file": "pages/072.txt",
+      "characters": 929,
+      "sha256": "a16c0c2d93d6c6583c84832a78d1524198feb5a34456c4d085d3dfe7e8389aaf",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 73,
+      "file": "pages/073.txt",
+      "characters": 1052,
+      "sha256": "770c73ff9054ed237ef64eaed22ede786890d236527987431cd3d80964283de2",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 74,
+      "file": "pages/074.txt",
+      "characters": 688,
+      "sha256": "7a14e48c16db8c0ecabb12c373268b38ebf94662963924d4fe965bdc73d54be1",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 75,
+      "file": "pages/075.txt",
+      "characters": 466,
+      "sha256": "b1c4e69b6e8bc9f3dbef1db038491aafbaf85e1e6085d5602908374c8efcf750",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 76,
+      "file": "pages/076.txt",
+      "characters": 1069,
+      "sha256": "666a0b963eec38cf54a5bee9151c293a3bf3070402b248a928e9218cd97cb99a",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 77,
+      "file": "pages/077.txt",
+      "characters": 1467,
+      "sha256": "8d461bea1ba426545f0131bd0c86a000eb7f39fe74c023112601626d5a0d76ba",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 78,
+      "file": "pages/078.txt",
+      "characters": 826,
+      "sha256": "c992afe46b36c123dca7fddf0ca63630d38d2b2e5382cf9c80b2f228a44159f4",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 79,
+      "file": "pages/079.txt",
+      "characters": 1252,
+      "sha256": "f1af3e0ab2614e2be5da438e46b74e0559020f3409787f99c49ed6e6c389a1a8",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 80,
+      "file": "pages/080.txt",
+      "characters": 1952,
+      "sha256": "18f2b7820d9b6082e3bab81583de0d81f9c0b8721c2b383259b69d54c301e513",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 81,
+      "file": "pages/081.txt",
+      "characters": 992,
+      "sha256": "7d710ab5623ce438b47327b45d38b553d719f3c2637c6545b90a62c5866445c0",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 82,
+      "file": "pages/082.txt",
+      "characters": 924,
+      "sha256": "52c1f8671a7344f7dd2bb07fe81938202c4cf67bf018c295174d13f501ae1c25",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 83,
+      "file": "pages/083.txt",
+      "characters": 791,
+      "sha256": "ac4bb42201a05475ebbcaf13b6af12a30f14f4f2d80e19ed1834bb3d377bfab0",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 84,
+      "file": "pages/084.txt",
+      "characters": 984,
+      "sha256": "96c43e2a9ebd3f4b45f4386d32e65750c51bc2194203bf05addae9e06e353267",
+      "tableCount": 0,
+      "imageObjectCount": 3
+    },
+    {
+      "number": 85,
+      "file": "pages/085.txt",
+      "characters": 366,
+      "sha256": "5add12ad8b11fe10d78c33d40dc88c9729d685d1c3e61f98f687f514d1d67dfd",
+      "tableCount": 0,
+      "imageObjectCount": 4
+    }
+  ],
+  "anonymized": true,
+  "notes": [
+    "Text and filenames were anonymized for Airline Ops Lab. Images retain their original pixels and are kept local."
+  ]
+}

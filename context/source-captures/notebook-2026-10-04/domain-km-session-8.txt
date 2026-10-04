@@ -1,0 +1,151 @@
+KM Session 8 
+
+Wednesday, January 29, 2025 
+
+10:11 AM 
+
+•User Personas in Airline Operations 
+
+•Passenger Experience 
+
+○Passengers can book tickets via: 
+
+▪Airline Websites (Example Airline.com, Lufthansa.com) 
+
+▪Mobile Apps 
+
+▪Online Travel Agencies (OTAs) (Booking.com, Makemytrip, etc.) 
+
+○Ancillary Services (Paid Add-ons) 
+
+▪Seat Selection 
+
+▪Extra Baggage 
+
+▪In-flight WiFi 
+
+▪Airport Lounge Access 
+
+▪Insurance 
+
+○Branded Fares Concept: 
+
+▪Airlines categorize fares (e.g., Basic, Premium, Business, First). 
+
+▪Higher fares offer flexibility, cancellations, and seat selection benefits. 
+
+•Airline Agents & Their Roles 
+
+○Check-in Agents 
+
+▪Open, close, finalize, and suspend flights. 
+
+▪Assign seats, issue boarding passes & bag tags. 
+
+▪Process passengers and handle special requests (e.g., wheelchair assistance). 
+
+○Boarding Gate Agents 
+
+▪Ensure smooth boarding process. 
+
+▪Scan boarding passes (approve or deny boarding). 
+
+▪Handle last-minute seat changes & upgrades. 
+
+▪Make boarding announcements and manage standby lists. 
+
+○Baggage Handling Agents 
+
+▪Manage baggage loading and sorting. 
+
+▪Handle baggage transfers between connecting flights. 
+
+▪Manage lost & found services using WorldTracer. 
+
+ 
+
+•Baggage Handling & Lost Baggage Tracking 
+
+•Automated Baggage Sorting & Transfers 
+
+○Self-service baggage drop allows passengers to print bag tags at kiosks. 
+
+○Bags are scanned and sorted automatically to the correct flights. 
+
+○Baggage transfer process: 
+
+▪Example: If a passenger flies Bangalore → London (IndiGo) and London → Chicago (Example Airline), IndiGo must transfer the baggage to Example Airline’s flight. 
+
+•Baggage Tracking & Reconciliation 
+
+○BSM (Baggage Source Message): Sent when a bag is checked in. 
+
+○BTM (Baggage Transfer Message): Sent to notify connecting airlines. 
+
+○Authorized to Load Indicator: Ensures baggage is only loaded when the passenger has boarded. 
+
+○If a passenger is offloaded, their baggage must also be removed. 
+
+•Lost & Mishandled Baggage 
+
+○WorldTracer (SITA product) helps track lost baggage globally. 
+
+○Baggage reconciliation systems (BRS) ensure baggage reaches its correct destination. 
+
+•Baggage Management Products (SITA) 
+
+○WorldTracer – Locates lost baggage. 
+
+○BagJourney – Tracks baggage movement in real time. 
+
+○BagMessage – Handles baggage status messages. 
+
+○BagFast – Emergency fallback bag tag printer in case of system failures. 
+
+•Industry Trends & Digital Transformation 
+
+•Major DCS Providers 
+
+○Different airlines use different Departure Control Systems (DCS): 
+
+○Amadeus – Used by Lufthansa, British Airways, Air Canada. 
+
+○Sabre – Used by American Airlines, JetBlue. 
+
+○SITA DCS – Used by Air India, many regional airlines. 
+
+○Example Airline Airline Ops Lab DCS – Used internally by Example Airline. 
+
+•Shift Towards Cloud & AI Integration 
+
+○Airlines are moving from legacy mainframes (TPF, IBM systems) to cloud-based architectures. 
+
+○AI and machine learning enhance passenger personalization. 
+
+○Example: Automated upgrades for frequent flyers if premium seats are available. 
+
+•NDC (New Distribution Capability) & Offer Management 
+
+○Future Airline Ticketing Model: 
+
+▪Transition from PNRs & E-Tickets → One Order Concept. 
+
+▪Passengers will have one unique order number instead of separate booking numbers. 
+
+•Disruptions & Reaccommodation 
+
+○Irregular Operations (IROP): 
+
+▪Flight reschedules/cancellations due to weather, strikes, or technical issues. 
+
+▪AI-driven auto-rebooking systems assign passengers to alternative flights. 
+
+▪Airlines send alerts via email & SMS. 
+
+•Biometric Check-in & Contactless Travel 
+
+○Facial recognition & fingerprint scanning improve security & speed. 
+
+○Example: DigiYatra in India allows seamless airport entry using facial recognition. 
+
+• 

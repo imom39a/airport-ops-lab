@@ -1,0 +1,52 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "lounge API'S"
+        - paragraph:
+          - generic: lounge
+          - generic: API'S
+        - checkbox
+        - paragraph:
+          - generic: Customer API
+        - paragraph:
+          - generic: BP scan
+        - list:
+          - paragraph:
+            - text: •
+            - generic: https://cust-dsc-api.psgr-mvmt-mgmt-
+            - generic: si.aws.Example Airline.com/loungeCustomer/v1/eligibility
+        - paragraph:
+          - generic: Manual Entry
+        - list:
+          - paragraph:
+            - text: •
+            - generic: https://cust-dsc-api.psgr-mvmt-mgmt-
+            - generic: si.aws.Example Airline.com/loungeCustomer/v1/club/customers/
+        - paragraph:
+          - generic: Payment API
+        - list:
+          - paragraph:
+            - text: •
+            - generic: https://cust-dsc-api.psgr-mvmt-mgmt-
+            - generic: si.aws.Example Airline.com/loungeCustomer/v1/payments
+        - paragraph:
+          - generic: To get list of customer in Lounge Occupant table
+        - list:
+          - paragraph:
+            - text: •
+            - generic: https://cust-dsc-api.psgr-mvmt-mgmt-
+            - generic: si.aws.Example Airline.com/loungeCustomer/v1/club/customers/ATL-
+            - generic: T/20250623115822526

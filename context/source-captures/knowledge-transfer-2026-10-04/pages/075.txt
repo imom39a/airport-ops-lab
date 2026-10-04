@@ -1,0 +1,38 @@
+​
+​
+​
+ 
+
+
+Passengers who are unable to board due to issues with boarding will be shown as Unable to Board. 
+
+​
+ 
+
+ 
+
+Connections: 
+
+
+Passengers who have connecting flights are shown in this Connections section. 
+
+
+It will show both Inbound and Outbound connection, and based on these connections, agents will manage flights. 
+
+​
+ 
+
+ 
+
+Other Functinalities: 
+
+ 
+
+
+Other functionalities like Announcements, Documents etc. are shown in this section. 
+
+​​75​ 
+
+ 
+
+75

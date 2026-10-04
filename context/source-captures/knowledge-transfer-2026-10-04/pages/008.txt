@@ -1,0 +1,62 @@
+​
+​
+​
+ 
+
+
+Airline Ops Lab Gate is also referred to as the Flight View.  
+
+
+Compared to Lobby which deals with one customer at a time, the scope of Gate application is to cater to the entire Flight. For e.g., list of passengers travelling, authorizing the passenger, standbys, crew etc.  
+
+
+The activities spread across from a successful departure to in-air activities such as from announcements until the landing.  
+
+
+Core features of Gate are to Open flights, Manage flight, Departure authorization of passengers, Manage the standby, Connection and Departure/Arrival information, Gate announcements, Travel documents verification, Unaccompanied minor processing, Flight closure etc. 
+
+Curb  
+
+
+Curb is a touch-based KIOSK application available at the airport for passengers travelling.  
+
+
+It has limited functionalities. For e.g., passenger/bag check-in, Retrieve a PNR. A very common KIOSK in US airports.  
+
+
+Core feature of Curb is Search retrieve PNR, Manage any special needs of passenger, Display PNR for bag acceptance, Manage frequent flyer information, Passenger check-in, Validate passport for international travel, Manage flight schedules and Flight information, Reprint boarding documentation. 
+
+ 
+
+Bag Drop  
+
+
+Bag drop is same as Curb just business rules are different.  
+
+
+It is a typical mouse and keyboard-based application used by agents.  
+
+
+For e.g., passengers should be checking in already, then only they can drop their bags.  
+
+
+Core features of Bag drop are Search and Retrieve PNR, Manage any special needs of passenger, Display PNR for bag acceptance, Manage frequent flyer information, Manage flight schedules, and Flight information, Reprint boarding documentation. 
+
+ 
+
+Core Features of Airline Ops Lab 
+
+
+Search And Display PNR - This is the first activity that an agent must do to provide service to the customer. 
+
+
+Manage Itinerary - Displays information about the customer's itinerary, flight options, and number of flights segments, handles the changes that the customer needs to make to their itinerary. 
+
+
+Travel Document Processing - Processing and validating of all kinds of travel documents, e.g. for international trips-visa, passports, and any other document that might require to travel to destination country and for domestic-local government IDs. 
+
+​​8​ 
+
+ 
+
+8

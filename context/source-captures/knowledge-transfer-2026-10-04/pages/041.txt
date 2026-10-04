@@ -1,0 +1,51 @@
+​
+​
+​
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+BagDrop: 
+
+ 
+
+
+Bag Drop is the same as Curb, but the business rules are different. 
+
+
+It is a typical mouse and keyboard-based application used by agents. 
+
+
+A passenger travelling internationally must be checked in to use the BagDrop application, while a domestic passenger can directly drop their bags even without check-in. 
+
+         Below are two categories of bags at airport. 
+
+1.
+Carry On Bags - These bags are taken by the passenger along with them. 
+
+2.
+Check In Bags - These bags cannot be taken by the passenger. They travel along with the passenger on the same flight and have an itinerary associated with them. 
+
+Features of BagDrop 
+
+1.
+Bag Acceptance - The fees and allowances for the bag are defined by all three conditions given below. 
+
+​​41​ 
+
+ 
+
+41

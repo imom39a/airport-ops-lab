@@ -1,0 +1,53 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "SkyTeam Members traveling in Premium Cabin or with eligible Frequent Flyer Program (FFP) status"
+        - paragraph:
+          - generic: SkyTeam Members traveling in
+          - generic: Premium Cabin or with eligible
+          - generic: Frequent Flyer Program (FFP)
+          - generic: status
+        - 'checkbox "SkyTeam Lounge Access (Example Airline lounge) SkyTeam is an alliance of multiple partner airlines. Eligible travelers on these airlines may access the Example Airline lounge. Entry is granted if the passenger: Holds a Premium Class booking, or Possesses Elite Frequent Flyer status with a SkyTeam partner airline Eligible travelers may bring up to 9 guests free of charge, subject to the lounge’s companion policy."'
+        - paragraph:
+          - generic: SkyTeam Lounge Access (Example Airline lounge)
+        - list:
+          - paragraph:
+            - text: •
+            - generic: SkyTeam is an alliance of multiple partner airlines.
+            - generic: Eligible travelers on these airlines may access the
+            - generic: Example Airline
+            - generic: lounge
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: "Entry is granted if the passenger:"
+          - paragraph:
+            - text: •
+            - generic: Holds a
+            - generic: Premium Class
+            - generic: booking, or
+          - paragraph:
+            - text: •
+            - generic: Possesses
+            - generic: Elite Frequent Flyer status
+            - generic: with a SkyTeam
+            - generic: partner airline
+          - paragraph:
+            - text: •
+            - generic: Eligible travelers may bring up to
+            - generic: 9 guests free of
+            - generic: charge
+            - generic: ", subject to the lounge’s companion policy."

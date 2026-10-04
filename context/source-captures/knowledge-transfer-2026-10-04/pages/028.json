@@ -1,0 +1,40 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 28",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nFrom Airline Ops Lab UI the request goes to Airline Ops Lab BFF APIs. Airline Ops Lab BFF APIs frame the request and pass it into the SOA layer. \n\n\nSOA layer in turn sends the commands to simulated reservation system. Finally, simulated reservation system processes the request and sends back the response to the SOA layer, which reaches the Airline Ops Lab UI layer via the Airline Ops Lab BFF API. \n\n \n\n        \n​\n \n\n \n\n\nHere to mention that the simulated reservation system and SOA layer contain all the business logic. Airline Ops Lab BFF APIs do not contain any business logic. It is just requesting a response orchestration layer between SOA and Airline Ops Lab UI. \n\n \n\nThere are three types of Airline Ops Lab BFF APIs. \n\n \n\n\nAPIs for PNR view operations: Here record locator is passed with the request. These APIs interact with SOA layer. \n\n\nFor this type of APIs, after we receive the record locator, we open the itinerary, perform the operation, and then close it. For e.g., PetInCabinController.java, This class has the REST APIs for handling the Pet in cabin type SSR requests. \n\n \n\nThe control flows as follows. \n\n​\n \n\n \n\n\nThe APIs that require users to login or the machine ID to be provided are annotated with 'HeaderInfoValidationRequired'. \n\n\nAPIs for Flight View operations: These API interact with the cache layer. \n\n\nAPIs that interact with neither SOA nor the cache layer but directly with the database for static data.  \n\n\nThese transactions are not related to either the Flight view or PNR view. \n\nFor eg.TravelStandardController.java. \n\n​​28​ \n\n \n\n28",
+  "unloaded": []
+}

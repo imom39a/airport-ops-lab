@@ -1,0 +1,85 @@
+​
+​
+​
+ 
+
+    "machineName": "WATLCAMP08458", 
+
+    "necIdentificationTime": 10, 
+
+    "syncBoardingIndicator": "Y", 
+
+    "suppressPrintIndicator": "", 
+
+    "vendorPrintIndicator": "N", 
+
+    "environmentId": null, 
+
+    "password": null, 
+
+    "userId": null} 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​85​ 
+
+ 
+
+85

@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    }
+  ],
+  "label": "Page 43",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n\nBag Embargo - The bag restriction based on certain conditions, like if some airline defines any weather constraints that number of bags a passenger can carry, or it could be restriction due to vacation period, etc. \n\n\nBag Check Cut off / Late Check Bags – Check in bags between certain time before departure, late check bags mean, a passenger can check in bag after cut-off but it is not guaranteed that the bag would be carried in the same flight that he/she is travelling. \n\n\nManual Bag Tags – When traveling across multiple lines. \n\n\nModify Bag Destination – Bags destination can be modified as per the passenger request. \n\n\nNo Bag Remark – When travelling internationally, it is mandatory to provide bag remarks, but if passenger doesn’t carry any bag along with him, then No Bag Remark must be provided otherwise the chec- in will fail. \n\n7.\nBags Post Check \n\na.\nModify Check Bags. \n\nb.\nBag Tracking. \n\nc.\nDestroy Tag. \n\n \n\n  \n\n \n\n  \n\nAirline Ops Lab PNR VIEW \n\nIntroduction \n\nThis document describes the operations for Airline Ops Lab Lobby application (basically the checkin part of the passenger). \n\n \n\nAirline Ops Lab Lobby  \n\nTo help in check-in, airport agent can pull up the PNR in several ways like through the name of passenger, itinerary, passport information or by scanning boarding pass.  \n\n \n\nAirline Ops Lab application offers a global search option with which agent can pull up a PNR. Global search can open the flight (for flight view) or check-in passenger (for PNR view). Below are the options for checking the passenger in the flight. Snippet shows the global search options available on Airline Ops Lab. \n\n \n\nI.\nCustomer or Flight. \n\n​​43​ \n\n \n\n43",
+  "unloaded": []
+}

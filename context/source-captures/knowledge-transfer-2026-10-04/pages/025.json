@@ -1,0 +1,44 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 25",
+  "tables": [],
+  "text": "​\n​\n​\n \n\nIf we want to restart the individual JVM, there is dedicated pipeline for that too.\n​\n  \n\nWhen we make any change into any of the Airline Ops Lab BFF APIs then several pipelines such as Airline Ops Lab-api-trigger-dev, Airline Ops Lab-api-dev are triggered along with the changed API specific pipeline and its dependent API specific pipelines. At the end of these pipelines, the jar is pushed to the Nexus repo. \n\n​\n \n\n \n\n​​25​ \n\n \n\n25",
+  "unloaded": []
+}

@@ -1,0 +1,79 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - paragraph
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "decorative"
+        - checkbox "premium cabin – International & Transcontinental Bookings Executive Membership Individual Membership Lifetime Membership invitation-only status Members elite loyalty status – Gold, Platinum, Diamond Diners Club International Japan Cardholders Visa – Sumitomo Mitsui Trust Club Gold & Platinum Credit Cardholders"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: premium cabin – International &
+            - generic: Transcontinental Bookings
+          - paragraph:
+            - text: •
+            - generic: Executive Membership
+          - paragraph:
+            - text: •
+            - generic: Individual Membership
+          - paragraph:
+            - text: •
+            - generic: Lifetime Membership
+          - paragraph:
+            - text: •
+            - generic: invitation-only status Members
+          - paragraph:
+            - text: •
+            - generic: elite loyalty status – Gold,
+            - generic: Platinum, Diamond
+          - paragraph:
+            - text: •
+            - generic: Diners Club International
+            - generic: Japan Cardholders
+          - paragraph:
+            - text: •
+            - generic: Visa – Sumitomo Mitsui Trust
+            - generic: Club Gold & Platinum Credit
+            - generic: Cardholders
+        - paragraph
+        - 'checkbox "Executive Membership Access Eligible for Diamond, Platinum, or Gold loyalty tier members. Tickets can be booked in any class of service, excluding Basic Economy. Lounge access is complimentary(free) for the primary passenger; they can pay using credit cards or miles for the guest. Access includes: 2 guests free of charge and 2 guests as paid entry. Up to 9 family members for Free (by manual override)"'
+        - paragraph:
+          - generic: Executive Membership Access
+        - list:
+          - paragraph:
+            - text: •
+            - generic: Eligible for
+            - generic: Diamond, Platinum, or Gold loyalty tier
+            - generic: members.
+          - paragraph:
+            - text: •
+            - generic: Tickets can be booked in
+            - generic: any class of service
+            - generic: ", excluding"
+            - generic: Basic
+            - generic: Economy
+            - generic: .
+          - paragraph:
+            - text: •
+            - generic: Lounge access is complimentary(free) for the primary
+            - generic: passenger; they can pay using credit cards or miles for the
+            - generic: guest.
+        - paragraph:
+          - generic: "Access includes:"
+        - list:
+          - paragraph:
+            - text: •
+            - generic: 2 guests free of charge and 2 guests as paid entry.
+          - paragraph:
+            - text: •
+            - generic: Up to 9 family members for Free (by manual override)

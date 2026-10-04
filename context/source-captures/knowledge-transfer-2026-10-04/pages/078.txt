@@ -1,0 +1,77 @@
+​
+​
+​
+ 
+
+ 
+
+ 
+
+ 
+
+Audit Workstations: 
+
+
+Is Gate. 
+
+
+User Audit: To verify if the agent is logged into Airline Ops Lab. 
+
+
+Gate reader audit. 
+
+ 
+
+Flight Audit 
+
+
+Early Board: Boarding passenger before the boarding time starts. 
+
+
+Flight Mode Audit: (stop/deplane/Board Mode 
+
+
+Min Crew: Mandatory before boarding customer they need to board min crew.  
+
+
+Ship Number: It must be assigned to board the passenger. 
+
+ 
+
+Customer Audit 
+
+
+Dupe Booking: Duplicate booking for same customer. 
+
+
+Double Scan: Scanning the boarding twice so to check.  
+
+ 
+
+Boarding has 2 Step Process 
+
+     Audit and Boarding 
+
+
+A*Q – Demand code for boarding audits.  
+
+
+A@O – Demand code for boarding. 
+
+
+A*G – Demand code for Unable to Board list, based on the response from PIDS. 
+
+ 
+
+Boarding Flow Overview: 
+
+​
+ 
+
+ 
+
+​​78​ 
+
+ 
+
+78

@@ -1,0 +1,85 @@
+​
+​
+​
+ 
+
+
+Cloud-based: Figma operates in the cloud, facilitating easy access and sharing of design files from any device. 
+
+
+Cross-platform: Figma is accessible on various operating systems, including Windows, MacOS, and Linux. 
+
+
+Version History: Robust version control allows designers to track changes and revert to previous states. 
+
+
+Prototyping: Figma offers powerful prototyping features for creating interactive and animated designs. 
+
+
+Design Components: Efficient design system with reusable components for consistency across projects. 
+
+ 
+
+ 
+
+URLS: 
+
+ 
+
+Use shortcuts and quick actions – Figma Learn - Help Center 
+
+ 
+
+Link to the main Airline Ops Lab file: 
+
+https://api.airline-ops-lab.invalid/files/project/622268/Airline Ops Lab---Dev?fuid=560927931058520015 
+
+ 
+
+UI Kit: 
+
+https://www.figma.com/file/iepoFNliOeONrN7hyBmugl/UI-KIT?type=design&node-id=3744-23&mode=design&t=0rSmGkAqQj9FTrGv-0 
+
+ 
+
+Component Library: 
+
+https://www.figma.com/file/iepoFNliOeONrN7hyBmugl/UI-KIT?type=design&node-id=3744-23&mode=design&t=0rSmGkAqQj9FTrGv-0 
+
+ 
+
+ 
+
+To access above URLs 
+
+a. Open link. 
+
+b. Click on Single Sign On. 
+
+c. Provide your Example Airline ID. 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+​​68​ 
+
+ 
+
+68

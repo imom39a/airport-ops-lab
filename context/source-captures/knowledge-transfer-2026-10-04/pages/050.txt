@@ -1,0 +1,29 @@
+​
+​
+​
+ 
+
+security department which works with the government of various countries to capture the latest documents needed to travel to that country. Documents are validated both at Gate and Lobby. 
+
+ 
+
+​
+ 
+ 
+
+(1)
+Swipe devices at the airport populate the documents field information. If the agent manually fills out document information, then the popup below will show as its mandatory for airport agents to use the swipe devices to fill in the information. The documents provided should all be machine readable. Reason for non-swipe needs to be entered.
+​
+ 
+
+(2)
+If the passenger is coming to the US and is not a citizen of the US, they need to provide a US address for their place of stay inside the US. 
+
+(3)
+After clicking the submit button on the travel document page then this prompt may/may not appear based on certain checks. This comes up if the passenger is travelling one way, for e.g. This popup will come for an Indian citizen to know the duration of stay in the US. 
+
+​​50​ 
+
+ 
+
+50

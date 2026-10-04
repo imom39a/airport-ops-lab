@@ -1,0 +1,44 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 1, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 31",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n​\n \n\n \n\n1.\nFPES/PIDS events are consumed by Airline Ops Lab through EMS subscription. \n\n2.\nAirline Ops Lab processes the events data and writes the same to the extreme scale data grids. \n\n3.\nAirline Ops Lab UI gets populated with the FPES/PIDS data through AMS subscription. \n\n \n\nComponent Details: \n\n\nAirline Ops Lab-workspace/ Airline Ops Lab-cache-manager: Cache/Data Grid related configurations are written and maintained in the objectGrid-offshore.xml under Airline Ops Lab-cache-manager module.DepartureManager.java has the code to handle and process the AMS event data. \n\n\nAirline Ops Lab-workspace/ Airline Ops Lab-cache-manager-client: This module has the code to insert and retrieve the events data into cache/ data grid. For eg.PassengerSegmentServiceImpl.java, PassengerSegmentSystemsServiceImpl.java The above classes have the code to insert , update and retrieve the Passenger data into the GateGrid. \n\n\nAirline Ops Lab-workspace/ Airline Ops Lab-datagrid-model: This module has the model classes for the various data-grid. \n\n\nAirline Ops Lab-workspace/ Airline Ops Lab-cache-model: This module has the model classes for the AMS/ EMS event data. \n\n\nAirline Ops Lab-workspace/ Airline Ops Lab-fpes-pids-manager: This module has the FPES/PIDS event topic subscription configurations.Eg. FpesConnectionManager.java, FpesConnection.java etc. classes have the FPES connection. \n\n \n\n \n\n \n\n \n\nCode Flow: \n\n​\n \n\n \n\n​​31​ \n\n \n\n31",
+  "unloaded": []
+}

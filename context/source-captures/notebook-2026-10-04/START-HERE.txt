@@ -1,0 +1,10 @@
+Example Airline notebook: complete local capture
+
+Read all-pages.txt for all 15 pages of source text.
+Read manifest.json for the source URL, page list, and capture notes.
+Use the *-scroll folders for complete page screenshots, in numbered order.
+Use *-structure.json for table rows and cells.
+KM Session 1 contains four diagrams. See km-session-1-scroll.
+Questions contains a title and date only.
+
+The source notes contain inferred and tentative statements. Preserve that status during airline analysis.

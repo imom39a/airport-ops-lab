@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 79",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n1.When Customer enters the gate, they scan the boarding passes.  \n\n​\n \n\n\nIt will show the scan device connected to the machine.  \n\n\nConnection Count \n\n\nIt will show the number of gates reader. \n\n\nGR Count \n\n1.\nThe Request comes through GRIM, and the GRIM will call the scan API. \n\n2.\nThe API is {server}/v1/gate/scanData. \n\n3.\n The initial request will be Airline Ops Lab Boarding Request with customerID, Gate Reader Name, and Raw data. \n\n4.\nThe Raw data is in encrypted format. \n\n5.\nOnce decoding completed there will be audit checks like, Gate_Reader, Seat_Chanage, Double_Scan etc. \n\n6.\nAll user data validated in transaction context with previous scan and current scan. \n\n7.\nAlso, some audit will happen for the transaction context. \n\n8.\nFor same gate reader you will get different type of scanning. \n\n9.\nOnce it identifies the customer scan it calls the customer service. \n\n10.\nThen Audit Passenger will be called, and SOA called i.e. A*Q command. \n\n11.\nOnce you get success response, we need to validate the response. \n\n12.\nBefore validate audit response we need to do Preboard Audit. \n\n13.\nOnce all validation is done the validate response is being sent to Boarding i.e A@O (A change O) actual boarding response. \n\n​​79​ \n\n \n\n79",
+  "unloaded": []
+}

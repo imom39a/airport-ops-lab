@@ -1,0 +1,8 @@
+    - generic "Document Contents":
+      - listbox:
+        - paragraph
+        - checkbox "Rectangle 3"
+        - checkbox "Airline Ops Lab DETAILS"
+        - paragraph:
+          - generic: Airline Ops Lab DETAILS
+        - checkbox "Picture 2"

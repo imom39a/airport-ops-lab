@@ -1,0 +1,237 @@
+PNR in detail 
+
+Tuesday, January 28, 2025 
+
+9:56 AM 
+
+PNR Details 
+
+ 
+
+General Information 
+
+•PNR Code (Locator): ABC123 
+
+•Passenger Name: John Doe 
+
+•Contact Details: 
+
+•Email: johndoe@example.com 
+
+•Phone: +1-555-123-4567 
+
+ 
+
+Flight Segments 
+
+Segment 
+
+	
+
+Flight Number 
+
+	
+
+Departure 
+
+	
+
+Arrival 
+
+	
+
+Class 
+
+	
+
+Seat 
+
+	
+ 
+
+Status 
+
+
+
+
+1 
+
+	
+
+DL123 
+
+	
+
+JFK (New York) 
+
+	
+
+ATL (Atlanta) 
+
+	
+
+Economy (Y) 
+
+	
+
+25A 
+
+	
+
+Confirmed (HK) 
+
+
+
+
+2 
+
+	
+
+DL456 
+
+	
+
+ATL (Atlanta) 
+
+	
+
+LHR (London) 
+
+	
+
+Premium (W) 
+
+	
+
+7B 
+
+	
+
+Confirmed (HK) 
+
+
+
+
+ 
+
+Baggage Allowance 
+
+•Checked Baggage: 1 piece (23kg max) 
+
+•Carry-On: 1 piece (7kg max) 
+
+ 
+
+Special Service Requests (SSR) 
+
+•Meal Preference: Vegetarian (VGML) 
+
+•Wheelchair Assistance: Required (WCHR) 
+
+ 
+
+Payment Details 
+
+•Total Fare: $1,250 USD 
+
+•Payment Method: Credit Card (XXXX-XXXX-XXXX-1234) 
+
+ 
+
+Ticket Information 
+
+Ticket Number 
+
+	
+
+Flight Segment 
+
+	
+
+Fare Basis 
+
+	
+ 
+
+Ticket Status 
+
+
+
+
+001-2345678901 
+
+	
+
+DL123 
+
+	
+
+Y-Class 
+
+	
+
+Issued 
+
+
+
+
+001-2345678902 
+
+	
+
+DL456 
+
+	
+
+W-Class 
+
+	
+
+Issued 
+
+
+
+
+ 
+
+Remarks 
+
+•Connection time at ATL: 2 hours. 
+
+•Frequent Flyer Number: Example Airline loyalty program - 1234567890. 
+
+ 
+
+How It Appears to an Agent 
+
+ 
+
+When agents view the PNR in a GDS system like Sabre or Amadeus, it would look like this: 
+
+ 
+
+*PNR ABC123 
+
+1. JOHN/DOE MR 
+
+2. DL123 Y 15MAY JFKATL HK1 1230 1435 /E 
+
+3. DL456 W 15MAY ATLLHR HK1 1830 0635+1 /E 
+
+4. AP +1-555-123-4567 
+
+5. TK OK/SI 0012345678901 
+
+6. SSR VGML DL HK1 JFKATL/JOHN DOE 
+
+7. SSR WCHR DL HK1 JFKATL/JOHN DOE 
+
+8. FQTV DL 1234567890 
+
+9. BAG 1PC 23KG MAX 
+
+10. RMK/TKT ISSUED VIA Example Airline.COM 
+
+ 
+
+ 

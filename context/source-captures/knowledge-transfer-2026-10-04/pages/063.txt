@@ -1,0 +1,56 @@
+​
+​
+​
+ 
+
+
+When we enter the frequent flyer number it pulls the passenger’s name, loyalty tier status, miles accumulated, contact information etc. 
+
+Schedule  
+
+ 
+
+​
+ 
+
+ 
+
+
+Schedule option helps the agents, service the customer in terms of options available for a particular route if passenger wishes to purchase the ticket from counter. 
+
+
+In this option following details are entered to fetch the flight schedules – 
+
+I.
+Origin. 
+
+II.
+Destination. 
+
+III.
+Connecting city (Optional). 
+
+IV.
+Date and time of travel. 
+
+V.
+Other airlines. 
+
+VI.
+Codeshares. 
+
+ 
+
+
+By default, Example Airline flights are displayed unless other airlines’ option is specified. 
+
+
+Below snippet shows flight scheduled from ATL(Atlanta) to MSP(Minneapolis). 
+
+ 
+
+​​63​ 
+
+ 
+
+63

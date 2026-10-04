@@ -1,0 +1,32 @@
+{
+  "imageDescriptions": [],
+  "tables": [
+    [
+      [
+        "Feature ",
+        "Advanced Passenger Information (API) ",
+        " \n\nAdvanced Passenger Processing (APP) "
+      ],
+      [
+        "Timing ",
+        "Sent hours/days before departure. ",
+        "Sent in real-time during check-in. "
+      ],
+      [
+        "Response ",
+        "No immediate feedback; approval comes after analysis. ",
+        "Real-time decision on whether the passenger can board. "
+      ],
+      [
+        "Scope ",
+        "Focused on data collection and risk assessment. ",
+        "Focused on real-time clearance and boarding decisions. "
+      ],
+      [
+        "Examples ",
+        "U.S. Secure Flight, Indian API. ",
+        "Australian APP, UAE APP. "
+      ]
+    ]
+  ]
+}

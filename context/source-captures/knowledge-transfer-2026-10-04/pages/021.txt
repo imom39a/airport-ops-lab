@@ -1,0 +1,54 @@
+​
+​
+​
+ 
+
+ 
+
+2.
+System Integration (SI) environments: These environments are used for UAT purposes. 
+
+a.
+DL-IA & DL-IB: Used for integration or user acceptance testing for Example Airline Systems. 
+
+b.
+TRN-B: Used to train the agents with the new versions. Access to these environments is limited to the training team. 
+
+c.
+VS-IA & VS-IB: Used for integration or user acceptance testing for VS system. 
+
+ 
+
+3.
+Production environments: These are production environments. 
+
+a.
+DL-PB, DL-PC, DL-PD: These are primary production environments for Example Airline systems. 
+
+b.
+DL-PF: Production environment used as backup or standby as a part of disaster recovery. 
+
+c.
+VS-PB, VS-PC, VS-PD: Primary production environments for VS systems. 
+
+d.
+VS-PE: Production environment used as backup or standby as a part of disaster recovery for VS systems. 
+
+Production environments are deployed across two different data centres – RCC and ATL. All the stable versions of Airline Ops Lab applications are deployed in RCC data centres. ATL data centre is used as a backup or standby for the application as a part of disaster recovery. In case, there is an issue with the production environment in any of the workstations, those can switch to the similar version in the ATL data centre. 
+
+ 
+
+Server Architecture: 
+
+Airline Ops Lab application is deployed into various servers. Server management tool can be accessed through the environment specific Admin Console. For that, we can visit https://api.airline-ops-lab.invalid > Airline Ops Lab Admin Console > environment. 
+
+ 
+
+​
+ 
+
+​​21​ 
+
+ 
+
+21

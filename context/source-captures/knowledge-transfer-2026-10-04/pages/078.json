@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Picture 29, Picture",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 41, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    },
+    {
+      "alt": "Text Box 40, Textbox",
+      "role": null
+    },
+    {
+      "alt": "",
+      "role": "presentation"
+    }
+  ],
+  "label": "Page 78",
+  "tables": [],
+  "text": "​\n​\n​\n \n\n \n\n \n\n \n\nAudit Workstations: \n\n\nIs Gate. \n\n\nUser Audit: To verify if the agent is logged into Airline Ops Lab. \n\n\nGate reader audit. \n\n \n\nFlight Audit \n\n\nEarly Board: Boarding passenger before the boarding time starts. \n\n\nFlight Mode Audit: (stop/deplane/Board Mode \n\n\nMin Crew: Mandatory before boarding customer they need to board min crew.  \n\n\nShip Number: It must be assigned to board the passenger. \n\n \n\nCustomer Audit \n\n\nDupe Booking: Duplicate booking for same customer. \n\n\nDouble Scan: Scanning the boarding twice so to check.  \n\n \n\nBoarding has 2 Step Process \n\n     Audit and Boarding \n\n\nA*Q – Demand code for boarding audits.  \n\n\nA@O – Demand code for boarding. \n\n\nA*G – Demand code for Unable to Board list, based on the response from PIDS. \n\n \n\nBoarding Flow Overview: \n\n​\n \n\n \n\n​​78​ \n\n \n\n78",
+  "unloaded": []
+}

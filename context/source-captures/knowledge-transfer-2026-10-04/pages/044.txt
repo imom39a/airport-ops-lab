@@ -1,0 +1,73 @@
+​
+​
+​
+ 
+
+II.
+Baggage. 
+
+III.
+Tickets. 
+
+IV.
+loyalty program. 
+
+V.
+Schedule. 
+
+VI.
+Crew. 
+
+VII.
+SkyTeam. 
+
+ 
+
+ 
+
+​
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+ 
+
+Detailed View  
+
+Below are the various options used by the agent to service the customer. 
+
+ 
+
+Customer or Flight - 
+
+ 
+
+          
+​
+ 
+
+ 
+
+
+This is the most used option by the agent. 
+
+
+By default, search starts with Lastname of passenger or Flight number (this is part of Flight View). 
+
+​​44​ 
+
+ 
+
+44
