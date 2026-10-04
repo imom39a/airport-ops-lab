@@ -7,6 +7,8 @@ import {
   type Role,
   type Workstation,
 } from "@airline/contracts";
+import type { WorkspaceContext } from "../../../packages/contracts/src/platform";
+import type { ConnectedRecord } from "../../../packages/contracts/src/integrations";
 import { connectionFreshness } from "./delivery-state";
 import {
   applyTransaction,
@@ -16,6 +18,16 @@ import {
   type ClientView,
   type Envelope,
 } from "./client-state";
+export type RunContext = WorkspaceContext & {
+  workspaceId: string;
+  training?: {
+    importedFlight: ConnectedRecord;
+    syntheticFlightId: string;
+    sourceGeneration: number;
+    currentExternalFlight: ConnectedRecord | null;
+    overlayReady: boolean;
+  };
+};
 export type Session = {
   actorId: string;
   csrfToken: string;
@@ -42,10 +54,17 @@ export type CommandFeedback = {
   failed?: (message: string) => void;
 };
 export type InvitationReply = { token: string; expiresAt: string };
-class RequestError extends Error {
+export class RequestError extends Error {
   readonly confirmed = true;
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
 }
 export function useDesk() {
+  const [runContext, setRunContext] = useState<RunContext | null>(null);
   const [session, setSession] = useState<Session | null>(null),
     [view, setView] = useState<ClientView | null>(null),
     [freshness, setFreshness] = useState("Loading"),
@@ -95,6 +114,7 @@ export function useDesk() {
             data.error?.message ??
             (typeof data.error === "string" ? data.error : undefined) ??
             "The request could not be completed. Try again.",
+          r.status,
         );
       return data as T;
     },
@@ -143,6 +163,47 @@ export function useDesk() {
     };
   }, [request, install]);
   const runId = view?.snapshot.runId;
+  useEffect(() => {
+    setRunContext(null);
+    if (!runId) return;
+    let alive = true;
+    let events: EventSource | undefined;
+    let sequence = 0;
+    const load = async () => {
+      const requested = ++sequence;
+      try {
+        const context = await request<RunContext>(`/runs/${runId}/context`);
+        if (!alive || requested !== sequence) return;
+        setRunContext(context);
+        return context;
+      } catch {
+        if (alive) setRunContext(null);
+      }
+    };
+    void load().then((context) => {
+      if (!alive || context?.mode !== "training") return;
+      events = new EventSource(
+        `/api/v1/platform/workspaces/${context.id}/events`,
+      );
+      events.addEventListener("snapshot", () => void load());
+      events.addEventListener("refreshed", () => void load());
+      events.onerror = () => {
+        if (alive)
+          setRunContext((current) =>
+            current?.training
+              ? {
+                  ...current,
+                  training: { ...current.training, overlayReady: false },
+                }
+              : current,
+          );
+      };
+    });
+    return () => {
+      alive = false;
+      events?.close();
+    };
+  }, [runId, request, session?.actorId]);
   const pendingKey = (run: string) =>
     `airline-pending-v1:${session?.actorId}:${run}`;
   useEffect(() => {
@@ -450,16 +511,28 @@ export function useDesk() {
     }
   }, [uncertain, request, settle, absorb, session?.actorId]);
   const start = useCallback(
-    async (preset: string, kind = "visitor") => {
+    async (
+      preset: string,
+      kind = "visitor",
+      workspaceId?: string,
+      importRecordId?: string,
+    ) => {
       setBusy(true);
       try {
-        install(await request<Snapshot>("/runs", { preset, kind }));
+        const next = await request<Snapshot>("/runs", {
+          preset,
+          kind,
+          ...(workspaceId ? { workspaceId } : {}),
+          ...(importRecordId ? { importRecordId } : {}),
+        });
+        install(next);
         setWorkstation(null);
         setError("");
         setReceipt(null);
         const s = await request<Session>("/session");
         csrf.current = s.csrfToken;
         setSession(s);
+        return next;
       } catch (e) {
         setError((e as Error).message);
       } finally {
@@ -470,6 +543,7 @@ export function useDesk() {
   );
   return {
     session,
+    runContext,
     view,
     snapshot: view?.snapshot,
     freshness,

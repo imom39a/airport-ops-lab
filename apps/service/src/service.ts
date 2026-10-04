@@ -18,6 +18,18 @@ import { createFlightPreview, commitFlightPreview } from "@airline/domain";
 import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
+import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
+import {
+  seedTraining,
+  importedChange,
+  type TrainingImport,
+} from "./training.js";
+import { trainingApplyInputSchema } from "../../../packages/contracts/src/platform.js";
+import {
+  IntegrationRuntime,
+  type IntegrationProfile,
+  type IntegrationContext,
+} from "./integrations/runtime.js";
 import { operationalHistory } from "./history.js";
 import {
   canonical,
@@ -43,6 +55,7 @@ export interface ServiceConfig {
   schedulerIntervalMs?: number;
   secureCookies?: boolean;
   log?: (entry: Record<string, unknown>) => void;
+  integrationProfiles?: IntegrationProfile[];
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -93,10 +106,17 @@ export async function createService(config: ServiceConfig = {}) {
       `SQLite ${sqliteVersion} does not include the required WAL fixes.`,
     );
   }
+  let tenancy: Tenancy;
+  let integrations: IntegrationRuntime;
   const authority = new Authority(store, now, config.log);
   try {
+    tenancy = new Tenancy(store, now);
     authority.backfillFixtureSeeds();
     await authority.recover();
+    integrations = new IntegrationRuntime(store, {
+      profiles: config.integrationProfiles,
+      now,
+    });
   } catch (error) {
     store.close();
     releaseLease();
@@ -111,6 +131,7 @@ export async function createService(config: ServiceConfig = {}) {
       actorId: string;
       sessionHash: string;
       workstationId?: string;
+      workspaceVersion?: number;
       cursor: number;
       noticeHead?: number;
       noticeDelay?: number;
@@ -154,6 +175,13 @@ export async function createService(config: ServiceConfig = {}) {
         "RUN_SCOPE_REQUIRED",
         "Join this run before opening it.",
       );
+    const workspace = tenancy.runAccess(runId, s);
+    if (workspace.id !== DEMO_WORKSPACE) {
+      if (workspace.role === "observer" || workspace.role === "administrator")
+        return "observer";
+      if (workspace.role === "airport-agent" && m.role === "facilitator")
+        return "airport-agent";
+    }
     return m.role as Role;
   }
   function auth(req: IncomingMessage): Session {
@@ -180,20 +208,163 @@ export async function createService(config: ServiceConfig = {}) {
         "Refresh the session before continuing.",
       );
   }
+  function platformContext(s: Session) {
+    const context = tenancy.context(s);
+    return {
+      ...context,
+      workspaces: context.workspaces.map((w) => ({
+        ...w,
+        sourceGeneration:
+          w.mode === "demo"
+            ? 0
+            : integrations.getSourceContext(w.id).generation,
+      })),
+    };
+  }
+  function integrationContext(
+    s: Session,
+    workspaceId: string,
+    administrative = false,
+  ): IntegrationContext {
+    const action = administrative ? "admin" : "read";
+    const access = tenancy.access(workspaceId, s, action);
+    const signature = JSON.stringify([
+      access.role,
+      access.canAdmin,
+      access.canOperate,
+      access.visibilityVersion,
+      access.airlines,
+      access.stations,
+    ]);
+    return {
+      workspaceId,
+      tenantId: access.tenantId,
+      actorId: s.actor_id,
+      canAdmin: access.canAdmin,
+      canOperate: access.canOperate && access.mode === "connected",
+      airlines: access.airlines,
+      stations: access.stations,
+      visibilityVersion: access.visibilityVersion,
+      authorize: () => {
+        const live = store.get<Session>(
+          "SELECT * FROM sessions WHERE token_hash=?",
+          s.token_hash,
+        );
+        if (!live || live.expires <= now())
+          throw new HttpError(
+            401,
+            "SESSION_REQUIRED",
+            "Your session expired. Open a new session.",
+          );
+        const current = tenancy.access(workspaceId, live, action);
+        if (
+          signature !==
+          JSON.stringify([
+            current.role,
+            current.canAdmin,
+            current.canOperate,
+            current.visibilityVersion,
+            current.airlines,
+            current.stations,
+          ])
+        )
+          throw new HttpError(
+            409,
+            "VIEW_SCOPE_CHANGED",
+            "Your workspace grant changed. Refresh the authorized snapshot.",
+          );
+        return true;
+      },
+    };
+  }
+  function createScopedRun(
+    preset: Parameters<Authority["create"]>[0],
+    kind: "visitor" | "staff",
+    s: Session,
+    workspaceId: string,
+    imported?: Omit<TrainingImport, "syntheticFlightId">,
+  ) {
+    const snap = authority.create(
+      preset,
+      kind,
+      s.actor_id,
+      imported
+        ? (state) => seedTraining(state, imported.importedFlight)
+        : undefined,
+    );
+    tenancy.attachRun(snap.runId, workspaceId);
+    if (imported)
+      store.run(
+        "INSERT INTO training_imports VALUES(?,?)",
+        snap.runId,
+        JSON.stringify({
+          ...imported,
+          syntheticFlightId: snap.state.flights[0]!.id,
+        }),
+      );
+    tenancy.runAccess(snap.runId, s, true);
+    return snap;
+  }
+  function runContext(runId: string, s: Session) {
+    const access = tenancy.runAccess(runId, s),
+      row = store.get(
+        "SELECT value FROM training_imports WHERE run_id=?",
+        runId,
+      );
+    let training;
+    if (row) {
+      const imported = JSON.parse(row.value) as TrainingImport;
+      const overlay = integrations.snapshot(integrationContext(s, access.id));
+      training = {
+        ...imported,
+        currentExternalFlight:
+          overlay.records.find((r) => r.id === imported.importedFlight.id) ??
+          null,
+        overlayReady: overlay.ready,
+      };
+    }
+    return {
+      ...access,
+      workspaceId: access.id,
+      sourceGeneration:
+        access.mode === "demo"
+          ? 0
+          : integrations.getSourceContext(access.id).generation,
+      ...(training ? { training } : {}),
+    };
+  }
   function sessionView(s: Session) {
     return {
       expectedOrigin: origin,
       actorId: s.actor_id,
       csrfToken: s.csrf,
       staff: !!s.staff,
-      memberships: store.all(
-        "SELECT run_id AS runId,role FROM memberships WHERE actor_id=? AND revoked=0",
-        s.actor_id,
-      ),
-      workstations: store.all(
-        "SELECT id AS workstationId,run_id AS runId,mode,reader_id AS readerId FROM workstations WHERE actor_id=?",
-        s.actor_id,
-      ),
+      platform: platformContext(s),
+      memberships: store
+        .all(
+          "SELECT run_id AS runId,role FROM memberships WHERE actor_id=? AND revoked=0",
+          s.actor_id,
+        )
+        .flatMap((m) => {
+          try {
+            return [{ ...m, role: membership(m.runId, s) }];
+          } catch {
+            return [];
+          }
+        }),
+      workstations: store
+        .all(
+          "SELECT id AS workstationId,run_id AS runId,mode,reader_id AS readerId FROM workstations WHERE actor_id=?",
+          s.actor_id,
+        )
+        .filter((w) => {
+          try {
+            tenancy.runAccess(w.runId, s);
+            return true;
+          } catch {
+            return false;
+          }
+        }),
     };
   }
   function currentAccess(s: Session, runId: string, active = false): Role {
@@ -231,6 +402,7 @@ export async function createService(config: ServiceConfig = {}) {
       actorId: string;
       sessionHash: string;
       workstationId?: string;
+      workspaceVersion?: number;
       cursor: number;
       noticeHead?: number;
       noticeDelay?: number;
@@ -251,6 +423,22 @@ export async function createService(config: ServiceConfig = {}) {
       client.actorId,
     );
     if (client.res.destroyed || client.res.writableEnded) return;
+    try {
+      const access = tenancy.runAccess(runId, {
+        actor_id: client.actorId,
+        staff: 0,
+      });
+      if (
+        client.workspaceVersion !== undefined &&
+        access.visibilityVersion !== client.workspaceVersion
+      ) {
+        client.res.end();
+        return;
+      }
+    } catch {
+      client.res.end();
+      return;
+    }
     if (
       !run ||
       !activeSession ||
@@ -413,7 +601,18 @@ export async function createService(config: ServiceConfig = {}) {
               );
             store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
           }
-          const next = authority.create(preset, r.kind, s.actor_id);
+          const scope = tenancy.runAccess(runId, s, true);
+          const importedRow = store.get(
+            "SELECT value FROM training_imports WHERE run_id=?",
+            runId,
+          );
+          const next = createScopedRun(
+            preset,
+            r.kind,
+            s,
+            scope.id,
+            importedRow ? JSON.parse(importedRow.value) : undefined,
+          );
           store.run(
             "UPDATE runs SET status=?,replacement=?,retained_until=? WHERE id=?",
             "replaced",
@@ -776,6 +975,157 @@ export async function createService(config: ServiceConfig = {}) {
         json(res, 200, sessionView(s));
         return;
       }
+      if (path === "/api/v1/platform/context" && req.method === "GET") {
+        json(res, 200, platformContext(s));
+        return;
+      }
+      if (path === "/api/v1/platform/tenants" && req.method === "POST") {
+        const input = await body(req);
+        auth(req);
+        json(res, 201, tenancy.createTenant(s, input));
+        return;
+      }
+      if (
+        path === "/api/v1/platform/invitations/redeem" &&
+        req.method === "POST"
+      ) {
+        const input = await body(req);
+        auth(req);
+        json(res, 200, tenancy.redeem(s, String(input.token ?? "")));
+        return;
+      }
+      const tenantRoute = path.match(
+        /^\/api\/v1\/platform\/tenants\/([^/]+)(?:\/(.*))?$/,
+      );
+      if (tenantRoute) {
+        const tenantId = tenantRoute[1]!,
+          route = tenantRoute[2] ?? "";
+        tenancy.requireAdmin(tenantId, s.actor_id);
+        if (route === "workspaces" && req.method === "POST") {
+          const input = await body(req);
+          auth(req);
+          json(res, 201, tenancy.createWorkspace(tenantId, s, input));
+          return;
+        }
+        if (route === "workspaces" && req.method === "GET") {
+          json(res, 200, {
+            workspaces: platformContext(s).workspaces.filter(
+              (w) => w.tenantId === tenantId,
+            ),
+          });
+          return;
+        }
+        if (route === "memberships" && req.method === "POST") {
+          const input = await body(req);
+          auth(req);
+          json(res, 201, tenancy.setMembership(tenantId, s, input));
+          return;
+        }
+        if (route === "memberships" && req.method === "GET") {
+          json(res, 200, {
+            memberships: store.all(
+              "SELECT actor_id AS actorId,role,revoked FROM tenant_memberships WHERE tenant_id=?",
+              tenantId,
+            ),
+          });
+          return;
+        }
+        if (route.startsWith("memberships/") && req.method === "DELETE") {
+          tenancy.revokeMembership(tenantId, route.split("/")[1]!, s);
+          json(res, 200, { status: "revoked" });
+          return;
+        }
+        if (route === "audit" && req.method === "GET") {
+          json(res, 200, {
+            entries: store.all(
+              "SELECT workspace_id AS workspaceId,actor_id AS actorId,action,subject,created FROM tenant_audit WHERE tenant_id=? ORDER BY created DESC,rowid DESC LIMIT 100",
+              tenantId,
+            ),
+          });
+          return;
+        }
+        throw new HttpError(
+          404,
+          "NOT_FOUND",
+          "This tenant administration route was not found.",
+        );
+      }
+      const workspaceRoute = path.match(
+        /^\/api\/v1\/platform\/workspaces\/([^/]+)(?:\/(.*))?$/,
+      );
+      if (workspaceRoute) {
+        const workspaceId = workspaceRoute[1]!,
+          route = workspaceRoute[2] ?? "";
+        const adminRoutes = ["grants", "invitations"];
+        const administrative =
+          adminRoutes.some(
+            (prefix) => route === prefix || route.startsWith(prefix + "/"),
+          ) || route.startsWith("connections");
+        const access = tenancy.access(
+          workspaceId,
+          s,
+          administrative ? "admin" : "read",
+        );
+        if (route === "" && req.method === "GET") {
+          json(res, 200, {
+            ...access,
+            sourceGeneration:
+              access.mode === "demo"
+                ? 0
+                : integrations.getSourceContext(workspaceId).generation,
+          });
+          return;
+        }
+        if (route === "grants" && req.method === "POST") {
+          const input = await body(req);
+          auth(req);
+          json(res, 201, tenancy.setGrant(workspaceId, s, input));
+          return;
+        }
+        if (route === "grants" && req.method === "GET") {
+          json(res, 200, {
+            grants: store
+              .all(
+                "SELECT actor_id AS actorId,role,airlines,stations,version,revoked FROM workspace_grants WHERE workspace_id=?",
+                workspaceId,
+              )
+              .map((g) => ({
+                ...g,
+                airlines: JSON.parse(g.airlines),
+                stations: JSON.parse(g.stations),
+              })),
+          });
+          return;
+        }
+        if (route.startsWith("grants/") && req.method === "DELETE") {
+          tenancy.revokeWorkspace(workspaceId, route.split("/")[1]!, s);
+          json(res, 200, { status: "revoked" });
+          return;
+        }
+        if (route === "invitations" && req.method === "POST") {
+          const input = await body(req);
+          auth(req);
+          json(res, 201, tenancy.invite(workspaceId, s, input));
+          return;
+        }
+        if (access.mode !== "demo") {
+          if (
+            await integrations.handle(
+              req,
+              res,
+              integrationContext(s, workspaceId, administrative),
+              route,
+              () => body(req),
+            )
+          )
+            return;
+        }
+        throw new HttpError(
+          404,
+          "NOT_FOUND",
+          "This workspace route was not found.",
+        );
+      }
       if (path === "/api/v1/runs" && req.method === "POST") {
         const b = await body(req);
         auth(req);
@@ -793,8 +1143,45 @@ export async function createService(config: ServiceConfig = {}) {
             "FORBIDDEN",
             "Empty lab requires a staff run.",
           );
-        if ((kind === "staff" || preset === "empty-lab") && !s.staff)
+        const workspace = tenancy.access(
+          String(b.workspaceId ?? DEMO_WORKSPACE),
+          s,
+          "operate",
+        );
+        if (
+          (kind === "staff" || preset === "empty-lab") &&
+          !s.staff &&
+          workspace.id === DEMO_WORKSPACE
+        )
           throw new HttpError(403, "FORBIDDEN", "Staff sign-in is required.");
+        if (workspace.mode === "connected")
+          throw new HttpError(
+            422,
+            "CONNECTED_RUN_UNAVAILABLE",
+            "Connected workspaces use their configured source instead of a synthetic run.",
+          );
+        let imported: Omit<TrainingImport, "syntheticFlightId"> | undefined;
+        if (workspace.mode === "training") {
+          if (typeof b.importRecordId !== "string")
+            throw new HttpError(
+              422,
+              "TRAINING_IMPORT_REQUIRED",
+              "Select an authorized source flight snapshot for training.",
+            );
+          const capture = integrations.captureTrainingFlight(
+            integrationContext(s, workspace.id),
+            b.importRecordId,
+          );
+          imported = {
+            importedFlight: capture.record,
+            sourceGeneration: capture.generation,
+          };
+        } else if (b.importRecordId !== undefined)
+          throw new HttpError(
+            422,
+            "TRAINING_MODE_REQUIRED",
+            "Flight imports belong to training workspaces.",
+          );
         const admission = digest(s.actor_id);
         let snap;
         store.transaction(() => {
@@ -832,7 +1219,7 @@ export async function createService(config: ServiceConfig = {}) {
               );
             store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
           }
-          snap = authority.create(preset, kind, s.actor_id);
+          snap = createScopedRun(preset, kind, s, workspace.id, imported);
         });
         json(res, 201, snap);
         return;
@@ -850,6 +1237,7 @@ export async function createService(config: ServiceConfig = {}) {
             "INVITATION_INVALID",
             "The invitation expired or was already used.",
           );
+        tenancy.runAccess(invitation.run_id, s);
         const r = authority.metadata(invitation.run_id);
         if (r.status !== "active" || r.retained_until <= now())
           throw new HttpError(
@@ -894,6 +1282,79 @@ export async function createService(config: ServiceConfig = {}) {
           "This run was reset. Join its replacement before making changes.",
         );
       if (route !== "events") activity(runId);
+      if (route === "context" && req.method === "GET") {
+        json(res, 200, runContext(runId, s));
+        return;
+      }
+      if (route === "imported-flight/apply" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "A facilitator must explicitly apply an imported change.",
+          );
+        const input = trainingApplyInputSchema.parse(await body(req));
+        auth(req);
+        currentAccess(s, runId, true);
+        const request = canonical(input);
+        const prior = store.get(
+          "SELECT request,envelope FROM training_apply_requests WHERE run_id=? AND actor_id=? AND operation_id=?",
+          runId,
+          s.actor_id,
+          input.operationId,
+        );
+        if (prior && prior.request !== request)
+          throw new HttpError(
+            409,
+            "OPERATION_ID_REUSED",
+            "This operation identity names a different import request.",
+          );
+        let envelope: CommandEnvelope;
+        if (prior) envelope = JSON.parse(prior.envelope);
+        else {
+          const row = store.get(
+            "SELECT value FROM training_imports WHERE run_id=?",
+            runId,
+          );
+          if (!row)
+            throw new HttpError(
+              422,
+              "TRAINING_IMPORT_REQUIRED",
+              "This run has no pinned imported flight.",
+            );
+          const training = JSON.parse(row.value) as TrainingImport,
+            access = tenancy.runAccess(runId, s, true);
+          const current = integrations.captureTrainingFlight(
+            integrationContext(s, access.id),
+            training.importedFlight.id,
+          );
+          const change = importedChange(
+            training,
+            current.record,
+            authority.snapshot(runId).state,
+          );
+          envelope = parseCommand({ ...input, ...change });
+          store.run(
+            "INSERT INTO training_apply_requests VALUES(?,?,?,?,?)",
+            runId,
+            s.actor_id,
+            envelope.operationId,
+            request,
+            JSON.stringify(envelope),
+          );
+        }
+        const receipt = await command(runId, s, role, envelope);
+        json(
+          res,
+          receipt.outcome.status === "pending"
+            ? 202
+            : receipt.outcome.status === "rejected"
+              ? 422
+              : 200,
+          receipt,
+        );
+        return;
+      }
       if ((route === "snapshot" || route === "") && req.method === "GET") {
         json(res, 200, authority.snapshot(runId));
         return;
@@ -963,6 +1424,7 @@ export async function createService(config: ServiceConfig = {}) {
             "REPLACEMENT_NOT_AVAILABLE",
             "This run has no replacement to join.",
           );
+        tenancy.runAccess(old.replacement, s);
         const next = authority.metadata(old.replacement);
         if (next.status !== "active" || next.retained_until <= now())
           throw new HttpError(
@@ -1433,6 +1895,7 @@ export async function createService(config: ServiceConfig = {}) {
           actorId: s.actor_id,
           sessionHash: s.token_hash,
           workstationId,
+          workspaceVersion: tenancy.runAccess(runId, s).visibilityVersion,
           cursor: Number(raw),
           timer: undefined as unknown as ReturnType<typeof setInterval>,
         };
@@ -1560,6 +2023,7 @@ export async function createService(config: ServiceConfig = {}) {
   let closePromise: Promise<void> | undefined;
   const shutdown = async () => {
     closing = true;
+    await integrations.close();
     clearInterval(timer);
     for (const r of store.all<RunMetadata>(
       "SELECT id FROM runs WHERE status=?",

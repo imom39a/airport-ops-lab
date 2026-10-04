@@ -1,18 +1,70 @@
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createService } from '../apps/service/src/server.ts';
-import { hashStaffPassword } from '../apps/service/src/auth.ts';
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { createService } from "../apps/service/src/server.ts";
+import { hashStaffPassword } from "../apps/service/src/auth.ts";
+import { createControlledProvider } from "../apps/controlled-provider/src/provider.ts";
 
-const build = spawn('pnpm', ['build'], { stdio: 'inherit' });
-await new Promise<void>((resolve, reject) => { build.on('error', reject); build.on('exit', code => code === 0 ? resolve() : reject(new Error('Browser verification requires a passing production build.'))); });
-const directory = await mkdtemp(join(tmpdir(), 'airline-browser-'));
+const build = spawn("pnpm", ["build"], { stdio: "inherit" });
+await new Promise<void>((resolve, reject) => {
+  build.on("error", reject);
+  build.on("exit", (code) =>
+    code === 0
+      ? resolve()
+      : reject(
+          new Error(
+            "Browser verification requires a passing production build.",
+          ),
+        ),
+  );
+});
+const directory = await mkdtemp(join(tmpdir(), "airline-browser-"));
 const port = Number(process.env.OPS_E2E_PORT ?? 4371);
 const origin = `http://127.0.0.1:${port}`;
-const password = process.env.OPS_E2E_PASSWORD ?? 'Synthetic-browser-testing-only-2026';
-const service = await createService({ databasePath: join(directory, 'operations.sqlite'), origin, staffPasswordHash: hashStaffPassword(password), staticDir: 'apps/workstation/dist' });
-service.server.listen(port, '127.0.0.1', () => console.info(`Browser acceptance service ready at ${origin}`));
+const password =
+  process.env.OPS_E2E_PASSWORD ?? "Synthetic-browser-testing-only-2026";
+const providerPort = Number(process.env.OPS_E2E_PROVIDER_PORT ?? 4372);
+const providerToken = "Synthetic-browser-provider-only-2026";
+const provider = await createControlledProvider({
+  databasePath: join(directory, "provider.sqlite"),
+  token: providerToken,
+  controlToken: "Synthetic-browser-control-only-2026",
+});
+provider.server.listen(providerPort, "127.0.0.1");
+await once(provider.server, "listening");
+const service = await createService({
+  databasePath: join(directory, "operations.sqlite"),
+  origin,
+  staffPasswordHash: hashStaffPassword(password),
+  staticDir: "apps/workstation/dist",
+  integrationProfiles: [
+    {
+      id: "browser-source",
+      label: "Controlled browser source",
+      namespace: "controlled-lab",
+      tenantIds: ["*"],
+      baseUrl: `http://127.0.0.1:${providerPort}`,
+      secretRef: "primary",
+      secrets: { primary: providerToken, rotated: providerToken },
+      capabilities: ["flight.read", "flight.setGate", "operation.lookup"],
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    },
+  ],
+});
+service.server.listen(port, "127.0.0.1", () =>
+  console.info(`Browser acceptance service ready at ${origin}`),
+);
 let stopping = false;
-async function stop() { if (stopping) return; stopping = true; await service.close(); await rm(directory, { recursive: true, force: true }); process.exit(0); }
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => void stop());
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  await service.close();
+  await provider.close();
+  await rm(directory, { recursive: true, force: true });
+  process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.on(signal, () => void stop());

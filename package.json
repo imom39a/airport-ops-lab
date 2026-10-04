@@ -12,6 +12,7 @@
     "test": "node scripts/test.mjs",
     "test:e2e": "playwright test",
     "start": "node --env-file-if-exists=.env --import tsx apps/service/src/main.ts",
+    "provider:lab": "node --env-file-if-exists=.env --import tsx apps/controlled-provider/src/main.ts",
     "staff:hash": "node scripts/staff-hash.mjs",
     "backup": "node --env-file-if-exists=.env --import tsx scripts/backup.ts",
     "seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",

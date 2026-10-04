@@ -45,6 +45,7 @@ configuration, Docker, health, seed, backup, and restore.
 | --- | --- |
 | `apps/workstation/` | React employee UI and facilitator controls |
 | `apps/service/` | Node API, run access, SQLite authority, clock, scheduler, and SSE |
+| `apps/controlled-provider/` | Optional independent synthetic HTTP provider for adapter conformance |
 | `packages/domain/` | Pure operational rules and synthetic generation |
 | `packages/contracts/` | Shared types and runtime validation |
 | `tests/` and `scripts/` | Independent API, browser, restart, packaging, and workload verification |
@@ -130,6 +131,7 @@ informed by captured screenshots and public airline software references.
 - [Demo run isolation decision](docs/adr/0001-isolated-demo-runs.md)
 - [Portable persistent service decision](docs/adr/0002-portable-persistent-service.md)
 - [Single command authority decision](docs/adr/0003-single-command-authority.md)
+- [Tenant-scoped providers decision](docs/adr/0004-tenant-scoped-operational-providers.md)
 
 The [earlier research proposal](docs/airline-operations-demo-plan.md) preserves
 its reasoning and alternatives. The approved specification owns current
@@ -152,8 +154,14 @@ resolving a ticket. Lasting specifications and verification live in `docs/`.
 The [SaaS tenants and data adapters specification](docs/specifications/airline-operations-saas.md)
 defines tenant/workspace scope, the simulator as a provider, connected-source
 observations, recoverable external requests, and controlled source cutovers.
-It is published as ready-for-agent in the local tracker. Implementation has not
-started; real integrations have explicit contract and access gates.
+The tenant foundation and controlled-provider adapter are implemented. Workspaces
+separate scoped demos, synthetic training, and connected observations. Source
+administration includes preview, synchronization, health, credential rotation,
+request recovery, and controlled source cutover. Use the
+[tenant and source lab guide](docs/development/tenant-and-source-lab.md) to run
+the optional independent provider. Real integrations retain explicit contract,
+authorization, and data-use gates. The local execution board is
+`.scratch/airline-operations-saas/board.md`.
 
 Choose a concrete agent experiment against the same authorized command API.
 Standby, unboard/reboard, richer operations, and standards adapters follow the

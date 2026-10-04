@@ -12,9 +12,11 @@ import { Plane, ArrowRight } from "lucide-react";
 export function Entry({
   desk,
   onReturn,
+  onWorkspaces,
 }: {
   desk: Desk;
   onReturn?: () => void;
+  onWorkspaces: () => void;
 }) {
   const [preset, setPreset] = useState("normal"),
     [password, setPassword] = useState(""),
@@ -27,6 +29,7 @@ export function Entry({
       </div>
       <section className="entry-card">
         {onReturn && <button onClick={onReturn}>Return to current desk</button>}
+        <button onClick={onWorkspaces}>Workspaces</button>
         <div className="eyebrow">OPERATIONS DESK</div>
         <h1>A departure, from desk to gate.</h1>
         <p>

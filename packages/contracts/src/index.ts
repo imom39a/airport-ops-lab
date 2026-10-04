@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 export const SCHEMA_VERSION = 1 as const;
+export * from './platform.js';
+export * from './integrations.js';
 export type Role =
   | "visitor-agent"
   | "airport-agent"

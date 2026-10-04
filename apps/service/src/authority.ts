@@ -254,13 +254,25 @@ export class Authority {
       },
     };
   }
-  create(preset: Preset, kind: "visitor" | "staff", actorId: string): Snapshot {
-    const id = randomUUID(),
-      state = createInitialState(fixture, { runId: id, preset });
+  create(
+    preset: Preset,
+    kind: "visitor" | "staff",
+    actorId: string,
+    initialise?: (state: OperationalState) => {
+      state: OperationalState;
+      simulationTime: string;
+    },
+  ): Snapshot {
+    const id = randomUUID();
+    const initial = initialise?.(
+      createInitialState(fixture, { runId: id, preset }),
+    );
+    const state =
+      initial?.state ?? createInitialState(fixture, { runId: id, preset });
     const now = this.now();
     const clock: Clock = {
       state: program.clock.initialState,
-      simulationTime: fixture.referenceTime,
+      simulationTime: initial?.simulationTime ?? fixture.referenceTime,
       speed: program.clock.defaultSpeed,
     };
     this.store.transaction(() => {

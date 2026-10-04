@@ -1,0 +1,791 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RequestError } from "./api";
+import type { Desk } from "./presentation";
+import type {
+  PendingSource,
+  PlatformContext,
+  SourceCatalog,
+  SourceConnection,
+  SourceEnvelope,
+  SourceReceipt,
+  SourceRecord,
+  SourceSnapshot,
+  Workspace,
+} from "./platform-api";
+
+const display = (value: unknown) =>
+  value === undefined || value === null
+    ? "Unavailable"
+    : typeof value === "object"
+      ? JSON.stringify(value)
+      : String(value);
+const instant = (value?: string) =>
+  value ? new Date(value).toLocaleString() : "Not observed";
+const terminal = (receipt?: SourceReceipt) =>
+  receipt?.status === "confirmed" || receipt?.status === "rejected";
+const outcome = (status: SourceReceipt["status"] | undefined) =>
+  status === "confirmed"
+    ? "Confirmed"
+    : status === "rejected"
+      ? "Rejected"
+      : status === "unknown" || !status
+        ? "Result unknown"
+        : "Pending confirmation";
+
+export function Sources({
+  desk,
+  workspace,
+  admin,
+  refreshContext,
+  onStarted,
+}: {
+  desk: Desk;
+  workspace: Workspace;
+  admin: boolean;
+  refreshContext: () => Promise<PlatformContext>;
+  onStarted: () => void;
+}) {
+  const path = `/platform/workspaces/${workspace.id}`;
+  const [catalog, setCatalog] = useState<SourceCatalog | null>(null);
+  const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
+  const [profileId, setProfileId] = useState("");
+  const [preview, setPreview] = useState<{
+    complete: boolean;
+    records: SourceRecord[];
+    errors: unknown[];
+    checkpoint: unknown;
+  } | null>(null);
+  const [previewConnection, setPreviewConnection] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [delivery, setDelivery] = useState("Loading workspace view");
+  const [gate, setGate] = useState("B14");
+  const [secretRef, setSecretRef] = useState("");
+  const [preset, setPreset] = useState("normal");
+  const pendingKey = `airline-source-request-v1:${desk.session?.actorId}:${workspace.id}`;
+  const [pending, setPending] = useState<PendingSource | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(pendingKey);
+      return saved ? (JSON.parse(saved) as PendingSource) : null;
+    } catch {
+      return null;
+    }
+  });
+  const alive = useRef(true);
+  const loadSequence = useRef(0);
+  const activeSnapshot = useRef<SourceSnapshot | null>(null);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const install = useCallback(
+    (next: SourceSnapshot) => {
+      if (!alive.current || next.workspaceId !== workspace.id) return;
+      const old = activeSnapshot.current;
+      if (
+        old &&
+        (next.generation < old.generation ||
+          (next.generation === old.generation &&
+            next.cursor.sequence < old.cursor.sequence))
+      )
+        return;
+      if (old && next.generation !== old.generation) {
+        setGate("");
+        setMessage(
+          "Source generation changed. The workstation replaced its current view.",
+        );
+      }
+      activeSnapshot.current = next;
+      setSnapshot(next);
+    },
+    [workspace.id],
+  );
+  const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const [nextCatalog, nextSnapshot] = await Promise.all([
+      admin
+        ? desk.request<SourceCatalog>(`${path}/connections`)
+        : Promise.resolve<SourceCatalog>({ profiles: [], connections: [] }),
+      desk.request<SourceSnapshot>(`${path}/snapshot`),
+    ]);
+    if (!alive.current || sequence !== loadSequence.current) return;
+    setCatalog(nextCatalog);
+    setProfileId((id) =>
+      nextCatalog.profiles.some((p) => p.id === id)
+        ? id
+        : (nextCatalog.profiles[0]?.id ?? ""),
+    );
+    install(nextSnapshot);
+  }, [desk.request, path, install, admin]);
+  useEffect(() => {
+    alive.current = true;
+    if (workspace.mode === "demo")
+      return () => {
+        alive.current = false;
+      };
+    let source: EventSource | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const connect = () => {
+      if (stopped) return;
+      source = new EventSource(`/api/v1${path}/events`);
+      source.onopen = () => {
+        if (!stopped) setDelivery("Connected to workstation stream");
+      };
+      const update = (event: MessageEvent) => {
+        if (stopped) return;
+        try {
+          const data = JSON.parse(event.data) as
+            | SourceSnapshot
+            | {
+                snapshot?: SourceSnapshot;
+                receipt?: SourceReceipt;
+                operations?: SourceReceipt[];
+              };
+          const next = "workspaceId" in data ? data : data.snapshot;
+          if (next) install(next);
+          if ("operations" in data && data.operations) {
+            const receipt = data.operations.find(
+              (r) => r.operationId === pendingRef.current?.envelope.operationId,
+            );
+            if (receipt)
+              setPending((current) =>
+                current ? { ...current, receipt } : current,
+              );
+          }
+          if (
+            "receipt" in data &&
+            data.receipt &&
+            data.receipt.operationId ===
+              pendingRef.current?.envelope.operationId
+          )
+            setPending((current) =>
+              current ? { ...current, receipt: data.receipt } : current,
+            );
+          void load().catch((e) => {
+            if (!stopped) setError(e.message);
+          });
+        } catch {
+          setDelivery("Refreshing workspace view");
+          void load().catch((e) => {
+            if (!stopped) setError(e.message);
+          });
+        }
+      };
+      source.addEventListener("snapshot", update as EventListener);
+      source.addEventListener("refreshed", update as EventListener);
+      source.addEventListener("operation", update as EventListener);
+      source.addEventListener("resync.required", () => {
+        if (!stopped) void load().catch((e) => setError(e.message));
+      });
+      source.onerror = () => {
+        source?.close();
+        if (stopped) return;
+        setDelivery("Workstation stream reconnecting");
+        timer = setTimeout(() => {
+          void load().catch((e) => {
+            if (!stopped) setError(e.message);
+          });
+          connect();
+        }, 2000);
+      };
+    };
+    void load()
+      .then(connect)
+      .catch((e) => {
+        if (!stopped) {
+          setError(e.message);
+          setDelivery("Workspace view unavailable");
+        }
+      });
+    return () => {
+      alive.current = false;
+      stopped = true;
+      source?.close();
+      if (timer) clearTimeout(timer);
+    };
+  }, [load, path, install, workspace.mode]);
+  useEffect(() => {
+    if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
+    else sessionStorage.removeItem(pendingKey);
+  }, [pending, pendingKey]);
+  const action = async (work: () => Promise<void>) => {
+    const control =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await work();
+    } catch (e) {
+      if (alive.current) {
+        setError((e as Error).message);
+        if (workspace.mode !== "demo")
+          await load().catch(() => {
+            setSnapshot((current) =>
+              current ? { ...current, ready: false } : current,
+            );
+            setDelivery("Workspace view unavailable");
+          });
+      }
+    } finally {
+      if (alive.current) {
+        setBusy(false);
+        requestAnimationFrame(() => {
+          if (
+            alive.current &&
+            control?.isConnected &&
+            document.activeElement === document.body
+          )
+            control.focus();
+        });
+      }
+    }
+  };
+  const sourceAction = (
+    connection: SourceConnection,
+    name: string,
+    body: unknown = {},
+  ) =>
+    action(async () => {
+      const result = await desk.request<{
+        snapshot?: SourceSnapshot;
+        complete?: boolean;
+        records?: SourceRecord[];
+        errors?: unknown[];
+        checkpoint?: unknown;
+      }>(`${path}/connections/${connection.id}/${name}`, body);
+      if (!alive.current) return;
+      if (name === "preview") {
+        setPreview({
+          complete: !!result.complete,
+          records: result.records ?? [],
+          errors: result.errors ?? [],
+          checkpoint: result.checkpoint,
+        });
+        setPreviewConnection(connection.id);
+      }
+      if (result.snapshot) install(result.snapshot);
+      await load();
+      await refreshContext();
+      setMessage(
+        name === "activate"
+          ? "Source activated. Current observations use the new generation."
+          : `${connection.label}: ${name} completed.`,
+      );
+      if (name === "rotate") setSecretRef("");
+    });
+  const start = async () => {
+    const next = await desk.start(
+      preset,
+      "staff",
+      workspace.id,
+      workspace.mode === "training"
+        ? snapshot?.records.find((r) => r.kind === "flightLeg")?.id
+        : undefined,
+    );
+    if (next) onStarted();
+  };
+  if (workspace.mode === "demo")
+    return (
+      <section className="sheet platform-section">
+        <div className="sheet-heading">
+          <h2>Simulator provider</h2>
+          <span>Offline synthetic authority</span>
+        </div>
+        <div className="platform-form">
+          <p>
+            Home, Lobby, Gate, virtual documents, and the simulation clock use
+            the existing isolated demo runs.
+          </p>
+          {workspace.id !== "demo-workspace" && (
+            <>
+              <label>
+                Workspace scenario
+                <select
+                  value={preset}
+                  onChange={(e) => setPreset(e.target.value)}
+                >
+                  <option value="normal">Normal departure</option>
+                  <option value="core-recovery">Core recovery</option>
+                  <option value="empty-lab">Empty lab</option>
+                </select>
+              </label>
+              <button
+                disabled={
+                  busy ||
+                  !["facilitator", "airport-agent"].includes(workspace.role)
+                }
+                onClick={() => action(start)}
+              >
+                Start workspace simulation
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+    );
+  const connection = catalog?.connections.find((c) => c.active);
+  const sourceHealth = connection?.health ?? snapshot?.sourceHealth;
+  const canWrite =
+    delivery === "Connected to workstation stream" &&
+    workspace.mode === "connected" &&
+    ["facilitator", "airport-agent"].includes(workspace.role) &&
+    !!snapshot?.ready &&
+    snapshot.capabilities.includes("flight.setGate") &&
+    snapshot.capabilities.includes("operation.lookup") &&
+    sourceHealth?.state === "healthy" &&
+    !snapshot.dispatchPaused &&
+    !pending;
+  const record = snapshot?.records.find((r) => r.kind === "flightLeg");
+  const submit = () =>
+    action(async () => {
+      if (!snapshot || !record || !canWrite) return;
+      const envelope: SourceEnvelope = {
+        operationId: crypto.randomUUID(),
+        command: "setGate",
+        recordId: record.id,
+        generation: snapshot.generation,
+        expectedRevision: record.provenance.sourceRevision,
+        payload: { gate },
+      };
+      const request: PendingSource = { workspaceId: workspace.id, envelope };
+      setPending(request);
+      sessionStorage.setItem(pendingKey, JSON.stringify(request));
+      try {
+        const receipt = await desk.request<SourceReceipt>(
+          `${path}/commands`,
+          envelope,
+        );
+        if (alive.current) setPending({ ...request, receipt });
+        await load();
+      } catch (e) {
+        if (alive.current) {
+          if (e instanceof RequestError && e.status < 500) {
+            setPending(null);
+            setError(`Request refused: ${e.message}`);
+          } else
+            setError(
+              `Result not confirmed. Resolve original request ${envelope.operationId}. ${(e as Error).message}`,
+            );
+        }
+      }
+    });
+  return (
+    <>
+      <section className="sheet platform-section">
+        <div className="sheet-heading">
+          <h2>Source health and capabilities</h2>
+          <span>{delivery}</span>
+        </div>
+        <div className="source-summary">
+          <div>
+            <strong>
+              {snapshot?.ready
+                ? "Source view ready"
+                : "Source view unavailable"}
+            </strong>
+            <span>
+              Generation {snapshot?.generation ?? workspace.sourceGeneration}
+            </span>
+          </div>
+          <div>
+            <strong>
+              Upstream source · {sourceHealth?.state ?? "No active source"}
+            </strong>
+            <span>
+              Last successful synchronization:{" "}
+              {instant(sourceHealth?.lastSuccessAt)}
+            </span>
+            <span>
+              Source observed: {instant(sourceHealth?.upstreamObservedAt)}
+            </span>
+          </div>
+          <div>
+            <strong>
+              {workspace.mode === "training"
+                ? "Synthetic passenger authority"
+                : "Connected capabilities"}
+            </strong>
+            <span>
+              {snapshot?.capabilities.join(", ") ||
+                "No active source capabilities"}
+            </span>
+            <span>
+              {workspace.mode === "training"
+                ? "Passenger servicing remains in a separate synthetic run. This source provides flight observations."
+                : "Check-in, boarding, bags, and physical devices are unavailable on this connected source."}
+            </span>
+          </div>
+        </div>
+        {workspace.mode === "training" && (
+          <div className="training-notice">
+            <b>Training flight overlay</b>
+            <p>
+              Import a pinned flight snapshot into a separate synthetic run.
+              Live source facts and wall time do not advance simulation time or
+              change synthetic passengers.
+            </p>
+            <label>
+              Training scenario
+              <select
+                value={preset}
+                onChange={(e) => setPreset(e.target.value)}
+              >
+                <option value="normal">Normal departure</option>
+                <option value="core-recovery">Core recovery</option>
+                <option value="empty-lab">Empty lab</option>
+              </select>
+            </label>
+            <button
+              className="primary"
+              disabled={
+                busy ||
+                !snapshot?.ready ||
+                !snapshot.records.some((r) => r.kind === "flightLeg") ||
+                !["facilitator", "airport-agent"].includes(workspace.role)
+              }
+              onClick={() => action(start)}
+            >
+              Import snapshot and start training
+            </button>
+            <small>
+              A facilitator or airport-agent workspace grant is required.
+            </small>
+          </div>
+        )}
+      </section>
+      {(error || message) && (
+        <div className="notice" role={error ? "alert" : "status"}>
+          {error || message}
+        </div>
+      )}
+      {admin && (
+        <section className="sheet platform-section">
+          <div className="sheet-heading">
+            <h2>Source administration</h2>
+            <span>Approved profiles · server-held credentials</span>
+          </div>
+          <form
+            className="platform-form source-create"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void action(async () => {
+                await desk.request(`${path}/connections`, { profileId });
+                await load();
+                setMessage(
+                  "Prepared source connection created. Test and preview before activation.",
+                );
+              });
+            }}
+          >
+            <label>
+              Provider profile
+              <select
+                value={profileId}
+                onChange={(e) => setProfileId(e.target.value)}
+              >
+                {catalog?.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button disabled={busy || !profileId}>
+              Create source connection
+            </button>
+          </form>
+          <div className="connections">
+            {catalog?.connections.map((c) => (
+              <article className="connection-card" key={c.id}>
+                <div>
+                  <h3>{c.label}</h3>
+                  <span className="badge">
+                    {c.active ? "Active source" : "Prepared replacement"}
+                  </span>{" "}
+                  <span className="badge">{c.health.state}</span>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Source identity</dt>
+                    <dd>{c.namespace}</dd>
+                  </div>
+                  <div>
+                    <dt>Configuration / mapping</dt>
+                    <dd>
+                      {c.configurationVersion} / {c.mappingVersion}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Synchronization checkpoint</dt>
+                    <dd>
+                      {c.checkpoint
+                        ? `${c.checkpoint.epoch} · ${c.checkpoint.cursor}`
+                        : "Not synchronized"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Provider calls / failures</dt>
+                    <dd>
+                      {c.usage.requests} / {c.usage.failures}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Health detail</dt>
+                    <dd>{c.health.code ?? c.health.state}</dd>
+                  </div>
+                </dl>
+                <div className="source-actions">
+                  <button
+                    disabled={busy}
+                    onClick={() => sourceAction(c, "test")}
+                  >
+                    Test source
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => sourceAction(c, "preview")}
+                  >
+                    Preview source
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => sourceAction(c, "sync")}
+                  >
+                    Synchronize source
+                  </button>
+                  <button
+                    disabled={busy || c.active}
+                    onClick={() => sourceAction(c, "activate")}
+                  >
+                    Activate source
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      sourceAction(c, "pause", {
+                        ingestionPaused: !c.ingestionPaused,
+                      })
+                    }
+                  >
+                    {c.ingestionPaused ? "Resume ingestion" : "Pause ingestion"}
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      sourceAction(c, "pause", {
+                        dispatchPaused: !c.dispatchPaused,
+                      })
+                    }
+                  >
+                    {c.dispatchPaused ? "Resume dispatch" : "Pause dispatch"}
+                  </button>
+                </div>
+                <form
+                  className="credential-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void sourceAction(c, "rotate", { secretRef });
+                  }}
+                >
+                  <label>
+                    Credential reference for {c.label}
+                    <input
+                      required
+                      type="password"
+                      value={secretRef}
+                      onChange={(e) => setSecretRef(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button disabled={busy || !secretRef}>
+                    Rotate credential
+                  </button>
+                </form>
+              </article>
+            ))}
+          </div>
+          {preview && (
+            <div className="source-preview" role="status">
+              <h3>
+                Source preview · {preview.complete ? "Complete" : "Incomplete"}
+              </h3>
+              <p>
+                Connection {previewConnection} · {preview.records.length}{" "}
+                authorized records · {preview.errors.length} mapping errors.
+              </p>
+              {preview.errors.length > 0 && (
+                <pre>{JSON.stringify(preview.errors, null, 2)}</pre>
+              )}
+              <RecordTable records={preview.records} />
+            </div>
+          )}
+        </section>
+      )}
+      <section className="sheet platform-section">
+        <div className="sheet-heading">
+          <h2>Current source observations</h2>
+          <button disabled={busy} onClick={() => action(load)}>
+            Refresh observations
+          </button>
+        </div>
+        {snapshot?.records.length ? (
+          <RecordTable records={snapshot.records} />
+        ) : (
+          <p className="empty">
+            No authorized observations are available. Test, synchronize, and
+            activate an approved source.
+          </p>
+        )}
+      </section>
+      {workspace.mode === "connected" && (
+        <section className="sheet platform-section">
+          <div className="sheet-heading">
+            <h2>External request</h2>
+            <span>
+              Confirmed source effect is separate from local acceptance
+            </span>
+          </div>
+          <div className="platform-form">
+            <label>
+              New source gate
+              <input value={gate} onChange={(e) => setGate(e.target.value)} />
+            </label>
+            <button
+              className="primary"
+              disabled={busy || !canWrite || !record || !gate}
+              onClick={submit}
+            >
+              Request gate change
+            </button>
+            <p className="subtle">
+              {canWrite
+                ? "Sends setGate to the active source with its current revision and generation."
+                : "Gate changes are unavailable until source capability, readiness, current grants, and prior request resolution permit dispatch."}
+            </p>
+            <button disabled>Passenger check-in unavailable</button>
+            <button disabled>Boarding unavailable</button>
+          </div>
+        </section>
+      )}
+      {pending && (
+        <section
+          className="sheet platform-section"
+          aria-label="Original external request"
+        >
+          <div className="sheet-heading">
+            <h2>{outcome(pending.receipt?.status)}</h2>
+            <span>{pending.receipt?.status ?? "unknown"}</span>
+          </div>
+          <div className="platform-form">
+            <p>
+              {pending.receipt?.message ??
+                "Local reply did not establish an outcome. Keep the original request identity."}
+            </p>
+            <code>{pending.envelope.operationId}</code>
+            <p>
+              Original generation {pending.envelope.generation} · Connection{" "}
+              {pending.receipt?.connectionId ??
+                "Pinned by server on acceptance"}
+            </p>
+            <button
+              disabled={busy}
+              onClick={() =>
+                action(async () => {
+                  const receipt = await desk.request<SourceReceipt>(
+                    `${path}/operations/${pending.envelope.operationId}`,
+                  );
+                  if (alive.current) setPending({ ...pending, receipt });
+                  await load();
+                })
+              }
+            >
+              Resolve original external request
+            </button>
+            {terminal(pending.receipt) && (
+              <button disabled={busy} onClick={() => setPending(null)}>
+                Acknowledge request result
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function RecordTable({ records }: { records: SourceRecord[] }) {
+  return (
+    <div className="table-scroll">
+      <table className="source-records">
+        <thead>
+          <tr>
+            <th>Operation</th>
+            <th>Source facts</th>
+            <th>Provenance and freshness</th>
+          </tr>
+        </thead>
+        <tbody>
+          {records.map((r) => (
+            <tr key={r.id}>
+              <td>
+                <b>
+                  {display(
+                    r.data.displayFlight ?? r.data.flightNumber ?? r.externalId,
+                  )}
+                </b>
+                <small>
+                  {r.kind} · {r.airline} · {r.station}
+                </small>
+                <code>{r.externalId}</code>
+              </td>
+              <td>
+                <dl>
+                  {Object.entries(r.data).map(([field, value]) => (
+                    <div key={field}>
+                      <dt>{field}</dt>
+                      <dd>{display(value)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </td>
+              <td>
+                <dl>
+                  <div>
+                    <dt>Source namespace</dt>
+                    <dd>{r.provenance.namespace}</dd>
+                  </div>
+                  <div>
+                    <dt>Connection</dt>
+                    <dd>{r.provenance.connectionId}</dd>
+                  </div>
+                  <div>
+                    <dt>Revision</dt>
+                    <dd>{r.provenance.sourceRevision}</dd>
+                  </div>
+                  <div>
+                    <dt>Source observed</dt>
+                    <dd>{instant(r.provenance.sourceObservedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Locally ingested</dt>
+                    <dd>{instant(r.provenance.ingestedAt)}</dd>
+                  </div>
+                  <div>
+                    <dt>Configuration / mapping</dt>
+                    <dd>
+                      {r.provenance.configurationVersion} /{" "}
+                      {r.provenance.mappingVersion}
+                    </dd>
+                  </div>
+                </dl>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -11,6 +11,9 @@ import {
   X,
 } from "lucide-react";
 import { useDesk } from "./api";
+import { usePlatform } from "./platform-api";
+import { TrainingOverlay } from "./TrainingOverlay";
+import { WorkspaceAdmin } from "./WorkspaceAdmin";
 import { fullName, status, time, badge } from "./presentation";
 import { reconcilePartyReceipt, type PartyResult } from "./operation-feedback";
 import { Entry } from "./Entry";
@@ -22,6 +25,8 @@ import { Controls } from "./RunControls";
 
 export function App() {
   const desk = useDesk();
+  const platform = usePlatform(desk);
+  const [importedPending, setImportedPending] = useState(false);
   const { snapshot, session } = desk;
   const [screen, setScreen] = useState("home"),
     [tab, setTab] = useState("Overview"),
@@ -96,6 +101,7 @@ export function App() {
     desk.workstation?.station ?? flight?.departureStation ?? "JFK";
   const stationZone = state?.stations.find((s) => s.code === station)?.timeZone;
   const criticalDisabled =
+    importedPending ||
     desk.busy ||
     !desk.workstation ||
     (!!flight && desk.workstation.station !== flight.departureStation) ||
@@ -254,10 +260,20 @@ export function App() {
         setSelected((ids) => ids.filter((x) => x !== id));
     }
   };
+  if (screen === "workspaces")
+    return (
+      <WorkspaceAdmin
+        desk={desk}
+        platform={platform}
+        onReturn={() => setScreen(snapshot ? "home" : "access")}
+        onStarted={() => setScreen("home")}
+      />
+    );
   if (!snapshot || screen === "access")
     return (
       <Entry
         desk={desk}
+        onWorkspaces={() => setScreen("workspaces")}
         onReturn={snapshot ? () => setScreen("home") : undefined}
       />
     );
@@ -273,7 +289,9 @@ export function App() {
             <Plane size={18} />
           </span>
           <b>AIRLINE OPS LAB</b>
-          <span className="sim-label">SIMULATION</span>
+          <span className="sim-label">
+            {desk.runContext?.mode === "training" ? "TRAINING" : "SIMULATION"}
+          </span>
         </div>
         <div className="station">
           {station} station <span>·</span>{" "}
@@ -316,6 +334,10 @@ export function App() {
             </span>
           </button>
         ))}
+        <button onClick={() => setScreen("workspaces")}>
+          <SlidersHorizontal size={21} />
+          <span>Workspaces</span>
+        </button>
         <div className="rail-bottom">
           {station}
           <br />
@@ -328,6 +350,28 @@ export function App() {
           {snapshot.clock.state === "paused" ? "Paused" : "Running"} ·{" "}
           {snapshot.clock.speed}×
         </div>
+        {desk.runContext && (
+          <div className="run-context" aria-label="Current run context">
+            <strong>
+              {platform.context?.tenants.find(
+                (t) => t.id === desk.runContext?.tenantId,
+              )?.name ?? desk.runContext.tenantId}{" "}
+              · {desk.runContext.name}
+            </strong>
+            <span>
+              {desk.runContext.mode} · {station} ·{" "}
+              {desk.runContext.role.replaceAll("-", " ")}
+            </span>
+          </div>
+        )}
+        {desk.runContext?.training && (
+          <TrainingOverlay
+            key={snapshot.runId}
+            desk={desk}
+            flight={flight}
+            onPending={setImportedPending}
+          />
+        )}
         <FlightHeader flight={flight} pnr={pnr} state={state!} />
         {(desk.error ||
           desk.uncertain ||

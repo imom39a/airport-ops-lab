@@ -39,6 +39,12 @@ browser profile, choose Join invitation. Airport agents can operate the flight;
 observers only read. Each Gate desk has its own reader. Reset creates a new run
 and requires invited desks to explicitly rejoin it.
 
+Workspaces adds tenant administration, scoped demo and training environments,
+and connected-source observations. The
+[tenant and source lab guide](tenant-and-source-lab.md) covers the optional
+independent provider, protected source profiles, request reconciliation, and
+restore fencing. The default visitor demo still starts without a provider.
+
 ## Verification
 
 ```sh
