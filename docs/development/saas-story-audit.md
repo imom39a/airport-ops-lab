@@ -136,6 +136,14 @@ with concrete multi-instance requirements. Stories 59 and 87 require those
 external inputs. Stories verified against synthetic interfaces do not claim that
 live training, customer observations, or customer transactions are complete.
 
+Follow-up clarification, 2026-10-05: story 59 combines our own passenger-party
+request/result contract with actual airline acceptance. The canonical schema
+and controlled partial/unknown conformance are locally definable work; actual
+provider reason mapping and transaction/recovery guarantees remain external.
+The [contract extensibility proposal](../specifications/customer-extensible-operational-contracts-proposal.md)
+defines that split. No passenger-party implementation or new acceptance follows
+from this documentation. The gate-only foundation results above remain unchanged.
+
 ## Repair acceptance
 
 Accepted against code checkpoint `7f23a63147abed869c8cd2e8d1c76ce6cbf03695`.

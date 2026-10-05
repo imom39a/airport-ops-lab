@@ -1069,8 +1069,8 @@ export function transition(
 export function assertInvariants(s: OperationalState): void {
   if (!Number.isSafeInteger(s.seed) || s.seed < 0)
     throw new Error("Invalid fixture seed");
-  assertDisplayIdentities(s);
   for (const collection of [
+    "layouts",
     "flights",
     "reservations",
     "passengers",
@@ -1084,6 +1084,7 @@ export function assertInvariants(s: OperationalState): void {
     "printJobs",
     "readiness",
     "workstations",
+    "audit",
   ] as const) {
     const ids = new Set<string>();
     for (const entity of s[collection]) {
@@ -1092,9 +1093,50 @@ export function assertInvariants(s: OperationalState): void {
       ids.add(entity.id);
     }
   }
+  const stations = new Set<string>();
+  for (const station of s.stations) {
+    if (stations.has(station.code)) throw new Error("Duplicate station identity");
+    stations.add(station.code);
+  }
+  assertDisplayIdentities(s);
+  const layouts = new Map(s.layouts.map((x) => [x.id, x]));
+  const flights = new Map(s.flights.map((x) => [x.id, x]));
+  const reservations = new Map(s.reservations.map((x) => [x.id, x]));
+  const passengers = new Map(s.passengers.map((x) => [x.id, x]));
+  const segments = new Map(s.segments.map((x) => [x.id, x]));
+  const coupons = new Map(s.coupons.map((x) => [x.id, x]));
+  const legs = new Map(s.passengerLegs.map((x) => [x.id, x]));
+  const documents = new Map(s.boardingDocuments.map((x) => [x.id, x]));
+  const bags = new Map(s.bags.map((x) => [x.id, x]));
+  const devices = new Map(s.devices.map((x) => [x.id, x]));
+  const workstations = new Map(s.workstations.map((x) => [x.id, x]));
+  for (const layout of s.layouts) {
+    const labels = new Set<string>();
+    const coordinates = new Set<string>();
+    for (const seat of layout.seats) {
+      const coordinate = JSON.stringify([seat.row, seat.column]);
+      if (labels.has(seat.label) || coordinates.has(coordinate))
+        throw new Error("Duplicate layout seat identity");
+      labels.add(seat.label);
+      coordinates.add(coordinate);
+    }
+    if (layout.capacity !== layout.seats.length)
+      throw new Error("Layout capacity differs from seat inventory");
+  }
+  const inventory = new Set<string>();
+  for (const seat of s.seats) {
+    const flight = flights.get(seat.flightLegId);
+    const layoutSeat = flight &&
+      layouts.get(flight.layoutId)?.seats.find((x) => x.label === seat.label);
+    if (!layoutSeat || layoutSeat.cabin !== seat.cabin)
+      throw new Error("Seat layout identity mismatch");
+    const key = JSON.stringify([seat.flightLegId, seat.label]);
+    if (inventory.has(key)) throw new Error("Duplicate flight seat identity");
+    inventory.add(key);
+  }
   if (s.flights.length > 3) throw new Error("Flight limit exceeded");
   for (const f of s.flights) {
-    const layout = s.layouts.find((l) => l.id === f.layoutId);
+    const layout = layouts.get(f.layoutId);
     if (
       !layout ||
       s.passengerLegs.filter((p) => p.flightLegId === f.id).length >
@@ -1102,8 +1144,8 @@ export function assertInvariants(s: OperationalState): void {
     )
       throw new Error("Manifest exceeds layout capacity");
     if (
-      !s.stations.some((x) => x.code === f.departureStation) ||
-      !s.stations.some((x) => x.code === f.arrivalStation) ||
+      !stations.has(f.departureStation) ||
+      !stations.has(f.arrivalStation) ||
       f.departureStation === f.arrivalStation
     )
       throw new Error("Flight station identity mismatch");
@@ -1113,24 +1155,57 @@ export function assertInvariants(s: OperationalState): void {
     )
       throw new Error("Flight seat inventory incomplete");
   }
+  for (const reservation of s.reservations) {
+    const members = new Set<string>();
+    for (const passengerId of reservation.passengerIds) {
+      if (
+        members.has(passengerId) ||
+        passengers.get(passengerId)?.reservationId !== reservation.id
+      )
+        throw new Error("Reservation passenger identity mismatch");
+      members.add(passengerId);
+    }
+  }
   for (const p of s.passengers) {
-    const reservation = s.reservations.find((r) => r.id === p.reservationId);
+    const reservation = reservations.get(p.reservationId);
     if (!reservation?.passengerIds.includes(p.id))
       throw new Error("Reservation passenger identity mismatch");
   }
+  for (const segment of s.segments) {
+    const passenger = passengers.get(segment.passengerId);
+    if (
+      !passenger ||
+      passenger.reservationId !== segment.reservationId ||
+      !reservations.has(segment.reservationId) ||
+      !flights.has(segment.flightLegId)
+    )
+      throw new Error("Segment journey identity mismatch");
+  }
+  for (const coupon of s.coupons)
+    if (!segments.has(coupon.segmentId))
+      throw new Error("Coupon segment identity mismatch");
+  const participation = new Set<string>();
   for (const leg of s.passengerLegs) {
-    const segment = s.segments.find((x) => x.id === leg.segmentId);
+    const segment = segments.get(leg.segmentId);
     if (
       !segment ||
+      !passengers.has(leg.passengerId) ||
       segment.passengerId !== leg.passengerId ||
       segment.flightLegId !== leg.flightLegId ||
-      !s.flights.some((f) => f.id === leg.flightLegId)
+      !flights.has(leg.flightLegId)
     )
       throw new Error("Passenger segment identity mismatch");
+    const key = JSON.stringify([leg.passengerId, leg.flightLegId]);
+    if (participation.has(key))
+      throw new Error("Duplicate passenger flight participation");
+    participation.add(key);
+    if (leg.boardingDocumentId !== null) {
+      const document = documents.get(leg.boardingDocumentId);
+      if (!document || document.passengerLegId !== leg.id)
+        throw new Error("Passenger boarding document identity mismatch");
+    }
     if (leg.accepted) {
-      const document = s.boardingDocuments.find(
-        (d) => d.id === leg.boardingDocumentId,
-      );
+      const document = documents.get(leg.boardingDocumentId!);
       if (
         !document ||
         document.passengerLegId !== leg.id ||
@@ -1139,6 +1214,12 @@ export function assertInvariants(s: OperationalState): void {
       )
         throw new Error("Accepted passenger document mismatch");
     }
+  }
+  for (const document of s.boardingDocuments) {
+    if (!legs.has(document.passengerLegId))
+      throw new Error("Boarding document passenger identity mismatch");
+    if (document.token !== `SIM:${s.runId}:${document.id}:${document.revision}`)
+      throw new Error("Boarding document token identity mismatch");
   }
   const occupied = new Set<string>();
   for (const p of s.passengerLegs) {
@@ -1158,7 +1239,7 @@ export function assertInvariants(s: OperationalState): void {
       )
         throw new Error("Seat assignment mismatch");
     }
-    const coupon = s.coupons.find((c) => c.id === p.couponId);
+    const coupon = coupons.get(p.couponId);
     if (!coupon || coupon.segmentId !== p.segmentId)
       throw new Error("Passenger coupon identity mismatch");
   }
@@ -1173,13 +1254,74 @@ export function assertInvariants(s: OperationalState): void {
       )
     )
       throw new Error("Seat occupant mismatch");
-  for (const b of s.bags)
-    if (
-      b.loaded &&
-      (!b.accepted ||
-        !s.passengerLegs.find((p) => p.id === b.passengerLegId)?.boarded)
-    )
+  for (const b of s.bags) {
+    const passengerLeg = legs.get(b.passengerLegId);
+    if (!passengerLeg || (b.accepted && !passengerLeg.accepted))
+      throw new Error("Bag passenger acceptance identity mismatch");
+    if (b.loaded && (!b.accepted || !passengerLeg.boarded))
       throw new Error("Bag loading requires boarded passenger");
+  }
+  for (const workstation of s.workstations) {
+    if (!stations.has(workstation.station))
+      throw new Error("Workstation station identity mismatch");
+    const assigned = new Set<string>();
+    for (const deviceId of workstation.deviceIds) {
+      const device = devices.get(deviceId);
+      if (
+        !device ||
+        assigned.has(deviceId) ||
+        (device.workstationId && device.workstationId !== workstation.id)
+      )
+        throw new Error("Workstation device identity mismatch");
+      assigned.add(deviceId);
+    }
+  }
+  for (const device of s.devices) {
+    if (device.flightLegId && !flights.has(device.flightLegId))
+      throw new Error("Device flight identity mismatch");
+    if (
+      device.workstationId &&
+      !workstations.get(device.workstationId)?.deviceIds.includes(device.id)
+    )
+      throw new Error("Device workstation identity mismatch");
+  }
+  for (const job of s.printJobs) {
+    const document = job.documentKind === "pass"
+      ? documents.get(job.documentId)
+      : bags.get(job.documentId);
+    const device = devices.get(job.deviceId);
+    const workstation = workstations.get(job.workstationId);
+    // Pending and completed output can refer to an older document revision.
+    if (
+      !document ||
+      job.documentRevision > document.revision ||
+      !device ||
+      device.type !== (job.documentKind === "pass"
+        ? "passPrinter" : "bagTagPrinter") ||
+      !workstation?.deviceIds.includes(job.deviceId) ||
+      (device.workstationId && device.workstationId !== workstation.id)
+    )
+      throw new Error("Print job output identity mismatch");
+  }
+  const readinessContexts = new Set<string>();
+  for (const readiness of s.readiness) {
+    const workstation = workstations.get(readiness.workstationId);
+    const reader = devices.get(readiness.readerId);
+    const key = JSON.stringify([readiness.flightLegId, readiness.workstationId]);
+    // Old gate, aircraft, and reader acknowledgements remain as stale context.
+    if (
+      !flights.has(readiness.flightLegId) ||
+      !workstation ||
+      workstation.mode !== "gate" ||
+      !reader ||
+      reader.type !== "reader" ||
+      !workstation.deviceIds.includes(reader.id) ||
+      reader.workstationId !== workstation.id ||
+      readinessContexts.has(key)
+    )
+      throw new Error("Readiness context identity mismatch");
+    readinessContexts.add(key);
+  }
 }
 
 export { type FlightPreview, type AddFlightInput } from "@airline/contracts";

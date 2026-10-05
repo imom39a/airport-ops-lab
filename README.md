@@ -128,6 +128,8 @@ informed by captured screenshots and public airline software references.
 - [Airport workflow baseline](docs/research/airport-workflow-baseline.md)
 - [Simulator and hosting options](docs/research/simulator-hosting-options.md)
 - [Domain glossary](docs/CONTEXT.md)
+- [Boarding SaaS domain model](docs/specifications/airline-boarding-domain-model.md)
+- [Boarding domain gaps and verification](docs/development/boarding-domain-gaps.md)
 - [Demo run isolation decision](docs/adr/0001-isolated-demo-runs.md)
 - [Portable persistent service decision](docs/adr/0002-portable-persistent-service.md)
 - [Single command authority decision](docs/adr/0003-single-command-authority.md)

@@ -55,8 +55,7 @@ function setup(preset: "normal" | "core-recovery" | "empty-lab" = "normal") {
     type: "reader",
     state: "online",
     workstationId: "gate2",
-    flightLegId: leg,
-    gate: "B12",
+    ...(preset === "empty-lab" ? {} : { flightLegId: leg, gate: "B12" }),
     bindingRevision: 1,
   });
   return s;
@@ -338,6 +337,11 @@ test("accepted seat change revises same document; old token cannot board; wrong-
   );
   const r = board(s, get(s, maya));
   assert.equal(r.outcome.code, "OK");
+  assert.equal(
+    r.state.boardingDocuments.find((d) => d.id === doc.id)!.outputState,
+    "issued",
+    "Presenting the revised current credential can board without a print job",
+  );
   assert.equal(
     board(r.state, get(r.state, maya)).outcome.code,
     "ALREADY_BOARDED",
@@ -975,6 +979,327 @@ test("public identity invariants reject duplicate bag and PNR identities and tic
   samePassenger.segments.push(segment);
   samePassenger.coupons.push({ ...samePassenger.coupons[0]!, id: "same-passenger-second-coupon", segmentId: segment.id });
   assert.doesNotThrow(() => assertInvariants(samePassenger));
+});
+
+test("operational graph rejects corrupted relationships and duplicate participation", async (t) => {
+  let baseline = ready(setup());
+  const document = baseline.boardingDocuments[0]!;
+  baseline = success(
+    baseline,
+    "printDocument",
+    { documentId: document.id, documentKind: "pass", deviceId: "lobby-pass-1" },
+    { documentRevision: document.revision },
+  );
+  assert.doesNotThrow(() => assertInvariants(baseline));
+  const cases: {
+    name: string;
+    corrupt: (state: OperationalState) => void;
+    error: RegExp;
+  }[] = [
+    {
+      name: "reservation lists a missing traveller",
+      corrupt: (s) => { s.reservations[0]!.passengerIds.push("missing-person"); },
+      error: /Reservation passenger identity mismatch/,
+    },
+    {
+      name: "reservation lists another reservation's traveller",
+      corrupt: (s) => { s.reservations[0]!.passengerIds.push(s.passengers[2]!.id); },
+      error: /Reservation passenger identity mismatch/,
+    },
+    {
+      name: "reservation lists the same traveller twice",
+      corrupt: (s) => { s.reservations[0]!.passengerIds.push(s.passengers[0]!.id); },
+      error: /Reservation passenger identity mismatch/,
+    },
+    {
+      name: "traveller refers to a missing reservation",
+      corrupt: (s) => { s.passengers[0]!.reservationId = "missing-reservation"; },
+      error: /Reservation passenger identity mismatch/,
+    },
+    {
+      name: "segment belongs to a different reservation",
+      corrupt: (s) => { s.segments[0]!.reservationId = s.reservations[1]!.id; },
+      error: /Segment journey identity mismatch/,
+    },
+    {
+      name: "segment and participation agree on a missing traveller",
+      corrupt: (s) => {
+        s.segments[0]!.passengerId = "missing-person";
+        s.passengerLegs[0]!.passengerId = "missing-person";
+      },
+      error: /Segment journey identity mismatch/,
+    },
+    {
+      name: "segment refers to a missing departure",
+      corrupt: (s) => { s.segments[0]!.flightLegId = "missing-flight"; },
+      error: /Segment journey identity mismatch/,
+    },
+    {
+      name: "coupon refers to a missing segment",
+      corrupt: (s) => { s.coupons[0]!.segmentId = "missing-segment"; },
+      error: /Coupon segment identity mismatch/,
+    },
+    {
+      name: "passenger leg refers to a missing segment",
+      corrupt: (s) => { s.passengerLegs[0]!.segmentId = "missing-segment"; },
+      error: /Passenger segment identity mismatch/,
+    },
+    {
+      name: "passenger leg refers to another traveller",
+      corrupt: (s) => { s.passengerLegs[0]!.passengerId = s.passengers[1]!.id; },
+      error: /Passenger segment identity mismatch/,
+    },
+    {
+      name: "passenger leg refers to a different departure",
+      corrupt: (s) => { s.passengerLegs[0]!.flightLegId = s.flights[1]!.id; },
+      error: /Passenger segment identity mismatch/,
+    },
+    {
+      name: "passenger leg refers to a missing coupon",
+      corrupt: (s) => { s.passengerLegs[0]!.couponId = "missing-coupon"; },
+      error: /Passenger coupon identity mismatch/,
+    },
+    {
+      name: "passenger leg uses another segment's coupon",
+      corrupt: (s) => { s.passengerLegs[0]!.couponId = s.coupons[1]!.id; },
+      error: /Passenger coupon identity mismatch/,
+    },
+    {
+      name: "two operational legs represent one traveller on one departure",
+      corrupt: (s) => {
+        s.passengerLegs.push({ ...s.passengerLegs[0]!, id: "duplicate-participation" });
+      },
+      error: /Duplicate passenger flight participation/,
+    },
+    {
+      name: "passenger leg points to another traveller's document",
+      corrupt: (s) => { s.passengerLegs[0]!.boardingDocumentId = s.boardingDocuments[0]!.id; },
+      error: /Passenger boarding document identity mismatch/,
+    },
+    {
+      name: "document refers to a missing passenger leg",
+      corrupt: (s) => {
+        s.boardingDocuments.push({
+          ...s.boardingDocuments[0]!, id: "orphan-document",
+          passengerLegId: "missing-leg", token: `SIM:${s.runId}:orphan-document:1`,
+        });
+      },
+      error: /Boarding document passenger identity mismatch/,
+    },
+    {
+      name: "document token claims a different identity",
+      corrupt: (s) => { s.boardingDocuments[0]!.token = `SIM:${s.runId}:wrong-document:1`; },
+      error: /Boarding document token identity mismatch/,
+    },
+    {
+      name: "accepted bag refers to a missing passenger leg",
+      corrupt: (s) => { s.bags[0]!.passengerLegId = "missing-leg"; },
+      error: /Bag passenger acceptance identity mismatch/,
+    },
+    {
+      name: "accepted bag refers to an unaccepted passenger leg",
+      corrupt: (s) => { s.bags[0]!.passengerLegId = maya; },
+      error: /Bag passenger acceptance identity mismatch/,
+    },
+    {
+      name: "workstation refers to a missing station",
+      corrupt: (s) => { s.workstations[0]!.station = "missing-station"; },
+      error: /Workstation station identity mismatch/,
+    },
+    {
+      name: "workstation refers to a missing device",
+      corrupt: (s) => { s.workstations[0]!.deviceIds.push("missing-device"); },
+      error: /Workstation device identity mismatch/,
+    },
+    {
+      name: "workstation repeats a device assignment",
+      corrupt: (s) => { s.workstations[0]!.deviceIds.push("lobby-pass-1"); },
+      error: /Workstation device identity mismatch/,
+    },
+    {
+      name: "workstation claims another workstation's reader",
+      corrupt: (s) => { s.workstations[0]!.deviceIds.push("gate-reader-1"); },
+      error: /Workstation device identity mismatch/,
+    },
+    {
+      name: "device refers to a missing departure",
+      corrupt: (s) => { s.devices[0]!.flightLegId = "missing-flight"; },
+      error: /Device flight identity mismatch/,
+    },
+    {
+      name: "device owner has no matching assignment",
+      corrupt: (s) => {
+        s.devices.push({ id: "orphan-device", type: "reader", state: "online", workstationId: "missing-workstation" });
+      },
+      error: /Device workstation identity mismatch/,
+    },
+    {
+      name: "print job refers to a missing document",
+      corrupt: (s) => { s.printJobs[0]!.documentId = "missing-document"; },
+      error: /Print job output identity mismatch/,
+    },
+    {
+      name: "print job claims an unissued document revision",
+      corrupt: (s) => { s.printJobs[0]!.documentRevision++; },
+      error: /Print job output identity mismatch/,
+    },
+    {
+      name: "print job uses the wrong printer type",
+      corrupt: (s) => { s.printJobs[0]!.deviceId = "lobby-tag-1"; },
+      error: /Print job output identity mismatch/,
+    },
+    {
+      name: "print job refers to a missing workstation",
+      corrupt: (s) => { s.printJobs[0]!.workstationId = "missing-workstation"; },
+      error: /Print job output identity mismatch/,
+    },
+    {
+      name: "readiness refers to a missing departure",
+      corrupt: (s) => { s.readiness[0]!.flightLegId = "missing-flight"; },
+      error: /Readiness context identity mismatch/,
+    },
+    {
+      name: "readiness refers to a missing workstation",
+      corrupt: (s) => { s.readiness[0]!.workstationId = "missing-workstation"; },
+      error: /Readiness context identity mismatch/,
+    },
+    {
+      name: "readiness uses a printer as a reader",
+      corrupt: (s) => { s.readiness[0]!.readerId = "lobby-pass-1"; },
+      error: /Readiness context identity mismatch/,
+    },
+    {
+      name: "readiness claims another workstation's reader",
+      corrupt: (s) => { s.readiness[0]!.readerId = "reader2"; },
+      error: /Readiness context identity mismatch/,
+    },
+    {
+      name: "two readiness records represent one workstation and departure",
+      corrupt: (s) => { s.readiness.push({ ...s.readiness[0]!, id: "duplicate-readiness" }); },
+      error: /Readiness context identity mismatch/,
+    },
+  ];
+  for (const { name, corrupt, error } of cases)
+    await t.test(name, () => {
+      const state = structuredClone(baseline);
+      corrupt(state);
+      assert.throws(() => assertInvariants(state), error);
+    });
+});
+
+test("seat inventory must match a unique layout and departure identity", async (t) => {
+  const baseline = setup();
+  const cases: {
+    name: string;
+    corrupt: (state: OperationalState) => void;
+    error: RegExp;
+  }[] = [
+    {
+      name: "duplicate station code",
+      corrupt: (s) => { s.stations.push({ ...s.stations[0]! }); },
+      error: /Duplicate station identity/,
+    },
+    {
+      name: "duplicate layout identity",
+      corrupt: (s) => { s.layouts.push(structuredClone(s.layouts[0]!)); },
+      error: /Duplicate layouts identity/,
+    },
+    {
+      name: "duplicate layout seat label",
+      corrupt: (s) => { s.layouts[0]!.seats[1]!.label = s.layouts[0]!.seats[0]!.label; },
+      error: /Duplicate layout seat identity/,
+    },
+    {
+      name: "duplicate layout coordinate",
+      corrupt: (s) => { s.layouts[0]!.seats[1]!.column = s.layouts[0]!.seats[0]!.column; },
+      error: /Duplicate layout seat identity/,
+    },
+    {
+      name: "layout capacity differs from its seats",
+      corrupt: (s) => { s.layouts[0]!.capacity++; },
+      error: /Layout capacity differs from seat inventory/,
+    },
+    {
+      name: "seat refers to a missing departure",
+      corrupt: (s) => { s.seats[0]!.flightLegId = "missing-flight"; },
+      error: /Seat layout identity mismatch/,
+    },
+    {
+      name: "vacant seat label does not exist in the layout",
+      corrupt: (s) => { s.seats.find((x) => !x.passengerLegId)!.label = "99Z"; },
+      error: /Seat layout identity mismatch/,
+    },
+    {
+      name: "vacant seat cabin differs from the layout",
+      corrupt: (s) => {
+        const seat = s.seats.find((x) => !x.passengerLegId)!;
+        seat.cabin = seat.cabin === "Premium" ? "Main" : "Premium";
+      },
+      error: /Seat layout identity mismatch/,
+    },
+    {
+      name: "two vacant seats share a label while count stays unchanged",
+      corrupt: (s) => {
+        const vacant = s.seats.filter((x) => !x.passengerLegId);
+        vacant[1]!.label = vacant[0]!.label;
+        vacant[1]!.cabin = vacant[0]!.cabin;
+      },
+      error: /Duplicate flight seat identity/,
+    },
+    {
+      name: "departure has an incomplete seat inventory",
+      corrupt: (s) => { s.seats.splice(s.seats.findIndex((x) => !x.passengerLegId), 1); },
+      error: /Flight seat inventory incomplete/,
+    },
+  ];
+  for (const { name, corrupt, error } of cases)
+    await t.test(name, () => {
+      const state = structuredClone(baseline);
+      corrupt(state);
+      assert.throws(() => assertInvariants(state), error);
+    });
+});
+
+test("every identified operational collection rejects duplicate entity IDs", async (t) => {
+  let baseline = ready(setup());
+  const document = baseline.boardingDocuments[0]!;
+  baseline = success(
+    baseline,
+    "printDocument",
+    { documentId: document.id, documentKind: "pass", deviceId: "lobby-pass-1" },
+    { documentRevision: document.revision },
+  );
+  for (const collection of [
+    "layouts", "flights", "reservations", "passengers", "segments", "coupons",
+    "passengerLegs", "boardingDocuments", "bags", "devices", "seats", "printJobs",
+    "readiness", "workstations", "audit",
+  ] as const)
+    await t.test(collection, () => {
+      const state = structuredClone(baseline);
+      const entities: { id: string }[] = state[collection];
+      entities.push(structuredClone(entities[0]!));
+      assert.throws(() => assertInvariants(state), /Duplicate.*identity/);
+    });
+});
+
+test("one traveller can participate in distinct departures on one ticket", () => {
+  const state = setup();
+  const original = state.passengerLegs[0]!;
+  const segment = {
+    ...state.segments.find((x) => x.id === original.segmentId)!,
+    id: "connection-segment", flightLegId: state.flights[1]!.id,
+  };
+  const coupon = {
+    ...state.coupons.find((x) => x.id === original.couponId)!,
+    id: "connection-coupon", segmentId: segment.id,
+  };
+  state.segments.push(segment);
+  state.coupons.push(coupon);
+  state.passengerLegs.push({
+    ...original, id: "connection-passenger-leg", segmentId: segment.id,
+    couponId: coupon.id, flightLegId: segment.flightLegId,
+  });
+  assert.doesNotThrow(() => assertInvariants(state));
 });
 
 test("pending output completion cannot mark a revised pass delivered; loading does not invalidate bag tag output", () => {

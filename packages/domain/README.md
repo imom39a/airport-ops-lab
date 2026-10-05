@@ -30,3 +30,12 @@ before merging those records. Store previews immutably and scope them to the run
 
 Domain tests prove rules. They do not prove auth, persistence, scheduling,
 delivery, browser workflows, or the complete product baseline.
+
+`assertInvariants` validates the synthetic operational graph, including both
+reservation-membership directions, journey/entitlement references, unique
+passenger participation per flight, exact layout/seat inventory, and operational
+document, bag, device, output and readiness references. Historical output
+revisions and invalidated readiness acknowledgements can remain valid records.
+These checks enforce the selected simulator model. Connected sources retain
+their separate evidence, coverage and authority contracts. See the
+[boarding domain model](../../docs/specifications/airline-boarding-domain-model.md).

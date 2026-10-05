@@ -311,7 +311,7 @@ before any customer asks the demo to represent their policies:
 | Check-in | Open from T−240 minutes through strictly before T−30; usable coupon, matching assigned seat, and no blocking hold required |
 | Bags | One bag per accepted passenger, up to 23 kg, strictly before T−30; no fee, payment, embargo, reroute, or override |
 | Boarding | Open from T−30 through strictly before T−5; accepted passenger, current virtual pass, readiness, reader binding, and active boarding mode required |
-| Seat changes | Compatible cabin and free seat; allowed before boarding; accepted passenger receives a revised pass and must output it again |
+| Seat changes | Compatible cabin and free seat; allowed before boarding; accepted passenger receives a revised pass; the current virtual credential must be presented; re-output is available and printer completion remains separate |
 | Holds | Demo review only; airport agent resolves with a recorded reason; no passport or government clearance response |
 | Readiness | Gate prepared, aircraft acknowledged, reader acknowledged for current binding, and fixture crew-ready flag; no universal crew-count rule |
 | Closeout | At T−5 or later, stop boarding, reconcile all accepted passengers as boarded and all accepted bags as loaded, and require current readiness |
@@ -647,7 +647,7 @@ results independently of the earlier planning checks.
 | Eligibility hold | Lina's check-in is blocked, the rest of the selected party reports individual outcomes, reasoned hold resolution is audited, and a subsequent eligible check-in succeeds |
 | Failed output and reprint | Fail a pass output after acceptance; retain passenger acceptance and issued document identity; retry/reprint succeeds without a second acceptance; bag output follows the same separation |
 | Gate change and delay | Core recovery changes B12→B18 and +15 minutes; both workstations see new times/context; old reader cannot board; explicit rebind, current acknowledgements, and the new window allow boarding to resume |
-| Current seat and pass | Move an accepted, unboarded passenger's seat; old document is rejected, revised output boards the passenger, and the original seat becomes available |
+| Current seat and pass | Move an accepted, unboarded passenger's seat; old document is rejected, presentation of the current virtual credential boards the passenger independently of printer completion, and the original seat becomes available |
 | Reconciliation | Unboarded accepted passengers and unloaded accepted bags block closeout with actionable lists; accepted counts and booked counts are not conflated |
 | Add Flight | In a staff Empty lab run, preview and add a coherent dated leg; records/counts match preview, activity uses the same commands, invalid dates/overcapacity/expired previews reject, and reset is repeatable |
 

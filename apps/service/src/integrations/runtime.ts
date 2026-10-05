@@ -307,6 +307,33 @@ export class IntegrationRuntime {
   private ownsKind(c: Connection, kind: string, airline: string, station: string) {
     return c.ownedCapabilities.some((capability) => this.readable(c, kind, [capability]) && this.owns(c, capability, airline, station));
   }
+  private gateTargets(c: Connection, prepared = false): ConnectedRecord[] {
+    const rows = prepared
+      ? this.store.all("SELECT value FROM source_records WHERE connection_id=? AND deleted=0", c.id)
+      : this.store.all("SELECT value FROM source_current WHERE tenant_id=? AND namespace=? AND deleted=0", c.tenantId, c.namespace);
+    return rows.map((row) => JSON.parse(row.value) as ConnectedRecord).filter((record) => record.kind === "flightLeg" && c.airlines.includes(record.airline) && c.stations.includes(record.station));
+  }
+  /** Workspaces select routes. They cannot establish competing authority for one departure. */
+  private assertGateAuthority(c: Connection, target: ConnectedRecord, replaced = new Set<string>()) {
+    const subject = target.operatingSubject?.id;
+    if (!subject)
+      fail(409, "OPERATING_SUBJECT_UNRESOLVED", "Establish the dated operating flight identity before enabling its action.");
+    for (const row of this.store.all("SELECT connection_id,destination FROM external_operations WHERE tenant_id=? AND json_extract(receipt,'$.command')='setGate' AND json_extract(receipt,'$.status') NOT IN ('confirmed','rejected')", c.tenantId)) {
+      const destination = JSON.parse(row.destination);
+      const namespace = destination.namespace ?? this.connection(row.connection_id)?.namespace;
+      if (namespace === c.namespace) continue;
+      // Older intents lack a pinned subject. Keep their affected scope fenced.
+      if (destination.operatingSubjectId ? destination.operatingSubjectId === subject : destination.airline === target.airline && destination.station === target.station)
+        fail(409, "UNRESOLVED_OPERATIONS", "Reconcile original tenant requests before changing this departure's authoritative account.");
+    }
+    const owners = this.store.all("SELECT DISTINCT connection.value FROM source_bindings AS binding JOIN source_connections AS connection ON connection.id=binding.connection_id WHERE connection.tenant_id=? AND binding.capability='flight.setGate'", c.tenantId);
+    for (const row of owners) {
+      const owner = JSON.parse(row.value) as Connection;
+      if (!owner.active || owner.namespace === c.namespace || replaced.has(owner.id)) continue;
+      if (this.gateTargets(owner).some((record) => this.owns(owner, "flight.setGate", record.airline, record.station) && (record.operatingSubject?.id === subject || !record.operatingSubject && record.airline === target.airline && record.station === target.station)))
+        fail(409, "SOURCE_OWNER_CONFLICT", "Another workspace retains a different authoritative account for this departure's action.");
+    }
+  }
   private comparison(c: Connection) {
     const w = this.ensure(c.workspaceId);
     const affected = [...new Set(this.bindings.all(c.workspaceId).filter((binding) => c.capabilities.includes(binding.capability) && c.airlines.includes(binding.airline) && c.stations.includes(binding.station)).map((binding) => binding.connectionId))].map((id) => this.connection(id)!);
@@ -1386,6 +1413,8 @@ export class IntegrationRuntime {
       fail(409, "SOURCE_CHECKPOINT_STALE", "Synchronize the replacement against the current source epoch.");
     if (selected.includes("flight.setGate") && this.store.all("SELECT connection_id,receipt FROM external_operations WHERE workspace_id=?", c.workspaceId).some((row) => replaced.has(row.connection_id) && !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status)))
       fail(409, "UNRESOLVED_OPERATIONS", "Reconcile original requests before transferring source ownership.");
+    if (selected.includes("flight.setGate"))
+      for (const target of this.gateTargets(c, true)) this.assertGateAuthority(c, target, replaced);
     const w = this.ensure(c.workspaceId);
     this.store.transaction(() => {
       const bindings = this.bindings.transfer(c, selected);
@@ -1734,6 +1763,7 @@ export class IntegrationRuntime {
         "RECORD_NOT_FOUND",
         "Choose an authorized operating flight leg.",
       );
+    this.assertGateAuthority(c, record!);
     const receipt: ConnectedReceipt = {
       operationId: b.operationId,
       command: b.command,
@@ -1757,6 +1787,8 @@ export class IntegrationRuntime {
       mappingVersion: c.mappingVersion,
       policyVersion: c.policyVersion,
       adapterId: c.adapterId,
+      namespace: c.namespace,
+      operatingSubjectId: record!.operatingSubject!.id,
       relationshipNamespaces: this.profiles.get(c.profileId)?.relationshipNamespaces ?? {},
     };
     this.store.transaction(() => {
@@ -1850,6 +1882,11 @@ export class IntegrationRuntime {
       if (current.dispatchPaused) fail(409, "SOURCE_DISPATCH_PAUSED", "The original request is waiting for dispatch to resume.");
       if (!current.ready || current.health.state !== "healthy") fail(409, "SOURCE_NOT_READY", "The original request is waiting for a healthy source checkpoint.");
       if (this.freshness(current).stale) fail(409, "SOURCE_STALE", "The original request is waiting for a fresh source checkpoint.");
+      const observed = this.store.get("SELECT value,deleted FROM source_current WHERE tenant_id=? AND namespace=? AND id=?", current.tenantId, current.namespace, b.recordId);
+      const target = observed && !observed.deleted ? JSON.parse(observed.value) as ConnectedRecord : undefined;
+      if (!target || !dest.operatingSubjectId || target.operatingSubject?.id !== dest.operatingSubjectId || dest.namespace !== current.namespace)
+        fail(409, "DISPATCH_FENCED", "The original request's dated operating target must remain established before dispatch.");
+      this.assertGateAuthority(current, target);
     };
     try {
       check();
@@ -1899,6 +1936,8 @@ export class IntegrationRuntime {
       );
     if (result.record && (result.record.kind !== "flightLeg" || result.record.externalId !== destination.externalId || result.record.airline !== destination.airline || result.record.station !== destination.station))
       fail(502, "RESULT_CORRELATION_INVALID", "The provider evidence does not identify the original operating flight leg.");
+    if (result.record && !result.record.deleted && destination.operatingSubjectId && operatingSubjectIdentity(row.tenant_id, result.record)?.id !== destination.operatingSubjectId)
+      fail(502, "RESULT_CORRELATION_INVALID", "The provider evidence does not identify the original dated departure.");
   }
   private reconcileResult(
     row: Record<string, any>,
