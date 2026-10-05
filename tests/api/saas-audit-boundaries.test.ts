@@ -53,6 +53,27 @@ test("approved source credentials cannot reflect through typed identity metadata
   } finally { await x.dispose(); }
 });
 
+test("source preview redacts credential reflection in rejected-record diagnostic metadata", async () => {
+  const x = await sourceLab();
+  try {
+    const { connection } = await x.create();
+    const seed = (await x.control()).records[0];
+    const reflectedCredential = x.profile.secrets.primary;
+    await x.control({ record: { ...seed, externalId: reflectedCredential, data: { ...seed.data, gate: { invalid: true } } } });
+    assert.ok((await x.control()).records.some((record: any) => record.externalId === reflectedCredential));
+    const preview = await x.c.request(`${x.root}/connections/${connection.id}/preview`, {});
+    assert.equal(preview.status, 200);
+    assert.deepEqual(preview.body.errors, ["SOURCE_MAPPING_INVALID"]);
+    assert.equal(preview.body.records.length, 1);
+    assert.equal(preview.body.diagnostics.length, 1);
+    assert.equal(preview.body.diagnostics[0].code, "SOURCE_MAPPING_INVALID");
+    assert.equal(preview.body.diagnostics[0].kind, "flightLeg");
+    assert.deepEqual(preview.body.diagnostics[0].fields, ["gate"]);
+    assert.equal(JSON.stringify(preview.body).includes(reflectedCredential), false, "The preview must preserve safe mapping diagnostics without reflecting its server-held credential.");
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});
+
 test("scoped source backlog counts visible original requests without disclosing another carrier's work", async () => {
   const x = await sourceLab({ airlines: ["LAB", "ZZ"] }, { scope: { airlines: ["LAB", "ZZ"] } });
   try {

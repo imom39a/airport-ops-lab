@@ -6,6 +6,27 @@ import { join, resolve } from "node:path";
 import { LabClient } from "./helpers.js";
 import { sourceLab, sourceProvider, sourceProfile, provisionSource, gateRequest, eventually } from "../support/source-lab.js";
 
+test("a provider budget below the declared action minimum remains observable without admitting an unserviceable write", async () => {
+  const x = await sourceLab({ maxRequestsPerMinute: 2 });
+  try {
+    const { snapshot } = await x.create();
+    assert.equal(snapshot.records.length, 1);
+    assert.equal(snapshot.sourceHealth.stale, false);
+    assert.equal(snapshot.bindings.find((binding: any) => binding.capability === "flight.setGate").available, false);
+    assert.ok(!snapshot.capabilities.includes("flight.setGate"));
+    const profiles = (await x.c.request(`${x.root}/connections`)).body.profiles;
+    assert.equal(profiles[0].manifest.actions["flight.setGate"].minimumRequestsPerMinute, 3);
+    const request = gateRequest(snapshot, "UNAVAILABLE");
+    const response = await x.c.request(`${x.root}/commands`, request);
+    assert.equal(response.status, 422);
+    assert.equal(response.body.error.code, "CAPABILITY_QUOTA_UNAVAILABLE");
+    assert.match(response.body.error.message, /at least 3 provider requests/);
+    assert.equal((await x.c.request(`${x.root}/operations`)).body.operations.length, 0);
+    assert.equal((await x.control()).effects.length, 0);
+    assert.equal((await x.control()).operations.length, 0);
+  } finally { await x.dispose(); }
+});
+
 test("quota refusal before command I/O retains a queued original intent and retries once after eligibility", async () => {
   let now = Date.now();
   const x = await sourceLab({ maxRequestsPerMinute: 3 }, { now: () => now });

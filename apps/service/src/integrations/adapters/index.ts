@@ -19,7 +19,7 @@ export interface AdapterManifest {
   mappings: Record<number, string>;
   reads: Record<string, SourceKind[]>;
   fields: Record<SourceKind, string[]>;
-  actions: Record<string, { kind: SourceKind; fields: string[]; requires: string[] }>;
+  actions: Record<string, { kind: SourceKind; fields: string[]; requires: string[]; minimumRequestsPerMinute: number }>;
   synchronization: { snapshot: string; changes: string; ordering: string; deletions: string };
   recovery: { idempotency: string; lookup: boolean };
   callback: { signatureHeader: string; maxAgeMs: number; maxBytes: number };
@@ -41,7 +41,7 @@ export const controlledHttpManifest: AdapterManifest = {
   mappings: { 1: "Canonical controlled fields with explicit external relationships.", 2: "Flight gateCode maps to canonical gate; conflicting gate aliases reject." },
   reads,
   fields: Object.fromEntries(Object.entries(sourceDataSchemas).map(([kind, schema]) => [kind, Object.keys(schema.shape)])) as Record<SourceKind, string[]>,
-  actions: { "flight.setGate": { kind: "flightLeg", fields: ["gate"], requires: ["operation.lookup"] } },
+  actions: { "flight.setGate": { kind: "flightLeg", fields: ["gate"], requires: ["operation.lookup"], minimumRequestsPerMinute: 3 } },
   synchronization: { snapshot: "complete snapshot and cursor", changes: "contiguous sequence within epoch", ordering: "per-entity revision", deletions: "explicit tombstone or complete snapshot absence" },
   recovery: { idempotency: "immutable request key", lookup: true },
   callback: { signatureHeader: "x-source-signature", maxAgeMs: 300000, maxBytes: 65536 },

@@ -12,7 +12,7 @@ import {
 import { HttpError, canonical } from "../auth.js";
 import type { Store } from "../store.js";
 import { SourceLifecycle, type SourceRetention, type DispatchState } from "./lifecycle.js";
-import { createObservationAdapter, manifestFor, AdapterError, relationshipIdentities, operatingSubjectIdentity, authenticationHeaders } from "./adapters/index.js";
+import { createObservationAdapter, manifestFor, AdapterError, sourceIdentity, relationshipIdentities, operatingSubjectIdentity, authenticationHeaders } from "./adapters/index.js";
 import { SourceBindings } from "./bindings.js";
 export interface IntegrationProfile {
   id: string;
@@ -232,7 +232,9 @@ export class IntegrationRuntime {
           )
       )
         continue;
-      if (this.store.get("SELECT 1 FROM external_operations WHERE connection_id=? AND json_extract(receipt,'$.status')='localaccepted' LIMIT 1", c.id)) continue;
+      // Only immediately eligible writes take priority over observations.
+      // Paused, stale and backoff-bound intents must not stop ingestion.
+      if (this.dispatchReady(c) && this.store.get("SELECT 1 FROM external_operations AS operation JOIN source_operation_state AS state ON state.tenant_id=operation.tenant_id AND state.operation_id=operation.operation_id WHERE operation.connection_id=? AND json_extract(operation.receipt,'$.status')='localaccepted' AND json_extract(state.value,'$.admission')='not-sent' AND json_extract(state.value,'$.nextAttemptAt')<=? LIMIT 1", c.id, this.now())) continue;
       this.lastPoll.set(c.id, this.now());
       this.callbackPending.delete(c.id);
       const context: IntegrationContext = {
@@ -290,7 +292,14 @@ export class IntegrationRuntime {
     return { ageMs, maximumAgeMs, stale: ageMs === null || ageMs > maximumAgeMs };
   }
   private actionAvailable(c: Connection, ctx: IntegrationContext) {
-    return ctx.canOperate && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes("flight.setGate")) && c.ready && c.health.state === "healthy" && !this.freshness(c).stale && !c.dispatchPaused && c.capabilities.includes("operation.lookup");
+    return ctx.canOperate && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes("flight.setGate")) && this.dispatchReady(c);
+  }
+  private dispatchReady(c: Connection) {
+    return c.ready && c.health.state === "healthy" && !this.freshness(c).stale && !c.dispatchPaused && c.capabilities.includes("flight.setGate") && c.capabilities.includes("operation.lookup") && this.actionBudgetAvailable(c);
+  }
+  private actionBudgetAvailable(c: Connection) {
+    const manifest = manifestFor(c.adapterId);
+    return (this.profiles.get(c.profileId)?.maxRequestsPerMinute ?? manifest.rateHints.defaultRequestsPerMinute) >= manifest.actions["flight.setGate"]!.minimumRequestsPerMinute;
   }
   private owns(c: Connection, capability: string, airline?: string, station?: string) {
     return this.bindings.owner(c.workspaceId, capability, airline, station) === c.id;
@@ -330,7 +339,7 @@ export class IntegrationRuntime {
       const state = this.lifecycle.state(row.tenant_id, row.operation_id);
       const c = this.connection(row.connection_id);
       const key = this.operationKey(row.tenant_id, row.operation_id);
-      if (!state || state.admission !== "not-sent" || state.nextAttemptAt > this.now() || this.dispatching.has(key) || !c || c.dispatchPaused || !c.active || c.health.state !== "healthy") continue;
+      if (!state || state.admission !== "not-sent" || state.nextAttemptAt > this.now() || this.dispatching.has(key) || !c || !c.active || !this.dispatchReady(c)) continue;
       tenants.add(row.tenant_id);
       this.queueDispatch(this.deferredContext(row, state), row.operation_id);
     }
@@ -694,6 +703,8 @@ export class IntegrationRuntime {
             capabilities: p.capabilities,
             airlines: p.airlines,
             stations: p.stations,
+            manifest: manifestFor(p.adapterId),
+            maxRequestsPerMinute: p.maxRequestsPerMinute ?? manifestFor(p.adapterId).rateHints.defaultRequestsPerMinute,
           })),
         connections: this.store
           .all(
@@ -998,7 +1009,7 @@ export class IntegrationRuntime {
   }
   private normalized(c: Connection, r: SourceRecord): ConnectedRecord {
     return {
-      id: hash(JSON.stringify([c.tenantId, c.namespace, r.kind, r.externalId])),
+      id: sourceIdentity(c.tenantId, c.namespace, r.kind, r.externalId),
       externalId: this.safeData(c, r.externalId) as string,
       kind: r.kind,
       airline: r.airline,
@@ -1040,7 +1051,7 @@ export class IntegrationRuntime {
       const preview = await this.adapter(c).previewSnapshot();
       const data = preview.snapshot;
       const invalid = data.records.filter((r) => !this.allowed(c, r));
-      return {
+      return this.safeData(c, {
         complete: data.complete,
         records: data.records
           .filter((r) => this.allowed(c, r))
@@ -1049,7 +1060,7 @@ export class IntegrationRuntime {
         diagnostics: preview.diagnostics,
         comparison: this.comparison(c),
         checkpoint: { epoch: data.epoch, cursor: data.cursor },
-      };
+      });
     } catch (error) {
       if (error instanceof HttpError) throw error;
       this.quarantine(c, "SOURCE_SCHEMA_INVALID");
@@ -1699,7 +1710,7 @@ export class IntegrationRuntime {
         "This source has no validated gate change and recovery capability.",
       );
     this.profile(c);
-    if ((this.profile(c).maxRequestsPerMinute ?? 60) < 2) fail(422, "CAPABILITY_QUOTA_UNAVAILABLE", "This provider budget cannot admit safe lookup and command execution.");
+    if (!this.actionBudgetAvailable(c)) fail(422, "CAPABILITY_QUOTA_UNAVAILABLE", `This action requires at least ${manifestFor(c.adapterId).actions["flight.setGate"]!.minimumRequestsPerMinute} provider requests per minute for authoritative refresh, original-result lookup, and command execution.`);
     const queued = this.store.get("SELECT COUNT(*) AS count FROM external_operations WHERE tenant_id=? AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')", ctx.tenantId)!.count;
     if (queued >= 2000) fail(429, "OPERATION_QUEUE_LIMIT", "Recover existing tenant operations before accepting more work.");
     const row = this.store.get(
@@ -1834,9 +1845,11 @@ export class IntegrationRuntime {
       this.check(ctx);
       const current = this.scoped(ctx, c.id);
       this.profile(current);
-      if (!ctx.canOperate || (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.setGate")) || !this.operationVisible(ctx, row) || !current.active || !this.owns(current, "flight.setGate", dest.airline, dest.station) || current.configurationFingerprint !== dest.configurationFingerprint)
+      if (!ctx.canOperate || (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.setGate")) || !this.operationVisible(ctx, row) || !current.active || !this.owns(current, "flight.setGate", dest.airline, dest.station) || !current.capabilities.includes("flight.setGate") || !current.capabilities.includes("operation.lookup") || current.configurationFingerprint !== dest.configurationFingerprint)
         fail(403, "DISPATCH_FENCED", "Current authorization and original capability ownership are required.");
       if (current.dispatchPaused) fail(409, "SOURCE_DISPATCH_PAUSED", "The original request is waiting for dispatch to resume.");
+      if (!current.ready || current.health.state !== "healthy") fail(409, "SOURCE_NOT_READY", "The original request is waiting for a healthy source checkpoint.");
+      if (this.freshness(current).stale) fail(409, "SOURCE_STALE", "The original request is waiting for a fresh source checkpoint.");
     };
     try {
       check();
@@ -1855,9 +1868,9 @@ export class IntegrationRuntime {
     } catch (error) {
       if (this.closing) return;
       const code = error instanceof HttpError || error instanceof AdapterError ? error.code : "SOURCE_UNAVAILABLE";
-      if (state.admission === "not-sent" && ["SOURCE_BUSY", "SOURCE_USAGE_LIMIT", "SOURCE_TENANT_BUSY", "SOURCE_TENANT_USAGE_LIMIT", "SOURCE_DISPATCH_PAUSED"].includes(code)) {
+      if (state.admission === "not-sent" && ["SOURCE_BUSY", "SOURCE_USAGE_LIMIT", "SOURCE_TENANT_BUSY", "SOURCE_TENANT_USAGE_LIMIT", "SOURCE_DISPATCH_PAUSED", "SOURCE_NOT_READY", "SOURCE_STALE"].includes(code)) {
         const window = this.store.get(code === "SOURCE_TENANT_USAGE_LIMIT" ? "SELECT started FROM source_tenant_usage_windows WHERE tenant_id=?" : "SELECT started FROM source_usage_windows WHERE connection_id=?", code === "SOURCE_TENANT_USAGE_LIMIT" ? ctx.tenantId : c.id);
-        state.nextAttemptAt = code.includes("USAGE_LIMIT") ? Math.max(this.now() + 250, (window?.started ?? this.now()) + 60000) : this.now() + 250;
+        state.nextAttemptAt = code.includes("USAGE_LIMIT") ? Math.max(this.now() + 250, (window?.started ?? this.now()) + 60000) : ["SOURCE_DISPATCH_PAUSED", "SOURCE_NOT_READY", "SOURCE_STALE"].includes(code) ? this.now() : this.now() + 250;
         this.lifecycle.save(ctx.tenantId, id, state);
         r.status = "localaccepted"; r.code = code; r.message = "The original request is queued. No command was sent to the provider.";
         this.setReceipt(row, r, ctx.actorId, { dispatchAdmission: "not-sent", nextAttemptAt: state.nextAttemptAt });
@@ -1877,6 +1890,7 @@ export class IntegrationRuntime {
     requestKey: string,
     actorId = row.actor_id,
   ) {
+    const destination = JSON.parse(row.destination);
     if (
       result.operationId !== requestKey ||
       !["confirmed", "rejected", "accepted", "unknown", "not-found"].includes(
@@ -1888,6 +1902,8 @@ export class IntegrationRuntime {
         "RESULT_CORRELATION_INVALID",
         "The provider result does not prove the original request.",
       );
+    if (result.record && (result.record.kind !== "flightLeg" || result.record.externalId !== destination.externalId || result.record.airline !== destination.airline || result.record.station !== destination.station))
+      fail(502, "RESULT_CORRELATION_INVALID", "The provider evidence does not identify the original operating flight leg.");
     r.status =
       result.status === "confirmed"
         ? "confirmed"

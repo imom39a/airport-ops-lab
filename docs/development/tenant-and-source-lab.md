@@ -175,6 +175,12 @@ limit per class.
 
 The controlled lab bounds each connection to one concurrent request and 60
 requests per minute by default. A profile may configure its request rate. The
+controlled gate action requires at least three requests per minute for an
+incremental refresh, original-result lookup, and command. A two-request profile
+can synchronize observations but cannot accept a gate action. The adapter
+manifest declares this minimum. Queued writes recheck current source readiness
+and freshness before command I/O. Waiting writes do not stop ingestion.
+The
 aggregate tenant bound is 240 requests per minute and four concurrent requests.
 Provider responses stop at 2,000,000 bytes. Failed polling backs off up to one
 minute. These are local lab limits, not measured airline throughput or an SLA.
