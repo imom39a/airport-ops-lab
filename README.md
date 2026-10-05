@@ -159,7 +159,10 @@ separate scoped demos, synthetic training, and connected observations. Source
 administration includes preview, synchronization, health, credential rotation,
 request recovery, and controlled source cutover. Use the
 [tenant and source lab guide](docs/development/tenant-and-source-lab.md) to run
-the optional independent provider. Real integrations retain explicit contract,
+the optional independent provider. The
+[SaaS verification ledger](docs/development/saas-verification-ledger.md) records
+124 passing tests, seventeen passing browser stories, process and container
+recovery, and the independent review corrections. Real integrations retain explicit contract,
 authorization, and data-use gates. The local execution board is
 `.scratch/airline-operations-saas/board.md`.
 

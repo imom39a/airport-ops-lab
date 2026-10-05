@@ -12,6 +12,12 @@ vertical tickets live in `.scratch/airline-operations-implementation/`.
 The lasting synthesis is `docs/specifications/airline-operations-delivery.md`.
 It does not replace the detailed approved baseline contracts.
 
+The SaaS execution effort lives in `.scratch/airline-operations-saas/`. Its
+lasting contract is `docs/specifications/airline-operations-saas.md`. Ten tickets
+cover tenant foundation and controlled-provider acceptance. Four later tickets
+need external source/customer or deployment prerequisites. Keep those gates
+explicit; synthetic provider success does not close real airline integration.
+
 Use the triage label and initial status `ready-for-agent`. Claim an available
 ticket with `Status: in-progress` and an assignee. Blockers must be `done` before
 the whole slice begins. Supporting module preparation may run in parallel for

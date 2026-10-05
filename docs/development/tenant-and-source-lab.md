@@ -159,6 +159,13 @@ and retained original results. Both processes and their temporary stores are
 removed afterward. `pnpm test`, `pnpm test:e2e`, and `pnpm test:container` provide
 the broader HTTP/SSE, browser, and image acceptance.
 
+The default browser command runs eleven baseline stories in one fresh lab, then
+each of the six source stories in its own fresh lab. This avoids cumulative
+staff sign-in limits across independent tests. Each lab still uses the actual
+HTTP/SSE service, temporary SQLite, and independent provider. Reports remain
+separate, and any failed story fails the command. Explicit CLI arguments pass
+through to Playwright for focused checks.
+
 The application retains one image and one SQLite writer. The optional provider
 is a separate external-system emulator, not another required application
 service. In a container, mount the protected profile file read-only and configure
