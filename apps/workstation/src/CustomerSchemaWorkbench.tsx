@@ -112,7 +112,7 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       if (!nextAccess.permissions.includes("schema.preview")) {
         const nextRegistry = nextAccess.canAdmin ? await desk.request<Registry>(`${path}/customer-schema/registry${suffix}`) : null;
         if (!isCurrent()) return;
-        setAccess(nextAccess); setRegistry(nextRegistry); setCatalog(null); currentProjection.current = null; setProjection(null); setDraftPreview(null); setStaff([]); setSource(null); setSelected([]);
+        setAccess(nextAccess); setRegistry(nextRegistry); setCatalog(null); currentProjection.current = null; setProjection(null); setDraftPreview(null); setStaff([]); setSource(null); setSelected([]); setRecordId(""); setEditField(""); setEditValue("");
         setMessage("Assign field preview permission to open operational records."); setError(""); return;
       }
       const [nextRegistry, metadata, nextStaff, nextSource] = await Promise.all([
@@ -161,7 +161,7 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     const changed = () => { clearTimeout(refresh); refresh = setTimeout(() => { const context = latestContext.current; void latestLoad.current().catch(() => { if (active.current && latestContext.current === context) { setProjection(null); setCatalog(null); setSelected([]); setStaff([]); } }); }, 100); };
     stream.addEventListener("snapshot", changed); stream.addEventListener("replacement", changed);
     stream.addEventListener("context", () => {
-      stream.close(); sequence.current++; currentProjection.current = null; setProjection(null); setCatalog(null); setDraftPreview(null); setStaff([]); setSelected([]); setAccess(null); setRegistry(null); setParty(null);
+      stream.close(); sequence.current++; currentProjection.current = null; setProjection(null); setCatalog(null); setDraftPreview(null); setStaff([]); setSelected([]); setAccess(null); setRegistry(null); setParty(null); setRecordId(""); setEditField(""); setEditValue("");
       setMessage("Access or source context changed. Loading the authorized view.");
       const context = latestContext.current;
       void latestLoad.current().catch((failure: Error) => { if (active.current && latestContext.current === context) setError(failure.message); });

@@ -16,7 +16,10 @@ test("authorized installations remain independently selectable after complete pa
     const a = await x.create();
     const b = await x.create("passengers");
     const root = x.root + "/customer-schema";
-    assert.equal((await x.c.request(root + "/grants", { actorId: x.actorId, permissions: ["schema.preview"], airlines: ["LAB"], stations: ["JFK"] })).status, 201);
+    const previewGrant = { actorId: x.actorId, permissions: ["schema.preview"], airlines: ["LAB"], stations: ["JFK"] };
+    assert.equal((await x.c.request(root + "/grants?namespace=" + namespaceA, previewGrant)).status, 201);
+    assert.equal((await x.c.request(root + "/snapshot?namespace=" + namespaceB)).status, 403, "Selecting another installation does not copy preview authority.");
+    assert.equal((await x.c.request(root + "/grants?namespace=" + namespaceB, previewGrant)).status, 201);
     const before = await x.c.request(root + "/context");
     assert.equal(before.status, 200, JSON.stringify(before.body));
     const context = customerSchemaContextSchema.parse(before.body);
