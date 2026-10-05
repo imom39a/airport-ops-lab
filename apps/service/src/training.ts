@@ -7,6 +7,35 @@ export interface TrainingImport {
   sourceGeneration: number;
   syntheticFlightId: string;
 }
+export function trainingComparison(training: TrainingImport, current: ConnectedRecord | null, state: OperationalState) {
+  const sourceFacts = (record: ConnectedRecord) => {
+    const value = (key: string) => typeof record.data[key] === "string" ? record.data[key] as string : null;
+    const count = (key: string) => typeof record.data[key] === "number" ? record.data[key] as number : null;
+    return {
+      recordId: record.id,
+      observedAt: record.provenance.sourceObservedAt,
+      gate: value("gate"), aircraftId: value("aircraftId"),
+      scheduledDeparture: value("scheduledDeparture"), scheduledArrival: value("scheduledArrival"),
+      estimatedDeparture: value("estimatedDeparture"), estimatedArrival: value("estimatedArrival"),
+      counts: { booked: count("bookedCount"), accepted: count("acceptedCount"), boarded: count("boardedCount") },
+    };
+  };
+  const flight = state.flights.find((value) => value.id === training.syntheticFlightId);
+  const legs = state.passengerLegs.filter((leg) => leg.flightLegId === training.syntheticFlightId);
+  const ids = new Set(legs.map((leg) => leg.id));
+  const bags = state.bags.filter((bag) => ids.has(bag.passengerLegId));
+  return {
+    imported: sourceFacts(training.importedFlight),
+    current: current ? sourceFacts(current) : null,
+    synthetic: flight ? {
+      flightLegId: flight.id,
+      gate: flight.gate, aircraftId: flight.aircraftId,
+      scheduledDeparture: flight.scheduledDeparture, scheduledArrival: flight.scheduledArrival,
+      estimatedDeparture: flight.estimatedDeparture, estimatedArrival: flight.estimatedArrival,
+      counts: { booked: legs.length, accepted: legs.filter((leg) => leg.accepted).length, boarded: legs.filter((leg) => leg.boarded).length, bagsAccepted: bags.filter((bag) => bag.accepted).length, bagsLoaded: bags.filter((bag) => bag.loaded).length },
+    } : null,
+  };
+}
 export function seedTraining(state: OperationalState, record: ConnectedRecord) {
   const parsed = importedFlight.safeParse(record.data);
   if (!parsed.success)

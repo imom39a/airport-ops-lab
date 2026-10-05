@@ -11,6 +11,8 @@ import type {
   SourceRecord,
   SourceSnapshot,
   SourceStatus,
+  SourceComparison,
+  SourceRetention,
   Workspace,
 } from "./platform-api";
 
@@ -67,6 +69,8 @@ export function Sources({
   const [gate, setGate] = useState("B14");
   const [secretRef, setSecretRef] = useState("");
   const [preset, setPreset] = useState("normal");
+  const [selectedRecordId, setSelectedRecordId] = useState("");
+  const [nextRequestCursor, setNextRequestCursor] = useState<string | null>(null);
   const pendingKey = `airline-source-request-v1:${desk.session?.actorId}:${workspace.id}`;
   const [pending, setPending] = useState<PendingSource | null>(() => {
     try {
@@ -140,8 +144,8 @@ export function Sources({
         : Promise.resolve<SourceCatalog>({ profiles: [], connections: [] }),
       desk.request<SourceSnapshot>(`${path}/snapshot`),
       admin
-        ? desk.request<{ operations: SourceReceipt[] }>(`${path}/operations`)
-        : Promise.resolve({ operations: [] }),
+        ? desk.request<{ operations: SourceReceipt[]; nextCursor: string | null }>(`${path}/operations?limit=20`)
+        : Promise.resolve({ operations: [], nextCursor: null }),
     ]);
     if (!alive.current || sequence !== loadSequence.current) return;
     if (
@@ -156,6 +160,7 @@ export function Sources({
     }
     setCatalog(nextCatalog);
     setUnresolvedRequests(nextRequests.operations);
+    setNextRequestCursor(nextRequests.nextCursor);
     setProfileId((id) =>
       nextCatalog.profiles.some((p) => p.id === id)
         ? id
@@ -234,7 +239,7 @@ export function Sources({
             );
             if (receipt)
               setPending((current) =>
-                current ? { ...current, receipt } : current,
+                current ? { ...current, receipt: { ...current.receipt, ...receipt } } : current,
               );
           }
           if (
@@ -242,10 +247,12 @@ export function Sources({
             data.receipt &&
             data.receipt.operationId ===
               pendingRef.current?.envelope.operationId
-          )
+          ) {
+            const receipt = data.receipt;
             setPending((current) =>
-              current ? { ...current, receipt: data.receipt } : current,
+              current ? { ...current, receipt: { ...current.receipt, ...receipt } } : current,
             );
+          }
           void load().catch((e) => {
             if (!stopped) setError(e.message);
           });
@@ -281,6 +288,7 @@ export function Sources({
             sourceHealth: status.sourceHealth,
             ingestionPaused: status.ingestionPaused,
             dispatchPaused: status.dispatchPaused,
+            bindings: status.bindings ?? current.bindings,
           });
           setCatalog((catalog) =>
             catalog
@@ -444,19 +452,19 @@ export function Sources({
         </div>
       </section>
     );
-  const connection = catalog?.connections.find((c) => c.active);
-  const sourceHealth = connection?.health ?? snapshot?.sourceHealth;
+  const record = snapshot?.records.find((r) => r.id === selectedRecordId && r.kind === "flightLeg") ?? snapshot?.records.find((r) => r.kind === "flightLeg");
+  const actionBinding = snapshot?.bindings?.find((binding) => binding.capability === "flight.setGate" && binding.airline === record?.airline && binding.station === record?.station && binding.namespace === record?.provenance.namespace);
+  const readBinding = snapshot?.bindings?.find((binding) => binding.capability === "flight.read" && binding.airline === record?.airline && binding.station === record?.station && binding.namespace === record?.provenance.namespace);
+  const sourceHealth = readBinding?.health ? { ...readBinding.health, ...readBinding.freshness, backlog: snapshot?.sourceHealth.backlog } : snapshot?.sourceHealth;
   const canWrite =
     delivery === "Connected to workstation stream" &&
     workspace.mode === "connected" &&
     ["facilitator", "airport-agent"].includes(workspace.role) &&
-    !!snapshot?.ready &&
+    !!snapshot &&
     snapshot.capabilities.includes("flight.setGate") &&
     snapshot.capabilities.includes("operation.lookup") &&
-    sourceHealth?.state === "healthy" &&
-    !snapshot.dispatchPaused &&
+    (snapshot.bindings ? !!actionBinding?.available : snapshot.ready && sourceHealth?.state === "healthy" && !snapshot.dispatchPaused) &&
     !pending;
-  const record = snapshot?.records.find((r) => r.kind === "flightLeg");
   const submit = () =>
     action(async () => {
       if (!snapshot || !record || !canWrite) return;
@@ -524,6 +532,8 @@ export function Sources({
             <span>
               Source observed: {instant(sourceHealth?.upstreamObservedAt)}
             </span>
+            <span>Synchronization age: {sourceHealth?.ageMs === null || sourceHealth?.ageMs === undefined ? "Unavailable" : `${Math.floor(sourceHealth.ageMs / 1000)} seconds`} · {sourceHealth?.stale === undefined ? "Freshness unavailable" : sourceHealth.stale ? "Stale" : "Within declared freshness"}</span>
+            <span>Source backlog: {display(sourceHealth?.backlog)}</span>
           </div>
           <div>
             <strong>
@@ -727,6 +737,7 @@ export function Sources({
                     Rotate credential
                   </button>
                 </form>
+                <CandidateReview desk={desk} path={path} connection={c} profiles={catalog.profiles} busy={busy} onAction={(name, body) => sourceAction(c, name, body)} />
               </article>
             ))}
           </div>
@@ -780,6 +791,7 @@ export function Sources({
                     {receipt.message ??
                       "The source result needs reconciliation before ownership can transfer."}
                   </small>
+                  <OperationEvidence receipt={receipt} />
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -809,6 +821,12 @@ export function Sources({
                 </div>
               ))
             )}
+            {nextRequestCursor !== null && <button disabled={busy} onClick={() => action(async () => {
+              const page = await desk.request<{ operations: SourceReceipt[]; nextCursor: string | null }>(`${path}/operations?after=${encodeURIComponent(nextRequestCursor)}&limit=20`);
+              if (!alive.current) return;
+              setUnresolvedRequests((current) => [...new Map([...current, ...page.operations].map((receipt) => [receipt.operationId, receipt])).values()]);
+              setNextRequestCursor(page.nextCursor);
+            })}>Load more original requests</button>}
           </div>
         </section>
       )}
@@ -837,9 +855,11 @@ export function Sources({
             </span>
           </div>
           <div className="platform-form">
+            <label>Connected operating flight<select disabled={busy} value={record?.id ?? ""} onChange={(event) => { setSelectedRecordId(event.target.value); setGate(""); }}><option value="" disabled>Select a flight observation</option>{snapshot?.records.filter((record) => record.kind === "flightLeg").map((record) => <option key={record.id} value={record.id}>{display(record.data.displayFlight ?? record.externalId)} · {record.station} · {record.provenance.namespace}</option>)}</select></label>
+            <small>Gate action owner: {actionBinding?.connectionId ?? "Unavailable for this operating flight"}</small>
             <label>
               New source gate
-              <input value={gate} onChange={(e) => setGate(e.target.value)} />
+              <input disabled={busy} value={gate} onChange={(e) => setGate(e.target.value)} />
             </label>
             <button
               className="primary"
@@ -872,6 +892,7 @@ export function Sources({
               {pending.receipt?.message ??
                 "Local reply did not establish an outcome. Keep the original request identity."}
             </p>
+            {pending.receipt && <OperationEvidence receipt={pending.receipt} />}
             <code>{pending.envelope.operationId}</code>
             <p>
               Original generation {pending.envelope.generation} · Connection{" "}
@@ -900,8 +921,76 @@ export function Sources({
           </div>
         </section>
       )}
+      {admin && <SourceAdministrationEvidence desk={desk} path={path} busy={busy} runAction={action} />}
     </>
   );
+}
+
+function CandidateReview({ desk, path, connection, profiles, busy, onAction }: { desk: Desk; path: string; connection: SourceConnection; profiles: SourceCatalog["profiles"]; busy: boolean; onAction: (name: string, body?: unknown) => Promise<void> }) {
+  const [comparison, setComparison] = useState<SourceComparison | null>(null);
+  const [profile, setProfile] = useState(connection.profileId);
+  const [airlines, setAirlines] = useState(connection.airlines.join(","));
+  const [stations, setStations] = useState(connection.stations.join(","));
+  const [capabilities, setCapabilities] = useState(connection.capabilities);
+  const [replace, setReplace] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { setComparison(null); }, [connection.configurationVersion, connection.generation]);
+  const review = async () => {
+    setLoading(true); setError("");
+    try { const result = await desk.request<SourceComparison>(`${path}/connections/${connection.id}/comparison`); if (alive.current) setComparison(result); }
+    catch (error) { if (alive.current) setError((error as Error).message); }
+    finally { if (alive.current) setLoading(false); }
+  };
+  const declared = profiles.find((item) => item.id === profile)?.capabilities ?? connection.capabilities;
+  const split = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
+  const choose = (capability: string, checked: boolean) => setCapabilities((current) => checked ? [...current, capability] : current.filter((item) => item !== capability));
+  return <div className="source-comparison">
+    <button disabled={busy || loading} onClick={review}>Review source comparison</button>
+    {!connection.active && <details><summary>Edit prepared source</summary><form className="platform-form" onSubmit={(event) => { event.preventDefault(); void onAction("update", { profileId: profile, airlines: split(airlines), stations: split(stations), capabilities }); }}>
+      <label>Reviewed provider profile<select value={profile} onChange={(event) => { setProfile(event.target.value); setCapabilities(profiles.find((item) => item.id === event.target.value)?.capabilities ?? []); }}>{profiles.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+      <label>Source airlines<input value={airlines} onChange={(event) => setAirlines(event.target.value)} required /></label>
+      <label>Source stations<input value={stations} onChange={(event) => setStations(event.target.value)} required /></label>
+      <fieldset><legend>Prepared source capabilities</legend><div className="source-capability-choice">{declared.map((capability) => <label key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => choose(capability, event.target.checked)} />{capability}</label>)}</div></fieldset>
+      <button disabled={busy || !capabilities.length}>Save prepared source</button>
+    </form></details>}
+    {comparison && <div><h4>Candidate versus current authority</h4><div className="table-scroll"><table aria-label="Source candidate comparison"><thead><tr><th>Review</th><th>Current</th><th>Candidate</th></tr></thead><tbody>
+      <tr><th scope="row">Source namespace</th><td>{comparison.identity.namespaceChanged ? "Different authoritative namespace" : "Same namespace or first source"}</td><td>{connection.namespace}</td></tr>
+      <tr><th scope="row">Record coverage</th><td>{coverage(comparison.coverage.active)}</td><td>{coverage(comparison.coverage.candidate)}</td></tr>
+      <tr><th scope="row">Airlines and stations</th><td>{comparison.scope.active ? `${comparison.scope.active.airlines.join(", ")} · ${comparison.scope.active.stations.join(", ")}` : "No current source"}</td><td>{comparison.scope.candidate.airlines.join(", ")} · {comparison.scope.candidate.stations.join(", ")}</td></tr>
+      <tr><th scope="row">Mapping version</th><td>{display(comparison.mapping.active)}</td><td>{comparison.mapping.candidate}</td></tr>
+      <tr><th scope="row">Policy version</th><td>{display(comparison.policy.active)}</td><td>{comparison.policy.candidate}</td></tr>
+      <tr><th scope="row">Identity coverage</th><td>{comparison.identity.missing.length} missing</td><td>{comparison.identity.added.length} added</td></tr>
+      <tr><th scope="row">Changed source facts</th><td>Current authoritative facts</td><td>{comparison.differences?.map((difference) => `${difference.identity}: ${difference.fields.join(", ")}`).join(" · ") || "No changed fields"}</td></tr>
+    </tbody></table></div><p>Recovery: {comparison.recovery ? `${comparison.recovery.idempotency} · original-result lookup ${comparison.recovery.lookup ? "supported" : "unavailable"}` : "Inspect this provider's recovery contract"}. Candidate {comparison.ready ? "ready" : "requires synchronization"}.</p>
+      <fieldset><legend>Capabilities to activate</legend><div className="source-capability-choice">{connection.capabilities.map((capability) => <label key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => choose(capability, event.target.checked)} />{capability}</label>)}</div></fieldset>
+      <label className="source-transfer"><input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />Transfer selected capabilities from current owners</label>
+      <p>Each activation creates a new generation. Original requests retain their destinations. Other capability owners remain active.</p>
+      <button disabled={busy || !comparison.ready || !capabilities.length} onClick={() => void onAction("activate", { capabilities, ...(replace ? { replace: true } : {}), ...(comparison.reviewFingerprint ? { reviewFingerprint: comparison.reviewFingerprint } : {}) })}>{connection.generation > 0 && !connection.active ? "Rollback selected capabilities" : "Activate reviewed capabilities"}</button>
+      <ul aria-label="Current capability owners">{comparison.currentBindings.map((binding) => <li key={`${binding.capability}:${binding.airline}:${binding.station}`}>{binding.capability} · {binding.airline} · {binding.station} · {binding.connectionId}</li>)}</ul>
+    </div>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+const coverage = (counts: Record<string, number>) => Object.entries(counts).map(([kind, count]) => `${kind}: ${count}`).join(" · ") || "No records";
+
+function OperationEvidence({ receipt }: { receipt: SourceReceipt }) {
+  return <div className="source-evidence"><p>Dispatch: {receipt.dispatchAdmission === "not-sent" ? "Queued · no command sent" : receipt.dispatchAdmission ?? "Original route retained"} · Attempts: {receipt.attempts ?? "Unavailable"}</p>{receipt.nextAttemptAt && <p>Next attempt: {instant(receipt.nextAttemptAt)}</p>}{receipt.transitions?.length ? <details><summary>Request transition history</summary><div className="table-scroll"><table aria-label="Request transition history"><thead><tr><th>Outcome</th><th>Actor</th><th>Attempt</th><th>Recorded</th></tr></thead><tbody>{receipt.transitions.map((transition, index) => <tr key={index}><td>{transition.status}{transition.code ? ` · ${transition.code}` : ""}</td><td>{transition.actorId}</td><td>{transition.attempt}</td><td>{new Date(transition.created).toLocaleString()}</td></tr>)}</tbody></table></div></details> : null}</div>;
+}
+
+function SourceAdministrationEvidence({ desk, path, busy, runAction }: { desk: Desk; path: string; busy: boolean; runAction: (work: () => Promise<void>) => Promise<void> }) {
+  const [retention, setRetention] = useState<SourceRetention | null>(null);
+  const [audit, setAudit] = useState<{ created: string; code: string; actorId: string; subject?: string }[]>([]);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const load = async () => {
+    const [policy, history] = await Promise.all([desk.request<{ retention: SourceRetention }>(`${path}/retention`), desk.request<{ entries: typeof audit }>(`${path}/audit`)]);
+    if (!alive.current) return;
+    setRetention(policy.retention); setAudit(history.entries);
+  };
+  return <section className="sheet platform-section source-evidence"><div className="sheet-heading"><h2>Source audit and retention</h2><button disabled={busy} onClick={() => void runAction(load)}>Inspect source administration</button></div>{retention && <form className="platform-form" onSubmit={(event) => { event.preventDefault(); void runAction(async () => { await desk.request(`${path}/retention`, retention); await load(); }); }}><p>Unresolved requests, operation identities, and current records retain separate protected lifetimes.</p>{(Object.keys(retention) as (keyof SourceRetention)[]).map((field) => <label key={field}>{({ auditEntries: "Audit entries", diagnosticEntries: "Diagnostic entries", viewEntries: "Authorized view entries", completedOperationDetails: "Completed request details", operationTransitions: "Request transitions", callbackEntries: "Authenticated callback entries" })[field]}<input type="number" min="1" max="10000" required value={retention[field]} onChange={(event) => setRetention((current) => current ? { ...current, [field]: Number(event.target.value) } : current)} /></label>)}<button disabled={busy}>Save retention classes</button></form>}{audit.length > 0 && <div className="table-scroll"><table aria-label="Attributable source audit"><thead><tr><th>Change</th><th>Actor</th><th>Subject</th><th>Recorded</th></tr></thead><tbody>{audit.map((entry, index) => <tr key={index}><td>{entry.code}</td><td>{entry.actorId}</td><td>{entry.subject ?? "Source worker"}</td><td>{instant(entry.created)}</td></tr>)}</tbody></table></div>}</section>;
 }
 
 function RecordTable({ records }: { records: SourceRecord[] }) {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startProcess } from "./process.ts";
 import { LabClient, testOrigin } from "../api/helpers.ts";
+import { loadIntegrationProfiles } from "../../apps/service/src/integration-config.ts";
 
 test("the portable process loads approved tenant source profiles without exposing credentials", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "airline-source-config-"));
@@ -108,5 +109,40 @@ test("invalid approved account configuration stops startup without printing its 
         return true;
       },
     );
+  }
+});
+
+test("approved adapter policy and callback configuration is validated before startup", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "airline-adapter-config-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const configuration = join(directory, "profiles.json");
+  const profile = {
+    id: "policy-account", label: "Protected adapter policy", namespace: "policy-account",
+    tenantIds: ["customer-one"], baseUrl: "http://127.0.0.1:4320",
+    secretRef: "primary", callbackSecretRef: "callback",
+    secrets: { primary: "synthetic-secret-only", callback: "synthetic-callback-only" },
+    capabilities: ["flight.read"], airlines: ["LAB"], stations: ["JFK"],
+    adapterId: "controlled-http", mappingVersion: 2, policyVersion: 1, freshnessMs: 5000,
+    relationshipNamespaces: { operatingLegId: "approved-flight-account" },
+    retention: { auditEntries: 100, diagnosticEntries: 25, viewEntries: 50, completedOperationDetails: 40, operationTransitions: 30, callbackEntries: 80 },
+  };
+  await writeFile(configuration, JSON.stringify([profile]));
+  assert.deepEqual(loadIntegrationProfiles(configuration), [profile]);
+  for (const override of [
+    { adapterId: "unknown-airline-protocol" }, { mappingVersion: 0 },
+    { policyVersion: -1 }, { policyVersion: 999 }, { mappingVersion: 999 }, { callbackSecretRef: "missing-secret" },
+    { freshnessMs: 0 }, { capabilities: ["unvalidated.production-write"] },
+    { retention: { diagnosticEntries: 0 } }, { retention: { currentRecords: 0 } },
+    { relationshipNamespaces: { tenantId: "another-tenant" } },
+    { relationshipNamespaces: { operatingLegId: "invalid namespace" } },
+  ]) {
+    await writeFile(configuration, JSON.stringify([{ ...profile, ...override }]));
+    assert.throws(() => loadIntegrationProfiles(configuration), (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /Approved source configuration is invalid/);
+      assert.ok(!error.message.includes("synthetic-secret-only"));
+      assert.ok(!error.message.includes("synthetic-callback-only"));
+      return true;
+    });
   }
 });

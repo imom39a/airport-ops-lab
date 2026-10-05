@@ -83,6 +83,20 @@ supports streaming responses and disables buffering for SSE. Keep one writable
 service instance with a persistent local volume. Do not use a shared network
 filesystem or scale separate writers over the same SQLite file.
 
+For a dedicated customer deployment, use the same build with a fresh persistent
+store and a separate public origin. Set `OPS_DEPLOYMENT_MODE=dedicated`,
+`OPS_DEDICATED_TENANT_ID`, and `OPS_DEDICATED_TENANT_NAME` before its first startup.
+The tenant identity is pinned to that store. The configured staff sign-in grants
+the authenticated operator administration of this customer. Public visitor demos
+and tenant provisioning are unavailable in this profile. Customer workspace
+grants still control operational access.
+
+Route each dedicated origin to its own process and volume. Approved integration
+profiles must name that customer tenant. Never point two application writers at
+one SQLite file. Startup rejects changing the deployment identity of an occupied
+store. Migrating a shared customer's existing records requires a separate scoped
+export/import procedure; switching this setting does not perform that migration.
+
 ```sh
 docker build -t airline-ops-lab:local .
 docker volume create airline-ops-data

@@ -34,6 +34,15 @@ const provider = await createControlledProvider({
 });
 provider.server.listen(providerPort, "127.0.0.1");
 await once(provider.server, "listening");
+// The baseline fidelity browser suite owns 4373 for its isolated authority.
+const secondProviderPort = Number(process.env.OPS_E2E_SECOND_PROVIDER_PORT ?? 4374);
+const secondProvider = await createControlledProvider({ databasePath: join(directory, "passenger-provider.sqlite"), token: providerToken, controlToken: "Synthetic-browser-control-only-2026" });
+secondProvider.server.listen(secondProviderPort, "127.0.0.1");
+await once(secondProvider.server, "listening");
+const passengerControl = async (body?: unknown) => (await fetch(`http://127.0.0.1:${secondProviderPort}` + (body ? "/control" : "/inspection"), { method: body ? "POST" : "GET", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
+const passengerSeed = (await passengerControl()).records[0];
+await passengerControl({ record: { ...passengerSeed, revision: 2, deleted: true } });
+await passengerControl({ record: { externalId: "browser-passenger-leg", kind: "passengerLeg", airline: "LAB", station: "JFK", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { passengerId: "browser-synthetic-passenger", operatingLegId: passengerSeed.externalId } } });
 const service = await createService({
   databasePath: join(directory, "operations.sqlite"),
   origin,
@@ -52,6 +61,8 @@ const service = await createService({
       airlines: ["LAB"],
       stations: ["JFK"],
     },
+    { id: "browser-mapping-two", label: "Controlled mapping two", namespace: "controlled-lab", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${providerPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "flight.setGate", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], mappingVersion: 2 },
+    { id: "browser-passengers", label: "Independent passenger observations", namespace: "controlled-passengers", relationshipNamespaces: { operatingLegId: "controlled-lab" }, tenantIds: ["*"], baseUrl: `http://127.0.0.1:${secondProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["passenger.read"], airlines: ["LAB"], stations: ["JFK"] },
   ],
 });
 service.server.listen(port, "127.0.0.1", () =>
@@ -63,6 +74,7 @@ async function stop() {
   stopping = true;
   await service.close();
   await provider.close();
+  await secondProvider.close();
   await rm(directory, { recursive: true, force: true });
   process.exit(0);
 }

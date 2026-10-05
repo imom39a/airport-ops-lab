@@ -11,14 +11,18 @@ import type {
 } from "../../../packages/contracts/src/platform";
 export type {
   ConnectedRecord as SourceRecord,
-  ConnectedReceipt as SourceReceipt,
   ConnectedCommand as SourceEnvelope,
 } from "../../../packages/contracts/src/integrations";
 import type {
-  ConnectedReceipt as SourceReceipt,
+  ConnectedReceipt,
   ConnectedCommand as SourceEnvelope,
   ConnectedRecord as SourceRecord,
 } from "../../../packages/contracts/src/integrations";
+export type SourceReceipt = ConnectedReceipt & {
+  dispatchAdmission?: string; attempts?: number; nextAttemptAt?: string; mappingVersion?: number; policyVersion?: number;
+  transitions?: { actorId: string; created: number; status: string; code?: string; attempt: number }[];
+};
+export type SourceBinding = { capability: string; airline: string; station: string; connectionId: string; namespace?: string; ready?: boolean; available?: boolean; dispatchPaused?: boolean; health?: SourceConnection["health"]; freshness?: { ageMs: number | null; maximumAgeMs: number; stale: boolean } };
 export type SourceSnapshot = {
   workspaceId: string;
   generation: number;
@@ -30,6 +34,8 @@ export type SourceSnapshot = {
   sourceHealth: SourceConnection["health"];
   ingestionPaused: boolean;
   dispatchPaused: boolean;
+  bindings?: SourceBinding[];
+  owners?: SourceConnection[];
 };
 export type SourceStatus = Pick<
   SourceSnapshot,
@@ -40,6 +46,7 @@ export type SourceStatus = Pick<
   | "sourceHealth"
   | "ingestionPaused"
   | "dispatchPaused"
+  | "bindings"
 > & { viewId: string };
 export type SourceConnection = {
   id: string;
@@ -48,6 +55,8 @@ export type SourceConnection = {
   namespace: string;
   configurationVersion: number;
   mappingVersion: number;
+  policyVersion?: number;
+  ownedCapabilities?: string[];
   generation: number;
   active: boolean;
   health: {
@@ -55,6 +64,8 @@ export type SourceConnection = {
     code?: string;
     lastSuccessAt?: string;
     upstreamObservedAt?: string;
+    synchronizationAgeMs?: number | null; upstreamAgeMs?: number | null; backlog?: number | null;
+    ageMs?: number | null; maximumAgeMs?: number; stale?: boolean;
   };
   ingestionPaused: boolean;
   dispatchPaused: boolean;
@@ -65,6 +76,18 @@ export type SourceConnection = {
   airlines: string[];
   stations: string[];
 };
+export type SourceComparison = {
+  candidateConnectionId: string; activeConnectionId: string | null; ready: boolean;
+  identity: { namespaceChanged: boolean; missing: string[]; added: string[] };
+  coverage: { active: Record<string, number>; candidate: Record<string, number> };
+  scope: { active: { airlines: string[]; stations: string[] } | null; candidate: { airlines: string[]; stations: string[] } };
+  mapping: { active: number | null; candidate: number }; policy: { active: number | null; candidate: number };
+  capabilities: { active: string[]; candidate: string[] }; currentBindings: SourceBinding[];
+  recovery?: { idempotency: string; lookup: boolean };
+  reviewFingerprint?: string;
+  differences?: { identity: string; fields: string[] }[];
+};
+export type SourceRetention = { auditEntries: number; diagnosticEntries: number; viewEntries: number; completedOperationDetails: number; operationTransitions: number; callbackEntries: number };
 export type SourceCatalog = {
   profiles: {
     id: string;

@@ -13,6 +13,8 @@ import {
 } from "../../../packages/contracts/src/platform.js";
 import { Store } from "./store.js";
 import { digest, HttpError, opaque } from "./auth.js";
+import { deploymentConfig, type DeploymentConfig } from "./deployment-config.js";
+import { manifestFor } from "./integrations/adapters/index.js";
 export const DEMO_TENANT = "demo-tenant";
 export const DEMO_WORKSPACE = "demo-workspace";
 /** Keep the newest 1,000 committed audit mutations per tenant, in insertion order. */
@@ -33,7 +35,9 @@ export class Tenancy {
   constructor(
     readonly store: Store,
     readonly now: () => number,
+    readonly deployment: DeploymentConfig = { mode: "shared" },
   ) {
+    deploymentConfig(deployment);
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS tenants(id TEXT PRIMARY KEY,name TEXT NOT NULL,created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL REFERENCES tenants(id),actor_id TEXT NOT NULL,role TEXT NOT NULL,revoked INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(tenant_id,actor_id));
@@ -45,7 +49,23 @@ export class Tenancy {
       CREATE TABLE IF NOT EXISTS training_apply_requests(run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,actor_id TEXT NOT NULL,operation_id TEXT NOT NULL,request TEXT NOT NULL,envelope TEXT NOT NULL,PRIMARY KEY(run_id,actor_id,operation_id));
       CREATE TABLE IF NOT EXISTS tenant_audit(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,workspace_id TEXT,actor_id TEXT NOT NULL,action TEXT NOT NULL,subject TEXT NOT NULL,created INTEGER NOT NULL);
     `);
+    for (const table of ["workspace_grants", "workspace_invitations"])
+      if (!store.all(`PRAGMA table_info(${table})`).some((column) => column.name === "capabilities"))
+        store.db.exec(`ALTER TABLE ${table} ADD COLUMN capabilities TEXT`);
     store.transaction(() => {
+      const identity = deployment.mode === "dedicated" ? `dedicated:${deployment.tenantId}` : "shared";
+      const previous = store.get("SELECT value FROM metadata WHERE key='deployment'")?.value;
+      if ((previous && previous !== identity) || (!previous && deployment.mode === "dedicated" && store.get("SELECT 1 FROM runs LIMIT 1")))
+        throw new Error("Deployment identity cannot change on an existing operational store. Use a separate customer store.");
+      store.run("INSERT OR IGNORE INTO metadata VALUES('deployment',?)", identity);
+      if (deployment.mode === "dedicated") {
+        if (store.get("SELECT 1 FROM tenants WHERE id<>? LIMIT 1", deployment.tenantId))
+          throw new Error("A dedicated deployment requires a store containing only its customer tenant.");
+        store.run("INSERT INTO tenants VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name", deployment.tenantId, deployment.tenantName, now());
+        store.run("UPDATE metadata SET value='2' WHERE key='schema'");
+        this.pruneTenantHistory(deployment.tenantId);
+        return;
+      }
       store.run(
         "INSERT OR IGNORE INTO tenants VALUES(?,?,?)",
         DEMO_TENANT,
@@ -111,6 +131,7 @@ export class Tenancy {
     );
   }
   tenantAdmin(tenantId: string, actorId: string) {
+    this.requireTenant(tenantId);
     return !!this.store.get(
       "SELECT 1 FROM tenant_memberships WHERE tenant_id=? AND actor_id=? AND role=? AND revoked=0",
       tenantId,
@@ -127,6 +148,8 @@ export class Tenancy {
       );
   }
   workspace(id: string) {
+    if (this.deployment.mode === "dedicated" && id === DEMO_WORKSPACE)
+      throw new HttpError(403, "DEPLOYMENT_SCOPE_REQUIRED", "The public demo is unavailable in this customer deployment.");
     const w = this.store.get(
       "SELECT * FROM operational_workspaces WHERE id=?",
       id,
@@ -137,7 +160,21 @@ export class Tenancy {
         "WORKSPACE_NOT_FOUND",
         "This workspace was not found.",
       );
+    this.requireTenant(w.tenant_id);
     return w;
+  }
+  requireTenant(tenantId: string) {
+    if (this.deployment.mode === "dedicated" && tenantId !== this.deployment.tenantId)
+      throw new HttpError(403, "DEPLOYMENT_SCOPE_REQUIRED", "This tenant is outside the configured customer deployment.");
+  }
+  bootstrapOperator(s: TenantSession) {
+    if (this.deployment.mode !== "dedicated" || !s.staff) return;
+    const tenantId = this.deployment.tenantId;
+    if (this.store.get("SELECT 1 FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", tenantId, s.actor_id)) return;
+    this.store.transaction(() => {
+      this.store.run("INSERT INTO tenant_memberships VALUES(?,?,?,0)", tenantId, s.actor_id, "tenant-admin");
+      this.audit(tenantId, null, s.actor_id, "membership.bootstrap", s.actor_id);
+    });
   }
   access(
     workspaceId: string,
@@ -223,6 +260,9 @@ export class Tenancy {
       canAdmin,
       canOperate,
       visibilityVersion: grant?.version ?? 0,
+      capabilities: action === "admin" && member.role === "tenant-admin"
+        ? manifestFor().supportedCapabilities
+        : this.capabilities(grant?.role ?? "administrator", grant?.capabilities),
     };
   }
   context(s: TenantSession): PlatformContext {
@@ -230,7 +270,7 @@ export class Tenancy {
       "SELECT t.id,t.name,m.role FROM tenants t JOIN tenant_memberships m ON m.tenant_id=t.id WHERE m.actor_id=? AND m.revoked=0",
       s.actor_id,
     ) as PlatformContext["tenants"];
-    const workspaces: WorkspaceContext[] = [this.access(DEMO_WORKSPACE, s)];
+    const workspaces: WorkspaceContext[] = this.deployment.mode === "shared" ? [this.access(DEMO_WORKSPACE, s)] : [];
     for (const w of this.store.all(
       "SELECT w.id FROM operational_workspaces w JOIN tenant_memberships m ON m.tenant_id=w.tenant_id WHERE m.actor_id=? AND m.revoked=0",
       s.actor_id,
@@ -252,13 +292,15 @@ export class Tenancy {
     return {
       operator: !!s.staff,
       tenants: [
-        { id: DEMO_TENANT, name: "Airline Ops Lab", role: "visitor" },
+        ...(this.deployment.mode === "shared" ? [{ id: DEMO_TENANT, name: "Airline Ops Lab", role: "visitor" as const }] : []),
         ...tenants,
       ],
       workspaces,
     };
   }
   createTenant(s: TenantSession, input: unknown) {
+    if (this.deployment.mode === "dedicated")
+      throw new HttpError(403, "DEDICATED_PROVISIONING_FIXED", "This deployment serves its configured customer tenant.");
     if (!s.staff)
       throw new HttpError(
         403,
@@ -350,9 +392,9 @@ export class Tenancy {
         "TENANT_MEMBERSHIP_REQUIRED",
         "Grant a tenant membership before workspace access.",
       );
-    this.validateDelegatedScope(admin, b.airlines, b.stations);
+    this.validateDelegatedScope(admin, b.airlines, b.stations, b.role, b.capabilities);
     this.store.transaction(() => {
-      this.writeGrant(workspaceId, b.actorId, b.role, b.airlines, b.stations);
+      this.writeGrant(workspaceId, b.actorId, b.role, b.airlines, b.stations, b.capabilities);
       this.audit(
         admin.tenantId,
         workspaceId,
@@ -367,6 +409,8 @@ export class Tenancy {
     administrator: WorkspaceAccess,
     airlines: string[],
     stations: string[],
+    role?: WorkspaceRole,
+    capabilities?: string[],
   ) {
     const w = this.workspace(administrator.id);
     if (
@@ -387,6 +431,23 @@ export class Tenancy {
         "SCOPE_EXCEEDS_ADMINISTRATOR",
         "Assign only airlines and stations in your current administration scope.",
       );
+    if (role) {
+      const requested = this.capabilities(role, capabilities === undefined ? undefined : JSON.stringify(capabilities));
+      const known = manifestFor();
+      if (requested.some((capability) => !known.supportedCapabilities.includes(capability)))
+        throw new HttpError(422, "CAPABILITY_UNAVAILABLE", "Choose capabilities declared by the approved product adapter.");
+      if (role === "observer" && requested.some((capability) => capability in known.actions))
+        throw new HttpError(422, "OBSERVER_CAPABILITY_INVALID", "Observers cannot receive transaction capabilities.");
+      if (requested.some((capability) => !administrator.capabilities?.includes(capability)))
+        throw new HttpError(403, "CAPABILITY_EXCEEDS_ADMINISTRATOR", "Delegate only capabilities in your current administration scope.");
+    }
+  }
+  private capabilities(role: string, stored?: string | null): string[] {
+    if (stored != null) return JSON.parse(stored);
+    const manifest = manifestFor();
+    return role === "observer"
+      ? manifest.supportedCapabilities.filter((capability) => !(capability in manifest.actions))
+      : [...manifest.supportedCapabilities];
   }
   writeGrant(
     workspaceId: string,
@@ -394,14 +455,16 @@ export class Tenancy {
     role: WorkspaceRole,
     airlines: string[],
     stations: string[],
+    capabilities?: string[],
   ) {
     this.store.run(
-      "INSERT INTO workspace_grants(workspace_id,actor_id,role,airlines,stations) VALUES(?,?,?,?,?) ON CONFLICT(workspace_id,actor_id) DO UPDATE SET role=excluded.role,airlines=excluded.airlines,stations=excluded.stations,version=workspace_grants.version+1,revoked=0",
+      "INSERT INTO workspace_grants(workspace_id,actor_id,role,airlines,stations,capabilities) VALUES(?,?,?,?,?,?) ON CONFLICT(workspace_id,actor_id) DO UPDATE SET role=excluded.role,airlines=excluded.airlines,stations=excluded.stations,capabilities=excluded.capabilities,version=workspace_grants.version+1,revoked=0",
       workspaceId,
       actorId,
       role,
       JSON.stringify(airlines),
       JSON.stringify(stations),
+      capabilities === undefined ? null : JSON.stringify(capabilities),
     );
   }
   revokeWorkspace(workspaceId: string, actorId: string, s: TenantSession) {
@@ -440,11 +503,11 @@ export class Tenancy {
   invite(workspaceId: string, s: TenantSession, input: unknown) {
     const admin = this.access(workspaceId, s, "admin"),
       b = workspaceInvitationInputSchema.parse(input);
-    this.validateDelegatedScope(admin, b.airlines, b.stations);
+    this.validateDelegatedScope(admin, b.airlines, b.stations, b.role, b.capabilities);
     const token = opaque(),
       expires = this.now() + 900000;
     this.store.run(
-      "INSERT INTO workspace_invitations VALUES(?,?,?,?,?,?,?,?,0)",
+      "INSERT INTO workspace_invitations(token_hash,tenant_id,workspace_id,issuer_id,role,airlines,stations,expires,capabilities) VALUES(?,?,?,?,?,?,?,?,?)",
       digest(token),
       admin.tenantId,
       workspaceId,
@@ -453,6 +516,7 @@ export class Tenancy {
       JSON.stringify(b.airlines),
       JSON.stringify(b.stations),
       expires,
+      b.capabilities === undefined ? null : JSON.stringify(b.capabilities),
     );
     this.audit(
       admin.tenantId,
@@ -486,7 +550,8 @@ export class Tenancy {
     );
     const airlines = JSON.parse(i.airlines) as string[],
       stations = JSON.parse(i.stations) as string[];
-    this.validateDelegatedScope(issuer, airlines, stations);
+    const capabilities = i.capabilities == null ? undefined : JSON.parse(i.capabilities) as string[];
+    this.validateDelegatedScope(issuer, airlines, stations, i.role, capabilities);
     this.store.transaction(() => {
       this.store.run(
         "UPDATE workspace_invitations SET used=1 WHERE token_hash=?",
@@ -515,6 +580,7 @@ export class Tenancy {
         i.role,
         airlines,
         stations,
+        capabilities,
       );
       this.audit(
         i.tenant_id,

@@ -17,6 +17,7 @@ export interface WorkspaceContext {
   airlines: string[];
   stations: string[];
   sourceGeneration: number;
+  capabilities?: string[];
 }
 export interface PlatformContext {
   operator: boolean;
@@ -52,6 +53,7 @@ export const grantInputSchema = z.strictObject({
   role: workspaceRoleSchema,
   airlines: scope,
   stations: scope,
+  capabilities: z.array(z.string().min(1).max(160)).max(20).optional(),
 });
 export const workspaceInvitationInputSchema = grantInputSchema.omit({
   actorId: true,

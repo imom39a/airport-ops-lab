@@ -161,8 +161,10 @@ request recovery, and controlled source cutover. Use the
 [tenant and source lab guide](docs/development/tenant-and-source-lab.md) to run
 the optional independent provider. The
 [SaaS verification ledger](docs/development/saas-verification-ledger.md) records
-124 passing tests, seventeen passing browser stories, process and container
-recovery, and the independent review corrections. Real integrations retain explicit contract,
+the earlier 124-test and seventeen-browser-story checkpoint, process and container
+recovery, and the independent review corrections. The
+[90-story audit](docs/development/saas-story-audit.md) records the subsequent
+coverage review, discovered gaps, and repair acceptance. Real integrations retain explicit contract,
 authorization, and data-use gates. The local execution board is
 `.scratch/airline-operations-saas/board.md`.
 

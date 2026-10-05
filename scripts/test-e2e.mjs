@@ -35,16 +35,16 @@ if (args.length) {
   const { code } = await run(args);
   if (!interrupted) process.exitCode = code;
 } else {
-  const saasFile = 'saas-workspaces.spec.ts';
+  const saasFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts'];
   const baseline = (await readdir('tests/browser'))
-    .filter(file => file.endsWith('.spec.ts') && file !== saasFile)
+    .filter(file => file.endsWith('.spec.ts') && !saasFiles.includes(file))
     .sort()
     .map(file => `tests/browser/${file}`);
   const discoveryEnv = { ...process.env };
   for (const key of ['PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_DIR']) {
     delete discoveryEnv[key];
   }
-  const discovery = await run([`tests/browser/${saasFile}`, '--list', '--reporter=json'], {
+  const discovery = await run([...saasFiles.map(file => `tests/browser/${file}`), '--list', '--reporter=json'], {
     env: discoveryEnv,
     capture: true,
   });

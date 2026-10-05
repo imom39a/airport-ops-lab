@@ -26,7 +26,15 @@ export type RunContext = WorkspaceContext & {
     sourceGeneration: number;
     currentExternalFlight: ConnectedRecord | null;
     overlayReady: boolean;
+    comparison?: { imported: TrainingFacts; current: TrainingFacts | null; synthetic: TrainingFacts | null };
   };
+};
+export type TrainingFacts = {
+  recordId?: string; observedAt?: string; flightLegId?: string;
+  gate: string | null; aircraftId: string | null;
+  scheduledDeparture: string | null; scheduledArrival: string | null;
+  estimatedDeparture: string | null; estimatedArrival: string | null;
+  counts: { booked: number | null; accepted: number | null; boarded: number | null; bagsAccepted?: number; bagsLoaded?: number };
 };
 export type Session = {
   actorId: string;

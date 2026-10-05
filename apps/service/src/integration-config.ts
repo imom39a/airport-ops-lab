@@ -2,6 +2,7 @@ import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 import { connectionNamespaceSchema } from "@airline/contracts";
 import type { IntegrationProfile } from "./integrations/runtime.js";
+import { createObservationAdapter, relationshipFields } from "./integrations/adapters/index.js";
 
 const identifier = z.string().min(1).max(160);
 const profileSchema = z
@@ -28,8 +29,35 @@ const profileSchema = z
     timeoutMs: z.number().int().min(100).max(30000).optional(),
     pollIntervalMs: z.number().int().min(100).max(60000).optional(),
     maxRequestsPerMinute: z.number().int().min(1).max(10000).optional(),
+    adapterId: identifier.optional(),
+    mappingVersion: z.number().int().min(1).max(10000).optional(),
+    policyVersion: z.number().int().min(1).max(10000).optional(),
+    relationshipNamespaces: z.record(z.string(), connectionNamespaceSchema)
+      .refine((references) => Object.keys(references).every((field) => relationshipFields.includes(field)))
+      .optional(),
+    callbackSecretRef: identifier.optional(),
+    freshnessMs: z.number().int().min(100).max(86400000).optional(),
+    retention: z.strictObject({
+      auditEntries: z.number().int().min(1).max(10000).optional(),
+      diagnosticEntries: z.number().int().min(1).max(1000).optional(),
+      viewEntries: z.number().int().min(1).max(10000).optional(),
+      completedOperationDetails: z.number().int().min(1).max(10000).optional(),
+      operationTransitions: z.number().int().min(1).max(1000).optional(),
+      callbackEntries: z.number().int().min(1).max(10000).optional(),
+    }).optional(),
   })
-  .refine((profile) => Object.hasOwn(profile.secrets, profile.secretRef));
+  .refine((profile) => Object.hasOwn(profile.secrets, profile.secretRef))
+  .refine((profile) => !profile.callbackSecretRef || Object.hasOwn(profile.secrets, profile.callbackSecretRef))
+  .refine((profile) => {
+    try {
+      createObservationAdapter(profile, async () => {
+        throw new Error("Configuration validation cannot call a provider.");
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  });
 
 export function loadIntegrationProfiles(
   path: string | undefined,

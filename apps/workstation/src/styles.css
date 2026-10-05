@@ -1857,6 +1857,17 @@ dialog::backdrop {
   flex: 1;
   min-width: 260px;
 }
+.training-overlay > .training-comparison { flex-basis: 100%; min-width: 0; }
+.training-comparison table { width: 100%; border-collapse: collapse; text-align: left; }
+.training-comparison th, .training-comparison td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.training-comparison thead th { font-size: 12px; color: var(--muted); }
+.training-comparison tbody th { font-weight: 500; white-space: nowrap; }
+.source-comparison { padding: 14px 0; width: 100%; }
+.source-comparison table, .source-evidence table { width: 100%; border-collapse: collapse; }
+.source-comparison th, .source-comparison td, .source-evidence td, .source-evidence th { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.source-capability-choice { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.source-capability-choice label { display: flex; align-items: center; gap: 7px; width: auto; }
+.source-capability-choice input { width: auto; }
 @media (max-width: 700px) {
   .run-context {
     flex-direction: column;

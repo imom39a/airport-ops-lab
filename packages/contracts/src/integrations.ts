@@ -9,6 +9,14 @@ export const sourceRecordSchema = z.strictObject({
     "entitlement",
     "bag",
     "document",
+    "codeshare",
+    "itinerarySegment",
+    "acceptance",
+    "seat",
+    "output",
+    "loading",
+    "boarding",
+    "closeout",
   ]),
   airline: key,
   station: key,
@@ -18,6 +26,43 @@ export const sourceRecordSchema = z.strictObject({
   deleted: z.boolean().optional(),
 });
 export type SourceRecord = z.infer<typeof sourceRecordSchema>;
+export type SourceKind = SourceRecord["kind"];
+const date = z.iso.date();
+const instant = z.iso.datetime();
+const optionalKey = key.optional();
+const count = z.number().int().nonnegative().optional();
+const flightData = z.strictObject({
+  operatingCarrier: optionalKey, operatingFlightNumber: optionalKey,
+  flightNumber: optionalKey, displayFlight: optionalKey,
+  originDate: date.optional(), departureLocalDate: date.optional(),
+  departureStation: optionalKey, arrivalStation: optionalKey,
+  scheduledDeparture: instant.optional(), scheduledArrival: instant.optional(),
+  estimatedDeparture: instant.optional(), estimatedArrival: instant.optional(),
+  actualDeparture: instant.optional(), actualArrival: instant.optional(),
+  gate: z.string().min(1).max(12).optional(), aircraftId: optionalKey, layoutId: optionalKey,
+  bookedCount: count, acceptedCount: count, boardedCount: count,
+});
+/** Explicit source facts. Missing fields remain absent; no servicing status is inferred. */
+export const sourceDataSchemas = {
+  flightLeg: flightData,
+  codeshare: z.strictObject({ operatingLegId: key, marketingCarrier: key, marketingFlightNumber: key }),
+  itinerarySegment: z.strictObject({ reservationId: key, operatingLegId: key, marketedFlightId: optionalKey, passengerId: optionalKey }),
+  reservation: z.strictObject({ reservationSystem: key, locator: key, passengerIds: z.array(key).max(100).optional(), itinerarySegmentIds: z.array(key).max(100).optional() }),
+  entitlement: z.strictObject({ passengerId: key, itinerarySegmentId: key, type: z.enum(["ticket-coupon", "ticketless"]), status: z.enum(["valid", "invalid", "unknown"]).optional(), ticketNumber: optionalKey, couponNumber: optionalKey }).superRefine((value, context) => {
+    if (value.type === "ticketless" && (value.ticketNumber !== undefined || value.couponNumber !== undefined)) context.addIssue({ code: "custom", path: ["type"], message: "Ticketless entitlement cannot supply fabricated ticket coupon fields." });
+  }),
+  passengerLeg: z.strictObject({ passengerId: key, operatingLegId: key, reservationId: optionalKey, itinerarySegmentId: optionalKey, entitlementId: optionalKey }),
+  acceptance: z.strictObject({ passengerLegId: key, status: z.enum(["accepted", "not-accepted", "unknown"]), acceptedAt: instant.optional() }),
+  seat: z.strictObject({ operatingLegId: key, passengerLegId: optionalKey, label: key, status: z.enum(["assigned", "available", "blocked", "unknown"]).optional() }),
+  document: z.strictObject({ passengerLegId: key, documentType: key, status: z.enum(["issued", "void", "unknown"]), issuedAt: instant.optional() }),
+  output: z.strictObject({ documentId: key, status: z.enum(["queued", "submitted", "acknowledged", "failed", "unknown"]), deviceId: optionalKey, acknowledgedAt: instant.optional() }),
+  bag: z.strictObject({ passengerLegId: key, tag: optionalKey, acceptanceStatus: z.enum(["accepted", "not-accepted", "unknown"]), acceptedAt: instant.optional() }),
+  loading: z.strictObject({ bagId: key, operatingLegId: key, status: z.enum(["loaded", "not-loaded", "unknown"]), observedAt: instant.optional() }),
+  boarding: z.strictObject({ passengerLegId: key, status: z.enum(["boarded", "not-boarded", "unknown"]), boardedAt: instant.optional() }),
+  closeout: z.strictObject({ operatingLegId: key, status: z.enum(["open", "closed", "unknown"]), closedAt: instant.optional() }),
+} as const;
+export type NormalizedSourceData<K extends SourceKind> = z.infer<(typeof sourceDataSchemas)[K]>;
+export type NormalizedSourceRecord = { [K in SourceKind]: Omit<SourceRecord, "kind" | "data"> & { kind: K; data: NormalizedSourceData<K> } }[SourceKind];
 export const providerSnapshotSchema = z.strictObject({
   epoch: key,
   cursor: z.number().int().nonnegative(),
@@ -59,6 +104,8 @@ export interface ConnectedRecord {
   airline: string;
   station: string;
   data: Record<string, unknown>;
+  relationships?: Record<string, { id: string; kind: SourceKind | "passenger"; externalId: string }>;
+  operatingSubject?: { id: string; operatingCarrier: string; operatingFlightNumber: string; originDate: string; departureStation: string };
   provenance: {
     connectionId: string;
     namespace: string;

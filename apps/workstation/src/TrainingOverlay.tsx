@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Flight, Receipt } from "@airline/contracts";
-import { RequestError } from "./api";
+import { RequestError, type TrainingFacts } from "./api";
 import type { Desk } from "./presentation";
 
 type ImportRequest = {
@@ -104,6 +104,22 @@ export function TrainingOverlay({
         </span>
         <span>All passengers, documents, and devices stay synthetic.</span>
       </div>
+      {training.comparison && (
+        <div className="training-comparison table-scroll">
+          <table aria-label="Training flight comparison">
+            <thead><tr><th>Flight fact</th><th>Pinned import</th><th>Current source · read only</th><th>Synthetic operation</th></tr></thead>
+            <tbody>
+              {([ ["Gate", "gate"], ["Aircraft", "aircraftId"], ["Scheduled departure", "scheduledDeparture"], ["Scheduled arrival", "scheduledArrival"], ["Estimated departure", "estimatedDeparture"], ["Estimated arrival", "estimatedArrival"] ] as const).map(([label, field]) => (
+                <tr key={field}><th scope="row">{label}</th>{[training.comparison!.imported, training.comparison!.current, training.comparison!.synthetic].map((facts, index) => <td key={index}>{factValue(facts?.[field])}</td>)}</tr>
+              ))}
+              {([ ["Booked passengers", "booked"], ["Accepted passengers", "accepted"], ["Boarded passengers", "boarded"], ["Accepted bags", "bagsAccepted"], ["Loaded bags", "bagsLoaded"] ] as const).map(([label, field]) => (
+                <tr key={field}><th scope="row">{label}</th>{[training.comparison!.imported, training.comparison!.current, training.comparison!.synthetic].map((facts, index) => <td key={index}>{factValue(facts?.counts[field])}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+          <small>Source counts describe source observations. Synthetic counts come from this training run. Missing source facts stay unavailable.</small>
+        </div>
+      )}
       <div>
         <b>Current external flight · read only</b>
         <span>
@@ -165,4 +181,8 @@ export function TrainingOverlay({
       {error && <div role="alert">{error}</div>}
     </div>
   );
+}
+function factValue(value: TrainingFacts[keyof TrainingFacts] | number | null | undefined) {
+  if (value === undefined || value === null) return "Unavailable";
+  return typeof value === "string" && /^\d{4}-\d\d-\d\dT/.test(value) ? value.replace("T", " ").replace(/\.\d{3}Z$|Z$/, " UTC") : String(value);
 }

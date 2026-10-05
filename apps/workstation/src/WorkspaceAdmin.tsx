@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Plane, ArrowLeft } from "lucide-react";
 import type { Desk } from "./presentation";
-import type { Platform, Workspace } from "./platform-api";
+import type { Platform, Workspace, SourceCatalog } from "./platform-api";
 import { Sources } from "./WorkspaceSources";
 
 const split = (value: string) =>
@@ -22,7 +22,7 @@ export function WorkspaceAdmin({
 }) {
   const { context, workspace } = platform;
   const [selectedTenantId, setTenantId] = useState<string | null>(null);
-  const tenantId = selectedTenantId ?? workspace?.tenantId ?? "demo-tenant";
+  const tenantId = selectedTenantId ?? workspace?.tenantId ?? context?.tenants[0]?.id ?? "";
   const [tenantName, setTenantName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [mode, setMode] = useState<Workspace["mode"]>("training");
@@ -32,12 +32,19 @@ export function WorkspaceAdmin({
   const [membershipRole, setMembershipRole] = useState("member");
   const [grantAirlines, setGrantAirlines] = useState<string | null>(null);
   const [grantStations, setGrantStations] = useState<string | null>(null);
+  const [grantCapabilities, setGrantCapabilities] = useState<string[] | null>(null);
+  const [availableCapabilities, setAvailableCapabilities] = useState<string[]>([]);
   useEffect(() => {
     setGrantAirlines(null);
     setGrantStations(null);
     setInvitation("");
+    setGrantCapabilities(null);
   }, [workspace?.id]);
   const [grantRole, setGrantRole] = useState("facilitator");
+  const chooseGrantRole = (role: string) => {
+    setGrantRole(role);
+    if (role === "observer") setGrantCapabilities((current) => current?.filter((capability) => capability.endsWith(".read") || capability === "operation.lookup") ?? null);
+  };
   const [token, setToken] = useState("");
   const [invitation, setInvitation] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,6 +60,14 @@ export function WorkspaceAdmin({
     (workspace.role === "administrator" ||
       context?.tenants.find((t) => t.id === workspace.tenantId)?.role ===
         "tenant-admin");
+  useEffect(() => {
+    let current = true;
+    setAvailableCapabilities([]);
+    if (workspace && workspace.mode !== "demo") void desk.request<SourceCatalog>(`/platform/workspaces/${workspace.id}/connections`).then((catalog) => {
+      if (current) setAvailableCapabilities([...new Set(catalog.profiles.flatMap((profile) => profile.capabilities))].sort());
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [workspace?.id, workspace?.mode, desk.request]);
   const action = async (work: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -334,7 +349,7 @@ export function WorkspaceAdmin({
                   Workspace grant role
                   <select
                     value={grantRole}
-                    onChange={(e) => setGrantRole(e.target.value)}
+                    onChange={(e) => chooseGrantRole(e.target.value)}
                   >
                     {[
                       "observer",
@@ -362,6 +377,8 @@ export function WorkspaceAdmin({
                     onChange={(e) => setGrantStations(e.target.value)}
                   />
                 </label>
+                <label>Grant capability policy<select value={grantCapabilities === null ? "role" : "selected"} onChange={(event) => setGrantCapabilities(event.target.value === "role" ? null : [])}><option value="role">Role permissions</option><option value="selected">Selected capabilities</option></select></label>
+                {grantCapabilities !== null && <fieldset><legend>Allowed read and action capabilities</legend><div className="source-capability-choice">{availableCapabilities.filter((capability) => grantRole !== "observer" || capability.endsWith(".read") || capability === "operation.lookup").map((capability) => <label key={capability}><input type="checkbox" checked={grantCapabilities.includes(capability)} onChange={(event) => setGrantCapabilities((current) => event.target.checked ? [...(current ?? []), capability] : (current ?? []).filter((value) => value !== capability))} />{capability}</label>)}</div><small>No checked capabilities grants no source reads or actions.</small></fieldset>}
                 <button
                   disabled={
                     busy ||
@@ -382,6 +399,7 @@ export function WorkspaceAdmin({
                           stations: split(
                             grantStations ?? workspace!.stations.join(","),
                           ),
+                          ...(grantCapabilities === null ? {} : { capabilities: grantCapabilities }),
                         },
                       );
                       await platform.refresh();
@@ -405,7 +423,7 @@ export function WorkspaceAdmin({
                   Invitation workspace role
                   <select
                     value={grantRole}
-                    onChange={(e) => setGrantRole(e.target.value)}
+                    onChange={(e) => chooseGrantRole(e.target.value)}
                   >
                     {[
                       "observer",
@@ -433,6 +451,7 @@ export function WorkspaceAdmin({
                           stations: split(
                             grantStations ?? workspace!.stations.join(","),
                           ),
+                          ...(grantCapabilities === null ? {} : { capabilities: grantCapabilities }),
                         },
                       );
                       setInvitation(result.token);
@@ -487,7 +506,7 @@ export function WorkspaceAdmin({
         </div>
         {workspace && (
           <Sources
-            key={`${workspace.id}:${workspace.role}:${workspace.airlines.join(",")}:${workspace.stations.join(",")}`}
+            key={`${workspace.id}:${workspace.role}:${workspace.airlines.join(",")}:${workspace.stations.join(",")}:${workspace.capabilities?.join(",") ?? "role"}`}
             desk={desk}
             workspace={workspace}
             admin={!!workspaceAdmin}

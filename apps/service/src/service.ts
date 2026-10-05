@@ -19,9 +19,11 @@ import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
+import type { DeploymentConfig } from "./deployment-config.js";
 import {
   seedTraining,
   importedChange,
+  trainingComparison,
   type TrainingImport,
 } from "./training.js";
 import { trainingApplyInputSchema } from "../../../packages/contracts/src/platform.js";
@@ -56,6 +58,7 @@ export interface ServiceConfig {
   secureCookies?: boolean;
   log?: (entry: Record<string, unknown>) => void;
   integrationProfiles?: IntegrationProfile[];
+  deployment?: DeploymentConfig;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -77,6 +80,23 @@ async function body(req: IncomingMessage): Promise<any> {
   } catch {
     throw new HttpError(400, "INVALID_JSON", "Send a valid JSON request.");
   }
+}
+async function callbackBody(req: IncomingMessage): Promise<Buffer> {
+  const limit = 65536;
+  if (req.headers["content-encoding"] && req.headers["content-encoding"] !== "identity")
+    throw new HttpError(415, "CALLBACK_ENCODING_UNSUPPORTED", "Send an uncompressed signed callback.");
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytes += value.byteLength;
+    if (bytes > limit) {
+      req.resume();
+      throw new HttpError(413, "BODY_TOO_LARGE", "The callback exceeds its admission bound.");
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks, bytes);
 }
 export async function createService(config: ServiceConfig = {}) {
   const now = config.now ?? Date.now,
@@ -110,7 +130,7 @@ export async function createService(config: ServiceConfig = {}) {
   let integrations: IntegrationRuntime;
   const authority = new Authority(store, now, config.log);
   try {
-    tenancy = new Tenancy(store, now);
+    tenancy = new Tenancy(store, now, config.deployment);
     authority.backfillFixtureSeeds();
     await authority.recover();
     integrations = new IntegrationRuntime(store, {
@@ -235,6 +255,7 @@ export async function createService(config: ServiceConfig = {}) {
       access.visibilityVersion,
       access.airlines,
       access.stations,
+      access.capabilities,
     ]);
     return {
       workspaceId,
@@ -244,6 +265,7 @@ export async function createService(config: ServiceConfig = {}) {
       canOperate: access.canOperate && access.mode === "connected",
       airlines: access.airlines,
       stations: access.stations,
+      capabilities: access.capabilities,
       visibilityVersion: access.visibilityVersion,
       authorize: () => {
         const live = store.get<Session>(
@@ -266,6 +288,7 @@ export async function createService(config: ServiceConfig = {}) {
             current.visibilityVersion,
             current.airlines,
             current.stations,
+            current.capabilities,
           ])
         )
           throw new HttpError(
@@ -315,12 +338,12 @@ export async function createService(config: ServiceConfig = {}) {
     if (row) {
       const imported = JSON.parse(row.value) as TrainingImport;
       const overlay = integrations.snapshot(integrationContext(s, access.id));
+      const currentExternalFlight = overlay.records.find((r) => r.id === imported.importedFlight.id) ?? null;
       training = {
         ...imported,
-        currentExternalFlight:
-          overlay.records.find((r) => r.id === imported.importedFlight.id) ??
-          null,
+        currentExternalFlight,
         overlayReady: overlay.ready,
+        comparison: trainingComparison(imported, currentExternalFlight, authority.snapshot(runId).state),
       };
     }
     return {
@@ -933,6 +956,14 @@ export async function createService(config: ServiceConfig = {}) {
           "The workstation build is not available.",
         );
       }
+      const callback = path.match(/^\/api\/v1\/source-callbacks\/([a-zA-Z0-9_-]{1,160})$/);
+      if (callback && req.method === "POST") {
+        const registered = store.get("SELECT tenant_id FROM source_connections WHERE id=?", callback[1]!);
+        if (registered) tenancy.requireTenant(registered.tenant_id);
+        const raw = await callbackBody(req);
+        await integrations.handleCallback(callback[1]!, req, res, raw);
+        return;
+      }
       const s = auth(req);
       if (req.method !== "GET") mutate(req, s);
       if (path === "/api/v1/session/staff" && req.method === "POST") {
@@ -972,6 +1003,7 @@ export async function createService(config: ServiceConfig = {}) {
           );
         store.run("UPDATE sessions SET staff=1 WHERE actor_id=?", s.actor_id);
         s.staff = 1;
+        tenancy.bootstrapOperator(s);
         json(res, 200, sessionView(s));
         return;
       }
@@ -1056,11 +1088,11 @@ export async function createService(config: ServiceConfig = {}) {
       if (workspaceRoute) {
         const workspaceId = workspaceRoute[1]!,
           route = workspaceRoute[2] ?? "";
-        const adminRoutes = ["grants", "invitations"];
+        const adminRoutes = ["grants", "invitations", "retention", "audit"];
         const administrative =
           adminRoutes.some(
             (prefix) => route === prefix || route.startsWith(prefix + "/"),
-          ) || route.startsWith("connections");
+          ) || route.startsWith("connections") || route === "operations";
         const access = tenancy.access(
           workspaceId,
           s,
@@ -1086,13 +1118,14 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, {
             grants: store
               .all(
-                "SELECT actor_id AS actorId,role,airlines,stations,version,revoked FROM workspace_grants WHERE workspace_id=?",
+                "SELECT actor_id AS actorId,role,airlines,stations,capabilities,version,revoked FROM workspace_grants WHERE workspace_id=?",
                 workspaceId,
               )
               .map((g) => ({
                 ...g,
                 airlines: JSON.parse(g.airlines),
                 stations: JSON.parse(g.stations),
+                capabilities: g.capabilities == null ? undefined : JSON.parse(g.capabilities),
               })),
           });
           return;

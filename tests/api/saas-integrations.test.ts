@@ -561,7 +561,7 @@ test("reduced visibility hides original receipts, retries and SSE frames and kee
       ...initial,
       externalId: "LAB200-2026-10-04-LAX-JFK",
       station: "LAX",
-      data: { ...initial.data, gate: "L10" },
+      data: { ...initial.data, gate: "L10", departureStation: "LAX", arrivalStation: "JFK", flightNumber: "200", operatingFlightNumber: "200", displayFlight: "LAB 200" },
     };
     await x.control({ record: other });
     const a = (
@@ -846,7 +846,7 @@ test("a broad actor cannot dispatch outside the active connection's scope", asyn
         ...original,
         externalId: "LAB200-LAX-20261004",
         station: "LAX",
-        data: { ...original.data, gate: "L20" },
+        data: { ...original.data, gate: "L20", departureStation: "LAX", arrivalStation: "JFK", flightNumber: "200", operatingFlightNumber: "200", displayFlight: "LAB 200" },
       },
     });
     const narrow = (

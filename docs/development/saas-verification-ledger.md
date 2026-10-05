@@ -1,5 +1,9 @@
 # SaaS foundation verification ledger
 
+This ledger records initial ten-ticket acceptance at `639b044`. Its counts are
+historical. The [90-story audit](saas-story-audit.md) supersedes it for current
+story coverage and repair acceptance. Original results remain for traceability.
+
 Updated 2026-10-04. Scope: the tenant foundation and controlled-provider stages
 of the [SaaS specification](../specifications/airline-operations-saas.md).
 All thirty criteria in the ten executable tickets passed parent acceptance.
