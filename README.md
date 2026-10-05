@@ -164,8 +164,10 @@ the optional independent provider. The
 the earlier 124-test and seventeen-browser-story checkpoint, process and container
 recovery, and the independent review corrections. The
 [90-story audit](docs/development/saas-story-audit.md) records the subsequent
-coverage review, discovered gaps, and repair acceptance. Real integrations retain explicit contract,
-authorization, and data-use gates. The local execution board is
+coverage review and completed repairs: 88 stories verified locally, with two
+externally gated. The final checks pass 184 automated tests and 20 browser
+journeys. Real integrations retain explicit contract, authorization, and data-use
+gates. The local execution board is
 `.scratch/airline-operations-saas/board.md`.
 
 Choose a concrete agent experiment against the same authorized command API.
