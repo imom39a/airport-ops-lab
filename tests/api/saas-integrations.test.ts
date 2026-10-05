@@ -1171,14 +1171,21 @@ test("a current scoped administrator can discover and reconcile an expired actor
     await x.control({
       resolveOperationId: inspection.operations[0].operationId,
     });
-    assert.equal(
-      (
-        await administrator.request(
-          `${x.root}/operations/${envelope.operationId}`,
-        )
-      ).body.status,
-      "confirmed",
-    );
+    let reconciled: Awaited<ReturnType<typeof administrator.request>> | undefined;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      reconciled = await administrator.request(
+        `${x.root}/operations/${envelope.operationId}`,
+      );
+      assert.ok([200, 202].includes(reconciled.status), JSON.stringify(reconciled.body));
+      assert.equal(reconciled.body.operationId, envelope.operationId);
+      if (reconciled.body.status === "confirmed") break;
+      assert.ok(
+        ["unknown", "externallyaccepted"].includes(reconciled.body.status),
+        JSON.stringify(reconciled.body),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(reconciled?.body.status, "confirmed");
     assert.equal(
       (await administrator.request(`${x.root}/commands`, envelope)).body.error
         .code,
