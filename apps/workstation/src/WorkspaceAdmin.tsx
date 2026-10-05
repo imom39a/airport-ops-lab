@@ -3,6 +3,7 @@ import { Plane, ArrowLeft } from "lucide-react";
 import type { Desk } from "./presentation";
 import type { Platform, Workspace, SourceCatalog } from "./platform-api";
 import { Sources } from "./WorkspaceSources";
+import { TaskTabs, TaskPanel } from "./TaskTabs";
 
 const split = (value: string) =>
   value
@@ -21,6 +22,12 @@ export function WorkspaceAdmin({
   onStarted: () => void;
 }) {
   const { context, workspace } = platform;
+  const [view, setView] = useState("Overview");
+  const [feedbackScope, setFeedbackScope] = useState("context");
+  const [inviteRole, setInviteRole] = useState("observer");
+  const [inviteAirlines, setInviteAirlines] = useState<string | null>(null);
+  const [inviteStations, setInviteStations] = useState<string | null>(null);
+  const [inviteCapabilities, setInviteCapabilities] = useState<string[] | null>(null);
   const [selectedTenantId, setTenantId] = useState<string | null>(null);
   const tenantId = selectedTenantId ?? workspace?.tenantId ?? context?.tenants[0]?.id ?? "";
   const [tenantName, setTenantName] = useState("");
@@ -39,6 +46,10 @@ export function WorkspaceAdmin({
     setGrantStations(null);
     setInvitation("");
     setGrantCapabilities(null);
+    setInviteRole("observer");
+    setInviteAirlines(null);
+    setInviteStations(null);
+    setInviteCapabilities(null);
   }, [workspace?.id]);
   const [grantRole, setGrantRole] = useState("facilitator");
   const chooseGrantRole = (role: string) => {
@@ -68,7 +79,11 @@ export function WorkspaceAdmin({
     }).catch(() => {});
     return () => { current = false; };
   }, [workspace?.id, workspace?.mode, desk.request]);
-  const action = async (work: () => Promise<void>) => {
+  const views = ["Overview", ...(workspace && workspace.mode !== "demo" ? ["Sources", "Requests"] : []), "Access", ...(workspaceAdmin && workspace.mode !== "demo" ? ["Audit"] : []), ...(context?.operator || admin ? ["Setup"] : [])];
+  const activeView = views.includes(view) ? view : "Overview";
+  const feedback = (scope: string) => feedbackScope === scope && (error || message) ? <div className={`task-feedback ${error ? "warning" : "success"}`} role={error ? "alert" : "status"}>{error || message}</div> : null;
+  const action = async (work: () => Promise<void>, scope = "context") => {
+    setFeedbackScope(scope);
     setBusy(true);
     setError("");
     setMessage("");
@@ -98,11 +113,9 @@ export function WorkspaceAdmin({
       <main className="platform-main">
         <div className="page-heading">
           <div>
-            <div className="eyebrow">TENANT AND OPERATIONAL CONTEXT</div>
             <h1>Workspaces and sources</h1>
             <p>
-              Select an authorized environment. Source observations and
-              synthetic passenger operations keep separate authority.
+              Choose a workspace, then open the task you need.
             </p>
           </div>
           <button
@@ -117,16 +130,8 @@ export function WorkspaceAdmin({
             Refresh context
           </button>
         </div>
-        {(error || platform.error) && (
-          <div className="notice" role="alert">
-            {error || platform.error}
-          </div>
-        )}
-        {message && (
-          <div className="notice" role="status">
-            {message}
-          </div>
-        )}
+        {platform.error && <div className="notice" role="alert">{platform.error}</div>}
+        {feedback("context")}
         <section className="sheet platform-section">
           <div className="sheet-heading">
             <h2>Authorized context</h2>
@@ -134,10 +139,11 @@ export function WorkspaceAdmin({
               Actor <code>{desk.session?.actorId ?? "Loading"}</code>
             </span>
           </div>
-          <div className="platform-form">
+          <div className="platform-form workspace-context">
             <label>
               Tenant
               <select
+                disabled={busy}
                 value={tenantId}
                 onChange={(e) => {
                   const id = e.target.value;
@@ -158,6 +164,7 @@ export function WorkspaceAdmin({
             <label>
               Workspace
               <select
+                disabled={busy}
                 value={platform.workspaceId}
                 onChange={(e) => platform.select(e.target.value)}
               >
@@ -193,9 +200,11 @@ export function WorkspaceAdmin({
             )}
           </div>
         </section>
+        <TaskTabs id="workspace-tasks" label="Workspace tasks" items={views} value={activeView} onChange={setView} />
+        <TaskPanel id="workspace-tasks" items={views} value={activeView} className="workspace-task-panel">
         <div className="platform-grid">
           {context?.operator && (
-            <section className="sheet platform-section">
+            <section className="sheet platform-section" hidden={activeView !== "Setup"}>
               <div className="sheet-heading">
                 <h2>Provision tenant</h2>
                 <span>Platform operator</span>
@@ -216,7 +225,7 @@ export function WorkspaceAdmin({
                     setMessage(
                       "Tenant created. Assign workspace permissions explicitly.",
                     );
-                  });
+                  }, "tenant");
                 }}
               >
                 <label>
@@ -230,11 +239,12 @@ export function WorkspaceAdmin({
                 <button className="primary" disabled={busy}>
                   Create tenant
                 </button>
+                {feedback("tenant")}
               </form>
             </section>
           )}
           {admin && (
-            <section className="sheet platform-section">
+            <section className="sheet platform-section" hidden={activeView !== "Setup"}>
               <div className="sheet-heading">
                 <h2>Create operational workspace</h2>
                 <span>Tenant administrator</span>
@@ -259,7 +269,7 @@ export function WorkspaceAdmin({
                     setMessage(
                       "Workspace created. Transaction grants remain explicit.",
                     );
-                  });
+                  }, "workspace");
                 }}
               >
                 <label>
@@ -302,11 +312,12 @@ export function WorkspaceAdmin({
                 <button className="primary" disabled={busy}>
                   Create workspace
                 </button>
+                {feedback("workspace")}
               </form>
             </section>
           )}
           {(admin || workspaceAdmin) && (
-            <section className="sheet platform-section">
+            <section className="sheet platform-section" hidden={activeView !== "Access"}>
               <div className="sheet-heading">
                 <h2>Membership and grants</h2>
                 <span>Administration does not confer passenger authority</span>
@@ -340,11 +351,12 @@ export function WorkspaceAdmin({
                       );
                       await platform.refresh();
                       setMessage("Tenant membership saved.");
-                    })
+                    }, "membership")
                   }
                 >
                   Save tenant membership
                 </button>
+                {feedback("membership")}
                 <label>
                   Workspace grant role
                   <select
@@ -404,16 +416,17 @@ export function WorkspaceAdmin({
                       );
                       await platform.refresh();
                       setMessage("Workspace grant saved.");
-                    })
+                    }, "grant")
                   }
                 >
                   Save workspace grant
                 </button>
+                {feedback("grant")}
               </div>
             </section>
           )}
           {workspaceAdmin && (
-            <section className="sheet platform-section">
+            <section className="sheet platform-section" hidden={activeView !== "Access"}>
               <div className="sheet-heading">
                 <h2>Workspace invitation</h2>
                 <span>Bound to this tenant and workspace</span>
@@ -422,8 +435,8 @@ export function WorkspaceAdmin({
                 <label>
                   Invitation workspace role
                   <select
-                    value={grantRole}
-                    onChange={(e) => chooseGrantRole(e.target.value)}
+                    value={inviteRole}
+                    onChange={(e) => { setInviteRole(e.target.value); if (e.target.value === "observer") setInviteCapabilities(current => current?.filter(capability => capability.endsWith(".read") || capability === "operation.lookup") ?? null); }}
                   >
                     {[
                       "observer",
@@ -437,6 +450,11 @@ export function WorkspaceAdmin({
                     ))}
                   </select>
                 </label>
+                <label>Invitation airlines<input value={inviteAirlines ?? workspace?.airlines.join(",") ?? ""} onChange={event => setInviteAirlines(event.target.value)} /></label>
+                <label>Invitation stations<input value={inviteStations ?? workspace?.stations.join(",") ?? ""} onChange={event => setInviteStations(event.target.value)} /></label>
+                <label>Invitation capability policy<select value={inviteCapabilities === null ? "role" : "selected"} onChange={event => setInviteCapabilities(event.target.value === "role" ? null : [])}><option value="role">Role permissions</option><option value="selected">Selected capabilities</option></select></label>
+                {inviteCapabilities !== null && <fieldset><legend>Invitation capabilities</legend><div className="source-capability-choice">{availableCapabilities.filter(capability => inviteRole !== "observer" || capability.endsWith(".read") || capability === "operation.lookup").map(capability => <label key={capability}><input type="checkbox" checked={inviteCapabilities.includes(capability)} onChange={event => setInviteCapabilities(current => event.target.checked ? [...(current ?? []), capability] : (current ?? []).filter(value => value !== capability))} />{capability}</label>)}</div><small>No checked capabilities grants no source reads or actions.</small></fieldset>}
+                <p className="subtle">Invitation: {inviteRole.replaceAll("-", " ")} · {inviteAirlines ?? workspace?.airlines.join(",")} · {inviteStations ?? workspace?.stations.join(",")} · {inviteCapabilities === null ? "Role permissions" : `${inviteCapabilities.length} selected capabilities`}</p>
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -444,19 +462,19 @@ export function WorkspaceAdmin({
                       const result = await desk.request<{ token: string }>(
                         `/platform/workspaces/${workspace!.id}/invitations`,
                         {
-                          role: grantRole,
+                          role: inviteRole,
                           airlines: split(
-                            grantAirlines ?? workspace!.airlines.join(","),
+                            inviteAirlines ?? workspace!.airlines.join(","),
                           ),
                           stations: split(
-                            grantStations ?? workspace!.stations.join(","),
+                            inviteStations ?? workspace!.stations.join(","),
                           ),
-                          ...(grantCapabilities === null ? {} : { capabilities: grantCapabilities }),
+                          ...(inviteCapabilities === null ? {} : { capabilities: inviteCapabilities }),
                         },
                       );
                       setInvitation(result.token);
                       setMessage("Single-use workspace invitation created.");
-                    })
+                    }, "invite")
                   }
                 >
                   Create workspace invitation
@@ -467,10 +485,11 @@ export function WorkspaceAdmin({
                     <input readOnly value={invitation} />
                   </label>
                 )}
+                {feedback("invite")}
               </div>
             </section>
           )}
-          <section className="sheet platform-section">
+          <section className="sheet platform-section" hidden={activeView !== "Access"}>
             <div className="sheet-heading">
               <h2>Join authorized workspace</h2>
             </div>
@@ -488,7 +507,7 @@ export function WorkspaceAdmin({
                   platform.select(result.workspaceId);
                   setToken("");
                   setMessage("Workspace invitation redeemed.");
-                });
+                }, "join");
               }}
             >
               <label>
@@ -501,6 +520,7 @@ export function WorkspaceAdmin({
                 />
               </label>
               <button disabled={busy || !desk.session}>Join workspace</button>
+              {feedback("join")}
             </form>
           </section>
         </div>
@@ -509,11 +529,15 @@ export function WorkspaceAdmin({
             key={`${workspace.id}:${workspace.role}:${workspace.airlines.join(",")}:${workspace.stations.join(",")}:${workspace.capabilities?.join(",") ?? "role"}`}
             desk={desk}
             workspace={workspace}
+            view={activeView}
+            onViewChange={setView}
             admin={!!workspaceAdmin}
             refreshContext={platform.refresh}
             onStarted={onStarted}
           />
         )}
+        {!workspace && activeView !== "Access" && activeView !== "Setup" && <div className="sheet empty">Select a workspace above, or use Setup to create one.</div>}
+        </TaskPanel>
       </main>
     </div>
   );

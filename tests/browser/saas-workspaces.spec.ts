@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { password, start } from "./helpers";
+import { password, start, workspaceTask } from "./helpers";
 
 test("staff manages an authorized workspace while the private departure remains available", async ({
   page,
@@ -15,19 +15,24 @@ test("staff manages an authorized workspace while the private departure remains 
   await page
     .getByRole("button", { name: "Return to demo entry", exact: true })
     .click();
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page.getByRole("button", { name: "Sign in to staff lab" }).click();
   await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New tenant name").fill("Browser airline");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create tenant", exact: true })
     .click();
   await expect(
     page.getByRole("combobox", { name: "Tenant", exact: true }),
   ).not.toHaveValue("demo-tenant");
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New workspace name").fill("JFK training");
+  await workspaceTask(page, "Setup");
   await page.getByLabel("Operating mode").selectOption("training");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
@@ -65,66 +70,83 @@ test("connected source retains an uncertain original request and fences cutover 
   browser,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page.getByRole("button", { name: "Sign in to staff lab" }).click();
   await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New tenant name").fill("Connected browser airline");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create tenant", exact: true })
     .click();
   await expect(
     page.getByRole("combobox", { name: "Tenant", exact: true }),
   ).not.toHaveValue("demo-tenant");
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New workspace name").fill("JFK connected");
+  await workspaceTask(page, "Setup");
   await page.getByLabel("Operating mode").selectOption("connected");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await expect(
     page.getByRole("heading", { name: "Source administration", exact: true }),
   ).toBeVisible();
+  await workspaceTask(page, "Access");
   await page
     .getByRole("button", { name: "Save workspace grant", exact: true })
     .click();
   await expect(
     page.getByText("Workspace grant saved.", { exact: true }),
   ).toBeVisible();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Create source connection", exact: true })
     .click();
   const original = page.locator(".connection-card").first();
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Test source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Preview source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await expect(
     page.getByRole("heading", {
       name: "Source preview · Complete",
       exact: true,
     }),
   ).toBeVisible();
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Activate source", exact: true })
     .click();
+  await workspaceTask(page, "Overview");
   await expect(
     page.getByText("Source view ready", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("Source observed", { exact: true }).first(),
+    page.getByRole("table", { name: "Authorized source observations", exact: true }).locator(".source-record-summary").first(),
   ).toBeVisible();
+  await workspaceTask(page, "Requests");
   await expect(
     page.getByRole("button", {
       name: "Passenger check-in unavailable",
       exact: true,
     }),
   ).toBeDisabled();
+  await workspaceTask(page, "Access");
   await page.getByLabel("Invitation workspace role").selectOption("observer");
+  await workspaceTask(page, "Access");
   await page
     .getByRole("button", { name: "Create workspace invitation", exact: true })
     .click();
@@ -137,10 +159,13 @@ test("connected source retains an uncertain original request and fences cutover 
   await observer
     .getByRole("button", { name: "Workspaces", exact: true })
     .click();
+  await workspaceTask(observer, "Access");
   await observer.getByLabel("Join workspace token").fill(invitation);
+  await workspaceTask(observer, "Access");
   await observer
     .getByRole("button", { name: "Join workspace", exact: true })
     .click();
+  await workspaceTask(observer, "Overview");
   await expect(
     observer.getByText("Source view ready", { exact: true }),
   ).toBeVisible();
@@ -150,24 +175,30 @@ test("connected source retains an uncertain original request and fences cutover 
       exact: true,
     }),
   ).toHaveCount(0);
+  await workspaceTask(observer, "Requests");
   await expect(
     observer.getByRole("button", { name: "Request gate change", exact: true }),
   ).toBeDisabled();
   await observerContext.close();
 
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Pause ingestion", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await expect(
     original.getByRole("button", { name: "Resume ingestion", exact: true }),
   ).toBeVisible();
+  await workspaceTask(page, "Sources");
   await original
     .getByRole("button", { name: "Resume ingestion", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Create source connection", exact: true })
     .click();
   const replacement = page.locator(".connection-card").nth(1);
+  await workspaceTask(page, "Sources");
   await replacement
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
@@ -184,17 +215,21 @@ test("connected source retains an uncertain original request and fences cutover 
       })
     ).ok(),
   ).toBeTruthy();
+  await workspaceTask(page, "Requests");
   await page.getByLabel("New source gate").fill("B14");
+  await workspaceTask(page, "Requests");
   await page
     .getByRole("button", { name: "Request gate change", exact: true })
     .click();
   // The section's accessible label allows inspecting the same durable request across reload.
+  await workspaceTask(page, "Requests");
   await expect(
     page.getByRole("heading", { name: "Result unknown", exact: true }),
   ).toBeVisible();
   const operation = await page
     .locator('[aria-label="Original external request"] code')
     .textContent();
+  await workspaceTask(page, "Sources");
   await replacement
     .getByRole("button", { name: "Activate source", exact: true })
     .click();
@@ -203,15 +238,18 @@ test("connected source retains an uncertain original request and fences cutover 
   );
   await page.reload();
   await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(page, "Requests");
   await expect(
     page.locator('[aria-label="Original external request"] code'),
   ).toHaveText(operation!);
+  await workspaceTask(page, "Requests");
   await page
     .getByRole("button", {
       name: "Resolve original external request",
       exact: true,
     })
     .click();
+  await workspaceTask(page, "Requests");
   await expect(
     page.getByRole("heading", { name: "Confirmed", exact: true }),
   ).toBeVisible();
@@ -224,19 +262,23 @@ test("connected source retains an uncertain original request and fences cutover 
     1,
   );
   expect(inspectionAfter.effects.at(-1).gate).toBe("B14");
+  await workspaceTask(page, "Requests");
   await page
     .getByRole("button", { name: "Acknowledge request result", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .locator(".connection-card")
     .nth(1)
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .locator(".connection-card")
     .nth(1)
     .getByRole("button", { name: "Activate source", exact: true })
     .click();
+  await workspaceTask(page, "Overview");
   await expect(page.getByText("Generation 2", { exact: true })).toBeVisible();
   expect(
     (
@@ -268,39 +310,48 @@ test("training pins an imported flight and applies live changes only on an expli
     (record: { kind: string }) => record.kind === "flightLeg",
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page.getByRole("button", { name: "Sign in to staff lab" }).click();
   await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New tenant name").fill("Training browser airline");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create tenant", exact: true })
     .click();
   await expect(
     page.getByRole("combobox", { name: "Tenant", exact: true }),
   ).not.toHaveValue("demo-tenant");
+  await workspaceTask(page, "Setup");
   await page.getByLabel("New workspace name").fill("Pinned flight training");
+  await workspaceTask(page, "Setup");
   await page
     .getByRole("button", { name: "Create workspace", exact: true })
     .click();
   await expect(page.locator(".context-detail strong")).toHaveText(
     "Pinned flight training",
   );
+  await workspaceTask(page, "Access");
   await page
     .getByRole("button", { name: "Save workspace grant", exact: true })
     .click();
   await expect(
     page.getByText("Workspace grant saved.", { exact: true }),
   ).toBeVisible();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Create source connection", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Activate source", exact: true })
     .click();
+  await workspaceTask(page, "Overview");
   await page
     .getByRole("button", {
       name: "Import snapshot and start training",
@@ -335,6 +386,7 @@ test("training pins an imported flight and applies live changes only on an expli
     ).ok(),
   ).toBeTruthy();
   await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(page, "Sources");
   await page
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
@@ -373,7 +425,7 @@ test("workspace source panels support keyboard actions and narrow layouts", asyn
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page
     .getByRole("button", { name: "Sign in to staff lab", exact: true })
@@ -440,6 +492,7 @@ test("workspace source panels support keyboard actions and narrow layouts", asyn
   await expect(page.locator(".context-detail strong")).toHaveText(
     "JFK source desk",
   );
+  await workspaceTask(page, "Sources");
   const testSource = page.getByRole("button", {
     name: "Test source",
     exact: true,
@@ -452,6 +505,7 @@ test("workspace source panels support keyboard actions and narrow layouts", asyn
     }),
   ).toBeVisible();
   await expect(testSource).toBeFocused();
+  await workspaceTask(page, "Overview");
   const refresh = page.getByRole("button", {
     name: "Refresh observations",
     exact: true,
@@ -485,7 +539,7 @@ test("an open source desk replaces its authorized view after another administrat
   browser,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page
     .getByRole("button", { name: "Sign in to staff lab", exact: true })
@@ -542,13 +596,17 @@ test("an open source desk replaces its authorized view after another administrat
   const actor = await actorContext.newPage();
   await actor.goto("/");
   await actor.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(actor, "Access");
   await actor.getByLabel("Join workspace token").fill(setup.token);
+  await workspaceTask(actor, "Access");
   await actor
     .getByRole("button", { name: "Join workspace", exact: true })
     .click();
+  await workspaceTask(actor, "Overview");
   await expect(
     actor.getByText("Source view ready", { exact: true }),
   ).toBeVisible();
+  await workspaceTask(actor, "Overview");
   await expect(actor.locator(".source-records tbody tr")).toHaveCount(1);
   expect(
     (
@@ -558,7 +616,9 @@ test("an open source desk replaces its authorized view after another administrat
       })
     ).ok(),
   ).toBeTruthy();
+  await workspaceTask(actor, "Requests");
   await actor.getByLabel("New source gate").fill("D20");
+  await workspaceTask(actor, "Requests");
   await actor
     .getByRole("button", { name: "Request gate change", exact: true })
     .click();
@@ -705,7 +765,9 @@ test("an open source desk replaces its authorized view after another administrat
     )
   ).json();
   expect(updated.cursor.sequence).toBeLessThan(previous.cursor.sequence);
+  await workspaceTask(actor, "Overview");
   await expect(actor.locator(".source-records tbody")).toContainText(nextGate);
+  await workspaceTask(actor, "Requests");
   await expect(
     actor.locator('[aria-label="Original external request"] code'),
   ).toHaveText(operationId!);
@@ -742,10 +804,13 @@ test("an open source desk replaces its authorized view after another administrat
   expect(replacement.records).toEqual([]);
   await expect(actor.locator(".context-detail")).toContainText("observer");
   await expect(actor.locator(".context-detail")).toContainText("ZZ");
+  await workspaceTask(actor, "Overview");
   await expect(actor.locator(".source-records tbody tr")).toHaveCount(0);
+  await workspaceTask(actor, "Requests");
   await expect(
     actor.locator('[aria-label="Original external request"]'),
   ).toHaveCount(0);
+  await workspaceTask(actor, "Requests");
   await expect(
     actor.getByRole("button", { name: "Request gate change", exact: true }),
   ).toBeDisabled();
@@ -774,7 +839,7 @@ test("a source administrator recovers another closed workstation original result
   browser,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Staff lab", exact: true }).click();
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
   await page.getByLabel("Staff password").fill(password);
   await page
     .getByRole("button", { name: "Sign in to staff lab", exact: true })
@@ -837,10 +902,13 @@ test("a source administrator recovers another closed workstation original result
   const actor = await actorContext.newPage();
   await actor.goto("/");
   await actor.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await workspaceTask(actor, "Access");
   await actor.getByLabel("Join workspace token").fill(setup.token);
+  await workspaceTask(actor, "Access");
   await actor
     .getByRole("button", { name: "Join workspace", exact: true })
     .click();
+  await workspaceTask(actor, "Requests");
   await expect(
     actor.getByRole("button", { name: "Request gate change", exact: true }),
   ).toBeEnabled();
@@ -857,10 +925,13 @@ test("a source administrator recovers another closed workstation original result
       })
     ).ok(),
   ).toBeTruthy();
+  await workspaceTask(actor, "Requests");
   await actor.getByLabel("New source gate").fill("E21");
+  await workspaceTask(actor, "Requests");
   await actor
     .getByRole("button", { name: "Request gate change", exact: true })
     .click();
+  await workspaceTask(actor, "Requests");
   await expect(
     actor.getByRole("heading", { name: "Result unknown", exact: true }),
   ).toBeVisible();
@@ -868,6 +939,7 @@ test("a source administrator recovers another closed workstation original result
     .locator('[aria-label="Original external request"] code')
     .textContent();
   await actorContext.close();
+  await workspaceTask(page, "Sources");
   await page
     .locator(".connection-card")
     .nth(1)
@@ -876,6 +948,7 @@ test("a source administrator recovers another closed workstation original result
   await expect(page.getByRole("alert")).toContainText(
     "Reconcile original requests",
   );
+  await workspaceTask(page, "Requests");
   await expect(
     page.getByRole("heading", {
       name: "Original requests needing reconciliation",
@@ -885,22 +958,26 @@ test("a source administrator recovers another closed workstation original result
   await expect(
     page.locator('[aria-label="Workspace original request reconciliation"]'),
   ).toContainText(operationId!);
+  await workspaceTask(page, "Requests");
   await page
     .getByRole("button", { name: "Recover original result", exact: true })
     .click();
   await expect(
     page.getByText("Original result recovered: confirmed.", { exact: true }),
   ).toBeVisible();
+  await workspaceTask(page, "Sources");
   await page
     .locator(".connection-card")
     .nth(1)
     .getByRole("button", { name: "Synchronize source", exact: true })
     .click();
+  await workspaceTask(page, "Sources");
   await page
     .locator(".connection-card")
     .nth(1)
     .getByRole("button", { name: "Activate source", exact: true })
     .click();
+  await workspaceTask(page, "Overview");
   await expect(page.getByText("Generation 2", { exact: true })).toBeVisible();
   const after = await (
     await page.request.get(`${providerOrigin}/inspection`, {

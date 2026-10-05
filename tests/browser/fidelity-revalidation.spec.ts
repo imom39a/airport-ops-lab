@@ -102,7 +102,7 @@ test('lost party and boarding replies retain every outcome, observer readiness a
     await expect(observer.page.getByText('Observed Gate reader · read only', { exact: true })).toBeVisible();
     await expect(observer.page.getByRole('combobox', { name: 'Operating Gate desk', exact: true })).toHaveValue(gateOperator.workstationId);
     for (const label of ['Gate prepared', 'Aircraft DEMO-102 acknowledged', 'Reader at B12 acknowledged']) {
-      const box = observer.page.getByRole('checkbox', { name: label, exact: true });
+      const box = observer.page.getByRole('checkbox', { name: label, exact: true, includeHidden: true });
       await expect(box).toBeChecked(); await expect(box).toBeDisabled();
     }
     expect((await (await observer.page.request.get('/api/v1/session')).json()).workstations).toHaveLength(0);

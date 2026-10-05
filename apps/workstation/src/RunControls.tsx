@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type {
-  PassengerLeg,
   Flight,
-  OperationalState,
-  Passenger,
-  Reservation,
   AddFlightInput,
   FlightPreview,
 } from "@airline/contracts";
-import { time, relative, badge, type Desk } from "./presentation";
+import { time, relative, type Desk } from "./presentation";
 import type { InvitationReply } from "./api";
 import { X } from "lucide-react";
+import { ActionFeedback } from "./TaskTabs";
 
 export function Controls({
   desk,
@@ -95,6 +92,10 @@ export function Controls({
           </button>
         </div>
         <div className="drawer-body">
+          <div className="controls-feedback">
+            <ActionFeedback desk={desk} commands={["resume", "pause", "setSpeed", "step", "advance", "reset", "changeGateAndDelay", "failNextOutput", "delayLiveDelivery", "loseNextReply", "expireHistory", "addFlight", ...(desk.uncertain ? [desk.uncertain.envelope.command] : [])]} />
+            {desk.error && <div className="task-feedback warning" role="alert">{desk.error}</div>}
+          </div>
           <button onClick={changeAccess}>
             Staff sign-in or join another run
           </button>
@@ -421,18 +422,6 @@ export function Controls({
                 Export experiment
               </button>
             </>
-          )}
-          {desk.receipt && (
-            <div className="control-receipt" role="status">
-              {badge(
-                desk.busy
-                  ? "Recording"
-                  : desk.receipt.outcome.status === "committed"
-                    ? "Completed"
-                    : "Review required",
-              )}
-              <p>{desk.receipt.outcome.message}</p>
-            </div>
           )}
         </div>
       </section>

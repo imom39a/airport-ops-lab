@@ -35,16 +35,16 @@ if (args.length) {
   const { code } = await run(args);
   if (!interrupted) process.exitCode = code;
 } else {
-  const saasFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts'];
+  const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts'];
   const baseline = (await readdir('tests/browser'))
-    .filter(file => file.endsWith('.spec.ts') && !saasFiles.includes(file))
+    .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
     .sort()
     .map(file => `tests/browser/${file}`);
   const discoveryEnv = { ...process.env };
   for (const key of ['PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_DIR']) {
     delete discoveryEnv[key];
   }
-  const discovery = await run([...saasFiles.map(file => `tests/browser/${file}`), '--list', '--reporter=json'], {
+  const discovery = await run([...isolatedFiles.map(file => `tests/browser/${file}`), '--list', '--reporter=json'], {
     env: discoveryEnv,
     capture: true,
   });
@@ -60,15 +60,17 @@ if (args.length) {
       ]);
     }
     const stories = collectSpecs(report.suites);
-    if (!stories.length) throw new Error('Playwright discovered no SaaS browser stories.');
+    if (!stories.length) throw new Error('Playwright discovered no isolated browser stories.');
+    const counts = { saas: 0, ux: 0 };
     const cohorts = [
       ['baseline', baseline],
-      ...stories.map((spec, index) => [
-        `saas-${String(index + 1).padStart(2, '0')}`,
-        [`${join(report.config.rootDir, spec.file)}:${spec.line}`],
-      ]),
+      ...stories.map(spec => {
+        const kind = spec.file.includes('ux-updates') ? 'ux' : 'saas';
+        return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
+      }),
     ];
 
+    // Isolate the added staff stories so shared sign-in limits do not cross scenarios.
     // Each invocation owns a fresh webServer, SQLite store, and provider process.
     for (const [name, files] of cohorts) {
       if (interrupted) break;

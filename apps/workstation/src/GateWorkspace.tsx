@@ -9,8 +9,9 @@ import type {
   Readiness,
 } from "@airline/contracts";
 import { boardingFeedback } from "./operation-feedback";
-import { fullName, status, time, badge, type Desk } from "./presentation";
+import { fullName, status, time, relative, badge, type Desk } from "./presentation";
 import { ScanLine, ShieldCheck } from "lucide-react";
+import { ActionFeedback } from "./TaskTabs";
 
 type ScanResult = Outcome & {
   operationId: string;
@@ -104,6 +105,15 @@ export function Gate({
   );
   const bound =
     reader?.flightLegId === flight.id && reader?.gate === flight.gate;
+  const readyCount = [readiness?.gatePrepared, readiness?.aircraftAcknowledged, readiness?.readerAcknowledged].filter(Boolean).length;
+  const ready = bound && readyCount === 3 && flight.readiness.crewReady;
+  const now = new Date(desk.snapshot!.clock.simulationTime).getTime();
+  const boardingProblem = flight.mode === "closed" ? "This flight is closed."
+    : !bound ? `Bind this desk's reader to ${flight.gate}.`
+    : now < new Date(relative(flight, 30)).getTime() ? `Boarding opens at ${time(relative(flight, 30), s.stations.find(st => st.code === flight.departureStation)?.timeZone)}. Advance simulation time from Run controls.`
+    : now >= new Date(relative(flight, 5)).getTime() ? "The boarding window has closed. Review departure closeout."
+    : !ready ? "Complete the current gate, aircraft, and reader acknowledgements before starting boarding."
+    : "";
   const unconfirmedScan =
     desk.uncertain?.envelope.command === "boardPassenger" &&
     desk.uncertain.envelope.payload.flightLegId === flight.id;
@@ -132,7 +142,7 @@ export function Gate({
         <h2>Scan virtual boarding document</h2>
         {badge("Virtual reader")}
       </div>
-      <div className="inspector-body">
+      <div className="inspector-body" data-ready={ready}>
         {observer && (
           <label>
             Operating Gate desk
@@ -189,25 +199,86 @@ export function Gate({
             </button>
           </div>
         )}
-        {active && (
-          <div className="gate-selected">
-            <span className="eyebrow">ACTIVE TRAVELLER</span>
-            <strong>
-              {fullName(s.passengers.find((p) => p.id === active.passengerId))}
-            </strong>
-            <span>
-              Seat {active.seat ?? "not assigned"} · {status(active)}
-            </span>
-            <small>
-              Bag loading observed ·{" "}
-              {
-                s.bags.filter((b) => b.passengerLegId === active.id && b.loaded)
-                  .length
-              }{" "}
-              of {s.bags.filter((b) => b.passengerLegId === active.id).length}
-            </small>
-          </div>
-        )}
+        <div className="gate-readiness">
+        <div className="gate-actions">
+          <strong>Gate · {flight.mode}</strong>
+        </div>
+        <details open={!ready}>
+        <summary>Gate readiness · {readyCount} of 3 acknowledged</summary>
+        <p className="subtle">
+          Acknowledge this flight, gate, aircraft, and reader context.
+        </p>
+        {[
+          ["gatePrepared", "Gate prepared"],
+          [
+            "aircraftAcknowledged",
+            `Aircraft ${flight.aircraftId} acknowledged`,
+          ],
+          ["readerAcknowledged", `Reader at ${flight.gate} acknowledged`],
+        ].map(([task, title]) => (
+          <label className="readiness-task" key={task}>
+            <input
+              type="checkbox"
+              checked={!!readiness?.[task as ReadinessTask]}
+              disabled={
+                disabled || !bound || !!readiness?.[task as ReadinessTask]
+              }
+              onChange={() =>
+                desk.command(
+                  "acknowledgeReadiness",
+                  { flightLegId: flight.id, readerId: reader!.id, task },
+                  {
+                    flightRevision: flight.revision,
+                    readerBindingRevision: reader!.bindingRevision ?? 1,
+                  },
+                )
+              }
+            />
+            <span>{title}</span>
+          </label>
+        ))}
+        <div className="device-line">
+          <span>
+            <ShieldCheck size={14} /> Fixture crew ready
+          </span>
+          {badge(flight.readiness.crewReady ? "Ready" : "Review required")}
+        </div>
+        </details>
+        <div className="gate-actions">
+          <button
+            className="primary"
+            disabled={
+              disabled ||
+              !!boardingProblem ||
+              flight.mode === "boarding" ||
+              flight.mode === "closed"
+            }
+            onClick={() =>
+              desk.command(
+                "startBoarding",
+                { flightLegId: flight.id, readerId: reader!.id },
+                { flightRevision: flight.revision },
+              )
+            }
+          >
+            Start boarding
+          </button>
+          <button
+            disabled={disabled || flight.mode !== "boarding"}
+            onClick={() =>
+              desk.command(
+                "pauseBoarding",
+                { flightLegId: flight.id },
+                { flightRevision: flight.revision },
+              )
+            }
+          >
+            Stop boarding
+          </button>
+        </div>
+        {boardingProblem && <p className="prerequisite" role="status">{boardingProblem}</p>}
+        <ActionFeedback desk={desk} commands={["acknowledgeReadiness", "bindReader", "startBoarding", "pauseBoarding"]} targetId={flight.id} showReceipt={desk.receipt?.outcome.status === "rejected"} />
+        </div>
         <form
           className="scanner"
           onSubmit={(e) => {
@@ -283,6 +354,7 @@ export function Gate({
               Resolve the original request to recover this scan outcome. Keep
               the original operation; do not submit another scan.
             </p>
+            <button disabled={desk.busy} onClick={desk.resolve}>Resolve original request</button>
           </div>
         )}
         {!unconfirmedScan && (last || scanning) && (
@@ -324,8 +396,27 @@ export function Gate({
             )}
           </div>
         )}
-        <section className="recent-scans">
-          <div className="eyebrow">RECENT SCAN ATTEMPTS</div>
+        {active && (
+          <div className="gate-selected">
+            <span className="eyebrow">ACTIVE TRAVELLER</span>
+            <strong>
+              {fullName(s.passengers.find((p) => p.id === active.passengerId))}
+            </strong>
+            <span>
+              Seat {active.seat ?? "not assigned"} · {status(active)}
+            </span>
+            <small>
+              Bag loading observed ·{" "}
+              {
+                s.bags.filter((b) => b.passengerLegId === active.id && b.loaded)
+                  .length
+              }{" "}
+              of {s.bags.filter((b) => b.passengerLegId === active.id).length}
+            </small>
+          </div>
+        )}
+        <details className="recent-scans">
+          <summary>Recent scan attempts · {attempts.length}</summary>
           {attempts.length ? (
             attempts.map((a, i) => (
               <div key={a.operationId} data-operation-id={a.operationId}>
@@ -348,79 +439,8 @@ export function Gate({
               boarding.
             </p>
           )}
-        </section>
-        <hr />
-        <h3>Gate readiness</h3>
-        <p className="subtle">
-          Acknowledge this flight, gate, aircraft, and reader context.
-        </p>
-        {[
-          ["gatePrepared", "Gate prepared"],
-          [
-            "aircraftAcknowledged",
-            `Aircraft ${flight.aircraftId} acknowledged`,
-          ],
-          ["readerAcknowledged", `Reader at ${flight.gate} acknowledged`],
-        ].map(([task, title]) => (
-          <label className="readiness-task" key={task}>
-            <input
-              type="checkbox"
-              checked={!!readiness?.[task as ReadinessTask]}
-              disabled={
-                disabled || !bound || !!readiness?.[task as ReadinessTask]
-              }
-              onChange={() =>
-                desk.command(
-                  "acknowledgeReadiness",
-                  { flightLegId: flight.id, readerId: reader!.id, task },
-                  {
-                    flightRevision: flight.revision,
-                    readerBindingRevision: reader!.bindingRevision ?? 1,
-                  },
-                )
-              }
-            />
-            <span>{title}</span>
-          </label>
-        ))}
-        <div className="device-line">
-          <span>
-            <ShieldCheck size={14} /> Fixture crew ready
-          </span>
-          {badge(flight.readiness.crewReady ? "Ready" : "Review required")}
-        </div>
-        <div className="gate-actions">
-          <button
-            className="primary"
-            disabled={
-              disabled ||
-              !bound ||
-              flight.mode === "boarding" ||
-              flight.mode === "closed"
-            }
-            onClick={() =>
-              desk.command(
-                "startBoarding",
-                { flightLegId: flight.id, readerId: reader!.id },
-                { flightRevision: flight.revision },
-              )
-            }
-          >
-            Start boarding
-          </button>
-          <button
-            disabled={disabled || flight.mode === "closed"}
-            onClick={() =>
-              desk.command(
-                "pauseBoarding",
-                { flightLegId: flight.id },
-                { flightRevision: flight.revision },
-              )
-            }
-          >
-            Stop boarding
-          </button>
-        </div>
+        </details>
+
       </div>
     </>
   );
@@ -443,6 +463,12 @@ export function Reconcile({
       (b) => !b.loaded && legs.some((p) => p.id === b.passengerLegId),
     );
   const reader = s.devices.find((d) => d.id === desk.workstation?.readerId);
+  const acknowledgement = s.readiness.find(r => r.workstationId === desk.workstation?.workstationId && r.flightLegId === flight.id);
+  const closeoutProblem = flight.mode === "boarding" ? "Stop boarding before closeout."
+    : new Date(desk.snapshot!.clock.simulationTime) < new Date(relative(flight, 5)) ? `Closeout is available from ${time(relative(flight, 5), s.stations.find(st => st.code === flight.departureStation)?.timeZone)}.`
+    : pending.length || bags.length ? "Review the outstanding travellers and bag loading observations below."
+    : reader?.flightLegId !== flight.id || reader?.gate !== flight.gate || !acknowledgement?.gatePrepared || !acknowledgement.aircraftAcknowledged || !acknowledgement.readerAcknowledged || !flight.readiness.crewReady ? "Confirm the current reader binding and Gate readiness before closeout."
+    : "";
   return (
     <section className="reconciliation">
       <div className="sheet-heading">
@@ -451,6 +477,8 @@ export function Reconcile({
           flight.mode === "closed" ? "Completed" : "Review before closeout",
         )}
       </div>
+      <ActionFeedback desk={desk} commands={["closeoutFlight"]} targetId={flight.id} />
+      {closeoutProblem && <p className="prerequisite">{closeoutProblem}</p>}
       <div className="reconcile-summary">
         <div>
           <strong>{pending.length}</strong> accepted travellers not boarded
@@ -481,7 +509,7 @@ export function Reconcile({
                 key={b.id}
                 onClick={() => {
                   select(b.passengerLegId);
-                  document.getElementById("boarding-scanner")?.focus();
+
                 }}
               >
                 Tag {b.licensePlate} ·{" "}
@@ -499,7 +527,7 @@ export function Reconcile({
       )}
       <div className="party-actions">
         <button
-          disabled={disabled || !reader || flight.mode === "closed"}
+          disabled={disabled || !reader || !!closeoutProblem || flight.mode === "closed"}
           className="primary"
           onClick={() =>
             desk.command(

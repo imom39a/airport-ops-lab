@@ -1,5 +1,8 @@
 # Workstation UI and UX audit
 
+The authorized implementation is recorded in [Workstation usability updates](../development/workstation-ux-updates.md). This audit preserves the original findings and evidence.
+
+
 Date: 2026-10-05. Status: audit and design proposals. No UI changes approved by this document.
 
 The workstation has a useful foundation. It names the dated flight, uses

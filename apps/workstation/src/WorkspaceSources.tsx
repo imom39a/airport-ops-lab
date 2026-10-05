@@ -41,12 +41,16 @@ export function Sources({
   admin,
   refreshContext,
   onStarted,
+  view,
+  onViewChange,
 }: {
   desk: Desk;
   workspace: Workspace;
   admin: boolean;
   refreshContext: () => Promise<PlatformContext>;
   onStarted: () => void;
+  view: string;
+  onViewChange: (view: string) => void;
 }) {
   const path = `/platform/workspaces/${workspace.id}`;
   const [unresolvedRequests, setUnresolvedRequests] = useState<SourceReceipt[]>(
@@ -67,7 +71,8 @@ export function Sources({
   const [message, setMessage] = useState("");
   const [delivery, setDelivery] = useState("Loading workspace view");
   const [gate, setGate] = useState("B14");
-  const [secretRef, setSecretRef] = useState("");
+  const [secretRefs, setSecretRefs] = useState<Record<string, string>>({});
+  const [feedbackScope, setFeedbackScope] = useState("context");
   const [preset, setPreset] = useState("normal");
   const [selectedRecordId, setSelectedRecordId] = useState("");
   const [nextRequestCursor, setNextRequestCursor] = useState<string | null>(null);
@@ -111,7 +116,7 @@ export function Sources({
       if (old && next.cursor.viewId !== old.cursor.viewId) {
         setPreview(null);
         setGate("");
-        setSecretRef("");
+        setSecretRefs({});
         setMessage(
           "Workspace access changed. The workstation replaced its authorized view.",
         );
@@ -334,7 +339,9 @@ export function Sources({
     if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     else sessionStorage.removeItem(pendingKey);
   }, [pending, pendingKey]);
-  const action = async (work: () => Promise<void>) => {
+  const feedback = (scope: string) => feedbackScope === scope && (error || message) ? <div className={`task-feedback ${error ? "warning" : "success"}`} role={error ? "alert" : "status"}>{error || message}</div> : null;
+  const action = async (work: () => Promise<void>, scope = view.toLowerCase()) => {
+    setFeedbackScope(scope);
     const control =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
@@ -400,8 +407,8 @@ export function Sources({
           ? "Source activated. Current observations use the new generation."
           : `${connection.label}: ${name} completed.`,
       );
-      if (name === "rotate") setSecretRef("");
-    });
+      if (name === "rotate") setSecretRefs(current => ({ ...current, [connection.id]: "" }));
+    }, connection.id);
   const start = async () => {
     const next = await desk.start(
       preset,
@@ -415,7 +422,7 @@ export function Sources({
   };
   if (workspace.mode === "demo")
     return (
-      <section className="sheet platform-section">
+      <section className="sheet platform-section" hidden={view !== "Overview"}>
         <div className="sheet-heading">
           <h2>Simulator provider</h2>
           <span>Offline synthetic authority</span>
@@ -425,6 +432,7 @@ export function Sources({
             Home, Lobby, Gate, virtual documents, and the simulation clock use
             the existing isolated demo runs.
           </p>
+          {feedback("overview")}
           {workspace.id !== "demo-workspace" && (
             <>
               <label>
@@ -505,7 +513,9 @@ export function Sources({
     });
   return (
     <>
-      <section className="sheet platform-section">
+      {view === "Sources" && !admin && <div className="sheet empty">Source configuration requires a workspace administrator.</div>}
+      {view === "Requests" && workspace.mode !== "connected" && !admin && <div className="sheet empty">This training workspace uses synthetic passenger operations. Open the training desk from Overview.</div>}
+      <section className="sheet platform-section" hidden={view !== "Overview"}>
         <div className="sheet-heading">
           <h2>Source health and capabilities</h2>
           <span>{delivery}</span>
@@ -552,6 +562,7 @@ export function Sources({
             </span>
           </div>
         </div>
+        {feedback("overview")}
         {workspace.mode === "training" && (
           <div className="training-notice">
             <b>Training flight overlay</b>
@@ -589,13 +600,13 @@ export function Sources({
           </div>
         )}
       </section>
-      {(error || message) && (
-        <div className="notice" role={error ? "alert" : "status"}>
-          {error || message}
-        </div>
-      )}
+      {feedback("context")}
+      {view === "Overview" && pending && <div className="task-feedback warning"><strong>{outcome(pending.receipt?.status)}</strong><span>An original external request is saved for this workspace.</span><button onClick={() => onViewChange("Requests")}>View original request</button></div>}
+      {view === "Requests" && feedback("requests")}
+      {view === "Audit" && feedback("audit")}
+
       {admin && (
-        <section className="sheet platform-section">
+        <section className="sheet platform-section" hidden={view !== "Sources"}>
           <div className="sheet-heading">
             <h2>Source administration</h2>
             <span>Approved profiles · server-held credentials</span>
@@ -630,6 +641,7 @@ export function Sources({
               Create source connection
             </button>
           </form>
+          {feedback("sources")}
           <div className="connections">
             {catalog?.connections.map((c) => (
               <article className="connection-card" key={c.id}>
@@ -670,6 +682,7 @@ export function Sources({
                     <dd>{c.health.code ?? c.health.state}</dd>
                   </div>
                 </dl>
+                {feedback(c.id)}
                 <div className="source-actions">
                   <button
                     disabled={busy}
@@ -720,7 +733,7 @@ export function Sources({
                   className="credential-form"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void sourceAction(c, "rotate", { secretRef });
+                    void sourceAction(c, "rotate", { secretRef: secretRefs[c.id] ?? "" });
                   }}
                 >
                   <label>
@@ -728,20 +741,16 @@ export function Sources({
                     <input
                       required
                       type="password"
-                      value={secretRef}
-                      onChange={(e) => setSecretRef(e.target.value)}
+                      value={secretRefs[c.id] ?? ""}
+                      onChange={(e) => setSecretRefs(current => ({ ...current, [c.id]: e.target.value }))}
                       autoComplete="off"
                     />
                   </label>
-                  <button disabled={busy || !secretRef}>
+                  <button disabled={busy || !secretRefs[c.id]}>
                     Rotate credential
                   </button>
                 </form>
-                <CandidateReview desk={desk} path={path} connection={c} profiles={catalog.profiles} busy={busy} onAction={(name, body) => sourceAction(c, name, body)} />
-              </article>
-            ))}
-          </div>
-          {preview && (
+          {preview && previewConnection === c.id && (
             <div className="source-preview" role="status">
               <h3>
                 Source preview · {preview.complete ? "Complete" : "Incomplete"}
@@ -756,13 +765,110 @@ export function Sources({
               <RecordTable records={preview.records} />
             </div>
           )}
+                <CandidateReview desk={desk} path={path} connection={c} profiles={catalog.profiles} busy={busy} onAction={(name, body) => sourceAction(c, name, body)} />
+              </article>
+            ))}
+          </div>
+
+        </section>
+      )}
+      <section className="sheet platform-section" hidden={view !== "Overview"}>
+        <div className="sheet-heading">
+          <h2>Current source observations</h2>
+          <button disabled={busy} onClick={() => action(load)}>
+            Refresh observations
+          </button>
+        </div>
+        {snapshot?.records.length ? (
+          <RecordTable records={snapshot.records} />
+        ) : (
+          <p className="empty">
+            No authorized observations are available. Test, synchronize, and
+            activate an approved source.
+          </p>
+        )}
+      </section>
+      {workspace.mode === "connected" && (
+        <section className="sheet platform-section" hidden={view !== "Requests"}>
+          <div className="sheet-heading">
+            <h2>External request</h2>
+            <span>
+              Confirmed source effect is separate from local acceptance
+            </span>
+          </div>
+          <div className="platform-form">
+            <label>Connected operating flight<select disabled={busy} value={record?.id ?? ""} onChange={(event) => { setSelectedRecordId(event.target.value); setGate(""); }}><option value="" disabled>Select a flight observation</option>{snapshot?.records.filter((record) => record.kind === "flightLeg").map((record) => <option key={record.id} value={record.id}>{display(record.data.displayFlight ?? record.externalId)} · {record.station} · {record.provenance.namespace}</option>)}</select></label>
+            <small>Gate action owner: {actionBinding?.connectionId ?? "Unavailable for this operating flight"}</small>
+            <label>
+              New source gate
+              <input disabled={busy} value={gate} onChange={(e) => setGate(e.target.value)} />
+            </label>
+            <button
+              className="primary"
+              disabled={busy || !canWrite || !record || !gate}
+              onClick={submit}
+            >
+              Request gate change
+            </button>
+            <p className="subtle">
+              {canWrite
+                ? "Sends setGate to the active source with its current revision and generation."
+                : "Gate changes are unavailable until source capability, readiness, current grants, and prior request resolution permit dispatch."}
+            </p>
+            <button disabled>Passenger check-in unavailable</button>
+            <button disabled>Boarding unavailable</button>
+          </div>
+        </section>
+      )}
+      {pending && snapshot && (
+        <section
+          className="sheet platform-section"
+          aria-label="Original external request"
+          hidden={view !== "Requests"}
+        >
+          <div className="sheet-heading">
+            <h2>{outcome(pending.receipt?.status)}</h2>
+            <span>{pending.receipt?.status ?? "unknown"}</span>
+          </div>
+          <div className="platform-form">
+            <p>
+              {pending.receipt?.message ??
+                "Local reply did not establish an outcome. Keep the original request identity."}
+            </p>
+            {pending.receipt && <OperationEvidence receipt={pending.receipt} />}
+            <code>{pending.envelope.operationId}</code>
+            <p>
+              Original generation {pending.envelope.generation} · Connection{" "}
+              {pending.receipt?.connectionId ??
+                "Pinned by server on acceptance"}
+            </p>
+            <button
+              disabled={busy}
+              onClick={() =>
+                action(async () => {
+                  const receipt = await desk.request<SourceReceipt>(
+                    `${path}/operations/${pending.envelope.operationId}`,
+                  );
+                  if (alive.current) setPending({ ...pending, receipt });
+                  await load();
+                })
+              }
+            >
+              Resolve original external request
+            </button>
+            {terminal(pending.receipt) && (
+              <button disabled={busy} onClick={() => setPending(null)}>
+                Acknowledge request result
+              </button>
+            )}
+          </div>
         </section>
       )}
       {admin && (
         <section
           className="sheet platform-section"
           aria-label="Workspace original request reconciliation"
-        >
+         hidden={view !== "Requests"}>
           <div className="sheet-heading">
             <h2>Original requests needing reconciliation</h2>
             <button disabled={busy} onClick={() => action(load)}>
@@ -830,98 +936,7 @@ export function Sources({
           </div>
         </section>
       )}
-      <section className="sheet platform-section">
-        <div className="sheet-heading">
-          <h2>Current source observations</h2>
-          <button disabled={busy} onClick={() => action(load)}>
-            Refresh observations
-          </button>
-        </div>
-        {snapshot?.records.length ? (
-          <RecordTable records={snapshot.records} />
-        ) : (
-          <p className="empty">
-            No authorized observations are available. Test, synchronize, and
-            activate an approved source.
-          </p>
-        )}
-      </section>
-      {workspace.mode === "connected" && (
-        <section className="sheet platform-section">
-          <div className="sheet-heading">
-            <h2>External request</h2>
-            <span>
-              Confirmed source effect is separate from local acceptance
-            </span>
-          </div>
-          <div className="platform-form">
-            <label>Connected operating flight<select disabled={busy} value={record?.id ?? ""} onChange={(event) => { setSelectedRecordId(event.target.value); setGate(""); }}><option value="" disabled>Select a flight observation</option>{snapshot?.records.filter((record) => record.kind === "flightLeg").map((record) => <option key={record.id} value={record.id}>{display(record.data.displayFlight ?? record.externalId)} · {record.station} · {record.provenance.namespace}</option>)}</select></label>
-            <small>Gate action owner: {actionBinding?.connectionId ?? "Unavailable for this operating flight"}</small>
-            <label>
-              New source gate
-              <input disabled={busy} value={gate} onChange={(e) => setGate(e.target.value)} />
-            </label>
-            <button
-              className="primary"
-              disabled={busy || !canWrite || !record || !gate}
-              onClick={submit}
-            >
-              Request gate change
-            </button>
-            <p className="subtle">
-              {canWrite
-                ? "Sends setGate to the active source with its current revision and generation."
-                : "Gate changes are unavailable until source capability, readiness, current grants, and prior request resolution permit dispatch."}
-            </p>
-            <button disabled>Passenger check-in unavailable</button>
-            <button disabled>Boarding unavailable</button>
-          </div>
-        </section>
-      )}
-      {pending && snapshot && (
-        <section
-          className="sheet platform-section"
-          aria-label="Original external request"
-        >
-          <div className="sheet-heading">
-            <h2>{outcome(pending.receipt?.status)}</h2>
-            <span>{pending.receipt?.status ?? "unknown"}</span>
-          </div>
-          <div className="platform-form">
-            <p>
-              {pending.receipt?.message ??
-                "Local reply did not establish an outcome. Keep the original request identity."}
-            </p>
-            {pending.receipt && <OperationEvidence receipt={pending.receipt} />}
-            <code>{pending.envelope.operationId}</code>
-            <p>
-              Original generation {pending.envelope.generation} · Connection{" "}
-              {pending.receipt?.connectionId ??
-                "Pinned by server on acceptance"}
-            </p>
-            <button
-              disabled={busy}
-              onClick={() =>
-                action(async () => {
-                  const receipt = await desk.request<SourceReceipt>(
-                    `${path}/operations/${pending.envelope.operationId}`,
-                  );
-                  if (alive.current) setPending({ ...pending, receipt });
-                  await load();
-                })
-              }
-            >
-              Resolve original external request
-            </button>
-            {terminal(pending.receipt) && (
-              <button disabled={busy} onClick={() => setPending(null)}>
-                Acknowledge request result
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-      {admin && <SourceAdministrationEvidence desk={desk} path={path} busy={busy} runAction={action} />}
+      {admin && <div hidden={view !== "Audit"}><SourceAdministrationEvidence desk={desk} path={path} busy={busy} runAction={work => action(work, "audit")} /></div>}
     </>
   );
 }
@@ -994,75 +1009,18 @@ function SourceAdministrationEvidence({ desk, path, busy, runAction }: { desk: D
 }
 
 function RecordTable({ records }: { records: SourceRecord[] }) {
-  return (
-    <div className="table-scroll">
-      <table className="source-records">
-        <thead>
-          <tr>
-            <th>Operation</th>
-            <th>Source facts</th>
-            <th>Provenance and freshness</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((r) => (
-            <tr key={r.id}>
-              <td>
-                <b>
-                  {display(
-                    r.data.displayFlight ?? r.data.flightNumber ?? r.externalId,
-                  )}
-                </b>
-                <small>
-                  {r.kind} · {r.airline} · {r.station}
-                </small>
-                <code>{r.externalId}</code>
-              </td>
-              <td>
-                <dl>
-                  {Object.entries(r.data).map(([field, value]) => (
-                    <div key={field}>
-                      <dt>{field}</dt>
-                      <dd>{display(value)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </td>
-              <td>
-                <dl>
-                  <div>
-                    <dt>Source namespace</dt>
-                    <dd>{r.provenance.namespace}</dd>
-                  </div>
-                  <div>
-                    <dt>Connection</dt>
-                    <dd>{r.provenance.connectionId}</dd>
-                  </div>
-                  <div>
-                    <dt>Revision</dt>
-                    <dd>{r.provenance.sourceRevision}</dd>
-                  </div>
-                  <div>
-                    <dt>Source observed</dt>
-                    <dd>{instant(r.provenance.sourceObservedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Locally ingested</dt>
-                    <dd>{instant(r.provenance.ingestedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Configuration / mapping</dt>
-                    <dd>
-                      {r.provenance.configurationVersion} /{" "}
-                      {r.provenance.mappingVersion}
-                    </dd>
-                  </div>
-                </dl>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  return <div className="table-scroll"><table className="source-records"><caption className="sr-only">Authorized source observations</caption><tbody>
+    {records.map(record => <tr key={record.id}><td>
+      <div className="source-record-heading"><strong>{display(record.data.displayFlight ?? record.data.flightNumber ?? record.externalId)}</strong><span>{record.airline} · {record.station} · {record.kind}</span>{record.data.gate !== undefined && <b>Gate {display(record.data.gate)}</b>}</div>
+      <div className="source-record-summary">
+        {(record.data.departureStation !== undefined || record.data.arrivalStation !== undefined) && <span>{display(record.data.departureStation)} → {display(record.data.arrivalStation)}</span>}
+        <span>{display(record.data.departureLocalDate ?? record.data.originDate ?? record.data.scheduledDeparture)}</span>
+        <span>Observed {instant(record.provenance.sourceObservedAt)}</span>
+      </div>
+      <details><summary>Source facts and provenance · {record.externalId}</summary>
+        <div className="source-record-evidence"><dl>{Object.entries(record.data).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl>
+          <dl>{Object.entries({ "Source namespace": record.provenance.namespace, Connection: record.provenance.connectionId, Revision: record.provenance.sourceRevision, "Source observed": instant(record.provenance.sourceObservedAt), "Locally ingested": instant(record.provenance.ingestedAt), "Configuration / mapping": `${record.provenance.configurationVersion} / ${record.provenance.mappingVersion}` }).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl></div>
+      </details>
+    </td></tr>)}
+  </tbody></table></div>;
 }

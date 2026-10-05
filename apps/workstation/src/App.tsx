@@ -18,8 +18,9 @@ import { fullName, status, time, badge } from "./presentation";
 import { reconcilePartyReceipt, type PartyResult } from "./operation-feedback";
 import { Entry } from "./Entry";
 import { FlightHeader } from "./FlightHeader";
-import { HomeScreen } from "./HomeScreen";
-import { Roster, Seats, Documents, Bags, History } from "./PassengerWorkspace";
+import { HomeScreen, type HomeSearchCache } from "./HomeScreen";
+import { TaskTabs, TaskPanel, ActionFeedback } from "./TaskTabs";
+import { Roster, Seats, Documents, Bags, History, type RosterFilters } from "./PassengerWorkspace";
 import { Gate, Reconcile } from "./GateWorkspace";
 import { Controls } from "./RunControls";
 
@@ -43,6 +44,29 @@ export function App() {
   const holdButton = useRef<HTMLButtonElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const previousRun = useRef("");
+  const [gateTab, setGateTab] = useState("Boarding");
+  const homeCache = useRef<HomeSearchCache | null>(null);
+  const rosterCache = useRef<Record<string, RosterFilters>>({});
+  const lastDesk = useRef("home");
+  const positions = useRef<Record<string, number>>({});
+  const screenKey = `${screen}:${screen === "lobby" ? tab : screen === "gate" ? gateTab : ""}`;
+  const navigate = (next: string) => {
+    positions.current[screenKey] = window.scrollY;
+    if (["home", "lobby", "gate"].includes(screen)) lastDesk.current = screen;
+    setScreen(next);
+  };
+  const changeTab = (next: string) => {
+    positions.current[screenKey] = window.scrollY;
+    setTab(next);
+  };
+  const changeGateTab = (next: string) => {
+    positions.current[screenKey] = window.scrollY;
+    setGateTab(next);
+  };
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => window.scrollTo(0, positions.current[screenKey] ?? 0));
+    return () => cancelAnimationFrame(frame);
+  }, [screenKey, snapshot?.runId]);
   useEffect(() => {
     if (snapshot && previousRun.current !== snapshot.runId) {
       previousRun.current = snapshot.runId;
@@ -62,6 +86,11 @@ export function App() {
       setPartyRun(snapshot.runId);
       setScreen("home");
       setTab("Overview");
+      setGateTab("Boarding");
+      homeCache.current = null;
+      rosterCache.current = {};
+      positions.current = {};
+      lastDesk.current = "home";
     }
   }, [snapshot?.runId]);
   useEffect(() => {
@@ -93,6 +122,31 @@ export function App() {
   const activePerson = state?.passengers.find(
     (p) => p.id === active?.passengerId,
   );
+  const inCurrentTask = (command: string, payload: Record<string, unknown>) => (
+    screen === "gate" && payload.flightLegId === flight?.id && (
+      gateTab === "Boarding" && ["acknowledgeReadiness", "bindReader", "startBoarding", "pauseBoarding", "boardPassenger"].includes(command) ||
+      gateTab === "Closeout" && command === "closeoutFlight"
+    ) || screen === "lobby" && (
+      tab === "Overview" && command === "checkIn" && partyResults.some(row => row.passengerLegId === payload.passengerLegId) ||
+      active && (
+        payload.passengerLegId === active.id && (
+          tab === "Seats" && command === "assignSeat" ||
+          tab === "Bags" && command === "acceptBag" ||
+          holdDialog && command === "resolveHold"
+        ) || ["printDocument", "reprintDocument"].includes(command) && (
+          state?.boardingDocuments.some(document => document.id === payload.documentId && document.passengerLegId === active.id) ||
+          tab === "Bags" && state?.bags.some(bag => bag.id === payload.documentId && bag.passengerLegId === active.id)
+        )
+      )
+    )
+  );
+  const original = desk.uncertain?.envelope;
+  // Party outcomes have a dedicated recovery control below their check-in action.
+  const localRecovery = original && inCurrentTask(original.command, original.payload);
+  const completed = desk.completedOperation;
+  const localError = desk.error && !(desk.receipt?.outcome.status === "rejected" &&
+    desk.error === desk.receipt.outcome.message && completed?.receipt.operationId === desk.receipt.operationId &&
+    inCurrentTask(completed.envelope.command, completed.envelope.payload));
   const role =
     session?.memberships.find((m) => m.runId === snapshot?.runId)?.role ??
     (snapshot?.run.kind === "visitor" ? "visitor-agent" : "");
@@ -145,21 +199,14 @@ export function App() {
       p.passengerIds.includes(l.passengerId),
     );
     setPnr(id);
-    setSelected(
-      legs
-        .map((l) => l.id)
-        .filter(
-          (id) =>
-            !partyResults.some(
-              (row) => row.passengerLegId === id && row.status === "Completed",
-            ),
-        ),
-    );
-    setActive(legs[0]?.id ?? "");
+    if (id !== pnrId) {
+      setSelected(legs.map(l => l.id).filter(id => !partyResults.some(row => row.passengerLegId === id && row.status === "Completed")));
+      setActive(legs[0]?.id ?? "");
+    }
     if (legs[0]) setFlight(legs[0].flightLegId);
     setRecent((ids) => [id, ...ids.filter((x) => x !== id)].slice(0, 5));
-    setScreen("lobby");
-    setTab("Overview");
+    navigate("lobby");
+    if (id !== pnrId) setTab("Overview");
     setPartyResults((rows) =>
       rows.some((row) => legs.some((leg) => leg.id === row.passengerLegId))
         ? rows
@@ -175,29 +222,16 @@ export function App() {
         .catch((e) => desk.setError(e.message));
   };
   const openFlight = (id: string, mode: string) => {
-    if (id !== flight?.id) {
-      setActive("");
-      setPnr("");
-      setSelected([]);
-      setPartyResults([]);
-      setTab("Overview");
+    const changed = id !== flight?.id;
+    if (changed) {
+      setActive(""); setPnr(""); setSelected([]); setPartyResults([]);
+      setTab("Overview"); setGateTab("Boarding");
     }
     setFlight(id);
-    setScreen(mode);
-    if (mode === "gate" && !readonly)
-      desk
-        .register(
-          "gate",
-          state?.flights.find((f) => f.id === id)?.departureStation ?? "JFK",
-        )
-        .catch((e) => desk.setError(e.message));
-    else if (mode === "lobby") {
-      const p = state?.passengerLegs.find((p) => p.flightLegId === id);
-      if (p)
-        openPnr(
-          state!.passengers.find((x) => x.id === p.passengerId)!.reservationId,
-        );
-    }
+    navigate(mode);
+    if (!readonly) desk.register(mode === "gate" ? "gate" : "lobby",
+      state?.flights.find(f => f.id === id)?.departureStation ?? "JFK")
+      .catch(e => desk.setError(e.message));
   };
   const restoreHoldFocus = () =>
     setTimeout(
@@ -207,6 +241,15 @@ export function App() {
         )?.focus(),
       0,
     );
+  useEffect(() => {
+    const operation = desk.completedOperation;
+    if (holdDialog && operation?.envelope.command === "resolveHold" && operation.envelope.payload.passengerLegId === activeId && operation.receipt.outcome.status === "committed") {
+      dialog.current?.close();
+      setHoldDialog(false);
+      setReason("");
+      restoreHoldFocus();
+    }
+  }, [desk.completedOperation, activeId, holdDialog]);
   const checkIn = async () => {
     if (!state) return;
     const targets = [...selected];
@@ -265,7 +308,7 @@ export function App() {
       <WorkspaceAdmin
         desk={desk}
         platform={platform}
-        onReturn={() => setScreen(snapshot ? "home" : "access")}
+        onReturn={() => navigate(snapshot ? lastDesk.current : "access")}
         onStarted={() => setScreen("home")}
       />
     );
@@ -273,8 +316,8 @@ export function App() {
     return (
       <Entry
         desk={desk}
-        onWorkspaces={() => setScreen("workspaces")}
-        onReturn={snapshot ? () => setScreen("home") : undefined}
+        onWorkspaces={() => navigate("workspaces")}
+        onReturn={snapshot ? () => navigate(lastDesk.current) : undefined}
       />
     );
   const legs = state!.passengerLegs.filter((p) => p.flightLegId === flight?.id);
@@ -325,7 +368,7 @@ export function App() {
           </button>
         </div>
       </header>
-      <nav className="rail" aria-label="Workspaces">
+      <nav className="rail" aria-label="Workspaces" inert={showControls}>
         {[
           { id: "home", label: "Home", Icon: Home },
           { id: "lobby", label: "Lobby", Icon: Users },
@@ -334,9 +377,10 @@ export function App() {
           <button
             key={id}
             className={screen === id ? "active" : ""}
+            aria-current={screen === id ? "page" : undefined}
             onClick={() =>
               id === "home"
-                ? setScreen(id)
+                ? navigate(id)
                 : flight && openFlight(flight.id, id)
             }
           >
@@ -348,7 +392,7 @@ export function App() {
             </span>
           </button>
         ))}
-        <button onClick={() => setScreen("workspaces")}>
+        <button onClick={() => navigate("workspaces")}>
           <SlidersHorizontal size={21} />
           <span>Workspaces</span>
         </button>
@@ -358,7 +402,7 @@ export function App() {
           <span>LAB</span>
         </div>
       </nav>
-      <div className="workarea">
+      <div className="workarea" inert={showControls}>
         <div className="mobile-simulation" aria-label="Simulation clock state">
           Simulation ·{" "}
           {snapshot.clock.state === "paused" ? "Paused" : "Running"} ·{" "}
@@ -373,9 +417,9 @@ export function App() {
             onPending={setImportedPending}
           />
         )}
-        <FlightHeader flight={flight} pnr={pnr} state={state!} />
-        {(desk.error ||
-          desk.uncertain ||
+        {screen !== "home" && <FlightHeader flight={flight} pnr={pnr} state={state!} />}
+        {(localError ||
+          (desk.uncertain && !localRecovery) ||
           desk.freshness !== "Current" ||
           snapshot.run.status !== "active") && (
           <div className="notice" role="status">
@@ -387,10 +431,10 @@ export function App() {
                   : "Action needs attention"}
             </b>
             <span>
-              {desk.error ||
+              {localError ||
                 "The desk is refreshing its current operation. Your work stays in place."}
             </span>
-            {desk.uncertain && (
+            {desk.uncertain && !showControls && !localRecovery && (
               <button disabled={desk.busy} onClick={desk.resolve}>
                 Resolve original request
               </button>
@@ -406,195 +450,114 @@ export function App() {
             )}
           </div>
         )}
-        <main>
+        <main className={screen === "gate" ? "operational-main gate-main" : "operational-main"}>
           <div className="page-heading">
             <div>
-              <div className="eyebrow">
+              {screen === "home" && <div className="eyebrow">
                 {flight?.departureStation ?? station} · DEPARTURE STATION
-              </div>
+              </div>}
               <h1>
                 {screen === "home"
                   ? "Home"
                   : screen === "lobby"
-                    ? "Lobby · reservation servicing"
-                    : "Gate · departure workspace"}
+                    ? "Lobby"
+                    : "Gate"}
               </h1>
-              <p>
-                {screen === "home"
-                  ? "Find a dated flight or reservation, then keep the work in context."
-                  : screen === "lobby"
-                    ? "Select your travellers. Every action names the person it serves."
-                    : "Prepare the gate, record each scan, and reconcile the departure."}
-              </p>
+              {screen === "home" && <p>Find a dated flight or reservation, then keep the work in context.</p>}
             </div>
             <div className="page-tools">
               {badge(readonly ? "Observer · read only" : desk.freshness)}
               {screen === "gate" && (
                 <button
+                  className="scanner-focus"
+                  aria-label="Focus scanner"
+                  title="Focus scanner"
                   onClick={() =>
-                    document.getElementById("boarding-scanner")?.focus()
+                    (() => { setGateTab("Boarding"); requestAnimationFrame(() => document.getElementById("boarding-scanner")?.focus()); })()
                   }
                 >
-                  Focus scanner
+                  <ScanLine size={14} /><span>Focus scanner</span>
                 </button>
               )}
               {screen !== "home" && (
-                <button onClick={() => setScreen("home")}>
-                  <Search size={14} /> Find another record
+                <button className="find-record" aria-label="Find another record" title="Find another record" onClick={() => navigate("home")}>
+                  <Search size={14} /><span>Find another record</span>
                 </button>
               )}
             </div>
           </div>
           {screen === "home" ? (
-            <HomeScreen
-              key={snapshot.runId}
-              desk={desk}
-              openPnr={openPnr}
-              openFlight={openFlight}
-              recent={recent}
-              pnr={pnr}
-            />
-          ) : (
+            <HomeScreen key={snapshot.runId} desk={desk} openPnr={openPnr}
+              openFlight={(id, mode) => { if (mode === "lobby") { setPnr(""); setActive(""); setSelected([]); } openFlight(id, mode); }}
+              recent={recent} pnr={pnr} cache={homeCache} />
+          ) : screen === "lobby" && !pnr ? (
+            <section className="sheet reservation-picker">
+              <div className="sheet-heading"><h2>Choose a reservation · {flight?.displayFlight}</h2></div>
+              <div className="table-scroll"><table><thead><tr><th>PNR</th><th>Travellers</th><th>Open</th></tr></thead><tbody>
+                {state!.reservations.filter(r => legs.some(l => r.passengerIds.includes(l.passengerId))).map(r => <tr key={r.id}>
+                  <td className="mono">{r.locator}</td><td>{r.passengerIds.map(id => fullName(state!.passengers.find(p => p.id === id))).join(" · ")}</td>
+                  <td><button onClick={() => openPnr(r.id)}>Open PNR</button></td>
+                </tr>)}
+              </tbody></table></div>
+            </section>
+          ) : screen === "gate" ? (
             <>
-              <div className="metrics">
-                {[
-                  ["Booked", legs.length],
-                  ["Accepted", legs.filter((p) => p.accepted).length],
-                  ["Boarded", legs.filter((p) => p.boarded).length],
-                  ["Bags accepted", bags.length],
-                  [
-                    "Seats assigned",
-                    `${legs.filter((p) => p.seat).length}/${state!.layouts.find((l) => l.id === flight?.layoutId)?.capacity ?? 0}`,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <strong>{value}</strong>
-                    <span>{label}</span>
-                  </div>
-                ))}
+              <div className="metrics compact-metrics" aria-label="Flight progress">
+                <div><strong>{legs.filter(l => l.accepted).length}</strong><span>Accepted / {legs.length}</span></div>
+                <div><strong>{legs.filter(l => l.boarded).length}</strong><span>Boarded</span></div>
+                <div><strong>{legs.filter(l => l.accepted && !l.boarded).length}</strong><span>Remaining</span></div>
+                <div><strong>{bags.filter(b => b.loaded).length} / {bags.length}</strong><span>Bags loaded</span></div>
               </div>
-              <div className="desk-grid">
-                <section className="sheet">
-                  <div className="sheet-heading">
-                    <h2>
-                      {screen === "gate"
-                        ? "Flight manifest"
-                        : `${pnr?.locator ?? "Reservation"} · ${pnr?.passengerIds.length ?? 0} travellers`}
-                    </h2>
-                    <span>
-                      {screen === "gate"
-                        ? `${legs.length} synthetic travellers`
-                        : "Selections stay in view on updates"}
-                    </span>
-                  </div>
-                  {screen === "lobby" && (
-                    <div
-                      className="tabs"
-                      role="tablist"
-                      aria-label="Reservation sections"
-                    >
-                      {["Overview", "Seats", "Bags", "History"].map((t) => (
-                        <button
-                          key={t}
-                          role="tab"
-                          aria-selected={tab === t}
-                          className={tab === t ? "active" : ""}
-                          onClick={() => setTab(t)}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <Roster
-                    state={state!}
-                    legs={
-                      screen === "gate"
-                        ? legs
-                        : legs.filter((p) =>
-                            pnr?.passengerIds.includes(p.passengerId),
-                          )
-                    }
-                    selected={selected}
-                    setSelected={setSelected}
-                    activeId={activeId}
-                    setActive={setActive}
-                    gate={screen === "gate"}
-                  />
-                  {screen === "lobby" && (
+              <TaskTabs id="gate-work" label="Gate tasks" items={["Boarding", "Manifest", "Closeout"]} value={gateTab} onChange={changeGateTab} />
+              <TaskPanel id="gate-work" items={["Boarding", "Manifest", "Closeout"]} value={gateTab}>
+                <div className="desk-grid gate-layout" data-view={gateTab}>
+                  <aside className="inspector gate-inspector" hidden={gateTab !== "Boarding"}>
+                    <Gate desk={desk} flight={flight!} active={active} disabled={criticalDisabled} observer={readonly} />
+                  </aside>
+                  <section className="sheet gate-manifest" hidden={gateTab === "Closeout"}>
+                    <div className="sheet-heading"><h2>Flight manifest</h2><span>{legs.length} synthetic travellers</span></div>
+                    <Roster key={flight!.id} cache={rosterCache} scope={`gate:${flight!.id}`} state={state!} legs={legs} selected={selected} setSelected={setSelected} activeId={activeId}
+                      setActive={id => { setActive(id); setGateTab("Boarding"); }} gate />
+                  </section>
+                  <section className="sheet closeout-panel" hidden={gateTab !== "Closeout"}>
+                    <Reconcile desk={desk} flight={flight!} disabled={criticalDisabled} select={id => { setActive(id); setGateTab("Boarding"); requestAnimationFrame(() => document.getElementById("boarding-scanner")?.focus()); }} />
+                  </section>
+                </div>
+              </TaskPanel>
+            </>
+          ) : (
+            <div className="desk-grid lobby-layout">
+              <section className="sheet">
+                <div className="sheet-heading"><h2>{pnr?.locator} · {pnr?.passengerIds.length} travellers</h2><span>{selected.length} selected for check-in</span></div>
+                <TaskTabs id="reservation" label="Reservation sections" items={["Overview", "Seats", "Bags", "History"]} value={tab} onChange={changeTab} />
+                {tab !== "Overview" && <div className="traveller-selector" aria-label="Active traveller selection">
+                  {legs.filter(l => pnr?.passengerIds.includes(l.passengerId)).map(l => <button key={l.id} aria-pressed={activeId === l.id} onClick={() => setActive(l.id)}>
+                    {fullName(state!.passengers.find(p => p.id === l.passengerId))}<code>{l.seat ?? "Seat required"}</code>
+                  </button>)}
+                </div>}
+                <TaskPanel id="reservation" items={["Overview", "Seats", "Bags", "History"]} value={tab}>
+                  {tab === "Overview" && <>
+                    <Roster key={pnr!.id} cache={rosterCache} scope={`lobby:${pnr!.id}`} state={state!} legs={legs.filter(l => pnr?.passengerIds.includes(l.passengerId))} selected={selected}
+                      setSelected={setSelected} activeId={activeId} setActive={setActive} gate={false} />
                     <div className="party-actions">
-                      <button
-                        className="primary"
-                        disabled={criticalDisabled || selected.length === 0}
-                        onClick={checkIn}
-                      >
-                        Check in {selected.length} selected{" "}
-                        {selected.length === 1 ? "traveller" : "travellers"}
+                      <button className="primary" disabled={criticalDisabled || selected.length === 0} onClick={checkIn}>
+                        Check in {selected.length} selected {selected.length === 1 ? "traveller" : "travellers"}
                       </button>
-                      <span>
-                        One result per person. Accepted travellers leave the
-                        selection.
-                      </span>
+                      <span>One result per person. Accepted travellers leave the selection.</span>
                     </div>
-                  )}
-                  {partyResults.length > 0 && (
-                    <div
-                      className="party-results"
-                      aria-label="Party check-in results"
-                    >
-                      {partyResults.map((r) => (
-                        <div
-                          key={r.passengerLegId}
-                          data-passenger-leg-id={r.passengerLegId}
-                          data-operation-id={r.operationId}
-                        >
-                          {badge(r.status)}
-                          <strong>{r.name}</strong>
-                          <span>{r.message}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {screen === "lobby" && tab === "Seats" && (
-                    <Seats
-                      desk={desk}
-                      active={active}
-                      activePerson={activePerson}
-                      flight={flight!}
-                      disabled={criticalDisabled}
-                    />
-                  )}
-                  {screen === "lobby" && tab === "Bags" && (
-                    <Bags
-                      desk={desk}
-                      active={active}
-                      activePerson={activePerson}
-                      disabled={criticalDisabled}
-                    />
-                  )}
-                  {screen === "lobby" && tab === "History" && (
-                    <History desk={desk} reservation={pnr} flight={flight} />
-                  )}
-                  {screen === "gate" && (
-                    <Reconcile
-                      desk={desk}
-                      flight={flight!}
-                      disabled={criticalDisabled}
-                      select={setActive}
-                    />
-                  )}
-                </section>
-                <aside className="inspector">
-                  {screen === "gate" ? (
-                    <Gate
-                      desk={desk}
-                      flight={flight!}
-                      active={active}
-                      disabled={criticalDisabled}
-                      observer={readonly}
-                    />
-                  ) : (
-                    <>
+                    <ActionFeedback desk={desk} commands={["checkIn"]} targetIds={legs.filter(leg => pnr?.passengerIds.includes(leg.passengerId)).map(leg => leg.id)} showReceipt={false} />
+                    {partyResults.length > 0 && <div className="party-results" aria-label="Party check-in results" role="status">
+                      {partyResults.map(r => <div key={r.passengerLegId} data-passenger-leg-id={r.passengerLegId} data-operation-id={r.operationId}>
+                        {badge(r.status)}<strong>{r.name}</strong><span>{r.message}</span>
+                      </div>)}
+                    </div>}
+                  </>}
+                  {tab === "Seats" && <Seats key={activeId} desk={desk} active={active} activePerson={activePerson} flight={flight!} disabled={criticalDisabled} />}
+                  {tab === "Bags" && <Bags key={activeId} desk={desk} active={active} activePerson={activePerson} disabled={criticalDisabled} />}
+                  {tab === "History" && <History desk={desk} reservation={pnr} flight={flight} />}
+                </TaskPanel>
+              </section>
+              <aside className="inspector traveller-inspector">
                       <div className="sheet-heading">
                         <h2>Active traveller</h2>
                         {active?.seat && <code>{active.seat}</code>}
@@ -635,7 +598,7 @@ export function App() {
                             </div>
                           </dl>
                           {!active.seat && (
-                            <button onClick={() => setTab("Seats")}>
+                            <button onClick={() => changeTab("Seats")}>
                               Choose a seat <ChevronRight size={14} />
                             </button>
                           )}
@@ -662,11 +625,8 @@ export function App() {
                           Choose a traveller to see their actions.
                         </div>
                       )}
-                    </>
-                  )}
-                </aside>
-              </div>
-            </>
+              </aside>
+            </div>
           )}
         </main>
         <footer>
@@ -683,7 +643,7 @@ export function App() {
         <Controls
           changeAccess={() => {
             setControls(false);
-            setScreen("access");
+            navigate("access");
           }}
           desk={desk}
           role={role}
@@ -694,6 +654,7 @@ export function App() {
       {holdDialog && (
         <dialog
           ref={dialog}
+          aria-label="Resolve review hold"
           onCancel={() => {
             setHoldDialog(false);
             setReason("");
@@ -747,9 +708,10 @@ export function App() {
                   onChange={(e) => setReason(e.target.value)}
                 />
               </label>
+              <ActionFeedback desk={desk} commands={["resolveHold"]} targetId={active?.id} />
               <button
                 className="primary"
-                disabled={desk.busy || reason.trim().length < 3}
+                disabled={criticalDisabled || reason.trim().length < 3}
               >
                 Resolve hold
               </button>

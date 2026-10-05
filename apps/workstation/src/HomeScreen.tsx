@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import type {
   PassengerLeg,
   Flight,
@@ -9,29 +9,35 @@ import type {
 import { fullName, time, badge, type Desk } from "./presentation";
 import { Search, ChevronRight, Printer } from "lucide-react";
 
+export type HomeSearchCache = { runId: string; q: string; station: string; date: string; kind: string; results: { flights: Flight[]; reservations: Reservation[]; passengers: Passenger[] } | null };
+
 export function HomeScreen({
   desk,
   openPnr,
   openFlight,
   recent,
   pnr,
+  cache,
 }: {
   desk: Desk;
   openPnr: (id: string) => void;
   openFlight: (id: string, mode: string) => void;
   recent: string[];
   pnr: Reservation | undefined;
+  cache: RefObject<HomeSearchCache | null>;
 }) {
-  const [q, setQ] = useState(""),
-    [station, setStation] = useState(desk.workstation?.station ?? "JFK"),
-    [date, setDate] = useState("2026-10-04"),
-    [kind, setKind] = useState("all"),
+  const saved = cache.current?.runId === desk.snapshot!.runId ? cache.current : null;
+  const [q, setQ] = useState(saved?.q ?? ""),
+    [station, setStation] = useState(saved?.station ?? desk.workstation?.station ?? "JFK"),
+    [date, setDate] = useState(saved?.date ?? desk.snapshot!.state.flights[0]?.departureLocalDate ?? "2026-10-04"),
+    [kind, setKind] = useState(saved?.kind ?? "all"),
     [results, setResults] = useState<{
       flights: Flight[];
       reservations: Reservation[];
       passengers: Passenger[];
-    } | null>(null),
+    } | null>(saved?.results ?? null),
     [searching, setSearching] = useState(false);
+  useEffect(() => { cache.current = { runId: desk.snapshot!.runId, q, station, date, kind, results }; }, [cache, desk.snapshot?.runId, q, station, date, kind, results]);
   const state = desk.snapshot!.state;
   const flights = results
     ? results.flights
@@ -40,7 +46,7 @@ export function HomeScreen({
         )
         .filter((f): f is Flight => f !== undefined)
     : state.flights;
-  const reservations = results?.reservations ?? state.reservations.slice(0, 4);
+  const reservations = results ? results.reservations.map(reservation => state.reservations.find(current => current.id === reservation.id)).filter((reservation): reservation is Reservation => !!reservation) : state.reservations.slice(0, 4);
   return (
     <div className="home-grid">
       <section className="sheet">
@@ -85,7 +91,7 @@ export function HomeScreen({
             </div>
           </label>
           <div className="filters">
-            <label>
+            {kind !== "pnr" && <><label>
               Station
               <select
                 value={station}
@@ -104,6 +110,7 @@ export function HomeScreen({
                 onChange={(e) => setDate(e.target.value)}
               />
             </label>
+            </>}
             <label>
               Result type
               <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -114,12 +121,12 @@ export function HomeScreen({
             </label>
           </div>
           <p className="subtle">
-            Station and departure date filter flight results. Reservation and
-            passenger searches cover this authorized run. A designator can match
-            both a flight and a PNR; choose the result you need.
+            {kind === "pnr" ? "Reservations and passengers in this authorized run." : `Flight scope: ${station} · ${date}.`}
+            {kind === "all" && " Reservation and passenger results cover this authorized run."}
           </p>
+          {(q || results) && <button type="button" className="clear-search" onClick={() => { setQ(""); setResults(null); }}>Clear search</button>}
         </form>
-        <div className="sheet-heading">
+        {kind !== "pnr" && <><div className="sheet-heading">
           <h2>{results ? "Flight results" : "Upcoming departures"}</h2>
           <span>Station local times</span>
         </div>
@@ -170,7 +177,6 @@ export function HomeScreen({
                         Lobby
                       </button>
                       <button
-                        className="primary"
                         onClick={() => openFlight(f.id, "gate")}
                       >
                         Gate
@@ -184,11 +190,13 @@ export function HomeScreen({
         </div>
         {!flights.length && (
           <div className="empty">
-            No flight matches this run, station, and departure date. Change the
-            filters or try a flight number.
+            {state.flights.length
+              ? "No flight matches this run, station, and departure date. Change the filters or try a flight number."
+              : "This run has no flights. A staff facilitator can add a synthetic flight from Run controls."}
           </div>
         )}
-        <div className="sheet-heading">
+        </>}
+        {kind !== "flight" && <><div className="sheet-heading">
           <h2>Reservation results</h2>
           <span>{reservations.length} shown · synthetic PNRs</span>
         </div>
@@ -242,6 +250,7 @@ export function HomeScreen({
             passenger surname.
           </div>
         )}
+        </>}
       </section>
       <aside className="inspector">
         <div className="sheet-heading">

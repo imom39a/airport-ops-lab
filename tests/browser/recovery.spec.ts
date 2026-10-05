@@ -138,7 +138,7 @@ test('an uncertain reply survives reload, delayed delivery catches up, and reset
 
 test('Empty lab previews, operates and exports a new flight at its own departure station', async ({ page }, info) => {
   await start(page, true, 'empty-lab');
-  await expect(page.getByText(/No flight matches this run/)).toBeVisible();
+  await expect(page.getByText('This run has no flights. A staff facilitator can add a synthetic flight from Run controls.')).toBeVisible();
   await page.getByRole('button', { name: 'Run controls', exact: true }).click();
   await page.getByText('Add a synthetic flight', { exact: true }).click();
   await page.getByLabel('Lab flight number', { exact: true }).fill('410');
@@ -161,10 +161,11 @@ test('Empty lab previews, operates and exports a new flight at its own departure
   expect(added.state.seed).toBe(246104);
   await page.getByRole('button', { name: 'Close run controls' }).click();
   await page.getByRole('row').filter({ has: page.getByText('LAB410', { exact: true }) }).getByRole('button', { name: 'Gate', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Gate · departure workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gate', exact: true })).toBeVisible();
   await control(page, 'boarding-open'); await ready(page, 'A8', flight.id);
   await control(page, 'boarding-close');
   await page.getByRole('button', { name: 'Stop boarding', exact: true }).click();
+  await page.getByRole('tab', { name: 'Closeout', exact: true }).click();
   await page.getByRole('button', { name: 'Close out flight', exact: true }).click();
   await expect.poll(async () => (await snapshot(page)).state.flights[0]!.mode).toBe('closed');
   const final = await snapshot(page);

@@ -45,7 +45,7 @@ test('two independent workstations perform the complete domestic departure throu
   const gateContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const gate = await gateContext.newPage(); gate.on('pageerror', e => errors.push(e.message));
   await gate.goto('/');
-  await gate.getByRole('button', { name: 'Join invitation', exact: true }).click();
+  await gate.getByRole('tab', { name: 'Join invitation', exact: true }).click();
   await gate.getByLabel('Invitation token', { exact: true }).fill(token);
   await gate.getByRole('button', { name: 'Join shared run' }).click();
   await expect(gate.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
@@ -93,6 +93,7 @@ test('two independent workstations perform the complete domestic departure throu
   await expect(gate.getByText('Wrong flight', { exact: true }).first()).toBeVisible();
   await control(lobby, 'boarding-close');
   await gate.getByRole('button', { name: 'Stop boarding', exact: true }).click();
+  await gate.getByRole('tab', { name: 'Closeout', exact: true }).click();
   await gate.getByRole('button', { name: 'Close out flight', exact: true }).click();
   await expect.poll(async () => (await snapshot(lobby)).state.flights.find(f => f.id === MAIN)!.mode).toBe('closed');
   state = (await snapshot(lobby)).state;

@@ -6,7 +6,7 @@ export const password = 'Synthetic-browser-testing-only-2026';
 export async function start(page: Page, staff = false, preset = 'normal') {
   await page.goto('/');
   if (staff) {
-    await page.getByRole('button', { name: 'Staff lab', exact: true }).click();
+    await page.getByRole('tab', { name: 'Staff lab', exact: true }).click();
     await page.getByLabel('Staff password').fill(password);
     await page.getByRole('button', { name: 'Sign in to staff lab' }).click();
     await page.getByLabel('Staff preset').selectOption(preset);
@@ -35,7 +35,7 @@ export async function search(page: Page, query: string) {
 export async function openPnr(page: Page, locator: string) {
   await search(page, locator);
   await page.getByRole('row').filter({ has: page.getByText(locator, { exact: true }) }).getByRole('button', { name: 'Open PNR' }).click();
-  await expect(page.getByRole('heading', { name: 'Lobby · reservation servicing' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lobby', exact: true })).toBeVisible();
 }
 export async function seat(page: Page, passenger: string, label: string) {
   await page.getByRole('tab', { name: 'Overview', exact: true }).click();
@@ -54,7 +54,7 @@ export async function control(page: Page, milestone: string) {
 }
 export async function openGate(page: Page) {
   await page.getByRole('button', { name: 'Gate', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'Gate · departure workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gate', exact: true })).toBeVisible();
   const bind = page.getByRole('button', { name: /Bind reader to/ });
   if (await bind.count()) await bind.click();
 }
@@ -63,7 +63,7 @@ export async function ready(page: Page, gate = 'B12', flightId = MAIN) {
   const binding = page.getByRole('button', { name: `Bind reader to ${gate}`, exact: true });
   if (await binding.count()) { await binding.click(); await expect(binding).toHaveCount(0); }
   for (const label of ['Gate prepared', `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${gate} acknowledged`]) {
-    const box = page.getByRole('checkbox', { name: label, exact: true });
+    const box = page.getByRole('checkbox', { name: label, exact: true, includeHidden: true });
     if (!(await box.isChecked())) await box.click();
     await expect(box).toBeChecked();
   }
@@ -80,7 +80,7 @@ export async function invite(lobby: Page, browser: Browser, role = 'airport-agen
   await lobby.getByRole('button', { name: 'Close run controls' }).click();
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage(); await page.goto('/');
-  await page.getByRole('button', { name: 'Join invitation', exact: true }).click();
+  await page.getByRole('tab', { name: 'Join invitation', exact: true }).click();
   await page.getByLabel('Invitation token', { exact: true }).fill(token);
   await page.getByRole('button', { name: 'Join shared run' }).click();
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
@@ -95,4 +95,10 @@ export async function scan(page: Page, token: string) {
   expect([200, 409, 422]).toContain((await response).status());
   await expect(page.getByRole('button', { name: 'Recording', exact: true })).toHaveCount(0);
   await expect(input).toBeFocused();
+}
+
+export async function workspaceTask(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true });
+  if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
 }

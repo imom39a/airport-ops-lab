@@ -8,6 +8,7 @@ import type {
 } from "@airline/contracts";
 import { type Desk } from "./presentation";
 import { Plane, ArrowRight } from "lucide-react";
+import { TaskTabs, TaskPanel } from "./TaskTabs";
 
 export function Entry({
   desk,
@@ -36,21 +37,11 @@ export function Entry({
           Work through a complete domestic departure with synthetic travellers
           and virtual devices. Your visitor demo is private.
         </p>
-        <div className="tabs">
-          {[
-            ["visitor", "Visitor demo"],
-            ["staff", "Staff lab"],
-            ["invite", "Join invitation"],
-          ].map(([id, title]) => (
-            <button
-              key={id}
-              className={entry === id ? "active" : ""}
-              onClick={() => setEntry(id)}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
+        <TaskTabs id="entry" label="Access options" items={["Visitor demo", "Staff lab", "Join invitation"]}
+          value={entry === "visitor" ? "Visitor demo" : entry === "staff" ? "Staff lab" : "Join invitation"}
+          onChange={value => setEntry(value === "Visitor demo" ? "visitor" : value === "Staff lab" ? "staff" : "invite")} />
+        <TaskPanel id="entry" items={["Visitor demo", "Staff lab", "Join invitation"]}
+          value={entry === "visitor" ? "Visitor demo" : entry === "staff" ? "Staff lab" : "Join invitation"}>
         {entry === "visitor" ? (
           <>
             <label>
@@ -155,6 +146,7 @@ export function Entry({
             </button>
           </form>
         )}
+        </TaskPanel>
         {desk.error && (
           <div className="notice" role="alert">
             {desk.error}

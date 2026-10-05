@@ -4,6 +4,7 @@ import {
   useState,
   type Dispatch,
   type SetStateAction,
+  type RefObject,
 } from "react";
 import { operationalHistorySchema } from "@airline/contracts";
 import {
@@ -20,6 +21,9 @@ import type {
   Reservation,
 } from "@airline/contracts";
 import { fullName, status, time, badge, type Desk } from "./presentation";
+import { ActionFeedback } from "./TaskTabs";
+
+export type RosterFilters = { filter: string; category: string };
 
 export function Roster({
   state,
@@ -29,6 +33,8 @@ export function Roster({
   activeId,
   setActive,
   gate,
+  cache,
+  scope = "",
 }: {
   state: OperationalState;
   legs: PassengerLeg[];
@@ -37,9 +43,14 @@ export function Roster({
   activeId: string;
   setActive: (id: string) => void;
   gate: boolean;
+  cache?: RefObject<Record<string, RosterFilters>>;
+  scope?: string;
 }) {
-  const [filter, setFilter] = useState(""),
-    [category, setCategory] = useState("all");
+  const [filter, setFilter] = useState(() => cache?.current[scope]?.filter ?? ""),
+    [category, setCategory] = useState(() => cache?.current[scope]?.category ?? "all");
+  useEffect(() => {
+    if (cache) cache.current[scope] = { filter, category };
+  }, [cache, scope, filter, category]);
   const visible = legs.filter((l) => {
     const p = state.passengers.find((p) => p.id === l.passengerId),
       r = state.reservations.find((r) => r.id === p?.reservationId);
@@ -84,9 +95,9 @@ export function Roster({
         <table className="roster">
           <thead>
             <tr>
-              <th>
+              {!gate && <th>
                 <span className="sr-only">Select</span>
-              </th>
+              </th>}
               <th>Passenger / PNR</th>
               <th>Seat</th>
               <th>Acceptance</th>
@@ -102,7 +113,7 @@ export function Roster({
                 r = state.reservations.find((r) => r.id === p?.reservationId);
               return (
                 <tr key={l.id} className={activeId === l.id ? "selected" : ""}>
-                  <td>
+                  {!gate && <td>
                     <input
                       type="checkbox"
                       aria-label={`Select ${fullName(p)}`}
@@ -115,7 +126,7 @@ export function Roster({
                         )
                       }
                     />
-                  </td>
+                  </td>}
                   <td>
                     <button
                       id={`traveller-${l.id}`}
@@ -137,7 +148,7 @@ export function Roster({
                     {state.bags.filter((b) => b.passengerLegId === l.id).length}
                   </td>
                   <td>{p?.ssrs?.length ? "WCHR" : "—"}</td>
-                  <td>{l.boarded ? "BOARDED" : l.accepted ? "READY" : "—"}</td>
+                  <td>{l.boarded ? "Boarded" : l.accepted ? "Awaiting boarding" : "—"}</td>
                 </tr>
               );
             })}
@@ -173,6 +184,10 @@ export function Seats({
     success: boolean;
   } | null>(null);
   const s = desk.snapshot!.state;
+  useEffect(() => {
+    setChosen("");
+    setAssignment(null);
+  }, [active?.id, flight.id]);
   const layout = s.layouts.find((l) => l.id === flight.layoutId)!;
   const cabin = s.coupons.find((c) => c.id === active?.couponId)?.cabin;
   const target = s.seats.find(
@@ -218,6 +233,7 @@ export function Seats({
           Assign {chosen || "seat"}
         </button>
       </div>
+      <ActionFeedback desk={desk} commands={["assignSeat"]} targetId={active?.id} showReceipt={!assignment} />
       {assignment && (
         <div className="assignment-result" role="status">
           {badge(assignment.success ? "Completed" : "Review required")}
@@ -302,6 +318,7 @@ export function Documents({
   return (
     <section className="document-panel">
       <h4>Virtual boarding pass</h4>
+      {document && <ActionFeedback desk={desk} commands={["printDocument", "reprintDocument"]} targetId={document.id} />}
       {document ? (
         <>
           <div className="pass">
@@ -395,6 +412,7 @@ export function Bags({
         <h2>Bags · {fullName(activePerson)}</h2>
         <span>One bag · up to 23 kg · before cutoff</span>
       </div>
+      {active && <ActionFeedback desk={desk} commands={["acceptBag", "reprintDocument"]} targetIds={[active.id, ...bags.map(bag => bag.id)]} />}
       <form
         className="bag-form"
         onSubmit={(e) => {
