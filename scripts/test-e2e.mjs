@@ -49,7 +49,7 @@ if (args.length) {
     capture: true,
   });
   if (discovery.code !== 0) {
-    process.exitCode = discovery.code;
+    if (!interrupted) process.exitCode = discovery.code;
     process.stdout.write(discovery.stdout);
   } else {
     const report = JSON.parse(discovery.stdout);
@@ -79,7 +79,7 @@ if (args.length) {
           PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/${name}`,
         },
       });
-      if (code !== 0) process.exitCode = code;
+      if (code !== 0 && !interrupted) process.exitCode = code;
     }
   }
 }
