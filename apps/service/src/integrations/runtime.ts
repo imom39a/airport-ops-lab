@@ -94,7 +94,7 @@ export class IntegrationRuntime {
   private profiles: Map<string, IntegrationProfile>;
   private now: () => number;
   private busy = new Set<string>();
-  private tenantInFlight = new Map<string,number>();
+  private tenantInFlight = new Map<string, number>();
   private streams = new Set<() => void>();
   private closing = false;
   private dispatching = new Set<string>();
@@ -207,9 +207,16 @@ export class IntegrationRuntime {
       this.track(this.sync(c, context).catch(() => {}));
     }
   }
-  private tenantUsage(tenantId:string) {
-    const window=this.store.get("SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?",tenantId);
-    return {requestsThisMinute:window&&this.now()-window.started<60000?window.count:0,inFlight:this.tenantInFlight.get(tenantId)??0};
+  private tenantUsage(tenantId: string) {
+    const window = this.store.get(
+      "SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?",
+      tenantId,
+    );
+    return {
+      requestsThisMinute:
+        window && this.now() - window.started < 60000 ? window.count : 0,
+      inFlight: this.tenantInFlight.get(tenantId) ?? 0,
+    };
   }
   private instant() {
     return new Date(this.now()).toISOString();
@@ -248,6 +255,38 @@ export class IntegrationRuntime {
       c.tenantId,
       JSON.stringify(c),
     );
+  }
+  private currentForEvidence(expected: Connection) {
+    const current = this.connection(expected.id);
+    return current &&
+      current.tenantId === expected.tenantId &&
+      current.workspaceId === expected.workspaceId &&
+      current.profileId === expected.profileId &&
+      current.namespace === expected.namespace &&
+      current.configurationVersion === expected.configurationVersion &&
+      current.mappingVersion === expected.mappingVersion &&
+      current.generation === expected.generation
+      ? current
+      : undefined;
+  }
+  private recordSyncFailure(
+    expected: Connection,
+    code: string,
+    state: string,
+    event: string,
+    resetCheckpoint = false,
+  ) {
+    const current = this.currentForEvidence(expected);
+    if (!current) return;
+    // Late evidence can change diagnostics for its original configuration only.
+    // Ownership, generation, credentials, and independent pause fences stay current.
+    this.save({
+      ...current,
+      ready: false,
+      checkpoint: resetCheckpoint ? null : current.checkpoint,
+      health: { ...current.health, state, code },
+    });
+    this.bump(current.workspaceId, event, current.id);
   }
   private public(c: Connection) {
     const { secretRef, ...value } = c;
@@ -317,6 +356,7 @@ export class IntegrationRuntime {
     secretRefOverride?: string,
   ) {
     const p = profileOverride ?? this.profile(c);
+    const expected = { ...c };
     if (this.busy.has(c.id))
       fail(429, "SOURCE_BUSY", "Wait for the current source request.");
     const window = this.store.get(
@@ -330,18 +370,37 @@ export class IntegrationRuntime {
     if (bounds.count >= (p.maxRequestsPerMinute ?? 60))
       fail(429, "SOURCE_USAGE_LIMIT", "The source request limit was reached.");
     const tenantWindow = this.store.get(
-      "SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?", c.tenantId,
+      "SELECT started,count FROM source_tenant_usage_windows WHERE tenant_id=?",
+      c.tenantId,
     );
-    const tenantBounds = tenantWindow && this.now()-tenantWindow.started<60000
-      ? tenantWindow : {started:this.now(),count:0};
-    if (tenantBounds.count >= CONTROLLED_LAB_SOURCE_LIMITS.maxRequestsPerTenantMinute)
-      fail(429,"SOURCE_TENANT_USAGE_LIMIT","The tenant source request limit was reached.");
-    if ((this.tenantInFlight.get(c.tenantId) ?? 0) >= CONTROLLED_LAB_SOURCE_LIMITS.maxConcurrentRequestsPerTenant)
-      fail(429,"SOURCE_TENANT_BUSY","The tenant already has its allowed source requests in flight.");
+    const tenantBounds =
+      tenantWindow && this.now() - tenantWindow.started < 60000
+        ? tenantWindow
+        : { started: this.now(), count: 0 };
+    if (
+      tenantBounds.count >=
+      CONTROLLED_LAB_SOURCE_LIMITS.maxRequestsPerTenantMinute
+    )
+      fail(
+        429,
+        "SOURCE_TENANT_USAGE_LIMIT",
+        "The tenant source request limit was reached.",
+      );
+    if (
+      (this.tenantInFlight.get(c.tenantId) ?? 0) >=
+      CONTROLLED_LAB_SOURCE_LIMITS.maxConcurrentRequestsPerTenant
+    )
+      fail(
+        429,
+        "SOURCE_TENANT_BUSY",
+        "The tenant already has its allowed source requests in flight.",
+      );
     tenantBounds.count++;
     this.store.run(
       "INSERT INTO source_tenant_usage_windows VALUES(?,?,?) ON CONFLICT(tenant_id) DO UPDATE SET started=excluded.started,count=excluded.count",
-      c.tenantId,tenantBounds.started,tenantBounds.count,
+      c.tenantId,
+      tenantBounds.started,
+      tenantBounds.count,
     );
     bounds.count++;
     this.store.run(
@@ -358,7 +417,10 @@ export class IntegrationRuntime {
       c.id,
     );
     this.busy.add(c.id);
-    this.tenantInFlight.set(c.tenantId,(this.tenantInFlight.get(c.tenantId)??0)+1);
+    this.tenantInFlight.set(
+      c.tenantId,
+      (this.tenantInFlight.get(c.tenantId) ?? 0) + 1,
+    );
     try {
       const secret = p.secrets[secretRefOverride ?? c.secretRef];
       if (!secret)
@@ -385,32 +447,63 @@ export class IntegrationRuntime {
           "The approved provider request failed.",
         );
       }
-      const reader=response.body?.getReader();
-      if(!reader)fail(502,"SOURCE_UNAVAILABLE","The approved provider reply has no body.");
-      const chunks:Uint8Array[]=[];let bytes=0;
+      const reader = response.body?.getReader();
+      if (!reader)
+        fail(
+          502,
+          "SOURCE_UNAVAILABLE",
+          "The approved provider reply has no body.",
+        );
+      const chunks: Uint8Array[] = [];
+      let bytes = 0;
       try {
-        while(true) {
-          const chunk=await reader.read();
-          if(chunk.done)break;
-          bytes+=chunk.value.byteLength;
-          if(bytes>CONTROLLED_LAB_SOURCE_LIMITS.maxResponseBytes) {
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          bytes += chunk.value.byteLength;
+          if (bytes > CONTROLLED_LAB_SOURCE_LIMITS.maxResponseBytes) {
             await reader.cancel().catch(() => {});
-            fail(502,"SOURCE_RESPONSE_LIMIT","The provider reply exceeds its byte limit.");
+            fail(
+              502,
+              "SOURCE_RESPONSE_LIMIT",
+              "The provider reply exceeds its byte limit.",
+            );
           }
           chunks.push(chunk.value);
         }
-      } finally {reader.releaseLock();}
-      return JSON.parse(Buffer.concat(chunks,bytes).toString("utf8"));
+      } finally {
+        reader.releaseLock();
+      }
+      return JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
     } catch (error) {
-      c.usage.failures++;
-      c.health = {
-        ...c.health,
-        state: "failed",
-        code: error instanceof HttpError ? error.code : "SOURCE_UNAVAILABLE",
-        failureStreak: Math.min(10, (c.health.failureStreak ?? 0) + 1),
-      };
       const latest = this.connection(c.id)!;
-      this.save({ ...latest, usage: c.usage, health: c.health });
+      c.usage = { ...latest.usage, failures: latest.usage.failures + 1 };
+      const current = this.currentForEvidence(expected);
+      const currentRoute = this.profiles.get(latest.profileId);
+      const concernsCurrentRoute =
+        current &&
+        (secretRefOverride ?? expected.secretRef) === current.secretRef &&
+        p.baseUrl === currentRoute?.baseUrl;
+      this.save({
+        ...latest,
+        usage: c.usage,
+        ...(concernsCurrentRoute
+          ? {
+              health: {
+                ...current.health,
+                state: "failed",
+                code:
+                  error instanceof HttpError
+                    ? error.code
+                    : "SOURCE_UNAVAILABLE",
+                failureStreak: Math.min(
+                  10,
+                  (current.health.failureStreak ?? 0) + 1,
+                ),
+              },
+            }
+          : {}),
+      });
       throw error instanceof HttpError
         ? error
         : new HttpError(
@@ -420,8 +513,9 @@ export class IntegrationRuntime {
           );
     } finally {
       this.busy.delete(c.id);
-      const remaining=(this.tenantInFlight.get(c.tenantId)??1)-1;
-      if(remaining)this.tenantInFlight.set(c.tenantId,remaining);else this.tenantInFlight.delete(c.tenantId);
+      const remaining = (this.tenantInFlight.get(c.tenantId) ?? 1) - 1;
+      if (remaining) this.tenantInFlight.set(c.tenantId, remaining);
+      else this.tenantInFlight.delete(c.tenantId);
     }
   }
   async handle(
@@ -548,7 +642,7 @@ export class IntegrationRuntime {
     }
     const parts = route.split("/");
     if (parts[0] === "connections" && parts[1]) {
-      const c = this.scoped(ctx, parts[1]);
+      let c = this.scoped(ctx, parts[1]);
       if (req.method === "GET" && parts.length === 2) {
         out(res, 200, this.public(c));
         return true;
@@ -557,17 +651,25 @@ export class IntegrationRuntime {
       this.admin(ctx);
       const b = await body();
       this.admin(ctx);
+      c = this.scoped(ctx, parts[1]);
       if (parts[2] === "test") {
+        const expected = { ...c };
         await this.remote(c, "/health");
         this.admin(ctx);
-        c.health = {
-          ...c.health,
+        const current = this.currentForEvidence(expected);
+        if (!current)
+          fail(
+            409,
+            "SOURCE_CONFIGURATION_CHANGED",
+            "Repeat the connectivity test for the current configuration.",
+          );
+        current.health = {
+          ...current.health,
           connectivity: "healthy",
           lastTestAt: this.instant(),
         };
-        const latest = this.scoped(ctx, c.id);
-        this.save({ ...latest, health: c.health });
-        out(res, 200, { ok: true, connection: this.public(c) });
+        this.save(current);
+        out(res, 200, { ok: true, connection: this.public(current) });
         return true;
       }
       if (parts[2] === "pause") {
@@ -664,7 +766,7 @@ export class IntegrationRuntime {
       out(res, 200, {
         workspaceId: ctx.workspaceId,
         limits: CONTROLLED_LAB_SOURCE_LIMITS,
-        usage: {tenant: this.tenantUsage(ctx.tenantId)},
+        usage: { tenant: this.tenantUsage(ctx.tenantId) },
         operations: this.unresolvedOperations(ctx),
         source: this.getSourceContext(ctx.workspaceId),
         connections: this.store
@@ -850,6 +952,7 @@ export class IntegrationRuntime {
   private async sync(c: Connection, ctx: IntegrationContext) {
     if (c.ingestionPaused)
       fail(409, "INGESTION_PAUSED", "Resume ingestion before synchronization.");
+    const expected = { ...c };
     const config = c.configurationVersion;
     const namespaceAtStart = this.store.get(
       "SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?",
@@ -861,21 +964,12 @@ export class IntegrationRuntime {
       const snapshot = bootstrap
         ? providerSnapshotSchema.parse(await this.remote(c, "/snapshot"))
         : undefined;
-      if (snapshot && !snapshot.complete) {
-        c.ready = false;
-        c.health = {
-          ...c.health,
-          state: "unready",
-          code: "SNAPSHOT_INCOMPLETE",
-        };
-        this.save(c);
-        this.bump(c.workspaceId, "source.incomplete", c.id);
+      if (snapshot && !snapshot.complete)
         fail(
           409,
           "SNAPSHOT_INCOMPLETE",
           "A partial source snapshot cannot become operationally ready.",
         );
-      }
       const checkpoint = snapshot
         ? { epoch: snapshot.epoch, cursor: snapshot.cursor }
         : c.checkpoint!;
@@ -887,28 +981,22 @@ export class IntegrationRuntime {
       );
       this.admin(ctx);
       const current = this.scoped(ctx, c.id);
-      if (current.configurationVersion !== config || current.ingestionPaused)
+      if (
+        current.configurationVersion !== config ||
+        current.generation !== expected.generation ||
+        current.ingestionPaused
+      )
         fail(
           409,
           "SOURCE_CONFIGURATION_CHANGED",
           "Repeat synchronization for the current source configuration.",
         );
-      if (changes.epoch !== checkpoint.epoch) {
-        c.ready = false;
-        c.checkpoint = null;
-        c.health = {
-          ...c.health,
-          state: "resync-required",
-          code: "SOURCE_RESET",
-        };
-        this.save(c);
-        this.bump(c.workspaceId, "source.reset", c.id);
+      if (changes.epoch !== checkpoint.epoch)
         fail(
           409,
           "SOURCE_RESET",
           "The source restarted. Synchronize a fresh complete snapshot.",
         );
-      }
       // Duplicate delivery is legal. The provider cursor must otherwise form a contiguous sequence.
       const sourceSequences = new Map<number, string>();
       for (const change of changes.changes) {
@@ -1022,30 +1110,14 @@ export class IntegrationRuntime {
         this.bump(c.workspaceId, "source.synchronized", c.id);
       });
     } catch (error) {
-      if (
-        error instanceof HttpError &&
-        [
-          "SOURCE_UNAVAILABLE",
-          "SOURCE_HTTP_FAILED",
-          "SOURCE_AUTH_FAILED",
-          "SOURCE_RESPONSE_LIMIT",
-        ].includes(error.code)
-      ) {
-        c.ready = false;
-        const latest = this.connection(c.id)!;
-        this.save({ ...latest, ready: false });
-        this.bump(c.workspaceId, "source.unavailable", c.id);
-      }
       if (!(error instanceof HttpError)) {
-        this.quarantine(c, "SOURCE_SCHEMA_INVALID");
-        c.ready = false;
-        c.health = {
-          ...c.health,
-          state: "unready",
-          code: "SOURCE_SCHEMA_INVALID",
-        };
-        this.save(c);
-        this.bump(c.workspaceId, "source.quarantine", c.id);
+        this.quarantine(expected, "SOURCE_SCHEMA_INVALID");
+        this.recordSyncFailure(
+          expected,
+          "SOURCE_SCHEMA_INVALID",
+          "unready",
+          "source.quarantine",
+        );
         fail(
           502,
           "SOURCE_SCHEMA_INVALID",
@@ -1054,18 +1126,41 @@ export class IntegrationRuntime {
       }
       if (
         [
+          "SOURCE_UNAVAILABLE",
+          "SOURCE_HTTP_FAILED",
+          "SOURCE_AUTH_FAILED",
+          "SOURCE_RESPONSE_LIMIT",
+        ].includes(error.code)
+      )
+        this.recordSyncFailure(
+          expected,
+          error.code,
+          "failed",
+          "source.unavailable",
+        );
+      if (error.code === "SNAPSHOT_INCOMPLETE")
+        this.recordSyncFailure(
+          expected,
+          error.code,
+          "unready",
+          "source.incomplete",
+        );
+      if (
+        [
+          "SOURCE_RESET",
           "SOURCE_GAP",
           "SOURCE_RECORD_LIMIT",
           "SOURCE_SEQUENCE_CONFLICT",
           "SOURCE_CHECKPOINT_STALE",
         ].includes(error.code)
-      ) {
-        c.ready = false;
-        c.checkpoint = null;
-        c.health = { ...c.health, state: "resync-required", code: error.code };
-        this.save(c);
-        this.bump(c.workspaceId, "source.gap", c.id);
-      }
+      )
+        this.recordSyncFailure(
+          expected,
+          error.code,
+          "resync-required",
+          error.code === "SOURCE_RESET" ? "source.reset" : "source.gap",
+          true,
+        );
       throw error;
     }
   }
@@ -1314,7 +1409,11 @@ export class IntegrationRuntime {
           lastStatus = statusFingerprint;
         } else if (lastStatus !== statusFingerprint) {
           // Successful empty polls refresh source health without consuming a fact cursor.
-          if (!res.write(`event: source.status\ndata: ${JSON.stringify(status)}\n\n`)) {
+          if (
+            !res.write(
+              `event: source.status\ndata: ${JSON.stringify(status)}\n\n`,
+            )
+          ) {
             end();
             return;
           }
@@ -1353,17 +1452,25 @@ export class IntegrationRuntime {
   }
   private unresolvedOperations(ctx: IntegrationContext) {
     // Oldest unresolved evidence stays discoverable even as newer receipts arrive.
-    return this.store.all(
-      `SELECT receipt,connection_id,destination FROM external_operations
+    return this.store
+      .all(
+        `SELECT receipt,connection_id,destination FROM external_operations
        WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?)
        AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')
        AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?)))
        AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?)))
        ORDER BY rowid ASC LIMIT 100`,
-      ctx.tenantId,ctx.workspaceId,Number(ctx.canAdmin),ctx.actorId,
-      Number(ctx.airlines.includes("*")),JSON.stringify(ctx.airlines),
-      Number(ctx.stations.includes("*")),JSON.stringify(ctx.stations),
-    ).filter(row => this.operationVisible(ctx,row)).map(row => JSON.parse(row.receipt));
+        ctx.tenantId,
+        ctx.workspaceId,
+        Number(ctx.canAdmin),
+        ctx.actorId,
+        Number(ctx.airlines.includes("*")),
+        JSON.stringify(ctx.airlines),
+        Number(ctx.stations.includes("*")),
+        JSON.stringify(ctx.stations),
+      )
+      .filter((row) => this.operationVisible(ctx, row))
+      .map((row) => JSON.parse(row.receipt));
   }
   private operationsFor(ctx: IntegrationContext) {
     return this.store

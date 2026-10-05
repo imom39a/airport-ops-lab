@@ -45,6 +45,7 @@ async function connected(
     capabilities?: string[];
     narrowProfile?: boolean;
     now?: () => number;
+    healthReplyBarrier?: boolean;
   } = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "independent-source-"));
@@ -57,12 +58,60 @@ async function connected(
   await once(provider.server, "listening");
   const address = provider.server.address() as { port: number };
   const base = `http://127.0.0.1:${address.port}`;
+  const heldHealth: {
+    res: import("node:http").ServerResponse;
+    text: string;
+    status: number;
+  }[] = [];
+  let proxy: import("node:http").Server | undefined;
+  let approvedBase = base;
+  if (options.healthReplyBarrier) {
+    proxy = createServer(async (req, res) => {
+      if (req.url === "/held-health" || req.url === "/release-health") {
+        if (req.headers.authorization !== "Bearer provider-control-secret") {
+          res.writeHead(401);
+          res.end();
+          return;
+        }
+        if (req.url === "/release-health")
+          for (const held of heldHealth.splice(0)) {
+            held.res.writeHead(held.status, {
+              "Content-Type": "application/json",
+            });
+            held.res.end(held.text);
+          }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ heldHealth: heldHealth.length }));
+        return;
+      }
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const upstream = await fetch(base + req.url, {
+        method: req.method,
+        headers: {
+          Authorization: req.headers.authorization ?? "",
+          "Content-Type": "application/json",
+        },
+        body: body || undefined,
+      });
+      const text = await upstream.text();
+      if (req.url === "/health") {
+        heldHealth.push({ res, text, status: upstream.status });
+        return;
+      }
+      res.writeHead(upstream.status, { "Content-Type": "application/json" });
+      res.end(text);
+    });
+    proxy.listen(0, "127.0.0.1");
+    await once(proxy, "listening");
+    approvedBase = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
+  }
   const profile = {
     id: "controlled",
     label: "Controlled HTTP provider",
     namespace: "controlled-account",
     tenantIds: ["*"],
-    baseUrl: base,
+    baseUrl: approvedBase,
     secretRef: "primary",
     secrets: {
       primary: "provider-server-secret",
@@ -77,7 +126,20 @@ async function connected(
     stations: options.stations ?? ["JFK"],
     pollIntervalMs: options.pollIntervalMs ?? 1000,
   };
-  const h = await harness({ now:options.now, integrationProfiles: options.narrowProfile ? [profile, {...profile,id:"narrow",label:"JFK source scope",stations:["JFK"]}] : [profile] });
+  const h = await harness({
+    now: options.now,
+    integrationProfiles: options.narrowProfile
+      ? [
+          profile,
+          {
+            ...profile,
+            id: "narrow",
+            label: "JFK source scope",
+            stations: ["JFK"],
+          },
+        ]
+      : [profile],
+  });
   const c = await h.client();
   await c.staff();
   const tenant = (
@@ -120,8 +182,22 @@ async function connected(
     provider,
     directory,
     control,
+    healthControl: async (action: "held-health" | "release-health") =>
+      (
+        await fetch(approvedBase + "/" + action, {
+          headers: { Authorization: "Bearer provider-control-secret" },
+        })
+      ).json(),
     dispose: async () => {
+      for (const held of heldHealth.splice(0)) {
+        held.res.writeHead(held.status, { "Content-Type": "application/json" });
+        held.res.end(held.text);
+      }
       await h.dispose();
+      if (proxy) {
+        proxy.closeAllConnections();
+        await new Promise<void>((resolve) => proxy!.close(() => resolve()));
+      }
       await provider.close();
       await rm(directory, { recursive: true, force: true });
     },
@@ -758,201 +834,746 @@ test("an unreliable result lookup preserves unknown; absence of recovery capabil
 });
 
 test("a broad actor cannot dispatch outside the active connection's scope", async () => {
-  const x = await connected({stations:["JFK","LAX"],pollIntervalMs:60000,narrowProfile:true});
+  const x = await connected({
+    stations: ["JFK", "LAX"],
+    pollIntervalMs: 60000,
+    narrowProfile: true,
+  });
   try {
     const original = (await x.control()).records[0];
-    await x.control({record:{...original,externalId:"LAB200-LAX-20261004",station:"LAX",data:{...original.data,gate:"L20"}}});
-    const narrow = (await x.c.request(`${x.root}/connections`,{profileId:"narrow"})).body;
-    await x.c.request(`${x.root}/connections/${narrow.id}/sync`,{});
-    const narrowView = (await x.c.request(`${x.root}/connections/${narrow.id}/activate`,{})).body.snapshot;
-    const broadWorkspace = (await x.c.request(`/platform/tenants/${x.tenant.id}/workspaces`,{name:"Broad source desk",mode:"connected",airlines:["LAB"],stations:["JFK","LAX"]})).body;
+    await x.control({
+      record: {
+        ...original,
+        externalId: "LAB200-LAX-20261004",
+        station: "LAX",
+        data: { ...original.data, gate: "L20" },
+      },
+    });
+    const narrow = (
+      await x.c.request(`${x.root}/connections`, { profileId: "narrow" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${narrow.id}/sync`, {});
+    const narrowView = (
+      await x.c.request(`${x.root}/connections/${narrow.id}/activate`, {})
+    ).body.snapshot;
+    const broadWorkspace = (
+      await x.c.request(`/platform/tenants/${x.tenant.id}/workspaces`, {
+        name: "Broad source desk",
+        mode: "connected",
+        airlines: ["LAB"],
+        stations: ["JFK", "LAX"],
+      })
+    ).body;
     const broadRoot = `/platform/workspaces/${broadWorkspace.id}`;
-    const broad = (await x.c.request(`${broadRoot}/connections`,{profileId:"controlled"})).body;
-    await x.c.request(`${broadRoot}/connections/${broad.id}/sync`,{});
-    const broadView = (await x.c.request(`${broadRoot}/connections/${broad.id}/activate`,{})).body.snapshot;
-    const foreign = broadView.records.find((record:any)=>record.station==="LAX");
+    const broad = (
+      await x.c.request(`${broadRoot}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${broadRoot}/connections/${broad.id}/sync`, {});
+    const broadView = (
+      await x.c.request(`${broadRoot}/connections/${broad.id}/activate`, {})
+    ).body.snapshot;
+    const foreign = broadView.records.find(
+      (record: any) => record.station === "LAX",
+    );
     assert.ok(foreign);
-    assert.deepEqual((await x.c.request(`${x.root}/snapshot`)).body.records.map((record:any)=>record.station),["JFK"]);
+    assert.deepEqual(
+      (await x.c.request(`${x.root}/snapshot`)).body.records.map(
+        (record: any) => record.station,
+      ),
+      ["JFK"],
+    );
     const operationId = randomUUID();
-    const result = await x.c.request(`${x.root}/commands`,{operationId,command:"setGate",recordId:foreign.id,generation:narrowView.generation,expectedRevision:1,payload:{gate:"L21"}});
-    await new Promise(resolve=>setTimeout(resolve,40));
-    assert.deepEqual((await x.control()).effects,[],"No independent provider effect may escape the connection scope.");
-    assert.equal(result.status,404);
-    assert.equal(result.body.error.code,"RECORD_NOT_FOUND");
-    assert.equal((await x.c.request(`${x.root}/operations/${operationId}`)).status,404);
-  } finally { await x.dispose(); }
+    const result = await x.c.request(`${x.root}/commands`, {
+      operationId,
+      command: "setGate",
+      recordId: foreign.id,
+      generation: narrowView.generation,
+      expectedRevision: 1,
+      payload: { gate: "L21" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(
+      (await x.control()).effects,
+      [],
+      "No independent provider effect may escape the connection scope.",
+    );
+    assert.equal(result.status, 404);
+    assert.equal(result.body.error.code, "RECORD_NOT_FOUND");
+    assert.equal(
+      (await x.c.request(`${x.root}/operations/${operationId}`)).status,
+      404,
+    );
+  } finally {
+    await x.dispose();
+  }
 });
 
 test("a held bootstrap cannot erase newer shared facts committed by another active workspace", async () => {
-  const x = await connected({pollIntervalMs:60000});
+  const x = await connected({ pollIntervalMs: 60000 });
   try {
-    const a = (await x.c.request(`${x.root}/connections`,{profileId:"controlled"})).body;
-    await x.c.request(`${x.root}/connections/${a.id}/sync`,{});
-    await x.c.request(`${x.root}/connections/${a.id}/activate`,{});
-    const workspace = (await x.c.request(`/platform/tenants/${x.tenant.id}/workspaces`,{name:"Other active desk",mode:"connected",airlines:["LAB"],stations:["JFK"]})).body;
+    const a = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${a.id}/sync`, {});
+    await x.c.request(`${x.root}/connections/${a.id}/activate`, {});
+    const workspace = (
+      await x.c.request(`/platform/tenants/${x.tenant.id}/workspaces`, {
+        name: "Other active desk",
+        mode: "connected",
+        airlines: ["LAB"],
+        stations: ["JFK"],
+      })
+    ).body;
     const root = `/platform/workspaces/${workspace.id}`;
-    const b = (await x.c.request(`${root}/connections`,{profileId:"controlled"})).body;
-    await x.c.request(`${root}/connections/${b.id}/sync`,{});
-    await x.c.request(`${root}/connections/${b.id}/activate`,{});
+    const b = (
+      await x.c.request(`${root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${root}/connections/${b.id}/sync`, {});
+    await x.c.request(`${root}/connections/${b.id}/activate`, {});
     const record = (await x.control()).records[0];
-    record.revision = 2; record.data.gate = "PREVIOUS";
-    await x.control({record,delivery:"gap"});
-    assert.equal((await x.c.request(`${x.root}/connections/${a.id}/sync`,{})).body.error.code,"SOURCE_GAP");
-    await x.control({delivery:"normal",holdChanges:true});
-    const held = x.c.request(`${x.root}/connections/${a.id}/sync`,{});
-    for(let i=0;i<60;i++){if((await x.control()).heldChanges)break;await new Promise(resolve=>setTimeout(resolve,10));}
-    assert.equal((await x.control()).heldChanges,1);
-    await x.control({holdChanges:false});
-    record.revision = 3; record.data.gate = "CURRENT";
-    await x.control({record});
-    await x.control({record:{...record,externalId:"LAB300-JFK-20261004",revision:1,data:{...record.data,gate:"ADDED"}}});
-    const newest = await x.c.request(`${root}/connections/${b.id}/sync`,{});
-    assert.equal(newest.status,200); assert.equal(newest.body.connection.checkpoint.cursor,3);
-    await x.control({releaseChanges:true});
+    record.revision = 2;
+    record.data.gate = "PREVIOUS";
+    await x.control({ record, delivery: "gap" });
+    assert.equal(
+      (await x.c.request(`${x.root}/connections/${a.id}/sync`, {})).body.error
+        .code,
+      "SOURCE_GAP",
+    );
+    await x.control({ delivery: "normal", holdChanges: true });
+    const held = x.c.request(`${x.root}/connections/${a.id}/sync`, {});
+    for (let i = 0; i < 60; i++) {
+      if ((await x.control()).heldChanges) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal((await x.control()).heldChanges, 1);
+    await x.control({ holdChanges: false });
+    record.revision = 3;
+    record.data.gate = "CURRENT";
+    await x.control({ record });
+    await x.control({
+      record: {
+        ...record,
+        externalId: "LAB300-JFK-20261004",
+        revision: 1,
+        data: { ...record.data, gate: "ADDED" },
+      },
+    });
+    const newest = await x.c.request(`${root}/connections/${b.id}/sync`, {});
+    assert.equal(newest.status, 200);
+    assert.equal(newest.body.connection.checkpoint.cursor, 3);
+    await x.control({ releaseChanges: true });
     const stale = await held;
     const current = (await x.c.request(`${root}/snapshot`)).body;
-    assert.deepEqual(current.records.map((record:any)=>record.data.gate).sort(),["ADDED","CURRENT"]);
-    assert.equal(current.records.find((record:any)=>record.data.gate==="CURRENT").provenance.sourceRevision,3);
-    assert.equal(stale.status,409); assert.equal(stale.body.error.code,"SOURCE_CHECKPOINT_STALE");
-    const recovered = await x.c.request(`${x.root}/connections/${a.id}/sync`,{});
-    assert.equal(recovered.status,200);assert.equal(recovered.body.connection.checkpoint.cursor,3);
+    assert.deepEqual(
+      current.records.map((record: any) => record.data.gate).sort(),
+      ["ADDED", "CURRENT"],
+    );
+    assert.equal(
+      current.records.find((record: any) => record.data.gate === "CURRENT")
+        .provenance.sourceRevision,
+      3,
+    );
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.error.code, "SOURCE_CHECKPOINT_STALE");
+    const recovered = await x.c.request(
+      `${x.root}/connections/${a.id}/sync`,
+      {},
+    );
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.body.connection.checkpoint.cursor, 3);
     // The same barrier must also fence an old epoch after another desk recovers a reset.
-    record.revision=4;record.data.gate="OLD-EPOCH";
-    await x.control({record,delivery:"gap"});
-    assert.equal((await x.c.request(`${x.root}/connections/${a.id}/sync`,{})).body.error.code,"SOURCE_GAP");
-    await x.control({delivery:"normal",holdChanges:true});
-    const oldEpoch=x.c.request(`${x.root}/connections/${a.id}/sync`,{});
-    for(let i=0;i<60;i++){if((await x.control()).heldChanges)break;await new Promise(resolve=>setTimeout(resolve,10));}
-    assert.equal((await x.control()).heldChanges,1);
-    await x.control({holdChanges:false,reset:true});
-    record.revision=1;record.data.gate="NEW-EPOCH";await x.control({record});
-    assert.equal((await x.c.request(`${root}/connections/${b.id}/sync`,{})).body.error.code,"SOURCE_RESET");
-    const newEpoch=await x.c.request(`${root}/connections/${b.id}/sync`,{});
-    assert.equal(newEpoch.status,200);
-    await x.control({releaseChanges:true});
-    assert.equal((await oldEpoch).body.error.code,"SOURCE_CHECKPOINT_STALE");
-    const resetView=(await x.c.request(`${root}/snapshot`)).body;
-    assert.equal(resetView.records.find((entry:any)=>entry.externalId===record.externalId).data.gate,"NEW-EPOCH");
-    const newSourceEpoch=newEpoch.body.connection.checkpoint.epoch;
-    assert.equal(resetView.records.find((entry:any)=>entry.externalId===record.externalId).provenance.sourceEpoch,newSourceEpoch);
-    const finalRecovery=await x.c.request(`${x.root}/connections/${a.id}/sync`,{});
-    assert.equal(finalRecovery.status,200);assert.equal(finalRecovery.body.connection.checkpoint.epoch,newSourceEpoch);
-
-  } finally { await x.control({releaseChanges:true}); await x.dispose(); }
+    record.revision = 4;
+    record.data.gate = "OLD-EPOCH";
+    await x.control({ record, delivery: "gap" });
+    assert.equal(
+      (await x.c.request(`${x.root}/connections/${a.id}/sync`, {})).body.error
+        .code,
+      "SOURCE_GAP",
+    );
+    await x.control({ delivery: "normal", holdChanges: true });
+    const oldEpoch = x.c.request(`${x.root}/connections/${a.id}/sync`, {});
+    for (let i = 0; i < 60; i++) {
+      if ((await x.control()).heldChanges) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal((await x.control()).heldChanges, 1);
+    await x.control({ holdChanges: false, reset: true });
+    record.revision = 1;
+    record.data.gate = "NEW-EPOCH";
+    await x.control({ record });
+    assert.equal(
+      (await x.c.request(`${root}/connections/${b.id}/sync`, {})).body.error
+        .code,
+      "SOURCE_RESET",
+    );
+    const newEpoch = await x.c.request(`${root}/connections/${b.id}/sync`, {});
+    assert.equal(newEpoch.status, 200);
+    await x.control({ releaseChanges: true });
+    assert.equal((await oldEpoch).body.error.code, "SOURCE_CHECKPOINT_STALE");
+    const resetView = (await x.c.request(`${root}/snapshot`)).body;
+    assert.equal(
+      resetView.records.find(
+        (entry: any) => entry.externalId === record.externalId,
+      ).data.gate,
+      "NEW-EPOCH",
+    );
+    const newSourceEpoch = newEpoch.body.connection.checkpoint.epoch;
+    assert.equal(
+      resetView.records.find(
+        (entry: any) => entry.externalId === record.externalId,
+      ).provenance.sourceEpoch,
+      newSourceEpoch,
+    );
+    const finalRecovery = await x.c.request(
+      `${x.root}/connections/${a.id}/sync`,
+      {},
+    );
+    assert.equal(finalRecovery.status, 200);
+    assert.equal(
+      finalRecovery.body.connection.checkpoint.epoch,
+      newSourceEpoch,
+    );
+  } finally {
+    await x.control({ releaseChanges: true });
+    await x.dispose();
+  }
 });
 
 test("healthy empty synchronization updates live freshness without advancing record cursors", async () => {
-  let wall=Date.parse("2026-10-04T12:00:00.000Z");
-  const x=await connected({pollIntervalMs:60000,now:()=>wall});let abort:AbortController|undefined;
+  let wall = Date.parse("2026-10-04T12:00:00.000Z");
+  const x = await connected({ pollIntervalMs: 60000, now: () => wall });
+  let abort: AbortController | undefined;
   try {
-    const connection=(await x.c.request(`${x.root}/connections`,{profileId:"controlled"})).body;
-    await x.c.request(`${x.root}/connections/${connection.id}/sync`,{});
-    const before=(await x.c.request(`${x.root}/connections/${connection.id}/activate`,{})).body.snapshot;
-    abort=new AbortController();const response=await fetch(x.h.base+`/api/v1${x.root}/events`,{headers:{Cookie:x.c.cookie},signal:abort.signal});
-    const reader=response.body!.getReader();const decoder=new TextDecoder();let events=decoder.decode((await reader.read()).value);
+    const connection = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${connection.id}/sync`, {});
+    const before = (
+      await x.c.request(`${x.root}/connections/${connection.id}/activate`, {})
+    ).body.snapshot;
+    abort = new AbortController();
+    const response = await fetch(x.h.base + `/api/v1${x.root}/events`, {
+      headers: { Cookie: x.c.cookie },
+      signal: abort.signal,
+    });
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let events = decoder.decode((await reader.read()).value);
     assert.ok(events.includes("event: snapshot"));
-    wall+=500;const fresh=new Date(wall).toISOString();
-    assert.equal((await x.c.request(`${x.root}/connections/${connection.id}/sync`,{})).status,200);
-    const after=(await x.c.request(`${x.root}/snapshot`)).body;
-    assert.deepEqual(after.cursor,before.cursor);assert.equal(after.sourceHealth.lastSuccessAt,fresh);assert.equal(after.records[0].provenance.sourceObservedAt,before.records[0].provenance.sourceObservedAt);
-    const chunk=await Promise.race([reader.read(),new Promise<ReadableStreamReadResult<Uint8Array>>(resolve=>setTimeout(()=>resolve({done:true,value:undefined}),900))]);
-    if(!chunk.done)events+=decoder.decode(chunk.value);
-    const statusFrame=events.split("\n\n").find(frame=>frame.includes("event: source.status"));
-    assert.ok(statusFrame,"Healthy synchronization must publish its freshness even when no fact changed.");
-    assert.ok(!statusFrame.startsWith("id:"),"Freshness metadata must not move the record cursor.");
-    const status=JSON.parse(statusFrame.split("\ndata: ")[1]);
-    assert.equal(status.sourceHealth.lastSuccessAt,fresh);assert.equal(status.viewId,before.cursor.viewId);assert.equal(status.generation,before.generation);
-  } finally {abort?.abort();await x.dispose();}
+    wall += 500;
+    const fresh = new Date(wall).toISOString();
+    assert.equal(
+      (await x.c.request(`${x.root}/connections/${connection.id}/sync`, {}))
+        .status,
+      200,
+    );
+    const after = (await x.c.request(`${x.root}/snapshot`)).body;
+    assert.deepEqual(after.cursor, before.cursor);
+    assert.equal(after.sourceHealth.lastSuccessAt, fresh);
+    assert.equal(
+      after.records[0].provenance.sourceObservedAt,
+      before.records[0].provenance.sourceObservedAt,
+    );
+    const chunk = await Promise.race([
+      reader.read(),
+      new Promise<ReadableStreamReadResult<Uint8Array>>((resolve) =>
+        setTimeout(() => resolve({ done: true, value: undefined }), 900),
+      ),
+    ]);
+    if (!chunk.done) events += decoder.decode(chunk.value);
+    const statusFrame = events
+      .split("\n\n")
+      .find((frame) => frame.includes("event: source.status"));
+    assert.ok(
+      statusFrame,
+      "Healthy synchronization must publish its freshness even when no fact changed.",
+    );
+    assert.ok(
+      !statusFrame.startsWith("id:"),
+      "Freshness metadata must not move the record cursor.",
+    );
+    const status = JSON.parse(statusFrame.split("\ndata: ")[1]);
+    assert.equal(status.sourceHealth.lastSuccessAt, fresh);
+    assert.equal(status.viewId, before.cursor.viewId);
+    assert.equal(status.generation, before.generation);
+  } finally {
+    abort?.abort();
+    await x.dispose();
+  }
 });
 
 test("a current scoped administrator can discover and reconcile an expired actor's original request", async () => {
-  let wall=Date.parse("2026-10-04T12:00:00.000Z");
-  const x=await connected({pollIntervalMs:60000,now:()=>wall});
+  let wall = Date.parse("2026-10-04T12:00:00.000Z");
+  const x = await connected({ pollIntervalMs: 60000, now: () => wall });
   try {
-    const worker=await x.h.client();const workerId=(await worker.request("/session")).body.actorId;
-    await x.c.request(`/platform/tenants/${x.tenant.id}/memberships`,{actorId:workerId,role:"member"});
-    await x.c.request(`${x.root}/grants`,{actorId:workerId,role:"airport-agent",airlines:["LAB"],stations:["JFK"]});
-    const connection=(await x.c.request(`${x.root}/connections`,{profileId:"controlled"})).body;
-    await x.c.request(`${x.root}/connections/${connection.id}/sync`,{});const snap=(await x.c.request(`${x.root}/connections/${connection.id}/activate`,{})).body.snapshot;
-    await x.control({behavior:"pending"});const envelope={operationId:randomUUID(),command:"setGate",recordId:snap.records[0].id,generation:snap.generation,expectedRevision:1,payload:{gate:"ADMIN-1"}};
-    await worker.request(`${x.root}/commands`,envelope);
-    let pending:any;for(let i=0;i<60;i++){await new Promise(resolve=>setTimeout(resolve,15));pending=(await worker.request(`${x.root}/operations/${envelope.operationId}`)).body;if(pending.status==="externallyaccepted")break;}
-    assert.equal(pending.status,"externallyaccepted");
-    wall+=86400000;const administrator=await x.h.client();await administrator.staff();const adminId=(await administrator.request("/session")).body.actorId;
-    await x.c.request(`/platform/tenants/${x.tenant.id}/memberships`,{actorId:adminId,role:"tenant-admin"});
-    await x.c.request(`${x.root}/grants`,{actorId:adminId,role:"facilitator",airlines:["LAB"],stations:["JFK"]});
-    wall+=6*86400000+1000;assert.equal((await worker.request(`${x.root}/operations/${envelope.operationId}`)).status,401);
-    const listed=await administrator.request(`${x.root}/operations`);
-    assert.equal(listed.status,200);assert.equal(listed.body.operations[0].operationId,envelope.operationId);
-    const inspection=await x.control();await x.control({resolveOperationId:inspection.operations[0].operationId});
-    assert.equal((await administrator.request(`${x.root}/operations/${envelope.operationId}`)).body.status,"confirmed");
-    assert.equal((await administrator.request(`${x.root}/commands`,envelope)).body.error.code,"OPERATION_ID_REUSED");
-    assert.equal((await x.control()).effects.length,1);
-    assert.deepEqual((await administrator.request(`${x.root}/operations`)).body.operations,[]);
-  }finally{await x.dispose();}
+    const worker = await x.h.client();
+    const workerId = (await worker.request("/session")).body.actorId;
+    await x.c.request(`/platform/tenants/${x.tenant.id}/memberships`, {
+      actorId: workerId,
+      role: "member",
+    });
+    await x.c.request(`${x.root}/grants`, {
+      actorId: workerId,
+      role: "airport-agent",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    });
+    const connection = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${connection.id}/sync`, {});
+    const snap = (
+      await x.c.request(`${x.root}/connections/${connection.id}/activate`, {})
+    ).body.snapshot;
+    await x.control({ behavior: "pending" });
+    const envelope = {
+      operationId: randomUUID(),
+      command: "setGate",
+      recordId: snap.records[0].id,
+      generation: snap.generation,
+      expectedRevision: 1,
+      payload: { gate: "ADMIN-1" },
+    };
+    await worker.request(`${x.root}/commands`, envelope);
+    let pending: any;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      pending = (
+        await worker.request(`${x.root}/operations/${envelope.operationId}`)
+      ).body;
+      if (pending.status === "externallyaccepted") break;
+    }
+    assert.equal(pending.status, "externallyaccepted");
+    wall += 86400000;
+    const administrator = await x.h.client();
+    await administrator.staff();
+    const adminId = (await administrator.request("/session")).body.actorId;
+    await x.c.request(`/platform/tenants/${x.tenant.id}/memberships`, {
+      actorId: adminId,
+      role: "tenant-admin",
+    });
+    await x.c.request(`${x.root}/grants`, {
+      actorId: adminId,
+      role: "facilitator",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    });
+    wall += 6 * 86400000 + 1000;
+    assert.equal(
+      (await worker.request(`${x.root}/operations/${envelope.operationId}`))
+        .status,
+      401,
+    );
+    const listed = await administrator.request(`${x.root}/operations`);
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.operations[0].operationId, envelope.operationId);
+    const inspection = await x.control();
+    await x.control({
+      resolveOperationId: inspection.operations[0].operationId,
+    });
+    assert.equal(
+      (
+        await administrator.request(
+          `${x.root}/operations/${envelope.operationId}`,
+        )
+      ).body.status,
+      "confirmed",
+    );
+    assert.equal(
+      (await administrator.request(`${x.root}/commands`, envelope)).body.error
+        .code,
+      "OPERATION_ID_REUSED",
+    );
+    assert.equal((await x.control()).effects.length, 1);
+    assert.deepEqual(
+      (await administrator.request(`${x.root}/operations`)).body.operations,
+      [],
+    );
+  } finally {
+    await x.dispose();
+  }
 });
 
 test("connections share a durable tenant request budget instead of multiplying their allowance", async () => {
-  const x=await connected({pollIntervalMs:60000});try {
-    const ids:string[]=[];for(let i=0;i<5;i++)ids.push((await x.c.request(`${x.root}/connections`,{profileId:"controlled"})).body.id);
-    const rejected:any[]=[];for(let i=0;i<250;i++){
-      const response=await x.c.request(`${x.root}/connections/${ids[i%5]}/test`,{});
-      if(response.status!==200)rejected.push(response);
+  const x = await connected({ pollIntervalMs: 60000 });
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++)
+      ids.push(
+        (
+          await x.c.request(`${x.root}/connections`, {
+            profileId: "controlled",
+          })
+        ).body.id,
+      );
+    const rejected: any[] = [];
+    for (let i = 0; i < 250; i++) {
+      const response = await x.c.request(
+        `${x.root}/connections/${ids[i % 5]}/test`,
+        {},
+      );
+      if (response.status !== 200) rejected.push(response);
     }
-    assert.equal(rejected.length,10,"A fifth connection must not manufacture another tenant request allowance.");
-    assert.ok(rejected.every(response=>response.status===429&&response.body.error.code==="SOURCE_TENANT_USAGE_LIMIT"));
-    const diagnostics=(await x.c.request(`${x.root}/diagnostics`)).body;
-    assert.equal(diagnostics.usage.tenant.requestsThisMinute,240);
-    assert.equal(diagnostics.limits.maxRequestsPerTenantMinute,240);
-    assert.equal((await x.control()).effects.length,0);
-  } finally {await x.dispose();}
+    assert.equal(
+      rejected.length,
+      10,
+      "A fifth connection must not manufacture another tenant request allowance.",
+    );
+    assert.ok(
+      rejected.every(
+        (response) =>
+          response.status === 429 &&
+          response.body.error.code === "SOURCE_TENANT_USAGE_LIMIT",
+      ),
+    );
+    const diagnostics = (await x.c.request(`${x.root}/diagnostics`)).body;
+    assert.equal(diagnostics.usage.tenant.requestsThisMinute, 240);
+    assert.equal(diagnostics.limits.maxRequestsPerTenantMinute, 240);
+    assert.equal((await x.control()).effects.length, 0);
+  } finally {
+    await x.dispose();
+  }
 });
 
 test("tenant in-flight bounds fence a fifth source while another tenant stays healthy", async () => {
-  const x=await connected({pollIntervalMs:60000});try {
-    const ids:string[]=[];for(let i=0;i<5;i++)ids.push((await x.c.request(`${x.root}/connections`,{profileId:"controlled"})).body.id);
-    await x.control({holdChanges:true});
-    const held=ids.slice(0,4).map(id=>x.c.request(`${x.root}/connections/${id}/sync`,{}));
-    for(let i=0;i<100;i++){if((await x.control()).heldChanges===4)break;await new Promise(resolve=>setTimeout(resolve,10));}
-    assert.equal((await x.control()).heldChanges,4);
-    assert.equal((await x.c.request(`${x.root}/diagnostics`)).body.usage.tenant.inFlight,4);
-    const fenced=await x.c.request(`${x.root}/connections/${ids[4]}/sync`,{});
-    assert.equal(fenced.status,429);assert.equal(fenced.body.error.code,"SOURCE_TENANT_BUSY");
-    const tenant=(await x.c.request("/platform/tenants",{name:"Other bounded tenant"})).body;
-    const workspace=(await x.c.request(`/platform/tenants/${tenant.id}/workspaces`,{name:"Healthy tenant desk",mode:"connected",airlines:["LAB"],stations:["JFK"]})).body;
-    const root=`/platform/workspaces/${workspace.id}`;const connection=(await x.c.request(`${root}/connections`,{profileId:"controlled"})).body;
-    assert.equal((await x.c.request(`${root}/connections/${connection.id}/test`,{})).status,200);
-    assert.equal((await x.c.request(`${root}/diagnostics`)).body.usage.tenant.requestsThisMinute,1);
-    await x.control({releaseChanges:true});assert.ok((await Promise.all(held)).every(response=>response.status===200));
-    assert.equal((await x.c.request(`${x.root}/diagnostics`)).body.usage.tenant.inFlight,0);
-  }finally{await x.control({releaseChanges:true});await x.dispose();}
+  const x = await connected({ pollIntervalMs: 60000 });
+  try {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++)
+      ids.push(
+        (
+          await x.c.request(`${x.root}/connections`, {
+            profileId: "controlled",
+          })
+        ).body.id,
+      );
+    await x.control({ holdChanges: true });
+    const held = ids
+      .slice(0, 4)
+      .map((id) => x.c.request(`${x.root}/connections/${id}/sync`, {}));
+    for (let i = 0; i < 100; i++) {
+      if ((await x.control()).heldChanges === 4) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal((await x.control()).heldChanges, 4);
+    assert.equal(
+      (await x.c.request(`${x.root}/diagnostics`)).body.usage.tenant.inFlight,
+      4,
+    );
+    const fenced = await x.c.request(
+      `${x.root}/connections/${ids[4]}/sync`,
+      {},
+    );
+    assert.equal(fenced.status, 429);
+    assert.equal(fenced.body.error.code, "SOURCE_TENANT_BUSY");
+    const tenant = (
+      await x.c.request("/platform/tenants", { name: "Other bounded tenant" })
+    ).body;
+    const workspace = (
+      await x.c.request(`/platform/tenants/${tenant.id}/workspaces`, {
+        name: "Healthy tenant desk",
+        mode: "connected",
+        airlines: ["LAB"],
+        stations: ["JFK"],
+      })
+    ).body;
+    const root = `/platform/workspaces/${workspace.id}`;
+    const connection = (
+      await x.c.request(`${root}/connections`, { profileId: "controlled" })
+    ).body;
+    assert.equal(
+      (await x.c.request(`${root}/connections/${connection.id}/test`, {}))
+        .status,
+      200,
+    );
+    assert.equal(
+      (await x.c.request(`${root}/diagnostics`)).body.usage.tenant
+        .requestsThisMinute,
+      1,
+    );
+    await x.control({ releaseChanges: true });
+    assert.ok(
+      (await Promise.all(held)).every((response) => response.status === 200),
+    );
+    assert.equal(
+      (await x.c.request(`${x.root}/diagnostics`)).body.usage.tenant.inFlight,
+      0,
+    );
+  } finally {
+    await x.control({ releaseChanges: true });
+    await x.dispose();
+  }
 });
 
-import {createServer} from "node:http";
+import { createServer } from "node:http";
 test("oversized source streaming is cancelled before the provider closes its reply", async () => {
-  let snapshotClosed=false;
-  const provider=createServer((req,res)=>{
-    if(req.headers.authorization!=="Bearer streaming-secret"){res.writeHead(401);res.end();return;}
-    if(req.url==="/snapshot"){
-      res.writeHead(200,{"Content-Type":"application/json"});
-      res.on("close",()=>snapshotClosed=true);
+  let snapshotClosed = false;
+  const provider = createServer((req, res) => {
+    if (req.headers.authorization !== "Bearer streaming-secret") {
+      res.writeHead(401);
+      res.end();
+      return;
+    }
+    if (req.url === "/snapshot") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.on("close", () => (snapshotClosed = true));
       res.write('{"epoch":"streaming","cursor":0,"complete":true,"records":[');
-      res.write(Buffer.alloc(1_000_000,"x"));res.write(Buffer.alloc(1_000_000,"x"));res.write(Buffer.alloc(1_000_000,"x"));
+      res.write(Buffer.alloc(1_000_000, "x"));
+      res.write(Buffer.alloc(1_000_000, "x"));
+      res.write(Buffer.alloc(1_000_000, "x"));
       // Deliberately leave the reply open. A full response.text() waits for timeout.
       return;
     }
-    res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({snapshotClosed}));
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ snapshotClosed }));
   });
-  provider.listen(0,"127.0.0.1");await once(provider,"listening");const port=(provider.address() as {port:number}).port;
-  const profile={id:"stream",label:"Bounded streaming source",namespace:"streaming-source",tenantIds:["*"],baseUrl:`http://127.0.0.1:${port}`,secretRef:"primary",secrets:{primary:"streaming-secret"},capabilities:["flight.read"],airlines:["LAB"],stations:["JFK"]};
-  const h=await harness({integrationProfiles:[profile]});try {
-    const c=await h.client();await c.staff();const tenant=(await c.request("/platform/tenants",{name:"Streaming tenant"})).body;
-    const workspace=(await c.request(`/platform/tenants/${tenant.id}/workspaces`,{name:"Streaming desk",mode:"connected",airlines:["LAB"],stations:["JFK"]})).body;
-    const root=`/platform/workspaces/${workspace.id}`;const connection=(await c.request(`${root}/connections`,{profileId:"stream"})).body;
-    const response=await c.request(`${root}/connections/${connection.id}/preview`,{});
-    assert.equal(response.status,502);assert.equal(response.body.error.code,"SOURCE_RESPONSE_LIMIT");
-    const inspection=await fetch(profile.baseUrl+"/inspection",{headers:{Authorization:"Bearer streaming-secret"}});
-    assert.equal((await inspection.json()).snapshotClosed,true);
-    assert.equal((await c.request(`${root}/snapshot`)).body.ready,false);
-  }finally{await h.dispose();provider.closeAllConnections();await new Promise<void>(resolve=>provider.close(()=>resolve()));}
+  provider.listen(0, "127.0.0.1");
+  await once(provider, "listening");
+  const port = (provider.address() as { port: number }).port;
+  const profile = {
+    id: "stream",
+    label: "Bounded streaming source",
+    namespace: "streaming-source",
+    tenantIds: ["*"],
+    baseUrl: `http://127.0.0.1:${port}`,
+    secretRef: "primary",
+    secrets: { primary: "streaming-secret" },
+    capabilities: ["flight.read"],
+    airlines: ["LAB"],
+    stations: ["JFK"],
+  };
+  const h = await harness({ integrationProfiles: [profile] });
+  try {
+    const c = await h.client();
+    await c.staff();
+    const tenant = (
+      await c.request("/platform/tenants", { name: "Streaming tenant" })
+    ).body;
+    const workspace = (
+      await c.request(`/platform/tenants/${tenant.id}/workspaces`, {
+        name: "Streaming desk",
+        mode: "connected",
+        airlines: ["LAB"],
+        stations: ["JFK"],
+      })
+    ).body;
+    const root = `/platform/workspaces/${workspace.id}`;
+    const connection = (
+      await c.request(`${root}/connections`, { profileId: "stream" })
+    ).body;
+    const response = await c.request(
+      `${root}/connections/${connection.id}/preview`,
+      {},
+    );
+    assert.equal(response.status, 502);
+    assert.equal(response.body.error.code, "SOURCE_RESPONSE_LIMIT");
+    const inspection = await fetch(profile.baseUrl + "/inspection", {
+      headers: { Authorization: "Bearer streaming-secret" },
+    });
+    assert.equal((await inspection.json()).snapshotClosed, true);
+    assert.equal((await c.request(`${root}/snapshot`)).body.ready, false);
+  } finally {
+    await h.dispose();
+    provider.closeAllConnections();
+    await new Promise<void>((resolve) => provider.close(() => resolve()));
+  }
+});
+
+for (const failure of ["gap", "malformed"] as const) {
+  test(`a late ${failure} failure preserves retirement and newer connection configuration`, async () => {
+    const x = await connected({ pollIntervalMs: 60000 });
+    try {
+      const old = (
+        await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+      ).body;
+      await x.c.request(`${x.root}/connections/${old.id}/sync`, {});
+      await x.c.request(`${x.root}/connections/${old.id}/activate`, {});
+      const record = (await x.control()).records[0];
+      record.revision = 2;
+      record.data.gate = "HELD-OLD";
+      await x.control({
+        record:
+          failure === "malformed"
+            ? { ...record, kind: "unsupported-kind" }
+            : record,
+        delivery: failure === "gap" ? "gap" : "normal",
+        holdChanges: true,
+      });
+      const pending = x.c.request(`${x.root}/connections/${old.id}/sync`, {});
+      for (let i = 0; i < 100; i++) {
+        if ((await x.control()).heldChanges) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal((await x.control()).heldChanges, 1);
+      if (failure === "malformed")
+        assert.equal(
+          (
+            await x.c.request(`${x.root}/connections/${old.id}/rotate`, {
+              secretRef: "primary",
+            })
+          ).body.configurationVersion,
+          2,
+        );
+      record.revision = 3;
+      record.data.gate = "NEW-OWNER";
+      await x.control({ holdChanges: false, delivery: "normal", record });
+      const replacement = (
+        await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+      ).body;
+      await x.c.request(`${x.root}/connections/${replacement.id}/sync`, {});
+      assert.equal(
+        (
+          await x.c.request(
+            `${x.root}/connections/${replacement.id}/activate`,
+            {},
+          )
+        ).status,
+        200,
+      );
+      await x.control({ releaseChanges: true });
+      assert.equal(
+        (await pending).body.error.code,
+        failure === "gap" ? "SOURCE_GAP" : "SOURCE_SCHEMA_INVALID",
+      );
+      const catalog = (await x.c.request(`${x.root}/connections`)).body
+        .connections;
+      const retired = catalog.find(
+        (connection: any) => connection.id === old.id,
+      );
+      assert.equal(retired.active, false);
+      assert.equal(retired.dispatchPaused, true);
+      assert.equal(retired.generation, 1);
+      if (failure === "malformed") {
+        assert.equal(retired.configurationVersion, 2);
+        assert.equal(retired.health.state, "healthy");
+      }
+      assert.equal(
+        catalog.filter((connection: any) => connection.active).length,
+        1,
+      );
+      record.revision = 4;
+      record.data.gate = "OLD-RESYNC";
+      await x.control({ record });
+      let resync = await x.c.request(
+        `${x.root}/connections/${old.id}/sync`,
+        {},
+      );
+      if (resync.body.error?.code === "SOURCE_SCHEMA_INVALID")
+        resync = await x.c.request(`${x.root}/connections/${old.id}/sync`, {});
+      assert.equal(resync.status, 200);
+      assert.equal(resync.body.connection.active, false);
+      assert.equal(resync.body.connection.dispatchPaused, true);
+      const view = (await x.c.request(`${x.root}/snapshot`)).body;
+      assert.equal(view.connectionId, replacement.id);
+      assert.equal(view.generation, 2);
+      assert.equal(view.records[0].data.gate, "NEW-OWNER");
+      assert.equal(view.records[0].provenance.connectionId, replacement.id);
+      assert.equal(view.records[0].provenance.sourceRevision, 3);
+    } finally {
+      await x.control({ releaseChanges: true });
+      await x.dispose();
+    }
+  });
+}
+
+import { request as httpRequest } from "node:http";
+test("a delayed administration body cannot revive a retired source connection", async () => {
+  const x = await connected({ pollIntervalMs: 60000 });
+  try {
+    const old = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${old.id}/sync`, {});
+    await x.c.request(`${x.root}/connections/${old.id}/activate`, {});
+    const replacement = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${replacement.id}/sync`, {});
+    const req = httpRequest(
+      x.h.base + `/api/v1${x.root}/connections/${old.id}/pause`,
+      {
+        method: "POST",
+        headers: {
+          Cookie: x.c.cookie,
+          Origin: "http://127.0.0.1:4317",
+          "X-CSRF-Token": x.c.csrf,
+          "Content-Type": "application/json",
+          "Transfer-Encoding": "chunked",
+        },
+      },
+    );
+    const response = new Promise<any>((resolve, reject) => {
+      req.once("error", reject);
+      req.once("response", (res) => {
+        let text = "";
+        res.on("data", (chunk) => (text += chunk));
+        res.on("end", () =>
+          resolve({ status: res.statusCode, body: JSON.parse(text) }),
+        );
+      });
+    });
+    req.write('{"ingestionPaused":');
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(
+      (
+        await x.c.request(
+          `${x.root}/connections/${replacement.id}/activate`,
+          {},
+        )
+      ).status,
+      200,
+    );
+    req.end("true}");
+    const paused = await response;
+    assert.equal(paused.status, 200);
+    assert.equal(paused.body.ingestionPaused, true);
+    const retired = (
+      await x.c.request(`${x.root}/connections`)
+    ).body.connections.find((connection: any) => connection.id === old.id);
+    assert.equal(retired.active, false);
+    assert.equal(retired.dispatchPaused, true);
+    assert.equal(retired.generation, 1);
+  } finally {
+    await x.dispose();
+  }
+});
+
+test("a delayed connectivity reply returns and preserves current retirement fences", async () => {
+  const x = await connected({
+    pollIntervalMs: 60000,
+    healthReplyBarrier: true,
+  });
+  try {
+    const old = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${old.id}/sync`, {});
+    await x.c.request(`${x.root}/connections/${old.id}/activate`, {});
+    const replacement = (
+      await x.c.request(`${x.root}/connections`, { profileId: "controlled" })
+    ).body;
+    await x.c.request(`${x.root}/connections/${replacement.id}/sync`, {});
+    const pending = x.c.request(`${x.root}/connections/${old.id}/test`, {});
+    for (let i = 0; i < 100; i++) {
+      if ((await x.healthControl("held-health")).heldHealth) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal((await x.healthControl("held-health")).heldHealth, 1);
+    await x.c.request(`${x.root}/connections/${replacement.id}/activate`, {});
+    await x.healthControl("release-health");
+    const result = await pending;
+    assert.equal(result.status, 200);
+    assert.equal(result.body.connection.active, false);
+    assert.equal(result.body.connection.dispatchPaused, true);
+    assert.equal(result.body.connection.generation, 1);
+    const retired = (
+      await x.c.request(`${x.root}/connections`)
+    ).body.connections.find((connection: any) => connection.id === old.id);
+    assert.equal(retired.active, false);
+    assert.equal(retired.dispatchPaused, true);
+    assert.equal(retired.health.connectivity, "healthy");
+  } finally {
+    await x.healthControl("release-health");
+    await x.dispose();
+  }
 });
