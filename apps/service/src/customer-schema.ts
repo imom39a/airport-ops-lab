@@ -488,6 +488,12 @@ export class CustomerSchemaRuntime {
   private checkScope(ctx: SchemaContext, scope: { tenantId: string; installationId: string; environment: string; workspaceId?: string; runId?: string; resetGeneration?: number }) {
     if (scope.tenantId !== this.tenant(ctx) || scope.installationId !== ctx.installation.id || scope.environment !== ctx.installation.environment || (scope.workspaceId !== undefined && scope.workspaceId !== ctx.readContext.workspaceId) || scope.runId !== ctx.synthetic?.runId || scope.resetGeneration !== ctx.synthetic?.resetGeneration) fail(403, "VALUE_SCOPE_MISMATCH", "The contribution scope does not match the authorized installation and execution.");
   }
+  private retainedFieldPolicy(ctx: SchemaContext, fieldId: string, publishedRevision: number) {
+    const release = this.store.get("SELECT value FROM customer_schema_releases r WHERE tenant_id=? AND installation_id=? AND environment=? AND revision<=? AND EXISTS (SELECT 1 FROM json_each(r.value,'$.fields') f WHERE json_extract(f.value,'$.fieldId')=?) ORDER BY revision DESC LIMIT 1", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, publishedRevision, fieldId);
+    if (!release) return undefined;
+    const bundle = JSON.parse(release.value) as SchemaBundle;
+    return { bundle, field: bundle.fields.find((field) => field.fieldId === fieldId)! };
+  }
   private receiptVisible(ctx: SchemaContext, receipt: LocalEditReceipt) {
     this.checkScope(ctx, receipt.scope);
     const { record, records } = this.editTarget(ctx, receipt.entity);
@@ -497,10 +503,13 @@ export class CustomerSchemaRuntime {
     for (const change of receipt.changes) {
       const retained = original?.fields.find((field) => field.fieldId === change.fieldId && field.definitionRevision === change.definitionRevision);
       const current = active?.bundle.fields.find((field) => field.fieldId === change.fieldId);
-      const field = current ?? retained;
+      const policy = current ? { field: current, bundle: active!.bundle } : this.retainedFieldPolicy(ctx, change.fieldId, active?.revision ?? 0);
       // Retirement hides current projections and edits, but does not erase the
-      // committed receipt. Current rights and applicability still govern recovery.
-      if (!retained || !field || !this.fieldAllowed(ctx, { ...field, lifecycle: "active" }, "read", record, current ? active?.bundle : original)) fail(404, "RECEIPT_UNAVAILABLE", "The original receipt is unavailable in the current authorized view.");
+      // committed receipt. Removal retains the latest published access policy;
+      // the original release only interprets the committed changes.
+      if (!retained || !policy || !this.fieldAllowed(ctx, { ...policy.field, lifecycle: "active" }, "read", record, policy.bundle)) fail(404, "RECEIPT_UNAVAILABLE", "The original receipt is unavailable in the current authorized view.");
+      try { validateFieldValue(retained, change.op === "unset" ? { state: "unset" } : change.value); }
+      catch { fail(404, "RECEIPT_UNAVAILABLE", "The original receipt is unavailable in the current authorized view."); }
       if (change.op === "set" && change.value.state === "known" && change.value.value.type === "reference") this.targetValue(ctx, change.value, records, true);
     }
   }

@@ -77,6 +77,39 @@ hidden staff references, masked forms and derived read surfaces. The browser
 checks an accepted passenger beside unaccepted siblings, shows unavailable
 capture safely, recovers one original save and completes the controlled journey.
 
+## Re-review at 859e9ad
+
+### Standards
+
+The independent reviewer found no documented standard breaches and no remaining
+correctness finding in that review. Candidate dependencies, derived lineage,
+original receipt interpretation and centralized party membership were verified.
+The workstation remained a bounded screen assembly.
+
+One heuristic remained: possible duplicated dependency evaluation between
+`partyAvailable` and `checkPartyTarget`. Both begin with the manifest's required
+reads and evaluate permissions, namespace, health and freshness. The aggregate
+boolean result and exact item admission errors serve different purposes. Item
+admission remains authoritative; the new workstation consumes per-item readiness.
+The parent accepted the present separation as a maintainability tradeoff.
+
+### Spec
+
+The reviewer found one **P1** issue. A public probe saved a local value under v1,
+published v2 with a new ungranted read permission, then removed the field in v3.
+Receipt lookup changed from 404 to 200, and identical retry returned 201.
+Falling back directly to the original receipt definition restored superseded
+authorization. Requirements lines 188–189 apply field restrictions after
+revocation; lines 174–176 retain original interpretation through evolution.
+
+The ten focused prior-repair regressions passed. No additional missing
+requirement or material unasked scope was found. The new fix must retain the
+original release for interpretation and enforce the latest retained published
+field access and applicability after removal.
+
+Re-review totals: Standards had zero hard or correctness findings and one
+heuristic judgment; Spec had one finding, with superseded receipt access as P1.
+
 Final independent re-review and aggregate results will be recorded before
 acceptance. The [verification ledger](customer-schema-verification-ledger.md)
 owns final check results and the delivery boundary.

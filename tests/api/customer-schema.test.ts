@@ -553,3 +553,35 @@ test("an unavailable capture form discloses no restricted input metadata through
     assert.equal((await x.control()).effects.length, 0);
   } finally { await x.dispose(); }
 });
+
+for (const restriction of ["read permission", "workspace applicability"] as const) test(`removing a field cannot resurrect receipt access superseded by narrower ${restriction}`, async () => {
+  const x = await configured();
+  try {
+    const latestRight = "customer.receipt.restricted";
+    assert.equal((await x.c.request(`${x.root}/registry`, { id: latestRight, label: "Read restricted historical contributions" })).status, 201);
+    const memo = x.field("supersededReceiptPolicy"); assert.equal((await x.publish(x.bundle([memo]))).status, 201);
+    const request = x.edit(memo.fieldId, "synthetic original must remain private after removal");
+    const original = await x.c.request(`${x.root}/edits`, request); assert.equal(original.status, 201);
+    const narrowed = { ...memo, definitionRevision: 2, lifecycle: "retired", ...(restriction === "read permission" ? { permissions: { ...memo.permissions, read: [latestRight] } } : { applicability: { ...memo.applicability, workspaceIds: ["different-workspace"] } }) };
+    assert.equal((await x.publish(x.bundle([narrowed], { revision: 2 }), 1)).status, 201);
+    const recover = async () => [await x.c.request(`${x.root}/receipts/${request.operationId}`), await x.c.request(`${x.root}/edits`, request)];
+    const deny = (responses: Awaited<ReturnType<typeof recover>>) => {
+      assert.deepEqual(responses.map((response) => response.status), [404, 404]);
+      for (const response of responses) { assert.equal(response.body.error.code, "RECEIPT_UNAVAILABLE"); assert.equal(JSON.stringify(response.body).includes("synthetic original must remain private after removal"), false); }
+    };
+    deny(await recover());
+    assert.equal((await x.publish(x.bundle([], { revision: 3 }), 2)).status, 201);
+    deny(await recover());
+    const hidden = await x.c.request(`${x.root}/snapshot`); assert.equal(hidden.status, 200); assert.deepEqual(hidden.body.fields, []); assert.equal(JSON.stringify(hidden.body).includes("synthetic original must remain private after removal"), false);
+    if (restriction === "read permission") {
+      // The latest retained policy, not the obsolete original read right, permits recovery.
+      await x.grant(x.actorId, ["schema.preview", latestRight]);
+      const allowed = await recover(); assert.deepEqual(allowed.map((response) => response.status), [200, 201]);
+      for (const response of allowed) assert.deepEqual(response.body, original.body);
+      await x.grant(x.actorId); deny(await recover());
+    } else {
+      await x.grant(x.actorId, ["schema.preview", ...rights, latestRight]); deny(await recover());
+    }
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});

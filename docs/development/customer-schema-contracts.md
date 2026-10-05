@@ -120,6 +120,11 @@ optimistic concurrency check. Mixed tenant/workspace fields use their separate
 projection revisions and separate edits. The transaction commits values,
 attribution, audit and receipt together. An identical operation ID/envelope
 retry recovers its saved receipt; altered reuse fails `OPERATION_ID_REUSED`.
+Receipt interpretation stays pinned to its original release. Recovery enforces
+the active field's access and applicability, or its latest retained published
+definition in the same installation after removal. Removing a field cannot
+restore an older permission policy. Current grants, entity scope and reference
+visibility still apply.
 A lost HTTP reply is not evidence of failure. Receipt lookup still requires
 the original authorized actor/context and currently visible fields.
 
