@@ -66,6 +66,12 @@ export function WorkspaceAdmin({
   }, [platform.refresh]);
   const currentTenant = context?.tenants.find((t) => t.id === tenantId);
   const admin = currentTenant?.role === "tenant-admin";
+  useEffect(() => {
+    if (!context || selectedTenantId === null) return;
+    if (context.workspaces.some(candidate => candidate.id === platform.workspaceId && candidate.tenantId === selectedTenantId)) return;
+    const next = context.workspaces.find(candidate => candidate.tenantId === selectedTenantId)?.id ?? "";
+    if (next !== platform.workspaceId) platform.select(next);
+  }, [context, selectedTenantId, platform.workspaceId, platform.select]);
   const workspaceAdmin =
     workspace &&
     (workspace.role === "administrator" ||
@@ -79,7 +85,14 @@ export function WorkspaceAdmin({
     }).catch(() => {});
     return () => { current = false; };
   }, [workspace?.id, workspace?.mode, desk.request]);
-  const views = ["Overview", ...(workspace && workspace.mode !== "demo" ? ["Sources", "Requests"] : []), "Access", ...(workspaceAdmin && workspace.mode !== "demo" ? ["Audit"] : []), ...(context?.operator || admin ? ["Setup"] : [])];
+  const views = [
+    "Overview",
+    ...(workspaceAdmin && workspace.mode !== "demo" ? ["Sources"] : []),
+    ...(workspace && (workspace.mode === "connected" || (workspaceAdmin && workspace.mode === "training")) ? ["Requests"] : []),
+    "Access",
+    ...(workspaceAdmin && workspace.mode !== "demo" ? ["Audit"] : []),
+    ...(context?.operator || admin ? ["Setup"] : []),
+  ];
   const activeView = views.includes(view) ? view : "Overview";
   const feedback = (scope: string) => feedbackScope === scope && (error || message) ? <div className={`task-feedback ${error ? "warning" : "success"}`} role={error ? "alert" : "status"}>{error || message}</div> : null;
   const action = async (work: () => Promise<void>, scope = "context") => {

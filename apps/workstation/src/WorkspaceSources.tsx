@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { RequestError } from "./api";
 import type { Desk } from "./presentation";
 import type {
@@ -380,6 +380,7 @@ export function Sources({
     connection: SourceConnection,
     name: string,
     body: unknown = {},
+    scope = name === "rotate" ? `${connection.id}:credential` : connection.id,
   ) =>
     action(async () => {
       const result = await desk.request<{
@@ -408,7 +409,7 @@ export function Sources({
           : `${connection.label}: ${name} completed.`,
       );
       if (name === "rotate") setSecretRefs(current => ({ ...current, [connection.id]: "" }));
-    }, connection.id);
+    }, scope);
   const start = async () => {
     const next = await desk.start(
       preset,
@@ -746,6 +747,7 @@ export function Sources({
                       autoComplete="off"
                     />
                   </label>
+                  {feedback(`${c.id}:credential`)}
                   <button disabled={busy || !secretRefs[c.id]}>
                     Rotate credential
                   </button>
@@ -765,7 +767,9 @@ export function Sources({
               <RecordTable records={preview.records} />
             </div>
           )}
-                <CandidateReview desk={desk} path={path} connection={c} profiles={catalog.profiles} busy={busy} onAction={(name, body) => sourceAction(c, name, body)} />
+                <CandidateReview desk={desk} path={path} connection={c} profiles={catalog.profiles} busy={busy}
+                  onAction={(name, body) => sourceAction(c, name, body, `${c.id}:review:${name}`)}
+                  feedback={name => feedback(`${c.id}:review:${name}`)} />
               </article>
             ))}
           </div>
@@ -941,7 +945,7 @@ export function Sources({
   );
 }
 
-function CandidateReview({ desk, path, connection, profiles, busy, onAction }: { desk: Desk; path: string; connection: SourceConnection; profiles: SourceCatalog["profiles"]; busy: boolean; onAction: (name: string, body?: unknown) => Promise<void> }) {
+function CandidateReview({ desk, path, connection, profiles, busy, onAction, feedback }: { desk: Desk; path: string; connection: SourceConnection; profiles: SourceCatalog["profiles"]; busy: boolean; onAction: (name: string, body?: unknown) => Promise<void>; feedback: (name: string) => ReactNode }) {
   const [comparison, setComparison] = useState<SourceComparison | null>(null);
   const [profile, setProfile] = useState(connection.profileId);
   const [airlines, setAirlines] = useState(connection.airlines.join(","));
@@ -964,11 +968,13 @@ function CandidateReview({ desk, path, connection, profiles, busy, onAction }: {
   const choose = (capability: string, checked: boolean) => setCapabilities((current) => checked ? [...current, capability] : current.filter((item) => item !== capability));
   return <div className="source-comparison">
     <button disabled={busy || loading} onClick={review}>Review source comparison</button>
+    {error && <p role="alert">{error}</p>}
     {!connection.active && <details><summary>Edit prepared source</summary><form className="platform-form" onSubmit={(event) => { event.preventDefault(); void onAction("update", { profileId: profile, airlines: split(airlines), stations: split(stations), capabilities }); }}>
       <label>Reviewed provider profile<select value={profile} onChange={(event) => { setProfile(event.target.value); setCapabilities(profiles.find((item) => item.id === event.target.value)?.capabilities ?? []); }}>{profiles.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
       <label>Source airlines<input value={airlines} onChange={(event) => setAirlines(event.target.value)} required /></label>
       <label>Source stations<input value={stations} onChange={(event) => setStations(event.target.value)} required /></label>
       <fieldset><legend>Prepared source capabilities</legend><div className="source-capability-choice">{declared.map((capability) => <label key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => choose(capability, event.target.checked)} />{capability}</label>)}</div></fieldset>
+      {feedback("update")}
       <button disabled={busy || !capabilities.length}>Save prepared source</button>
     </form></details>}
     {comparison && <div><h4>Candidate versus current authority</h4><div className="table-scroll"><table aria-label="Source candidate comparison"><thead><tr><th>Review</th><th>Current</th><th>Candidate</th></tr></thead><tbody>
@@ -983,10 +989,11 @@ function CandidateReview({ desk, path, connection, profiles, busy, onAction }: {
       <fieldset><legend>Capabilities to activate</legend><div className="source-capability-choice">{connection.capabilities.map((capability) => <label key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => choose(capability, event.target.checked)} />{capability}</label>)}</div></fieldset>
       <label className="source-transfer"><input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />Transfer selected capabilities from current owners</label>
       <p>Each activation creates a new generation. Original requests retain their destinations. Other capability owners remain active.</p>
+      {feedback("activate")}
       <button disabled={busy || !comparison.ready || !capabilities.length} onClick={() => void onAction("activate", { capabilities, ...(replace ? { replace: true } : {}), ...(comparison.reviewFingerprint ? { reviewFingerprint: comparison.reviewFingerprint } : {}) })}>{connection.generation > 0 && !connection.active ? "Rollback selected capabilities" : "Activate reviewed capabilities"}</button>
       <ul aria-label="Current capability owners">{comparison.currentBindings.map((binding) => <li key={`${binding.capability}:${binding.airline}:${binding.station}`}>{binding.capability} · {binding.airline} · {binding.station} · {binding.connectionId}</li>)}</ul>
     </div>}
-    {error && <p role="alert">{error}</p>}
+    {!comparison && feedback("activate")}
   </div>;
 }
 const coverage = (counts: Record<string, number>) => Object.entries(counts).map(([kind, count]) => `${kind}: ${count}`).join(" · ") || "No records";
@@ -1016,6 +1023,7 @@ function RecordTable({ records }: { records: SourceRecord[] }) {
         {(record.data.departureStation !== undefined || record.data.arrivalStation !== undefined) && <span>{display(record.data.departureStation)} → {display(record.data.arrivalStation)}</span>}
         <span>{display(record.data.departureLocalDate ?? record.data.originDate ?? record.data.scheduledDeparture)}</span>
         <span>Observed {instant(record.provenance.sourceObservedAt)}</span>
+        <span>Source {record.provenance.namespace}</span>
       </div>
       <details><summary>Source facts and provenance · {record.externalId}</summary>
         <div className="source-record-evidence"><dl>{Object.entries(record.data).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl>

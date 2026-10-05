@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -23,7 +24,12 @@ import type {
 import { fullName, status, time, badge, type Desk } from "./presentation";
 import { ActionFeedback } from "./TaskTabs";
 
-export type RosterFilters = { filter: string; category: string };
+export type RosterFilters = {
+  filter: string;
+  category: string;
+  scrollTop?: number;
+  scrollLeft?: number;
+};
 
 export function Roster({
   state,
@@ -48,8 +54,16 @@ export function Roster({
 }) {
   const [filter, setFilter] = useState(() => cache?.current[scope]?.filter ?? ""),
     [category, setCategory] = useState(() => cache?.current[scope]?.category ?? "all");
+  const scrollRegion = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const saved = cache?.current[scope];
+    if (scrollRegion.current && saved) {
+      scrollRegion.current.scrollTop = saved.scrollTop ?? 0;
+      scrollRegion.current.scrollLeft = saved.scrollLeft ?? 0;
+    }
+  }, [cache, scope]);
   useEffect(() => {
-    if (cache) cache.current[scope] = { filter, category };
+    if (cache) cache.current[scope] = { ...cache.current[scope], filter, category };
   }, [cache, scope, filter, category]);
   const visible = legs.filter((l) => {
     const p = state.passengers.find((p) => p.id === l.passengerId),
@@ -91,7 +105,14 @@ export function Roster({
           {visible.length} of {legs.length} travellers
         </span>
       </div>
-      <div className={"table-scroll " + (gate ? "manifest-scroll" : "")}>
+      <div ref={scrollRegion} className={"table-scroll " + (gate ? "manifest-scroll" : "")}
+        onScroll={(event) => {
+          if (cache) cache.current[scope] = {
+            filter, category,
+            scrollTop: event.currentTarget.scrollTop,
+            scrollLeft: event.currentTarget.scrollLeft,
+          };
+        }}>
         <table className="roster">
           <thead>
             <tr>

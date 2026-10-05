@@ -140,11 +140,11 @@ export function usePlatform(desk: Desk) {
       alive = false;
     };
   }, [desk.session?.actorId, desk.session?.staff, refresh]);
-  const select = (id: string) => {
+  const select = useCallback((id: string) => {
     selected.current = id;
     setWorkspaceId(id);
     localStorage.setItem(selectionKey, id);
-  };
+  }, []);
   return {
     context,
     workspace: context?.workspaces.find((w) => w.id === workspaceId),

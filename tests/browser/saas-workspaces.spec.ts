@@ -166,6 +166,8 @@ test("connected source retains an uncertain original request and fences cutover 
     .getByRole("button", { name: "Join workspace", exact: true })
     .click();
   await workspaceTask(observer, "Overview");
+  await expect(observer.getByRole("tab", { name: "Sources", exact: true })).toHaveCount(0);
+  await expect(observer.getByRole("tab", { name: "Audit", exact: true })).toHaveCount(0);
   await expect(
     observer.getByText("Source view ready", { exact: true }),
   ).toBeVisible();

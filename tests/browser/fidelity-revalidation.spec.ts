@@ -181,6 +181,7 @@ test('reconnect headers cannot enable stale Gate actions before the new head and
     for (const stream of state.sources) if (stream.readyState !== EventSource.CLOSED) stream.dispatchEvent(new Event('error'));
   });
   await expect(gate.getByText('Reconnecting', { exact: true }).first()).toBeVisible();
+  await expect(gate.locator('.gate-readiness .task-feedback')).toContainText('Wait for the current operation state before continuing');
   const flight = before.state.flights.find(f => f.id === MAIN)!;
   await desk.command('changeGateAndDelay', { flightLegId: MAIN, gate: 'B18', delayMinutes: 15 }, { flightRevision: flight.revision });
   await gate.context().setOffline(false);
@@ -195,6 +196,7 @@ test('reconnect headers cannot enable stale Gate actions before the new head and
     for (const deliver of state.frames.splice(0)) deliver();
   });
   await expect(gate.getByText('Current', { exact: true }).first()).toBeVisible();
+  await expect(gate.locator('.gate-readiness .task-feedback')).toHaveCount(0);
   await expect(gate.getByRole('button', { name: 'Bind reader to B18', exact: true })).toBeVisible();
   await expect(scanner).toHaveValue(token);
   await gate.screenshot({ path: info.outputPath('confirmed-reconnect-gate.png'), fullPage: true });

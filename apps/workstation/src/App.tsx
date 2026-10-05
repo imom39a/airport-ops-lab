@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Home,
   Users,
@@ -49,7 +49,7 @@ export function App() {
   const rosterCache = useRef<Record<string, RosterFilters>>({});
   const lastDesk = useRef("home");
   const positions = useRef<Record<string, number>>({});
-  const screenKey = `${screen}:${screen === "lobby" ? tab : screen === "gate" ? gateTab : ""}`;
+  const screenKey = `${screen}:${screen === "lobby" ? `${pnrId}:${tab}` : screen === "gate" ? `${flightId}:${gateTab}` : ""}`;
   const navigate = (next: string) => {
     positions.current[screenKey] = window.scrollY;
     if (["home", "lobby", "gate"].includes(screen)) lastDesk.current = screen;
@@ -63,9 +63,8 @@ export function App() {
     positions.current[screenKey] = window.scrollY;
     setGateTab(next);
   };
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => window.scrollTo(0, positions.current[screenKey] ?? 0));
-    return () => cancelAnimationFrame(frame);
+  useLayoutEffect(() => {
+    window.scrollTo(0, positions.current[screenKey] ?? 0);
   }, [screenKey, snapshot?.runId]);
   useEffect(() => {
     if (snapshot && previousRun.current !== snapshot.runId) {
@@ -344,6 +343,7 @@ export function App() {
             <Plane size={18} />
           </span>
           <b>AIRLINE OPS LAB</b>
+          <span className="mobile-desk-status">{role.replaceAll("-", " ")} · {desk.freshness}</span>
           <span className="sim-label">
             {desk.runContext?.mode === "training" ? "TRAINING" : "SIMULATION"}
           </span>
@@ -408,7 +408,10 @@ export function App() {
           {snapshot.clock.state === "paused" ? "Paused" : "Running"} ·{" "}
           {snapshot.clock.speed}×
         </div>
-        {runContext}
+        <details className="mobile-run-details">
+          <summary>{desk.runContext?.mode === "training" ? "Training" : "Simulation"} · {snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}×</summary>
+          <div>{runContext ?? <span>{station} · {role.replaceAll("-", " ")}</span>}</div>
+        </details>
         {desk.runContext?.training && (
           <TrainingOverlay
             key={snapshot.runId}
@@ -503,7 +506,7 @@ export function App() {
           ) : screen === "gate" ? (
             <>
               <div className="metrics compact-metrics" aria-label="Flight progress">
-                <div><strong>{legs.filter(l => l.accepted).length}</strong><span>Accepted / {legs.length}</span></div>
+                <div><strong>{legs.filter(l => l.accepted).length} / {legs.length}</strong><span>Accepted</span></div>
                 <div><strong>{legs.filter(l => l.boarded).length}</strong><span>Boarded</span></div>
                 <div><strong>{legs.filter(l => l.accepted && !l.boarded).length}</strong><span>Remaining</span></div>
                 <div><strong>{bags.filter(b => b.loaded).length} / {bags.length}</strong><span>Bags loaded</span></div>

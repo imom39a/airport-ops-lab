@@ -142,7 +142,7 @@ export function Gate({
         <h2>Scan virtual boarding document</h2>
         {badge("Virtual reader")}
       </div>
-      <div className="inspector-body" data-ready={ready}>
+      <div className="inspector-body" data-ready={ready} data-mode={flight.mode}>
         {observer && (
           <label>
             Operating Gate desk
@@ -204,7 +204,7 @@ export function Gate({
           <strong>Gate · {flight.mode}</strong>
         </div>
         <details open={!ready}>
-        <summary>Gate readiness · {readyCount} of 3 acknowledged</summary>
+        <summary><span className="readiness-summary-full">Gate readiness · {readyCount} of 3 acknowledged</span><span className="readiness-summary-short" aria-hidden="true">{readyCount}/3 checks</span></summary>
         <p className="subtle">
           Acknowledge this flight, gate, aircraft, and reader context.
         </p>
@@ -279,6 +279,13 @@ export function Gate({
         {boardingProblem && <p className="prerequisite" role="status">{boardingProblem}</p>}
         <ActionFeedback desk={desk} commands={["acknowledgeReadiness", "bindReader", "startBoarding", "pauseBoarding"]} targetId={flight.id} showReceipt={desk.receipt?.outcome.status === "rejected"} />
         </div>
+        {unconfirmedScan && (
+          <div className="scan-result review" role="status" data-operation-id={desk.uncertain?.envelope.operationId}>
+            <h3>Boarding result not confirmed</h3>
+            <p>Resolve the original request to recover this scan outcome. Keep the original operation; do not submit another scan.</p>
+            <button disabled={desk.busy} onClick={desk.resolve}>Resolve original request</button>
+          </div>
+        )}
         <form
           className="scanner"
           onSubmit={(e) => {
@@ -307,61 +314,11 @@ export function Gate({
             </div>
           </label>
         </form>
-        {active &&
-          s.boardingDocuments.find(
-            (d) => d.id === active.boardingDocumentId,
-          ) && (
-            <button
-              className="sample-token"
-              onClick={() => {
-                setToken(
-                  s.boardingDocuments.find(
-                    (d) => d.id === active.boardingDocumentId,
-                  )!.token,
-                );
-                input.current?.focus();
-              }}
-            >
-              Load{" "}
-              {fullName(s.passengers.find((p) => p.id === active.passengerId))}{" "}
-              pass
-            </button>
-          )}
-        <button
-          className="sample-token"
-          onClick={() => {
-            const wrong = s.boardingDocuments.find(
-              (d) =>
-                s.passengerLegs.find((l) => l.id === d.passengerLegId)
-                  ?.flightLegId !== flight.id,
-            );
-            if (wrong) {
-              setToken(wrong.token);
-              input.current?.focus();
-            }
-          }}
-        >
-          Load wrong-flight sample
-        </button>
-        {unconfirmedScan && (
-          <div
-            className="scan-result review"
-            role="status"
-            data-operation-id={desk.uncertain?.envelope.operationId}
-          >
-            <h3>Boarding result not confirmed</h3>
-            <p>
-              Resolve the original request to recover this scan outcome. Keep
-              the original operation; do not submit another scan.
-            </p>
-            <button disabled={desk.busy} onClick={desk.resolve}>Resolve original request</button>
-          </div>
-        )}
         {!unconfirmedScan && (last || scanning) && (
           <div
             className={
               "scan-result " +
-              (last?.status === "committed" ? "success" : "review")
+              (scanning ? "pending" : last?.status === "committed" ? "success" : "review")
             }
             role="status"
             data-operation-id={last?.operationId}
@@ -396,6 +353,16 @@ export function Gate({
             )}
           </div>
         )}
+        <div className="scan-samples">
+          {active && s.boardingDocuments.find(document => document.id === active.boardingDocumentId) && <button className="sample-token" onClick={() => {
+            setToken(s.boardingDocuments.find(document => document.id === active.boardingDocumentId)!.token);
+            input.current?.focus();
+          }}>Load {fullName(s.passengers.find(person => person.id === active.passengerId))} pass</button>}
+          <button className="sample-token" onClick={() => {
+            const wrong = s.boardingDocuments.find(document => s.passengerLegs.find(leg => leg.id === document.passengerLegId)?.flightLegId !== flight.id);
+            if (wrong) { setToken(wrong.token); input.current?.focus(); }
+          }}>Load wrong-flight sample</button>
+        </div>
         {active && (
           <div className="gate-selected">
             <span className="eyebrow">ACTIVE TRAVELLER</span>

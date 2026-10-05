@@ -15,20 +15,50 @@ that a local Git commit was sufficient.
 
 | Finding | Delivered behavior |
 | --- | --- |
-| UX-01 Gate controls below history | Readiness and Start / Stop precede the scanner. Recent attempts start collapsed and keep a bounded history. |
+| UX-01 Gate controls below history | Readiness and Start / Stop precede the scanner. The last result precedes lab samples and history. Recent attempts start collapsed and keep a bounded history. |
 | UX-02 Mobile scanner after long lists | Boarding, Manifest, and Closeout are separate task views. Boarding opens the scanner surface on narrow screens. |
-| UX-03 Distant rejected actions | Gate, closeout, seats, bags, documents, check-in recovery, and hold resolution show feedback beside the action. Known task outcomes use their local region. |
+| UX-03 Distant rejected actions | Gate, closeout, seats, bags, documents, check-in recovery, and hold resolution show feedback beside the action. Stale desks explain recovery in the task panel. Known task outcomes use their local region. |
 | UX-04 Clipped mobile counters | Four counters wrap their labels within available width. The narrow navigation moves to the bottom so the work area uses the screen width. |
-| UX-05 Repeated large context | A compact flight/date/route/gate strip stays visible. Aircraft, capacity, and cutoff details expand explicitly. Home opens directly into retrieval. |
+| UX-05 Repeated large context | A compact flight/date/route/gate strip stays visible. Mobile role and freshness stay in the header. Run details, aircraft, capacity, and cutoff details expand explicitly. Ready Gate checks collapse to a count. Home opens directly into retrieval. |
 | UX-06 Lobby services after unrelated content | Overview owns group selection and check-in. Seats, Bags, and History own the main panel. A compact traveller selector keeps each service target explicit. The seat map scrolls within a bounded region. Its action stays visible on narrow screens. |
-| UX-07 Navigation resets work | Home retains query, filters, and results. Lobby retains the active traveller and service tab. Manifest filters survive navigation. Workspaces returns to the previous desk. A new run clears the previous run's context. |
+| UX-07 Navigation resets work | Home retains query, filters, and results. Lobby retains the active traveller, group selection, and service tab. Manifest filters and both scroll offsets survive navigation. Workspaces returns to the previous desk. Page positions are scoped to the flight or reservation. A new run clears the previous run's context. |
 | UX-08 Misleading selection and readiness | Gate has no unused group checkboxes. Accepted travellers show Awaiting boarding. Current binding, time, and acknowledgement prerequisites explain unavailable boarding and closeout actions. |
-| UX-09 One long administration page | Overview, Sources, Requests, Access, Audit, and Setup expose relevant tasks. Demo workspaces show their applicable destinations. |
-| UX-10 Inconsistent feedback | Source cards, access forms, and run controls keep feedback near the task. Request submission, original result, and reconciliation share the Requests destination. |
+| UX-09 One long administration page | Overview, Sources, Requests, Access, Audit, and Setup expose relevant tasks. Role permissions determine available destinations. Tenant changes reconcile the selected workspace with its authorized context. |
+| UX-10 Inconsistent feedback | Source actions, credential forms, prepared-source forms, and reviewed activation have their own feedback. Access forms keep feedback near their actions. The Run controls heading and outcome share one sticky region, so feedback cannot cover Close. Request submission, original result, and reconciliation share the Requests destination. |
 | UX-11 Shared independent drafts | Invitations own their role, airline, station, and capability fields. Each source connection owns its credential reference. Tenant/workspace selectors wait for access and setup writes to finish. |
 | UX-12 Incomplete tab semantics | Entry, reservation, Gate, and workspace tabs use labelled panels, one tab stop, arrow navigation, and Home / End keys. Modal recovery controls stay in the dialog's focus boundary. |
 | UX-13 Ambiguous retrieval scope | Result type controls the visible result categories. Reservation lookup shows its authorized scope and omits unrelated flight filters. Flight-to-Lobby navigation asks the employee to choose a reservation. An empty run points staff facilitators to synthetic flight creation in Run controls. |
-| UX-14 Raw source facts before summary | Observations show flight identity, scope, route, date, gate, and observed time first. Full source facts and provenance expand per record. Source previews appear beside the connection that produced them. |
+| UX-14 Raw source facts before summary | Observations show flight identity, scope, route, date, gate, observed time, and source identity first. Full source facts and provenance expand per record. Source previews appear beside the connection that produced them. |
+
+## Completion evidence
+
+The completion pass checked the original acceptance conditions against rendered
+behavior and service outcomes. It corrected internal manifest position loss,
+overlapping drawer feedback, task-level stale-state guidance, tenant selection,
+role-specific destinations, source summary identity, and lower source-form
+feedback. The original fourteen findings remain the scope of this work.
+The final mobile check also corrected keyboard focus behind navigation. Page
+position restoration runs before paint, so it cannot undo newly focused work.
+
+The [UX regression stories](../../tests/browser/ux-updates.spec.ts) provide these
+checks. The recovery and source stories provide independent operational checks.
+
+| Finding | Acceptance evidence |
+| --- | --- |
+| UX-01 | Nine scans leave readiness, scanner, last result, and Stop above collapsed history. The history retains eight attempts. Scanner, result, and Stop bounds are checked at 1280 × 800 and three other viewport sizes. |
+| UX-02 | Boarding opens the scanner at 1024px, 390px, and 320px widths. Scanner, last result, and Stop remain above mobile navigation. Manifest and Closeout have explicit destinations. Unconfirmed scan recovery precedes the locked scanner. |
+| UX-03 | Early boarding explains its opening time beside Start. The [held reconnect story](../../tests/browser/fidelity-revalidation.spec.ts) verifies local stale-state guidance and disabled actions until replay completes. Seat collisions, rejected schedule changes, lost hold replies, and lost output replies use the actual service outcomes. |
+| UX-04 | Four counter cells are present, fit their children, and remain within the viewport at 390px and 320px widths. Browser screenshots also show readable task actions. |
+| UX-05 | At 390 × 844, 320 × 700, and 320 × 560, keyboard focus reaches seat 20B. A hit test proves the focused seat is not covered. The chosen-seat action stays above the bottom navigation. The flight/date/route/gate strip remains sticky. |
+| UX-06 | Both travellers receive seats and bags through the task's traveller selector. The Bags view stays selected for both bag submissions. The [complete departure story](../../tests/browser/workstation.spec.ts) independently verifies check-in, output, and final authority state. |
+| UX-07 | Home query and result mode, the active traveller, service tab, one-person group selection, and manifest filters survive navigation. Gate → Workspaces → Return preserves Manifest with vertical offset 650px and horizontal offset 100px. A different flight clears the old PNR and action target. Reset clears the old run's search. |
+| UX-08 | Gate roster code omits checkboxes and labels accepted travellers Awaiting boarding. Lobby labels active identity separately from the group count. Early boarding and Closeout expose current prerequisites and disable unavailable actions. |
+| UX-09 | Source and request stories use their destinations directly. The [connected observer story](../../tests/browser/saas-workspaces.spec.ts) verifies that Sources and Audit are absent and unsupported gate changes remain disabled. The authorized workspace details match the selected tenant. |
+| UX-10 | Invalid credential rotation shows an alert in its own form. An out-of-scope prepared-source edit shows its alert beside Save even after expanding a long preview at 390px. At the bottom of Run controls, a real revision rejection and an unconfirmed request remain visible, with Close reachable. Recovery uses the original operation ID. |
+| UX-11 | Grant role/station edits leave invitation role/station drafts unchanged. Editing one connection's credential leaves the other field untouched. The invitation preview and separate capability state remain explicit in the component. |
+| UX-12 | Entry, Lobby, Gate, and workspace tabs exercise Home / End keys. Lobby and workspace tabs exercise arrow keys. Every tablist has one tab stop. Reservation tabs point to labelled panels. The [modal focus story](../../tests/browser/usability.spec.ts) verifies focus containment and return. |
+| UX-13 | Reservation mode omits flight results, flight empty states, station, and date filters. Returning from a result preserves the query and mode. Clear search removes the query. A flight-level Lobby action opens a reservation picker. |
+| UX-14 | Collapsed observations show the dated flight, route, gate, observed time, and source namespace. Opening details reveals full provenance. Source health and supported capabilities remain visible in Overview; unsupported actions retain their reasons. |
 
 ## Operational authority and reference use
 
@@ -46,29 +76,35 @@ own browser verification.
 ## Verification
 
 The production build and type check pass. All 262 domain, service, client, API,
-and system tests pass. All 24 browser acceptance stories pass. They cover the Normal
+and system tests pass. All 26 browser acceptance stories pass. They cover the Normal
 departure, Core recovery, two independent desks, observers, source ownership,
 training, authorized view replacement, original request recovery, and cutover.
 
-Four of these [usability regression stories](../../tests/browser/ux-updates.spec.ts)
+Six of these [usability regression stories](../../tests/browser/ux-updates.spec.ts)
 check scan history growth, control placement, counter clipping, retained
-navigation context, keyboard panels, independent drafts, and recovery of lost
-hold and virtual output replies. Browser checks compare actual authority state
+navigation context and scroll offsets, keyboard panels, independent drafts,
+retrieval scope, flight changes, and recovery of lost hold, virtual output, and
+run-control replies. Browser checks compare actual authority state
 with the completed UI actions. Added staff scenarios use fresh test services,
 so sign-in throttles do not carry between stories.
 
 The control-placement story performs nine scan attempts, then checks 1280 × 800,
-1024 × 800, 390 × 844, and 320 × 700. The scanner and Stop boarding fit above the
-mobile navigation in the initial Boarding viewport. Counter labels fit inside
+1024 × 800, 390 × 844, and 320 × 700. The scanner, last result, and Stop boarding
+fit above mobile navigation in the initial Boarding viewport. Counter labels fit inside
 their cells. The existing responsive story also checks twelve visible manifest
 rows at desktop widths. The navigation story verifies access to the first seat
-row and the chosen-seat action at 390px and 320px widths, then confirms that
+row and the chosen-seat action at 390px and 320px widths, including a 560px
+viewport height. It checks keyboard focus occlusion, then confirms that
 reset clears the previous run's search context.
 
 Fresh application screenshots and measurements are local in
 `.scratch/workstation-ux-updates/evidence/`. Playwright keeps scenario screenshots
 and traces in `test-results/` and reports in `playwright-report/`. These folders
 remain excluded from Git.
+
+The completion logs are `.scratch/workstation-ux-updates/completion-unit-tests.log`
+and `.scratch/workstation-ux-updates/completion-browser-final.log`. The build and
+type check also run for the browser cohorts.
 
 This verification covers synthetic browser journeys. Representative employee
 sessions remain useful for measuring task time and error rates. Long manifests,

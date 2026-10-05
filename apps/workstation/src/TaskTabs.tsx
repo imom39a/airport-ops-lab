@@ -57,6 +57,10 @@ export function ActionFeedback({ desk, commands, targetId, targetIds, showReceip
     <span>Keep the original request. Recover its outcome before continuing.</span>
     <button disabled={desk.busy} onClick={desk.resolve}>Resolve original request</button>
   </div>;
+  if (desk.freshness !== "Current") return <div className="task-feedback warning" role="status">
+    <strong>{desk.freshness}</strong>
+    <span>Wait for the current operation state before continuing. The desk reconnects and recovers its updates automatically.</span>
+  </div>;
   if (!showReceipt || !receipt || receipt.runId !== desk.snapshot?.runId || !commands.includes(receipt.command)) return null;
   if (targets.length && (desk.completedOperation?.receipt.operationId !== receipt.operationId || !matches(desk.completedOperation.envelope.payload))) return null;
   return <div className={`task-feedback ${receipt.outcome.status === "rejected" ? "warning" : "success"}`} role="status">

@@ -38,7 +38,8 @@ test('two Lobby desks race for one seat and the losing desk can choose another',
     for (const desk of [lobby, second.page]) await desk.unroute('**/commands');
     const loser = outcomes[0]!.status === 'rejected' ? lobby : second.page;
     await expect(loser.getByRole('button', { name: 'Seat 20A, occupied', exact: true })).toBeDisabled();
-    await expect(loser.getByText(/changed|current|refresh/i).first()).toBeVisible();
+    await expect(loser.locator('.assignment-result')).toContainText(/changed|current|refresh/i);
+    await expect(loser.locator('.assignment-result')).toBeVisible();
     await loser.getByRole('button', { name: 'Seat 20B, free', exact: true }).click();
     await loser.getByRole('button', { name: 'Assign 20B', exact: true }).click();
     await expect.poll(async () => (await snapshot(lobby)).state.passengerLegs.filter(p => ['pax-001-leg-102', 'pax-002-leg-102'].includes(p.id)).map(p => p.seat).sort()).toEqual(['20A', '20B']);

@@ -85,17 +85,19 @@ export function Controls({
         aria-label="Run controls"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sheet-heading">
-          <h2>Run controls</h2>
-          <button aria-label="Close run controls" onClick={close}>
-            <X size={17} />
-          </button>
+        <div className="drawer-chrome">
+          <div className="sheet-heading">
+            <h2>Run controls</h2>
+            <button aria-label="Close run controls" onClick={close}>
+              <X size={17} />
+            </button>
+          </div>
+          <div className="controls-feedback" role="region" aria-label="Run control feedback">
+            <ActionFeedback desk={desk} commands={["resume", "pause", "setSpeed", "step", "advance", "reset", "changeGateAndDelay", "failNextOutput", "delayLiveDelivery", "loseNextReply", "expireHistory", "addFlight", ...(desk.uncertain ? [desk.uncertain.envelope.command] : [])]} />
+            {desk.error && !desk.uncertain && desk.error !== desk.receipt?.outcome.message && <div className="task-feedback warning" role="alert">{desk.error}</div>}
+          </div>
         </div>
         <div className="drawer-body">
-          <div className="controls-feedback">
-            <ActionFeedback desk={desk} commands={["resume", "pause", "setSpeed", "step", "advance", "reset", "changeGateAndDelay", "failNextOutput", "delayLiveDelivery", "loseNextReply", "expireHistory", "addFlight", ...(desk.uncertain ? [desk.uncertain.envelope.command] : [])]} />
-            {desk.error && <div className="task-feedback warning" role="alert">{desk.error}</div>}
-          </div>
           <button onClick={changeAccess}>
             Staff sign-in or join another run
           </button>
@@ -233,6 +235,7 @@ export function Controls({
               <h3>Staff facilitator</h3>
               {flight && (
                 <form
+                  aria-label="Change flight gate and delay"
                   onSubmit={(e) => {
                     e.preventDefault();
                     desk.command(
@@ -246,6 +249,7 @@ export function Controls({
                     );
                   }}
                 >
+                  <p className="subtle">{flight.displayFlight} · {flight.departureLocalDate ?? flight.originDate} · Gate {flight.gate}</p>
                   <div className="control-row">
                     <label>
                       New gate
