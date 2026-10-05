@@ -1114,6 +1114,7 @@ export class IntegrationRuntime {
     try {
       const preview = await this.adapter(c).previewSnapshot();
       const data = preview.snapshot;
+      const snapshotOnly = manifestFor(c.adapterId).syncMode === "snapshot-only";
       const invalid = data.records.filter((r) => !this.allowed(c, r));
       return this.safeData(c, {
         complete: data.complete,
@@ -1123,7 +1124,8 @@ export class IntegrationRuntime {
         errors: [...preview.errors, ...(invalid.length ? ["SOURCE_SCOPE_VIOLATION"] : [])],
         diagnostics: preview.diagnostics,
         comparison: this.comparison(c),
-        checkpoint: { epoch: data.epoch, cursor: data.cursor },
+        checkpoint: snapshotOnly ? null : { epoch: data.epoch, cursor: data.cursor },
+        ...(snapshotOnly ? { publicationId: data.publicationId } : {}),
       });
     } catch (error) {
       if (error instanceof HttpError) throw error;

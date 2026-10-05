@@ -108,7 +108,7 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
               if (!item || stored.status !== "accepted") continue;
               const completed = completedCode(request, item);
               if (completed) { stored.status = "rejected"; stored.code = completed; continue; }
-              effect(request, item); stored.status = "confirmed"; stored.revision = authority.record(item.externalId).revision;
+              Object.assign(stored, resultItem(request, item, "confirm"));
             }
             db.prepare("UPDATE party_requests SET result=? WHERE id=?").run(JSON.stringify(result), request.operationId); db.exec("COMMIT");
           } catch (error) { db.exec("ROLLBACK"); throw error; }

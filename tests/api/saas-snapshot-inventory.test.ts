@@ -42,6 +42,37 @@ test("snapshot-only inventory uses complete replacement without claiming provide
   } finally { await x.close(); }
 });
 
+test("snapshot-only preview exposes opaque publication identity without fabricated upstream metadata", async () => {
+  const x = await inventoryDesk();
+  try {
+    const initial = (await x.provider.control()).publication;
+    const preview = await x.client.request(`${x.root}/connections/${x.connection.id}/preview`, {});
+    assert.equal(preview.status, 200);
+    assert.equal(preview.body.checkpoint, null);
+    assert.equal(preview.body.publicationId, initial.publicationId);
+    assert.equal(preview.body.records.length, 2);
+    for (const record of preview.body.records) {
+      assert.equal(record.provenance.sourceEpoch, undefined);
+      assert.equal(record.provenance.sourceMetadata.revision, "unavailable");
+      assert.equal(record.provenance.sourceMetadata.observedAt, "unavailable");
+      assert.equal(record.provenance.sourceMetadata.checkpoint, "unavailable");
+      assert.equal(record.provenance.sourceMetadata.publicationId, initial.publicationId);
+      const canonical = toCanonicalRecord(record, x.tenant.id);
+      assert.equal(canonical.provenance?.sourceRevision, undefined);
+      assert.equal(canonical.provenance?.observedAt, undefined);
+      assert.equal(canonical.provenance?.sourceCheckpoint, undefined);
+    }
+    await x.provider.control({ publication: { publicationId: "opaque-empty-preview", coverage: "complete", inventory: [] } });
+    const empty = await x.client.request(`${x.root}/connections/${x.connection.id}/preview`, {});
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.checkpoint, null);
+    assert.equal(empty.body.publicationId, "opaque-empty-preview");
+    assert.deepEqual(empty.body.records, []);
+    assert.equal((await x.provider.control()).requests.some((request: any) => request.path === "/changes"), false);
+    assert.deepEqual((await x.provider.control()).effects, []);
+  } finally { await x.close(); }
+});
+
 test("inventory health does not refresh expired coverage or invent source occurrence time", async () => {
   let now = Date.now();
   const x = await inventoryDesk({ now: () => now });
