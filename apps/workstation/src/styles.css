@@ -1811,6 +1811,37 @@ dialog::backdrop {
   color: var(--muted);
   text-transform: capitalize;
 }
+.topbar .run-context {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+}
+.topbar .run-context strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar .run-context span {
+  color: #c3d8e2;
+  font-size: 11px;
+}
+.workarea > .run-context {
+  display: none;
+}
+@media (max-width: 780px) {
+  .topbar .run-context {
+    display: none;
+  }
+  .workarea > .run-context {
+    display: flex;
+  }
+}
 .training-overlay {
   padding: 14px 22px;
   background: #f0f6fb;

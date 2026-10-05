@@ -281,6 +281,18 @@ export function App() {
   const bags = state!.bags.filter((b) =>
     legs.some((p) => p.id === b.passengerLegId),
   );
+  const runContextName = desk.runContext
+    ? `${platform.context?.tenants.find((t) => t.id === desk.runContext?.tenantId)?.name ?? desk.runContext.tenantId} · ${desk.runContext.name}`
+    : "";
+  const runContext = desk.runContext ? (
+    <div className="run-context" aria-label="Current run context">
+      <strong title={runContextName}>{runContextName}</strong>
+      <span>
+        {desk.runContext.mode} · {station} ·{" "}
+        {desk.runContext.role.replaceAll("-", " ")}
+      </span>
+    </div>
+  ) : null;
   return (
     <div className="app">
       <header className="topbar">
@@ -293,12 +305,14 @@ export function App() {
             {desk.runContext?.mode === "training" ? "TRAINING" : "SIMULATION"}
           </span>
         </div>
-        <div className="station">
-          {station} station <span>·</span>{" "}
-          {readonly
-            ? "Observer view"
-            : `${desk.workstation?.mode === "gate" ? "Gate" : "Lobby"} desk`}
-        </div>
+        {runContext ?? (
+          <div className="station">
+            {station} station <span>·</span>{" "}
+            {readonly
+              ? "Observer view"
+              : `${desk.workstation?.mode === "gate" ? "Gate" : "Lobby"} desk`}
+          </div>
+        )}
         <div className="clock">
           <Clock3 size={15} />
           <strong>{time(snapshot.clock.simulationTime, stationZone)}</strong>
@@ -350,20 +364,7 @@ export function App() {
           {snapshot.clock.state === "paused" ? "Paused" : "Running"} ·{" "}
           {snapshot.clock.speed}×
         </div>
-        {desk.runContext && (
-          <div className="run-context" aria-label="Current run context">
-            <strong>
-              {platform.context?.tenants.find(
-                (t) => t.id === desk.runContext?.tenantId,
-              )?.name ?? desk.runContext.tenantId}{" "}
-              · {desk.runContext.name}
-            </strong>
-            <span>
-              {desk.runContext.mode} · {station} ·{" "}
-              {desk.runContext.role.replaceAll("-", " ")}
-            </span>
-          </div>
-        )}
+        {runContext}
         {desk.runContext?.training && (
           <TrainingOverlay
             key={snapshot.runId}
