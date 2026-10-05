@@ -161,6 +161,8 @@ test('Empty lab previews, operates and exports a new flight at its own departure
   expect(added.state.passengers).toEqual(preview.records.passengers);
   expect(added.state.seed).toBe(246104);
   await page.getByRole('button', { name: 'Close run controls' }).click();
+  await expect(page.getByRole('combobox', { name: 'Station', exact: true })).toHaveValue('ORD');
+  await expect(page.getByLabel('Departure date', { exact: true })).toHaveValue(flight.departureLocalDate ?? flight.originDate);
   await page.getByRole('row').filter({ has: page.getByText('LAB410', { exact: true }) }).getByRole('button', { name: 'Gate', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Gate', exact: true })).toBeVisible();
   await control(page, 'boarding-open'); await ready(page, 'A8', flight.id);

@@ -112,6 +112,7 @@ export function Gate({
     : !bound ? `Bind this desk's reader to ${flight.gate}.`
     : now < new Date(relative(flight, 30)).getTime() ? `Boarding opens at ${time(relative(flight, 30), s.stations.find(st => st.code === flight.departureStation)?.timeZone)}. Advance simulation time from Run controls.`
     : now >= new Date(relative(flight, 5)).getTime() ? "The boarding window has closed. Review departure closeout."
+    : !flight.readiness.crewReady ? "Crew readiness is not confirmed. Wait for its next simulation activity or advance time from Run controls."
     : !ready ? "Complete the current gate, aircraft, and reader acknowledgements before starting boarding."
     : "";
   const unconfirmedScan =
@@ -434,7 +435,8 @@ export function Reconcile({
   const closeoutProblem = flight.mode === "boarding" ? "Stop boarding before closeout."
     : new Date(desk.snapshot!.clock.simulationTime) < new Date(relative(flight, 5)) ? `Closeout is available from ${time(relative(flight, 5), s.stations.find(st => st.code === flight.departureStation)?.timeZone)}.`
     : pending.length || bags.length ? "Review the outstanding travellers and bag loading observations below."
-    : reader?.flightLegId !== flight.id || reader?.gate !== flight.gate || !acknowledgement?.gatePrepared || !acknowledgement.aircraftAcknowledged || !acknowledgement.readerAcknowledged || !flight.readiness.crewReady ? "Confirm the current reader binding and Gate readiness before closeout."
+    : !flight.readiness.crewReady ? "Crew readiness is not confirmed. Wait for its next simulation activity or advance time from Run controls."
+    : reader?.flightLegId !== flight.id || reader?.gate !== flight.gate || !acknowledgement?.gatePrepared || !acknowledgement.aircraftAcknowledged || !acknowledgement.readerAcknowledged ? "Confirm the current reader binding and Gate readiness before closeout."
     : "";
   return (
     <section className="reconciliation">

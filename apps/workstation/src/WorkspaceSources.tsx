@@ -339,7 +339,7 @@ export function Sources({
     if (pending) sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     else sessionStorage.removeItem(pendingKey);
   }, [pending, pendingKey]);
-  const feedback = (scope: string) => feedbackScope === scope && (error || message) ? <div className={`task-feedback ${error ? "warning" : "success"}`} role={error ? "alert" : "status"}>{error || message}</div> : null;
+  const feedback = (scope: string, status?: SourceReceipt["status"]) => feedbackScope === scope && (error || message) ? <div className={`task-feedback ${error || (status && status !== "confirmed") ? "warning" : "success"}`} role={error ? "alert" : "status"}>{error || message}</div> : null;
   const action = async (work: () => Promise<void>, scope = view.toLowerCase()) => {
     setFeedbackScope(scope);
     const control =
@@ -511,7 +511,7 @@ export function Sources({
             );
         }
       }
-    });
+    }, "request-submit");
   return (
     <>
       {view === "Sources" && !admin && <div className="sheet empty">Source configuration requires a workspace administrator.</div>}
@@ -602,7 +602,7 @@ export function Sources({
         )}
       </section>
       {feedback("context")}
-      {view === "Overview" && pending && <div className="task-feedback warning"><strong>{outcome(pending.receipt?.status)}</strong><span>An original external request is saved for this workspace.</span><button onClick={() => onViewChange("Requests")}>View original request</button></div>}
+      {view === "Overview" && pending && <div className={`task-feedback ${pending.receipt?.status === "confirmed" ? "success" : "warning"}`}><strong>{outcome(pending.receipt?.status)}</strong><span>An original external request is saved for this workspace.</span><button onClick={() => onViewChange("Requests")}>View original request</button></div>}
       {view === "Requests" && feedback("requests")}
       {view === "Audit" && feedback("audit")}
 
@@ -807,6 +807,7 @@ export function Sources({
               New source gate
               <input disabled={busy} value={gate} onChange={(e) => setGate(e.target.value)} />
             </label>
+            {feedback("request-submit")}
             <button
               className="primary"
               disabled={busy || !canWrite || !record || !gate}
@@ -846,6 +847,7 @@ export function Sources({
               {pending.receipt?.connectionId ??
                 "Pinned by server on acceptance"}
             </p>
+            {feedback("original-request", pending.receipt?.status)}
             <button
               disabled={busy}
               onClick={() =>
@@ -855,7 +857,8 @@ export function Sources({
                   );
                   if (alive.current) setPending({ ...pending, receipt });
                   await load();
-                })
+                  setMessage(`Original result recovered: ${receipt.status}.`);
+                }, "original-request")
               }
             >
               Resolve original external request
@@ -902,6 +905,7 @@ export function Sources({
                       "The source result needs reconciliation before ownership can transfer."}
                   </small>
                   <OperationEvidence receipt={receipt} />
+                  {feedback(`reconcile:${receipt.operationId}`, receipt.status)}
                   <button
                     disabled={busy}
                     onClick={() =>
@@ -923,7 +927,7 @@ export function Sources({
                         setMessage(
                           `Original result recovered: ${original.status}.`,
                         );
-                      })
+                      }, `reconcile:${receipt.operationId}`)
                     }
                   >
                     Recover original result
@@ -931,6 +935,7 @@ export function Sources({
                 </div>
               ))
             )}
+            {feedbackScope.startsWith("reconcile:") && !unresolvedRequests.some(receipt => feedbackScope === `reconcile:${receipt.operationId}`) && feedback(feedbackScope)}
             {nextRequestCursor !== null && <button disabled={busy} onClick={() => action(async () => {
               const page = await desk.request<{ operations: SourceReceipt[]; nextCursor: string | null }>(`${path}/operations?after=${encodeURIComponent(nextRequestCursor)}&limit=20`);
               if (!alive.current) return;
@@ -1024,6 +1029,7 @@ function RecordTable({ records }: { records: SourceRecord[] }) {
         <span>{display(record.data.departureLocalDate ?? record.data.originDate ?? record.data.scheduledDeparture)}</span>
         <span>Observed {instant(record.provenance.sourceObservedAt)}</span>
         <span>Source {record.provenance.namespace}</span>
+        {(record.data.status !== undefined || record.data.acceptanceStatus !== undefined) && <span>Source state {display(record.data.status ?? record.data.acceptanceStatus)}</span>}
       </div>
       <details><summary>Source facts and provenance · {record.externalId}</summary>
         <div className="source-record-evidence"><dl>{Object.entries(record.data).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl>

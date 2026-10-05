@@ -1938,7 +1938,9 @@ fieldset { min-width: 0; max-width: 100%; border: 1px solid var(--border); borde
 .gate-readiness .gate-actions { margin-top: 0; margin-bottom: 8px; }
 .gate-readiness details { margin-bottom: 10px; font-size: 12px; }
 .gate-readiness details > p { margin: 8px 0 2px; }
-.readiness-summary-short, .mobile-run-details, .mobile-desk-status { display: none; }
+.readiness-summary-short, .mobile-run-details { display: none; }
+.brand-identity { display: flex; flex-direction: column; gap: 2px; }
+.desk-status { font-size: 11px; line-height: 1.3; letter-spacing: 0; text-transform: capitalize; color: #c3d8e2; }
 .gate-readiness .readiness-task { padding: 7px 0; }
 .gate-readiness .device-line { margin: 8px 0 0; }
 .gate-readiness .gate-actions:last-of-type { margin-top: 8px; margin-bottom: 0; }
@@ -2132,7 +2134,7 @@ fieldset { min-width: 0; max-width: 100%; border: 1px solid var(--border); borde
 @media (max-width: 780px) {
   html { scroll-padding-bottom: 60px; }
   .app > .topbar .brand { flex-direction: column; align-items: flex-start; min-width: 0; }
-  .mobile-desk-status { display: block; font-size: 10px; line-height: 1.3; letter-spacing: 0; text-transform: capitalize; color: #c3d8e2; }
+  .desk-status { font-size: 10px; }
   .mobile-simulation { display: none; }
   .mobile-run-details { display: block; position: relative; z-index: 10; background: #e4edf3; border-bottom: 1px solid var(--border); padding: 6px 12px; font-size: 11px; }
   .mobile-run-details > div { position: absolute; top: 100%; left: 12px; right: 12px; background: white; border: 1px solid var(--border); box-shadow: 0 4px 14px #17374525; }

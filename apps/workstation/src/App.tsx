@@ -34,6 +34,7 @@ export function App() {
     [flightId, setFlight] = useState(""),
     [pnrId, setPnr] = useState(""),
     [activeId, setActive] = useState(""),
+    [gateActiveId, setGateActive] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [recent, setRecent] = useState<string[]>([]),
     [showControls, setControls] = useState(false),
@@ -72,6 +73,7 @@ export function App() {
       setFlight(snapshot.state.flights[0]?.id ?? "");
       setPnr("");
       setActive("");
+      setGateActive("");
       setSelected([]);
       setRecent([]);
       const saved = sessionStorage.getItem(
@@ -116,7 +118,9 @@ export function App() {
     state?.flights.find((f) => f.id === flightId) ?? state?.flights[0];
   const pnr = state?.reservations.find((p) => p.id === pnrId);
   const active = state?.passengerLegs.find(
-    (p) => p.id === activeId && p.flightLegId === flight?.id,
+    (p) => p.id === (screen === "gate" ? gateActiveId : activeId) &&
+      p.flightLegId === flight?.id &&
+      (screen !== "lobby" || pnr?.passengerIds.includes(p.passengerId)),
   );
   const activePerson = state?.passengers.find(
     (p) => p.id === active?.passengerId,
@@ -202,7 +206,13 @@ export function App() {
       setSelected(legs.map(l => l.id).filter(id => !partyResults.some(row => row.passengerLegId === id && row.status === "Completed")));
       setActive(legs[0]?.id ?? "");
     }
-    if (legs[0]) setFlight(legs[0].flightLegId);
+    if (legs[0]) {
+      if (legs[0].flightLegId !== flight?.id) {
+        setGateActive("");
+        setGateTab("Boarding");
+      }
+      setFlight(legs[0].flightLegId);
+    }
     setRecent((ids) => [id, ...ids.filter((x) => x !== id)].slice(0, 5));
     navigate("lobby");
     if (id !== pnrId) setTab("Overview");
@@ -223,8 +233,10 @@ export function App() {
   const openFlight = (id: string, mode: string) => {
     const changed = id !== flight?.id;
     if (changed) {
-      setActive(""); setPnr(""); setSelected([]); setPartyResults([]);
+      setActive(""); setGateActive(""); setPnr(""); setSelected([]); setPartyResults([]);
       setTab("Overview"); setGateTab("Boarding");
+    } else if (mode === "gate" && !gateActiveId) {
+      setGateActive(activeId);
     }
     setFlight(id);
     navigate(mode);
@@ -342,8 +354,10 @@ export function App() {
           <span className="brandmark">
             <Plane size={18} />
           </span>
-          <b>AIRLINE OPS LAB</b>
-          <span className="mobile-desk-status">{role.replaceAll("-", " ")} · {desk.freshness}</span>
+          <span className="brand-identity">
+            <b>AIRLINE OPS LAB</b>
+            <span className="desk-status">{role.replaceAll("-", " ")} · {desk.freshness}</span>
+          </span>
           <span className="sim-label">
             {desk.runContext?.mode === "training" ? "TRAINING" : "SIMULATION"}
           </span>
@@ -420,7 +434,7 @@ export function App() {
             onPending={setImportedPending}
           />
         )}
-        {screen !== "home" && <FlightHeader flight={flight} pnr={pnr} state={state!} />}
+        {screen !== "home" && <FlightHeader flight={flight} pnr={screen === "lobby" ? pnr : undefined} state={state!} />}
         {(localError ||
           (desk.uncertain && !localRecovery) ||
           desk.freshness !== "Current" ||
@@ -519,11 +533,11 @@ export function App() {
                   </aside>
                   <section className="sheet gate-manifest" hidden={gateTab === "Closeout"}>
                     <div className="sheet-heading"><h2>Flight manifest</h2><span>{legs.length} synthetic travellers</span></div>
-                    <Roster key={flight!.id} cache={rosterCache} scope={`gate:${flight!.id}`} state={state!} legs={legs} selected={selected} setSelected={setSelected} activeId={activeId}
-                      setActive={id => { setActive(id); setGateTab("Boarding"); }} gate />
+                    <Roster key={flight!.id} cache={rosterCache} scope={`gate:${flight!.id}`} state={state!} legs={legs} selected={selected} setSelected={setSelected} activeId={gateActiveId}
+                      setActive={id => { setGateActive(id); changeGateTab("Boarding"); }} gate />
                   </section>
                   <section className="sheet closeout-panel" hidden={gateTab !== "Closeout"}>
-                    <Reconcile desk={desk} flight={flight!} disabled={criticalDisabled} select={id => { setActive(id); setGateTab("Boarding"); requestAnimationFrame(() => document.getElementById("boarding-scanner")?.focus()); }} />
+                    <Reconcile desk={desk} flight={flight!} disabled={criticalDisabled} select={id => { setGateActive(id); changeGateTab("Boarding"); requestAnimationFrame(() => document.getElementById("boarding-scanner")?.focus()); }} />
                   </section>
                 </div>
               </TaskPanel>

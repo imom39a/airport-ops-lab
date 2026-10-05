@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type {
   PassengerLeg,
   Flight,
@@ -9,7 +9,7 @@ import type {
 import { fullName, time, badge, type Desk } from "./presentation";
 import { Search, ChevronRight, Printer } from "lucide-react";
 
-export type HomeSearchCache = { runId: string; q: string; station: string; date: string; kind: string; results: { flights: Flight[]; reservations: Reservation[]; passengers: Passenger[] } | null };
+export type HomeSearchCache = { runId: string; q: string; station: string; date: string; kind: string; hasFlights: boolean; results: { flights: Flight[]; reservations: Reservation[]; passengers: Passenger[] } | null };
 
 export function HomeScreen({
   desk,
@@ -37,15 +37,26 @@ export function HomeScreen({
       passengers: Passenger[];
     } | null>(saved?.results ?? null),
     [searching, setSearching] = useState(false);
-  useEffect(() => { cache.current = { runId: desk.snapshot!.runId, q, station, date, kind, results }; }, [cache, desk.snapshot?.runId, q, station, date, kind, results]);
   const state = desk.snapshot!.state;
+  const hasFlights = state.flights.length > 0;
+  const hadFlights = useRef(saved?.hasFlights ?? hasFlights);
+  const firstFlight = state.flights[0];
+  useLayoutEffect(() => {
+    if (!hadFlights.current && firstFlight) {
+      setStation(firstFlight.departureStation);
+      setDate(firstFlight.departureLocalDate ?? firstFlight.originDate);
+      setResults(null);
+    }
+    hadFlights.current = !!firstFlight;
+  }, [firstFlight?.id]);
+  useEffect(() => { cache.current = { runId: desk.snapshot!.runId, q, station, date, kind, hasFlights, results }; }, [cache, desk.snapshot?.runId, q, station, date, kind, hasFlights, results]);
   const flights = results
     ? results.flights
         .map((f: Flight) =>
           state.flights.find((current) => current.id === f.id),
         )
         .filter((f): f is Flight => f !== undefined)
-    : state.flights;
+    : state.flights.filter(flight => flight.departureStation === station && (flight.departureLocalDate ?? flight.originDate) === date);
   const reservations = results ? results.reservations.map(reservation => state.reservations.find(current => current.id === reservation.id)).filter((reservation): reservation is Reservation => !!reservation) : state.reservations.slice(0, 4);
   return (
     <div className="home-grid">
@@ -82,8 +93,9 @@ export function HomeScreen({
               <input
                 aria-label="Find a flight, PNR, or passenger"
                 placeholder="LAB102, LAB100, or Rios"
+                disabled={searching}
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
+                onChange={(e) => { setQ(e.target.value); setResults(null); }}
               />
               <button className="primary" disabled={searching}>
                 <Search size={16} /> {searching ? "Searching" : "Search"}
@@ -94,8 +106,9 @@ export function HomeScreen({
             {kind !== "pnr" && <><label>
               Station
               <select
+                disabled={searching}
                 value={station}
-                onChange={(e) => setStation(e.target.value)}
+                onChange={(e) => { setStation(e.target.value); setResults(null); }}
               >
                 {state.stations.map((s) => (
                   <option key={s.code}>{s.code}</option>
@@ -106,14 +119,15 @@ export function HomeScreen({
               Departure date
               <input
                 type="date"
+                disabled={searching}
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => { setDate(e.target.value); setResults(null); }}
               />
             </label>
             </>}
             <label>
               Result type
-              <select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <select disabled={searching} value={kind} onChange={(e) => { setKind(e.target.value); setResults(null); }}>
                 <option value="all">Flights and reservations</option>
                 <option value="flight">Flights</option>
                 <option value="pnr">Reservations</option>
@@ -124,7 +138,7 @@ export function HomeScreen({
             {kind === "pnr" ? "Reservations and passengers in this authorized run." : `Flight scope: ${station} · ${date}.`}
             {kind === "all" && " Reservation and passenger results cover this authorized run."}
           </p>
-          {(q || results) && <button type="button" className="clear-search" onClick={() => { setQ(""); setResults(null); }}>Clear search</button>}
+          {(q || results) && <button type="button" disabled={searching} className="clear-search" onClick={() => { setQ(""); setResults(null); }}>Clear search</button>}
         </form>
         {kind !== "pnr" && <><div className="sheet-heading">
           <h2>{results ? "Flight results" : "Upcoming departures"}</h2>
@@ -197,7 +211,7 @@ export function HomeScreen({
         )}
         </>}
         {kind !== "flight" && <><div className="sheet-heading">
-          <h2>Reservation results</h2>
+          <h2>{results ? "Reservation results" : "Recent reservations"}</h2>
           <span>{reservations.length} shown · synthetic PNRs</span>
         </div>
         <div className="table-scroll">
