@@ -12,7 +12,7 @@
     "build": "pnpm typecheck && pnpm --filter @airline/workstation build",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
-    "test:e2e": "playwright test",
+    "test:e2e": "node scripts/test-e2e.mjs",
     "start": "node --env-file-if-exists=.env --import tsx apps/service/src/main.ts",
     "provider:lab": "node --env-file-if-exists=.env --import tsx apps/controlled-provider/src/main.ts",
     "staff:hash": "node scripts/staff-hash.mjs",
