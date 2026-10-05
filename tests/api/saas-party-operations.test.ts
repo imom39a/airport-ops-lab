@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { sourceLab, eventually, gateRequest } from "../support/source-lab.js";
+import { createHash, randomUUID } from "node:crypto";
+import { canonical } from "../../apps/service/src/auth.js";
+import { sourceLab, sourceProvider, eventually, gateRequest } from "../support/source-lab.js";
 
 const capabilities = ["flight.read", "passenger.read", "reservation.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "flight.setGate", "operation.lookup"];
 async function partyLab(profile: Parameters<typeof sourceLab>[0] = {}, options: Parameters<typeof sourceLab>[1] = {}) {
@@ -208,4 +209,78 @@ test("temporary party dispatch pause retains original unsent work until explicit
     const confirmed = await eventually(() => x.get(request.operationId), (r) => r.body.outcome === "confirmed");
     assert.deepEqual(confirmed.body.groups, queued.body.groups); assert.equal((await x.control()).partyEffects.length, 1);
   } finally { await x.control({ releasePartyLookups: true }); await x.dispose(); }
+});
+
+for (const mismatch of ["entitlement passenger", "entitlement segment", "segment passenger", "segment flight", "missing segment", "flight scope", "acceptance scope", "deleted acceptance"] as const) test("public admission and independent provider reject " + mismatch, async () => {
+  const x = await partyLab({ airlines: ["LAB", "ALT"], stations: ["JFK", "LAX"] }, { scope: { airlines: ["LAB", "ALT"], stations: ["JFK", "LAX"] } });
+  try {
+    const action = ["acceptance scope", "deleted acceptance"].includes(mismatch) ? "board" : "checkIn";
+    await x.approve(action);
+    const records = (await x.control()).records;
+    const id = mismatch.startsWith("entitlement") ? "party-entitlement-1" : mismatch.startsWith("segment") || mismatch === "missing segment" ? "party-segment-1" : mismatch === "flight scope" ? "LAB102-2026-10-04-JFK-LAX" : "acceptance-party-leg-1";
+    const invalid = records.find((record: any) => record.externalId === id);
+    invalid.revision++;
+    if (mismatch === "entitlement passenger") invalid.data.passengerId = "party-passenger-2";
+    if (mismatch === "entitlement segment") invalid.data.itinerarySegmentId = "party-segment-2";
+    if (mismatch === "segment passenger") invalid.data.passengerId = "party-passenger-2";
+    if (mismatch === "segment flight") invalid.data.operatingLegId = "different-flight";
+    if (mismatch === "missing segment" || mismatch === "deleted acceptance") invalid.deleted = true;
+    if (mismatch === "flight scope" || mismatch === "acceptance scope") { invalid.airline = "ALT"; invalid.station = "LAX"; }
+    if (mismatch === "flight scope") { invalid.data.operatingCarrier = "ALT"; invalid.data.departureStation = "LAX"; }
+    if (action === "board") invalid.data.status = "accepted";
+    await x.control({ record: invalid });
+    assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+    const snapshot = (await x.c.request(x.root + "/snapshot")).body;
+    const request = x.request(action, snapshot, 1);
+    const refused = await x.c.request(x.root + "/party-operations", request);
+    assert.equal(refused.status, mismatch === "flight scope" ? 409 : 422, JSON.stringify(refused.body));
+    assert.ok(["PARTY_REQUIRED_FACT_UNAVAILABLE", "PARTY_TARGET_UNRESOLVED"].includes(refused.body.error.code));
+    assert.equal((await x.control()).partyOperations.length, 0);
+    const intent = { action, items: [{ itemId: "independent", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: 1 }] };
+    const provider = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId: randomUUID(), requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+    assert.equal(provider.status, 200);
+    const result = await provider.json();
+    assert.equal(result.items[0].status, "rejected", JSON.stringify(result));
+    assert.equal(result.items[0].code, "PROVIDER_PRECONDITION_FAILED");
+    assert.equal((await x.control()).partyEffects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+for (const mismatch of ["entitlement kind", "deleted entitlement", "segment kind", "passenger kind", "flight kind", "acceptance kind", "acceptance passenger leg"] as const) test("independent provider checks " + mismatch + " before effects", async () => {
+  const x = await sourceProvider();
+  try {
+    await x.control({ fixture: "party-passengers" });
+    const records = (await x.control()).records;
+    const id = mismatch.startsWith("entitlement") || mismatch === "deleted entitlement" ? "party-entitlement-1" : mismatch.startsWith("segment") ? "party-segment-1" : mismatch.startsWith("passenger") ? "party-passenger-1" : mismatch.startsWith("flight") ? "LAB102-2026-10-04-JFK-LAX" : "acceptance-party-leg-1";
+    const invalid = records.find((record: any) => record.externalId === id);
+    invalid.revision++;
+    if (mismatch.endsWith("kind")) invalid.kind = "reservation";
+    if (mismatch === "deleted entitlement") invalid.deleted = true;
+    if (mismatch === "acceptance passenger leg") invalid.data.passengerLegId = "party-leg-2";
+    if (mismatch.startsWith("acceptance")) invalid.data.status = "accepted";
+    await x.control({ record: invalid });
+    const intent = { action: mismatch.startsWith("acceptance") ? "board" : "checkIn", items: [{ itemId: "independent", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: 1 }] };
+    const response = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId: randomUUID(), requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).items[0].status, "rejected");
+    assert.equal((await x.control()).partyEffects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+test("optional leg and segment links remain optional when the exact traveller and journey are established", async () => {
+  const x = await partyLab();
+  try {
+    await x.approve();
+    const records = (await x.control()).records;
+    const leg = records.find((record: any) => record.externalId === "party-leg-1"), segment = records.find((record: any) => record.externalId === "party-segment-1");
+    leg.revision++; segment.revision++;
+    delete leg.data.itinerarySegmentId; delete leg.data.reservationId; delete segment.data.passengerId;
+    await x.control({ record: leg }); await x.control({ record: segment });
+    assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+    const snapshot = (await x.c.request(x.root + "/snapshot")).body;
+    const request = x.request("checkIn", snapshot, 1);
+    assert.equal((await x.c.request(x.root + "/party-operations", request)).status, 202);
+    assert.equal((await eventually(() => x.get(request.operationId), (result) => result.body.resolution === "resolved")).body.outcome, "confirmed");
+    assert.equal((await x.control()).partyEffects.length, 1);
+  } finally { await x.dispose(); }
 });

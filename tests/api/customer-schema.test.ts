@@ -5,7 +5,7 @@ import { sourceLab, sourceProfile } from "../support/source-lab.js";
 import {
   customerProjectionSchema, permissionRegistrationSchema, schemaGrantSchema,
   schemaGrantListSchema, schemaGrantRevocationSchema, customerSchemaContextSchema,
-  customerRegistrySchema, staffTargetListSchema, draftReceiptSchema, publicationReceiptSchema,
+  customerRegistrySchema, customerFieldCatalogSchema, schemaBundleSchema, CUSTOMER_SCHEMA_LIMITS, staffTargetListSchema, draftReceiptSchema, publicationReceiptSchema,
   partyApprovalRequestSchema, partyApprovalSchema,
 } from "../../packages/contracts/src/customer-schema.ts";
 
@@ -583,5 +583,118 @@ for (const restriction of ["read permission", "workspace applicability"] as cons
       await x.grant(x.actorId, ["schema.preview", ...rights, latestRight]); deny(await recover());
     }
     assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+for (const dimension of ["airlines", "stations"] as const) test(`bounded schema administrators cannot publish empty ${dimension} applicability as global authority`, async () => {
+  const x = await configured();
+  try {
+    const memo = x.field(`global${dimension}`, { applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [], [dimension]: [] } });
+    for (const response of [await x.c.request(`${x.root}/drafts`, x.bundle([memo])), await x.c.request(`${x.root}/preview`, { bundle: x.bundle([memo]) }), await x.publish(x.bundle([memo]))]) {
+      assert.equal(response.status, 403, JSON.stringify(response.body)); assert.equal(response.body.error.code, "SCHEMA_SCOPE_EXCEEDS_AUTHORITY");
+    }
+    const bounded = x.field("boundedTenantShared");
+    assert.equal((await x.publish(x.bundle([bounded]))).status, 201);
+    assert.deepEqual((await x.c.request(`${x.root}/snapshot`)).body.fields[0].applicability.workspaceIds, []);
+  } finally { await x.dispose(); }
+});
+
+test("metadata requires a common read, grant and field applicability scope on every authorized surface", async () => {
+  const x = await configured({ airlines: ["LAB", "OTH"] }, { scope: { airlines: ["LAB", "OTH"] } });
+  const controller = new AbortController();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const memo = x.field("commonScopeOnly", { applicability: { airlines: ["LAB", "OTH"], stations: ["JFK"], workspaceIds: [] } });
+    assert.equal((await x.publish(x.bundle([memo], { layouts: [{ layoutId: "scopeLayout", entityKind: "flightLeg", label: "Synthetic layout", fieldIds: [memo.fieldId], placement: "details" }], forms: [{ formId: "scopeForm", entityKind: "flightLeg", label: "Synthetic capture", fieldIds: [memo.fieldId], requiredFieldIds: [memo.fieldId] }] }))).status, 201);
+    await x.grant(x.actorId);
+    assert.equal((await x.c.request(`${x.root.replace(/\/customer-schema$/, "")}/grants`, { actorId: x.actorId, role: "facilitator", airlines: ["OTH"], stations: ["JFK"] })).status, 201);
+    const empty = (body: any) => { customerProjectionSchema.parse(body); assert.deepEqual(body.fields, []); assert.deepEqual(body.layouts, []); assert.deepEqual(body.forms, []); assert.deepEqual(body.unavailableForms, []); assert.equal(JSON.stringify(body).includes(memo.fieldId), false); };
+    for (const response of [await x.c.request(`${x.root}/snapshot`), await x.c.request(`${x.root}/snapshot?fields=${encodeURIComponent(memo.fieldId)}`), await x.c.request(`${x.root}/preview`, {}), await x.c.request(`${x.root}/export`), await x.c.request(`${x.root}/tool`, {})]) { assert.equal(response.status, 200, JSON.stringify(response.body)); empty(response.body); }
+    const catalog = await x.c.request(`${x.root}/field-catalog`); assert.equal(catalog.status, 200); customerFieldCatalogSchema.parse(catalog.body);
+    assert.deepEqual(catalog.body.fields, []); assert.deepEqual(catalog.body.forms, []); assert.deepEqual(catalog.body.layouts, []); assert.deepEqual(catalog.body.unavailableForms, []);
+    assert.equal(JSON.stringify(catalog.body).includes(memo.fieldId), false);
+    const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [memo.fieldId], optional: [] }, filters: [], sorts: [], limit: 20, reader: { versions: [1], features: [] } };
+    assert.equal((await x.c.request(`${x.root}/query`, query)).status, 422);
+    const stream = await fetch(`${x.h.base}/api/v1${x.root}/events`, { headers: { Cookie: x.c.cookie }, signal: controller.signal });
+    assert.equal(stream.status, 200); reader = stream.body!.getReader(); const chunk = await reader.read(); const frame = new TextDecoder().decode(chunk.value);
+    assert.match(frame, /event: snapshot/); empty(JSON.parse(frame.split("data: ")[1]!.split("\n")[0]!));
+    assert.equal((await x.c.request(`${x.root}/grants/${x.actorId}`, undefined, { method: "DELETE" })).status, 200);
+    const revoked = new TextDecoder().decode((await reader.read()).value); assert.match(revoked, /event: context/);
+    assert.equal((await x.c.request(`${x.root}/snapshot`)).status, 403);
+  } finally { clearTimeout(timeout); controller.abort(); await reader?.cancel().catch(() => {}); await x.dispose(); }
+});
+
+test("same-workspace sandbox and production installations keep independent schema grants and revocation", async () => {
+  const x = await configured({ namespace: "sandbox-account", environment: "sandbox", capabilities: ["flight.read"] }, { scope: { airlines: ["LAB", "OTH"] }, profiles: (base) => [sourceProfile(base, { id: "production", namespace: "production-account", environment: "production", capabilities: ["flight.read"], airlines: ["OTH"] })] });
+  try {
+    const seed = (await x.control()).records[0];
+    await x.control({ record: { ...seed, externalId: "synthetic-production-flight", airline: "OTH", data: { ...seed.data, operatingCarrier: "OTH" } } });
+    await x.create("production");
+    const selected = (route: string, namespace: string) => `${x.root}/${route}?namespace=${namespace}`;
+    const sandbox = (await x.c.request(selected("context", "sandbox-account"))).body, production = (await x.c.request(selected("context", "production-account"))).body;
+    assert.notEqual(sandbox.installation.id, production.installation.id); assert.deepEqual(production.permissions, []);
+    assert.equal((await x.c.request(selected("snapshot", "production-account"))).status, 403);
+    assert.deepEqual((await x.c.request(selected("grants", "production-account"))).body.grants, []);
+    const input = { actorId: x.actorId, permissions: ["schema.preview", ...rights], airlines: ["OTH"], stations: ["JFK"] };
+    assert.equal((await x.c.request(selected("grants", "production-account"), input)).status, 201);
+    assert.equal((await x.c.request(selected("snapshot", "production-account"))).status, 200);
+    const before = (await x.c.request(selected("snapshot", "production-account"))).body.viewId;
+    assert.equal((await x.c.request(selected(`grants/${x.actorId}`, "sandbox-account"), undefined, { method: "DELETE" })).status, 200);
+    assert.equal((await x.c.request(selected("snapshot", "sandbox-account"))).status, 403);
+    const after = await x.c.request(selected("snapshot", "production-account")); assert.equal(after.status, 200); assert.equal(after.body.viewId, before);
+    assert.equal((await x.c.request(selected("grants", "sandbox-account"))).body.grants[0].revoked, 1);
+    assert.equal((await x.c.request(selected("grants", "production-account"))).body.grants[0].revoked, 0);
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+test("the field catalog discovers the two hundredth definition and exact masks project its later entity kind", async () => {
+  const x = await configured({ capabilities: ["flight.read", "passenger.read"] });
+  try {
+    const seed = (await x.control()).records[0];
+    await x.control({ record: { externalId: "synthetic-catalog-passenger", kind: "passengerLeg", airline: "LAB", station: "JFK", revision: 1, observedAt: seed.observedAt, data: { passengerId: "synthetic-catalog-person", operatingLegId: seed.externalId } } });
+    assert.equal((await x.c.request(`${x.root.replace(/\/customer-schema$/, "")}/connections/${x.connection.id}/sync`, {})).status, 200);
+    const fields = Array.from({ length: 200 }, (_, index) => x.field(`catalog${index}`, index === 199 ? { entityKind: "passengerLeg" } : {}));
+    const later = fields[199]!;
+    assert.equal((await x.publish(x.bundle(fields, { layouts: [{ layoutId: "passengerDetails", entityKind: "passengerLeg", label: "Synthetic passenger details", fieldIds: [later.fieldId], placement: "details" }] }))).status, 201);
+    const catalog = await x.c.request(`${x.root}/field-catalog`); assert.equal(catalog.status, 200, JSON.stringify(catalog.body));
+    customerFieldCatalogSchema.parse(catalog.body);
+    assert.equal(catalog.body.fields.length, 200); assert.equal(catalog.body.records, undefined); assert.equal(catalog.body.fields[199].entityKind, "passengerLeg");
+    const masked = await x.c.request(`${x.root}/snapshot?fields=${encodeURIComponent(later.fieldId)}`); assert.equal(masked.status, 200); customerProjectionSchema.parse(masked.body);
+    assert.deepEqual(masked.body.fields.map((field: any) => field.fieldId), [later.fieldId]);
+    assert.deepEqual(masked.body.records.find((row: any) => row.record.kind === "passengerLeg").fields, [{ fieldId: later.fieldId, definitionRevision: 1, value: { state: "unset" } }]);
+    await x.grant(x.actorId, ["schema.preview", ...rights.filter((right) => right !== rights[0])]);
+    const denied = await x.c.request(`${x.root}/field-catalog`); assert.equal(denied.status, 200); assert.deepEqual(denied.body.fields, []); assert.deepEqual(denied.body.layouts, []);
+    assert.equal(JSON.stringify(denied.body).includes(later.fieldId), false); assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+for (const duplicate of ["formId", "layoutId"] as const) test(`duplicate ${duplicate} publication rejects without changing the active release`, async () => {
+  const x = await configured();
+  try {
+    const memo = x.field("uniqueMetadata"); assert.equal((await x.publish(x.bundle([memo]))).status, 201);
+    const forms = [{ formId: "duplicate", entityKind: "flightLeg", label: "Synthetic capture", fieldIds: [memo.fieldId], requiredFieldIds: [] }];
+    const layouts = [{ layoutId: "duplicate", entityKind: "flightLeg", label: "Synthetic details", fieldIds: [memo.fieldId], placement: "details" }];
+    const response = await x.publish(x.bundle([memo], { revision: 2, forms: duplicate === "formId" ? [...forms, ...forms] : [], layouts: duplicate === "layoutId" ? [...layouts, ...layouts] : [] }), 1);
+    assert.equal(response.status, 400, JSON.stringify(response.body));
+    assert.equal((await x.c.request(`${x.root}/registry`)).body.activeRevision, 1);
+    assert.equal((await x.c.request(`${x.root}/snapshot`)).body.schemaRevision, 1);
+  } finally { await x.dispose(); }
+});
+
+test("schema route admission counts UTF-8 bytes and rejects oversized bundles before changing activation", async () => {
+  const x = await configured();
+  try {
+    assert.equal((await x.publish(x.bundle([x.field("admitted")]))).status, 201);
+    const fields = Array.from({ length: 200 }, (_, index) => x.field(`oversized${index}`, { meaning: "界".repeat(4096) }));
+    const bundle = schemaBundleSchema.parse(x.bundle(fields, { revision: 2 }));
+    assert.ok(JSON.stringify(bundle).length < CUSTOMER_SCHEMA_LIMITS.bundleBytes);
+    assert.ok(Buffer.byteLength(JSON.stringify(bundle)) > CUSTOMER_SCHEMA_LIMITS.bundleBytes);
+    for (const response of [await x.c.request(`${x.root}/drafts`, bundle), await x.c.request(`${x.root}/preview`, { bundle }), await x.publish(bundle, 1)]) {
+      assert.equal(response.status, 413, JSON.stringify(response.body)); assert.equal(response.body.error.code, "BODY_TOO_LARGE");
+    }
+    const registry = await x.c.request(`${x.root}/registry`); assert.equal(registry.body.activeRevision, 1); assert.deepEqual(registry.body.bundle.fields.map((field: any) => field.label), ["admitted"]);
+    assert.equal((await x.c.request(`${x.root}/snapshot`)).body.schemaRevision, 1);
   } finally { await x.dispose(); }
 });

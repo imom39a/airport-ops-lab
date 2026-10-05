@@ -1517,6 +1517,11 @@ export class IntegrationRuntime {
   partySubmit(ctx: IntegrationContext, input: unknown) { return this.parties.submit(ctx, input); }
   partyGet(ctx: IntegrationContext, id: string) { return this.parties.get(ctx, id); }
   partyList(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) { return this.parties.list(ctx, query); }
+  approvalInstallation(ctx: IntegrationContext, connectionId: string) {
+    this.check(ctx);
+    const c = this.scoped(ctx, connectionId);
+    return { namespace: c.namespace, environment: this.profile(c).environment ?? "controlled" };
+  }
   partyApprove(ctx: IntegrationContext, connectionId: string, action: "checkIn" | "board") {
     this.check(ctx);
     if (!ctx.capabilities?.includes("source.actions.approve")) fail(403, "FORBIDDEN", "Explicit operational action approval permission is required.");
@@ -1556,7 +1561,28 @@ export class IntegrationRuntime {
     if (dependencies.some((cap) => ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(cap))) return false;
     if (dependencies.some((cap) => { const id = this.bindings.owner(ctx.workspaceId, cap, airline, station), owner = id && this.connection(id); return !owner || owner.namespace !== c.namespace || !owner.ready || owner.health.state !== "healthy" || this.freshness(owner).stale; })) return false;
     const records = this.store.all("SELECT value FROM source_current WHERE tenant_id=? AND namespace=? AND deleted=0", c.tenantId, c.namespace).map((row) => JSON.parse(row.value) as ConnectedRecord).filter((record) => record.airline === airline && record.station === station);
-    return records.some((passenger) => passenger.kind === "passengerLeg" && records.some((flight) => flight.kind === "flightLeg" && flight.id === passenger.relationships?.operatingLegId?.id && flight.operatingSubject) && records.some((entitlement) => entitlement.kind === "entitlement" && entitlement.id === passenger.relationships?.entitlementId?.id && entitlement.data.status === "valid") && (capability !== "boarding.board" || records.some((acceptance) => acceptance.kind === "acceptance" && acceptance.relationships?.passengerLegId?.id === passenger.id && acceptance.data.status === "accepted")));
+    return records.some((passenger) => passenger.kind === "passengerLeg" && this.partyFactsAvailable(records, passenger, capability === "boarding.board" ? "board" : "checkIn"));
+  }
+  /** Readiness and command admission use the same exact traveller and journey facts. */
+  private partyFactsAvailable(records: ConnectedRecord[], passenger: ConnectedRecord, action: "checkIn" | "board") {
+    const namespace = passenger.provenance.namespace;
+    const scoped = (record: ConnectedRecord) => record.provenance.namespace === namespace && record.airline === passenger.airline && record.station === passenger.station;
+    const linked = (record: ConnectedRecord, field: string, kind: ConnectedRecord["kind"]) => {
+      const link = record.relationships?.[field];
+      return link?.namespace === namespace && link.kind === kind ? records.find((candidate) => candidate.id === link.id && candidate.kind === kind && scoped(candidate)) : undefined;
+    };
+    const sameLink = (a: ConnectedRecord, b: ConnectedRecord, field: string, kind: ConnectedRecord["kind"]) => {
+      const left = a.relationships?.[field], right = b.relationships?.[field];
+      return !!left && !!right && left.kind === kind && right.kind === kind && left.namespace === namespace && right.namespace === namespace && left.id === right.id;
+    };
+    const traveller = linked(passenger, "passengerId", "passenger"), flight = linked(passenger, "operatingLegId", "flightLeg"), entitlement = linked(passenger, "entitlementId", "entitlement");
+    if (!traveller || !flight?.operatingSubject || !entitlement || entitlement.data.status !== "valid" || !sameLink(passenger, entitlement, "passengerId", "passenger")) return false;
+    const segment = linked(entitlement, "itinerarySegmentId", "itinerarySegment");
+    if (!segment || !sameLink(passenger, segment, "operatingLegId", "flightLeg")) return false;
+    if (passenger.relationships?.itinerarySegmentId && !sameLink(passenger, entitlement, "itinerarySegmentId", "itinerarySegment")) return false;
+    if (segment.relationships?.passengerId && !sameLink(passenger, segment, "passengerId", "passenger")) return false;
+    if (passenger.relationships?.reservationId && !sameLink(passenger, segment, "reservationId", "reservation")) return false;
+    return action !== "board" || records.some((record) => record.kind === "acceptance" && scoped(record) && record.relationships?.passengerLegId?.kind === "passengerLeg" && record.relationships.passengerLegId.namespace === namespace && record.relationships.passengerLegId.id === passenger.id && record.data.status === "accepted");
   }
   private partyVisible(ctx: IntegrationContext, saved: { request: { action: "checkIn" | "board" }; groups: PartyGroup[] }) {
     const read = saved.request.action === "checkIn" ? "acceptance.read" : "boarding.read";
@@ -1579,7 +1605,7 @@ export class IntegrationRuntime {
     if (!operatingId || action === "board" && item.input.operatingLegId !== operatingId) fail(422, "PARTY_TARGET_UNRESOLVED", "The requested operating leg does not match the passenger's exact original target.");
     if (item.expectedRevision !== passenger!.provenance.sourceRevision) fail(409, "REVISION_CONFLICT", "Refresh the passenger observation before creating a new intent.");
     const flight = records.find((record) => record.id === operatingId && record.kind === "flightLeg");
-    if (!flight?.operatingSubject) fail(409, "PARTY_TARGET_UNRESOLVED", "Establish the exact dated operating subject before passenger actions.");
+    if (!flight?.operatingSubject || flight.provenance.namespace !== c!.namespace || flight.airline !== passenger!.airline || flight.station !== passenger!.station) fail(409, "PARTY_TARGET_UNRESOLVED", "Establish the exact dated operating subject before passenger actions.");
     const target: PinnedPartyTarget = { itemId: item.itemId, passengerLegId: item.passengerLegId, externalId: this.rawPartyId(c!, passenger!.id), operatingLegId: this.rawPartyId(c!, operatingId!), canonicalOperatingLegId: operatingId!, operatingSubjectId: flight!.operatingSubject!.id, airline: passenger!.airline, station: passenger!.station, expectedRevision: item.expectedRevision, connectionId: c!.id, namespace: c!.namespace, profileId: c!.profileId, baseUrl: this.profile(c!).baseUrl, secretRef: c!.secretRef, configurationFingerprint: c!.configurationFingerprint, mappingVersion: c!.mappingVersion, policyVersion: c!.policyVersion, adapterId: c!.adapterId, schemaRevision: this.partySchemaRevision(ctx, c!.namespace) };
     this.checkPartyTarget(ctx, action, target);
     return target;
@@ -1602,10 +1628,8 @@ export class IntegrationRuntime {
       if (this.freshness(owner).stale) fail(409, "SOURCE_STALE", "Refresh the authoritative dependency facts before passenger dispatch.");
     }
     const records = this.visibleRecords(ctx), passenger = records.find((record) => record.id === target.passengerLegId && record.kind === "passengerLeg"), flight = records.find((record) => record.kind === "flightLeg" && record.id === passenger?.relationships?.operatingLegId?.id);
-    if (!passenger || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.provenance.namespace !== target.namespace || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
-    const entitlement = records.find((record) => record.id === passenger.relationships?.entitlementId?.id && record.kind === "entitlement" && record.provenance.namespace === target.namespace);
-    if (!entitlement || entitlement.data.status !== "valid") fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled passenger actions require explicit valid entitlement.");
-    if (action === "board" && !records.some((record) => record.kind === "acceptance" && record.provenance.namespace === target.namespace && record.relationships?.passengerLegId?.id === passenger.id && record.data.status === "accepted")) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled boarding requires an authoritative accepted passenger.");
+    if (!passenger || passenger.airline !== target.airline || passenger.station !== target.station || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.provenance.namespace !== target.namespace || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
+    if (!this.partyFactsAvailable(records, passenger, action)) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled passenger actions require matching traveller, journey, valid entitlement and acceptance facts.");
   }
   captureTrainingFlight(ctx: IntegrationContext, recordId: string) {
     const snapshot = this.snapshot(ctx);

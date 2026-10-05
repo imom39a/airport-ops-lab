@@ -35,7 +35,7 @@ import {
 import { operationalHistory } from "./history.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
 import { syntheticSource } from "./synthetic-source.js";
-import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
+import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
 import {
   canonical,
   digest,
@@ -71,15 +71,18 @@ const json = (res: ServerResponse, status: number, value: unknown) => {
   res.end(JSON.stringify(value));
 };
 const blankChanges = () => ({ updates: [], tombstones: [] });
-async function body(req: IncomingMessage): Promise<any> {
-  let text = "";
+async function body(req: IncomingMessage, limit = 128000): Promise<any> {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    text += chunk;
-    if (text.length > 128000)
-      throw new HttpError(413, "BODY_TOO_LARGE", "The request is too large.");
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    bytes += buffer.length;
+    if (bytes <= limit) chunks.push(buffer);
   }
+  // Drain an oversized upload without retaining it so the client can read the typed error.
+  if (bytes > limit) throw new HttpError(413, "BODY_TOO_LARGE", "The request is too large.");
   try {
-    return JSON.parse(text || "{}");
+    return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
   } catch {
     throw new HttpError(400, "INVALID_JSON", "Send a valid JSON request.");
   }
@@ -1259,14 +1262,15 @@ export async function createService(config: ServiceConfig = {}) {
             return;
           }
           if (schemaRoute === "registry" && req.method === "GET") { json(res, 200, customerSchemas.registry(ctx)); return; }
+          if (schemaRoute === "field-catalog" && req.method === "GET") { json(res, 200, customerSchemas.fieldCatalog(ctx)); return; }
           if (schemaRoute === "registry" && req.method === "POST") { json(res, 201, customerSchemas.registerPermission(ctx, await body(req))); return; }
           if (schemaRoute === "grants" && req.method === "GET") { json(res, 200, customerSchemas.grants(ctx)); return; }
           if (schemaRoute === "grants" && req.method === "POST") { json(res, 201, customerSchemas.setGrant(ctx, await body(req))); return; }
           if (schemaRoute.startsWith("grants/") && req.method === "DELETE") { json(res, 200, customerSchemas.revokeGrant(ctx, decodeURIComponent(schemaRoute.slice(7)))); return; }
           if (schemaRoute === "staff-targets" && req.method === "GET") { json(res, 200, staffTargetListSchema.parse({ targets: approvedStaffTargets(ctx) })); return; }
-          if (schemaRoute === "drafts" && req.method === "POST") { json(res, 201, customerSchemas.saveDraft(ctx, await body(req))); return; }
-          if (schemaRoute === "preview" && req.method === "POST") { json(res, 200, customerSchemas.preview(ctx, await body(req))); return; }
-          if (schemaRoute === "publish" && req.method === "POST") { json(res, 201, customerSchemas.publish(ctx, await body(req))); return; }
+          if (schemaRoute === "drafts" && req.method === "POST") { json(res, 201, customerSchemas.saveDraft(ctx, await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes))); return; }
+          if (schemaRoute === "preview" && req.method === "POST") { json(res, 200, customerSchemas.preview(ctx, await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes))); return; }
+          if (schemaRoute === "publish" && req.method === "POST") { json(res, 201, customerSchemas.publish(ctx, await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes))); return; }
           if (schemaRoute === "snapshot" && req.method === "GET") {
             json(res, 200, customerSchemas.snapshot(ctx, readInput())); return;
           }
@@ -1293,9 +1297,13 @@ export async function createService(config: ServiceConfig = {}) {
         const approvalRoute = route.match(/^connections\/([^/]+)\/party-approval$/);
         if (approvalRoute && req.method === "POST" && access.mode === "connected") {
           const input = partyApprovalRequestSchema.parse(await body(req)); auth(req);
-          const schema = schemaContext(s, workspaceId);
-          const permission = customerSchemas.permissionScope(schema, "source.actions.approve");
           const current = integrationContext(s, workspaceId, true);
+          const installation = integrations.approvalInstallation(current, approvalRoute[1]!);
+          const selected = new URL(req.url!, "http://localhost");
+          selected.searchParams.set("namespace", installation.namespace);
+          const schema = schemaContext(s, workspaceId, selected);
+          if (schema.installation.environment !== installation.environment) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The source environment changed. Refresh before approval.");
+          const permission = customerSchemas.permissionScope(schema, "source.actions.approve");
           const intersection = (left: string[], right: string[]) => left.includes("*") ? right : right.includes("*") ? left : left.filter((value) => right.includes(value));
           const scope = { airlines: intersection(current.airlines, permission.airlines), stations: intersection(current.stations, permission.stations) };
           const signature = canonical(permission);

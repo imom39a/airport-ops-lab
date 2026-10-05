@@ -38,6 +38,11 @@ test("contract generation validates examples before publishing deterministic sch
     assert.equal(openapi.openapi, "3.1.0");
     assertReferencesResolve(openapi);
     assert.ok(openapi.paths["/api/v1/platform/workspaces/{workspaceId}/customer-schema/edits"].post.responses["201"]);
+    assert.ok(openapi.paths["/api/v1/platform/workspaces/{workspaceId}/customer-schema/field-catalog"].get.responses["200"]);
+    assert.equal(schema.$defs.CustomerFieldCatalog.additionalProperties, false);
+    const catalogFields = schema.$defs.CustomerFieldCatalog.properties.fields;
+    const catalogFieldArray = catalogFields.$ref ? catalogFields.$ref.slice(2).split("/").reduce((node: any, part: string) => node[part], schema) : catalogFields;
+    assert.equal(catalogFieldArray.maxItems, 200);
     const before = await readFile(join(output, "examples.json"), "utf8");
     const examples = JSON.parse(before).examples;
     await assert.rejects(generateCustomerContracts(output, { examples: { snapshotEvent: { ...examples.snapshotEvent.value, id: "different-generation-cursor" } } }));

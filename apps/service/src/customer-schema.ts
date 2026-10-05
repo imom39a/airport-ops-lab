@@ -10,7 +10,7 @@ import {
   customerProjectionSchema, localEditReceiptSchema,
   permissionRegistrationSchema, schemaGrantRequestSchema, schemaGrantListSchema,
   schemaGrantRevocationSchema, customerSnapshotRequestSchema, customerPreviewRequestSchema,
-  customerRegistrySchema,
+  customerRegistrySchema, customerFieldCatalogSchema,
   type CanonicalRecord, type SchemaBundle, type FieldDefinition, type FieldValue,
   type LocalEditReceipt, type EntityReference, type CustomerQuery, type FieldMapping, type CustomerProjection,
   type SchemaGrant, type StaffTarget as WireStaffTarget, type CustomerInstallation, type CustomerSyntheticScope,
@@ -52,9 +52,12 @@ export class CustomerSchemaRuntime {
   private closing = false;
   constructor(private readonly store: Store, private readonly hooks: CustomerSchemaHooks) {
     this.now = hooks.now ?? Date.now;
+    // Retain legacy workspace grants for audit. Their rows cannot prove an
+    // installation or environment, so only explicit installation grants authorize.
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS customer_permissions(tenant_id TEXT NOT NULL,id TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(tenant_id,id));
       CREATE TABLE IF NOT EXISTS customer_schema_grants(tenant_id TEXT NOT NULL,workspace_id TEXT NOT NULL,actor_id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant_id,workspace_id,actor_id));
+      CREATE TABLE IF NOT EXISTS customer_schema_installation_grants(tenant_id TEXT NOT NULL,workspace_id TEXT NOT NULL,actor_id TEXT NOT NULL,installation_id TEXT NOT NULL,environment TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant_id,workspace_id,actor_id,installation_id,environment));
       CREATE TABLE IF NOT EXISTS customer_schema_drafts(tenant_id TEXT NOT NULL,bundle_id TEXT NOT NULL,revision INTEGER NOT NULL,value TEXT NOT NULL,PRIMARY KEY(tenant_id,bundle_id));
       CREATE TABLE IF NOT EXISTS customer_schema_releases(tenant_id TEXT NOT NULL,installation_id TEXT NOT NULL,environment TEXT NOT NULL,revision INTEGER NOT NULL,value TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(tenant_id,installation_id,environment,revision));
       CREATE TABLE IF NOT EXISTS customer_schema_active(tenant_id TEXT NOT NULL,installation_id TEXT NOT NULL,environment TEXT NOT NULL,revision INTEGER NOT NULL,generation INTEGER NOT NULL,PRIMARY KEY(tenant_id,installation_id,environment));
@@ -70,7 +73,7 @@ export class CustomerSchemaRuntime {
   private admin(ctx: SchemaContext) { this.check(ctx); if (!ctx.canAdmin) fail(403, "FORBIDDEN", "Schema administration requires administrator access."); }
   private tenant(ctx: SchemaContext) { return ctx.readContext.tenantId; }
   private grant(ctx: SchemaContext): SchemaGrant | undefined {
-    const row = this.store.get("SELECT value FROM customer_schema_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=?", this.tenant(ctx), ctx.readContext.workspaceId, ctx.readContext.actorId);
+    const row = this.store.get("SELECT value FROM customer_schema_installation_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=? AND installation_id=? AND environment=?", this.tenant(ctx), ctx.readContext.workspaceId, ctx.readContext.actorId, ctx.installation.id, ctx.installation.environment);
     const grant = row ? JSON.parse(row.value) as SchemaGrant : undefined;
     return grant?.revoked ? undefined : grant;
   }
@@ -109,7 +112,7 @@ export class CustomerSchemaRuntime {
   }
   grants(ctx: SchemaContext) {
     this.admin(ctx);
-    return schemaGrantListSchema.parse({ grants: this.store.all("SELECT value FROM customer_schema_grants WHERE tenant_id=? AND workspace_id=? ORDER BY actor_id", this.tenant(ctx), ctx.readContext.workspaceId).map((row) => JSON.parse(row.value) as SchemaGrant) });
+    return schemaGrantListSchema.parse({ grants: this.store.all("SELECT value FROM customer_schema_installation_grants WHERE tenant_id=? AND workspace_id=? AND installation_id=? AND environment=? ORDER BY actor_id", this.tenant(ctx), ctx.readContext.workspaceId, ctx.installation.id, ctx.installation.environment).map((row) => JSON.parse(row.value) as SchemaGrant) });
   }
   setGrant(ctx: SchemaContext, input: unknown) {
     this.admin(ctx);
@@ -118,23 +121,24 @@ export class CustomerSchemaRuntime {
     if (!this.store.get("SELECT 1 FROM tenant_memberships WHERE tenant_id=? AND actor_id=? AND revoked=0", this.tenant(ctx), value.actorId)) fail(422, "TENANT_MEMBERSHIP_REQUIRED", "A current tenant membership is required.");
     const known = new Set(this.registeredPermissions(ctx).map((permission) => permission.id));
     if (value.permissions.some((permission) => !known.has(permission))) fail(422, "SCHEMA_PERMISSION_UNKNOWN", "Every granted permission must be registered.");
-    const prior = this.store.get("SELECT value FROM customer_schema_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=?", this.tenant(ctx), ctx.readContext.workspaceId, value.actorId);
+    const prior = this.store.get("SELECT value FROM customer_schema_installation_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=? AND installation_id=? AND environment=?", this.tenant(ctx), ctx.readContext.workspaceId, value.actorId, ctx.installation.id, ctx.installation.environment);
     const grant: SchemaGrant = { ...value, permissions: [...new Set(value.permissions)], version: prior ? JSON.parse(prior.value).version + 1 : 1, revoked: 0 };
     this.store.transaction(() => {
       this.check(ctx);
-      this.store.run("INSERT INTO customer_schema_grants VALUES(?,?,?,?) ON CONFLICT(tenant_id,workspace_id,actor_id) DO UPDATE SET value=excluded.value", this.tenant(ctx), ctx.readContext.workspaceId, value.actorId, JSON.stringify(grant));
+      this.store.run("INSERT INTO customer_schema_installation_grants VALUES(?,?,?,?,?,?) ON CONFLICT(tenant_id,workspace_id,actor_id,installation_id,environment) DO UPDATE SET value=excluded.value", this.tenant(ctx), ctx.readContext.workspaceId, value.actorId, ctx.installation.id, ctx.installation.environment, JSON.stringify(grant));
       this.audit(ctx, "schema.granted");
     });
     return grant;
   }
   revokeGrant(ctx: SchemaContext, actorId: string) {
     this.admin(ctx);
-    const row = this.store.get("SELECT value FROM customer_schema_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=?", this.tenant(ctx), ctx.readContext.workspaceId, actorId);
+    const row = this.store.get("SELECT value FROM customer_schema_installation_grants WHERE tenant_id=? AND workspace_id=? AND actor_id=? AND installation_id=? AND environment=?", this.tenant(ctx), ctx.readContext.workspaceId, actorId, ctx.installation.id, ctx.installation.environment);
     if (row) {
       const grant: SchemaGrant = JSON.parse(row.value);
       grant.revoked = 1; grant.version++;
       this.store.transaction(() => {
-        this.store.run("UPDATE customer_schema_grants SET value=? WHERE tenant_id=? AND workspace_id=? AND actor_id=?", JSON.stringify(grant), this.tenant(ctx), ctx.readContext.workspaceId, actorId);
+        this.check(ctx);
+        this.store.run("UPDATE customer_schema_installation_grants SET value=? WHERE tenant_id=? AND workspace_id=? AND actor_id=? AND installation_id=? AND environment=?", JSON.stringify(grant), this.tenant(ctx), ctx.readContext.workspaceId, actorId, ctx.installation.id, ctx.installation.environment);
         this.audit(ctx, "schema.revoked");
       });
     }
@@ -169,8 +173,12 @@ export class CustomerSchemaRuntime {
     if (!required.length || !required.every((permission) => this.has(ctx, permission, record))) return false;
     if (!record) {
       const grant = this.grant(ctx)!;
-      const intersects = (a: string[], b: string[]) => !a.length || a.includes("*") || b.includes("*") || a.some((scope) => b.includes(scope));
-      if (!intersects(field.applicability.airlines, grant.airlines) || !intersects(field.applicability.stations, grant.stations) || !intersects(field.applicability.airlines, ctx.readContext.airlines) || !intersects(field.applicability.stations, ctx.readContext.stations)) return false;
+      // Applicability empties are unrestricted. Grant/read empties confer no scope.
+      const common = (applicable: string[], granted: string[], current: string[]) => {
+        const restricted = [applicable.length ? applicable : ["*"], granted, current].filter((scopes) => !scopes.includes("*"));
+        return !restricted.length || restricted[0]!.some((scope) => restricted.every((scopes) => scopes.includes(scope)));
+      };
+      if (!common(field.applicability.airlines, grant.airlines, ctx.readContext.airlines) || !common(field.applicability.stations, grant.stations, ctx.readContext.stations)) return false;
     }
     if (action !== "read" && !this.fieldAllowed(ctx, field, "read", record, bundle, seen)) return false;
     if (field.owner === "derived") {
@@ -222,7 +230,7 @@ export class CustomerSchemaRuntime {
       if (Object.values(field.permissions).flat().some((permission) => !known.has(permission))) fail(422, "SCHEMA_PERMISSION_UNKNOWN", "Every field permission must be registered before publication.");
       if (Object.values(field.permissions).flat().some((permission) => !permission.startsWith("customer."))) fail(422, "SCHEMA_PERMISSION_INVALID", "Field access must use registered customer rights. Built-in preview, reference and approval rights retain their separate purposes.");
       if (!field.permissions.read.length || (field.owner === "local" && !field.permissions.write.length)) fail(422, "SCHEMA_PERMISSION_REQUIRED", "Fields require explicit read and local-edit permissions.");
-      if (!covers(ctx.readContext.airlines, field.applicability.airlines) || !covers(ctx.readContext.stations, field.applicability.stations)) fail(403, "SCHEMA_SCOPE_EXCEEDS_AUTHORITY", "Field applicability must stay inside administration scope.");
+      if (!covers(ctx.readContext.airlines, field.applicability.airlines.length ? field.applicability.airlines : ["*"]) || !covers(ctx.readContext.stations, field.applicability.stations.length ? field.applicability.stations : ["*"])) fail(403, "SCHEMA_SCOPE_EXCEEDS_AUTHORITY", "Field applicability must stay inside administration scope.");
       if (field.dependencies.some((dependency) => !fields.has(dependency))) fail(422, "SCHEMA_DEPENDENCY_UNAVAILABLE", "Every field dependency must be declared.");
       if (field.owner === "derived" && field.dependencies.length !== 1) fail(422, "DERIVATION_UNSUPPORTED", "This release supports one approved identity dependency for a derived field.");
       if (field.owner === "derived") {
@@ -334,6 +342,28 @@ export class CustomerSchemaRuntime {
     const target = this.targetValue(ctx, value, records);
     return { fieldId: field.fieldId, definitionRevision: field.definitionRevision, ...target, ...(provenance ? { provenance } : {}), ...(contribution ? { contribution } : {}), ...(derivation ? { derivation } : {}) };
   }
+  private viewId(ctx: SchemaContext, action: "read" | "search" | "export" | "ai" = "read") {
+    return hash({ actorId: ctx.readContext.actorId, tenant: this.tenant(ctx), installation: ctx.installation, synthetic: ctx.synthetic, workspace: ctx.readContext.workspaceId, visibilityVersion: ctx.readContext.visibilityVersion, airlines: ctx.readContext.airlines, stations: ctx.readContext.stations, capabilities: ctx.readContext.capabilities, grant: this.grant(ctx), action });
+  }
+  private fieldMetadata(ctx: SchemaContext, bundle: SchemaBundle | undefined, fields: FieldDefinition[], action: "read" | "search" | "export" | "ai") {
+    const visible = new Set(fields.map((field) => field.fieldId));
+    const layouts = (bundle?.layouts ?? []).map((layout) => ({ ...layout, fieldIds: layout.fieldIds.filter((id) => visible.has(id)) })).filter((layout) => layout.fieldIds.length);
+    // Hide an unusable capture form as a whole. Its hidden required inputs cannot be bypassed or disclosed.
+    const forms = (bundle?.forms ?? []).filter((form) => form.fieldIds.some((id) => visible.has(id)) && form.requiredFieldIds.every((id) => visible.has(id))).map((form) => ({ ...form, fieldIds: form.fieldIds.filter((id) => visible.has(id)) }));
+    const unavailableForms = (bundle?.forms ?? []).filter((form) => form.fieldIds.some((id) => visible.has(id)) && form.requiredFieldIds.some((id) => {
+      const field = bundle?.fields.find((candidate) => candidate.fieldId === id);
+      return !!field && !this.fieldAllowed(ctx, field, action, undefined, bundle);
+    })).map(({ formId, entityKind, label }) => ({ formId, entityKind, label, code: "CAPTURE_UNAVAILABLE" as const }));
+    return { layouts, forms, unavailableForms };
+  }
+  fieldCatalog(ctx: SchemaContext) {
+    this.requirePermission(ctx, "schema.preview");
+    const active = this.active(ctx);
+    const fields = (active?.bundle.fields ?? []).filter((field) => this.fieldAllowed(ctx, field, "read", undefined, active?.bundle));
+    const metadata = this.fieldMetadata(ctx, active?.bundle, fields, "read");
+    this.check(ctx);
+    return customerFieldCatalogSchema.parse({ contractVersion: 1, schemaRevision: active?.revision ?? 0, generation: active?.generation ?? 0, viewId: this.viewId(ctx), fields, ...metadata });
+  }
   private projection(ctx: SchemaContext, bundle: SchemaBundle | undefined, mask?: string[], action: "read" | "search" | "export" | "ai" = "read"): CustomerProjection {
     const source = this.source(ctx);
     const active = this.active(ctx);
@@ -344,15 +374,8 @@ export class CustomerSchemaRuntime {
       fields: fields.filter((field) => this.fieldAllowed(ctx, field, action, record, bundle)).map((field) => this.projectedValue(ctx, bundle!, field, record, source.records)),
       ...(this.hooks.actions ? { actions: this.hooks.actions(ctx, record) } : {}),
     }));
-    const visible = new Set(fields.map((field) => field.fieldId));
-    const layouts = (bundle?.layouts ?? []).map((layout) => ({ ...layout, fieldIds: layout.fieldIds.filter((id) => visible.has(id)) })).filter((layout) => layout.fieldIds.length);
-    // Hide an unusable capture form as a whole. Its hidden required inputs cannot be bypassed or disclosed.
-    const forms = (bundle?.forms ?? []).filter((form) => form.requiredFieldIds.every((id) => visible.has(id))).map((form) => ({ ...form, fieldIds: form.fieldIds.filter((id) => visible.has(id)) }));
-    const unavailableForms = (bundle?.forms ?? []).filter((form) => form.fieldIds.some((id) => visible.has(id)) && form.requiredFieldIds.some((id) => {
-      const field = bundle?.fields.find((candidate) => candidate.fieldId === id);
-      return !!field && !this.fieldAllowed(ctx, field, action, undefined, bundle);
-    })).map(({ formId, entityKind, label }) => ({ formId, entityKind, label, code: "CAPTURE_UNAVAILABLE" as const }));
-    const viewId = hash({ actorId: ctx.readContext.actorId, tenant: this.tenant(ctx), installation: ctx.installation, synthetic: ctx.synthetic, workspace: ctx.readContext.workspaceId, visibilityVersion: ctx.readContext.visibilityVersion, airlines: ctx.readContext.airlines, stations: ctx.readContext.stations, capabilities: ctx.readContext.capabilities, grant: this.grant(ctx), action });
+    const { layouts, forms, unavailableForms } = this.fieldMetadata(ctx, bundle, fields, action);
+    const viewId = this.viewId(ctx, action);
     const fingerprint = hash({ sourceGeneration: source.generation, sourceCursor: source.cursor, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, records, fields, layouts, forms, unavailableForms });
     return { contractVersion: 1, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, sourceGeneration: source.generation, viewId, cursor: `${viewId}:${fingerprint}`, fields, layouts, forms, unavailableForms, records, coverage: { state: ctx.synthetic ? "complete" : "unknown" }, nextCursor: null };
   }

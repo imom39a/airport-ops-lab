@@ -3,6 +3,7 @@
   "budgets": {
     "text": 4096,
     "definitions": 200,
+    "bundleBytes": 2097152,
     "edits": 50,
     "partyItems": 100,
     "providerGroups": 20,
@@ -365,6 +366,169 @@
           "environment": "controlled",
           "namespace": "controlled-account"
         }
+      }
+    },
+    "fieldCatalog": {
+      "schema": "CustomerFieldCatalog",
+      "value": {
+        "contractVersion": 1,
+        "schemaRevision": 1,
+        "generation": 1,
+        "viewId": "authorized-catalog-1",
+        "fields": [
+          {
+            "fieldId": "custom.synthetic-customer-a.assistanceOwner",
+            "namespace": "custom.synthetic-customer-a",
+            "tenantId": "synthetic-customer-a",
+            "entityKind": "passengerLeg",
+            "definitionRevision": 1,
+            "label": "Assistance owner",
+            "meaning": "Local assistance owner",
+            "owner": "local",
+            "localScope": "tenant",
+            "type": {
+              "kind": "reference",
+              "targetKinds": [
+                "staffActor"
+              ],
+              "namespace": "tenant-staff",
+              "cardinality": "one",
+              "lifecycle": "unavailable-on-missing"
+            },
+            "nullable": false,
+            "applicability": {
+              "airlines": [
+                "LAB"
+              ],
+              "stations": [
+                "JFK"
+              ],
+              "workspaceIds": []
+            },
+            "permissions": {
+              "read": [
+                "customer.assistance.read"
+              ],
+              "write": [
+                "customer.assistance.write"
+              ],
+              "search": [],
+              "export": [],
+              "ai": []
+            },
+            "dependencies": [],
+            "lifecycle": "active"
+          },
+          {
+            "fieldId": "custom.synthetic-customer-a.handlingContract",
+            "namespace": "custom.synthetic-customer-a",
+            "tenantId": "synthetic-customer-a",
+            "entityKind": "passengerLeg",
+            "definitionRevision": 1,
+            "label": "Handling agreement",
+            "meaning": "Approved synthetic handling agreement code",
+            "owner": "provider",
+            "type": {
+              "kind": "enum",
+              "values": [
+                "handler-a"
+              ]
+            },
+            "nullable": false,
+            "applicability": {
+              "airlines": [
+                "LAB"
+              ],
+              "stations": [
+                "JFK"
+              ],
+              "workspaceIds": []
+            },
+            "permissions": {
+              "read": [
+                "customer.handling.read"
+              ],
+              "write": [],
+              "search": [],
+              "export": [],
+              "ai": []
+            },
+            "dependencies": [],
+            "lifecycle": "active"
+          },
+          {
+            "fieldId": "custom.synthetic-customer-a.handlingDisplay",
+            "namespace": "custom.synthetic-customer-a",
+            "tenantId": "synthetic-customer-a",
+            "entityKind": "passengerLeg",
+            "definitionRevision": 1,
+            "label": "Handling display",
+            "meaning": "Identity presentation of the approved handling code",
+            "owner": "derived",
+            "type": {
+              "kind": "enum",
+              "values": [
+                "handler-a"
+              ]
+            },
+            "nullable": false,
+            "applicability": {
+              "airlines": [
+                "LAB"
+              ],
+              "stations": [
+                "JFK"
+              ],
+              "workspaceIds": []
+            },
+            "permissions": {
+              "read": [
+                "customer.handling.read"
+              ],
+              "write": [],
+              "search": [],
+              "export": [],
+              "ai": []
+            },
+            "dependencies": [
+              "custom.synthetic-customer-a.handlingContract"
+            ],
+            "lifecycle": "active"
+          }
+        ],
+        "layouts": [
+          {
+            "layoutId": "handling-detail",
+            "entityKind": "passengerLeg",
+            "label": "Customer details",
+            "fieldIds": [
+              "custom.synthetic-customer-a.assistanceOwner",
+              "custom.synthetic-customer-a.handlingContract"
+            ],
+            "placement": "details"
+          }
+        ],
+        "forms": [
+          {
+            "formId": "assistance-handoff",
+            "entityKind": "passengerLeg",
+            "label": "Assistance handoff",
+            "fieldIds": [
+              "custom.synthetic-customer-a.assistanceOwner"
+            ],
+            "requiredFieldIds": [
+              "custom.synthetic-customer-a.assistanceOwner"
+            ]
+          }
+        ],
+        "unavailableForms": [
+          {
+            "formId": "handling-capture",
+            "entityKind": "passengerLeg",
+            "label": "Handling capture",
+            "code": "CAPTURE_UNAVAILABLE"
+          }
+        ]
       }
     },
     "staffTargets": {

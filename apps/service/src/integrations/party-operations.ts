@@ -109,6 +109,7 @@ export class PartyOperations {
   private unresolvedGroup(saved: SavedParty, group: PartyGroup) { return this.groupItems(saved, group).some((item) => !terminal(item.status)); }
   private providerRequest(saved: SavedParty, group: PartyGroup): ProviderPartyRequest { return { operationId: group.externalKey, requestHash: group.requestHash, action: saved.request.action, items: group.targets.map(this.providerTarget) }; }
   private validate(saved: SavedParty, group: PartyGroup, result: ProviderPartyResult) {
+    if (result.status !== "known" && result.status !== "not-found" || result.status === "not-found" && (result.items !== undefined || result.requestHash !== undefined)) fail(502, "PARTY_RESULT_INVALID", "An absence result cannot carry positive original-intent evidence.");
     if (result.operationId !== group.externalKey || (result.status !== "not-found" && result.requestHash !== group.requestHash)) fail(502, "PARTY_RESULT_CORRELATION_INVALID", "The provider result does not identify the original group intent.");
     const seen = new Set<string>();
     for (const item of result.items ?? []) {

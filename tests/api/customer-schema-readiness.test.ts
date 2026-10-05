@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { Tenancy } from "../../apps/service/src/tenancy.ts";
 import { Store } from "../../apps/service/src/store.ts";
 import { IntegrationRuntime, type IntegrationContext } from "../../apps/service/src/integrations/runtime.ts";
@@ -8,7 +9,7 @@ import { sourceIdentity, relationshipIdentities, operatingSubjectIdentity } from
 import { sourceRecordSchema, type ConnectedRecord, type SourceRecord } from "../../packages/contracts/src/integrations.ts";
 import { HttpError } from "../../apps/service/src/auth.ts";
 
-const capabilities = ["flight.read", "passenger.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "operation.lookup"];
+const capabilities = ["flight.read", "passenger.read", "reservation.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "operation.lookup"];
 function readinessLab() {
   const store = new Store(":memory:");
   let now = Date.parse("2026-10-04T10:00:00.000Z");
@@ -30,6 +31,8 @@ function readinessLab() {
   };
   put("flightLeg", "synthetic-flight", { operatingCarrier: "LAB", operatingFlightNumber: "102", originDate: "2026-10-04", departureStation: "JFK", arrivalStation: "LAX" });
   const passengers = [1, 2, 3].map((n) => {
+    put("passenger", "synthetic-person-" + n, {});
+    put("itinerarySegment", "synthetic-segment-" + n, { reservationId: "synthetic-reservation", operatingLegId: "synthetic-flight", passengerId: "synthetic-person-" + n });
     put("entitlement", "synthetic-entitlement-" + n, { passengerId: "synthetic-person-" + n, itinerarySegmentId: "synthetic-segment-" + n, type: "ticketless", status: n === 2 ? "invalid" : "valid" });
     const passenger = put("passengerLeg", "synthetic-leg-" + n, { passengerId: "synthetic-person-" + n, operatingLegId: "synthetic-flight", entitlementId: "synthetic-entitlement-" + n });
     put("acceptance", "synthetic-acceptance-" + n, { passengerLegId: passenger.externalId, status: n === 3 ? "not-accepted" : "accepted" });
@@ -112,4 +115,43 @@ test("missing required customer capture leaves core passenger readiness availabl
     x.store.db.exec("PRAGMA query_only=ON");
     assert.ok(x.runtime.partyReadiness(x.ctx, x.passengers[0].id).every((action) => action.available));
   } finally { x.store.db.exec("PRAGMA query_only=OFF"); schemas.close(); await x.close(); }
+});
+
+for (const mismatch of ["entitlement passenger", "entitlement segment", "segment flight", "segment passenger", "missing segment", "missing passenger", "flight scope", "acceptance scope", "deleted acceptance"] as const) test("passenger readiness rejects " + mismatch + " with no admission", async () => {
+  const x = readinessLab();
+  try {
+    const passenger = x.passengers[0];
+    if (mismatch === "entitlement passenger" || mismatch === "entitlement segment") x.put("entitlement", "synthetic-entitlement-1", { passengerId: mismatch === "entitlement passenger" ? "synthetic-person-3" : "synthetic-person-1", itinerarySegmentId: mismatch === "entitlement segment" ? "synthetic-segment-3" : "synthetic-segment-1", type: "ticketless", status: "valid" });
+    if (mismatch === "entitlement segment") x.put("passengerLeg", passenger.externalId, { ...passenger.data, itinerarySegmentId: "synthetic-segment-1" });
+    if (mismatch === "segment flight" || mismatch === "segment passenger") x.put("itinerarySegment", "synthetic-segment-1", { reservationId: "synthetic-reservation", operatingLegId: mismatch === "segment flight" ? "different-flight" : "synthetic-flight", passengerId: mismatch === "segment passenger" ? "synthetic-person-3" : "synthetic-person-1" });
+    if (mismatch === "missing segment" || mismatch === "missing passenger" || mismatch === "deleted acceptance") x.store.run("UPDATE source_current SET deleted=1 WHERE id=?", sourceIdentity(x.ctx.tenantId, x.namespace, mismatch === "missing segment" ? "itinerarySegment" : mismatch === "missing passenger" ? "passenger" : "acceptance", mismatch === "missing segment" ? "synthetic-segment-1" : mismatch === "missing passenger" ? "synthetic-person-1" : "synthetic-acceptance-1"));
+    if (mismatch === "flight scope" || mismatch === "acceptance scope") {
+      const record = x.put(mismatch === "flight scope" ? "flightLeg" : "acceptance", mismatch === "flight scope" ? "synthetic-flight" : "synthetic-acceptance-1", mismatch === "flight scope" ? { operatingCarrier: "LAB", operatingFlightNumber: "102", originDate: "2026-10-04", departureStation: "JFK", arrivalStation: "LAX" } : { passengerLegId: passenger.externalId, status: "accepted" });
+      record.airline = "ALT"; record.station = "LAX";
+      x.store.run("UPDATE source_current SET value=? WHERE id=?", JSON.stringify(record), record.id);
+      x.ctx.airlines.push("ALT"); x.ctx.stations.push("LAX");
+      x.connection.airlines.push("ALT"); x.connection.stations.push("LAX"); x.saveConnection();
+      for (const capability of capabilities) x.store.run("INSERT INTO source_bindings VALUES(?,?,?,?,?)", x.ctx.workspaceId, capability, "ALT", "LAX", x.connection.id);
+    }
+    const readiness = x.runtime.partyReadiness(x.ctx, passenger.id);
+    assert.equal(readiness[1].available, false);
+    if (!["acceptance scope", "deleted acceptance"].includes(mismatch)) assert.equal(readiness[0].available, false);
+    assert.throws(() => x.runtime.partySubmit(x.ctx, { contractVersion: 1, operationId: randomUUID(), action: "board", items: [{ itemId: "original", passengerLegId: passenger.id, expectedRevision: 1, input: { operatingLegId: passenger.relationships!.operatingLegId.id } }] }), (error) => error instanceof HttpError && ["PARTY_REQUIRED_FACT_UNAVAILABLE", "PARTY_TARGET_UNRESOLVED"].includes(error.code));
+    assert.equal(x.store.get("SELECT COUNT(*) AS count FROM party_operations")!.count, 0);
+  } finally { await x.close(); }
+});
+
+test("source-wide passenger capabilities use the same valid traveller and journey facts as item readiness", async () => {
+  const x = readinessLab();
+  try {
+    for (const n of [1, 2, 3]) x.put("entitlement", "synthetic-entitlement-" + n, { passengerId: "unrelated-person", itinerarySegmentId: "synthetic-segment-" + n, type: "ticketless", status: "valid" });
+    const snapshot = x.runtime.snapshot(x.ctx);
+    assert.equal(snapshot.records.filter((record) => record.kind === "passengerLeg").length, 3);
+    assert.equal(snapshot.capabilities.includes("acceptance.checkIn"), false);
+    assert.equal(snapshot.capabilities.includes("boarding.board"), false);
+    x.put("entitlement", "synthetic-entitlement-1", { passengerId: "synthetic-person-1", itinerarySegmentId: "synthetic-segment-1", type: "ticketless", status: "valid" });
+    assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("acceptance.checkIn"), true);
+    assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("boarding.board"), true);
+    assert.ok(x.runtime.partyReadiness({ ...x.ctx, capabilities: capabilities.filter((cap) => cap !== "reservation.read") }, x.passengers[0].id).every((action) => action.code === "PARTY_REQUIRED_FACT_UNAUTHORIZED"));
+  } finally { await x.close(); }
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CanonicalKind, CustomerProjection, FieldDefinition, FieldValue, LocalEditRequest, PartyReceipt, PartyRequest, SchemaBundle, TypedValue } from "../../../packages/contracts/src/customer-schema";
+import type { CanonicalKind, CustomerFieldCatalog, CustomerProjection, FieldDefinition, FieldValue, LocalEditRequest, PartyReceipt, PartyRequest, SchemaBundle, TypedValue } from "../../../packages/contracts/src/customer-schema";
 import type { Desk } from "./presentation";
 import type { Workspace, SourceSnapshot } from "./platform-api";
 import { RequestError } from "./api";
@@ -50,6 +50,9 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
   const [kind, setKind] = useState<CanonicalKind>("passengerLeg");
   const [access, setAccess] = useState<SchemaAccess | null>(null);
   const [registry, setRegistry] = useState<Registry | null>(null);
+  const [catalog, setCatalog] = useState<CustomerFieldCatalog | null>(null);
+  const [fieldIds, setFieldIds] = useState<string[] | null>(null);
+  const [fieldLayout, setFieldLayout] = useState("");
   const [projection, setProjection] = useState<CustomerProjection | null>(null);
   const [draftPreview, setDraftPreview] = useState<CustomerProjection | null>(null);
   const [source, setSource] = useState<SourceSnapshot | null>(null);
@@ -97,42 +100,57 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
   const currentProjection = useRef<CustomerProjection | null>(null);
   const sequence = useRef(0);
   const active = useRef(true);
+  const contextKey = JSON.stringify([path, suffix, kind, filterField, filterValue, pageCursor, fieldIds]);
+  const latestContext = useRef(contextKey);
+  latestContext.current = contextKey;
+  const latestLoad = useRef<() => Promise<void>>(async () => {});
   const load = useCallback(async () => {
     const current = ++sequence.current;
-    const nextAccess = await desk.request<SchemaAccess>(`${path}/customer-schema/context${suffix}`);
-    if (!nextAccess.permissions.includes("schema.preview")) {
-      const nextRegistry = nextAccess.canAdmin ? await desk.request<Registry>(`${path}/customer-schema/registry${suffix}`) : null;
-      if (!active.current || current !== sequence.current) return;
-      setAccess(nextAccess); setRegistry(nextRegistry); setProjection(null); setDraftPreview(null); setStaff([]); setSource(null); setSelected([]);
-      setMessage("Assign field preview permission to open operational records."); setError(""); return;
-    }
-    const [nextRegistry, metadata, nextStaff, nextSource] = await Promise.all([
-      nextAccess.canAdmin ? desk.request<Registry>(`${path}/customer-schema/registry${suffix}`) : Promise.resolve(null),
-      desk.request<CustomerProjection>(`${path}/customer-schema/snapshot${suffix}`),
-      nextAccess.permissions.includes("staff.reference.read") ? desk.request<{ targets: StaffTarget[] }>(`${path}/customer-schema/staff-targets${suffix}`).then((result) => result.targets) : Promise.resolve([]),
-      workspace.mode === "connected" ? desk.request<SourceSnapshot>(`${path}/snapshot`) : Promise.resolve(null),
-    ]);
-    const fields = metadata.fields.filter((field) => field.entityKind === kind).slice(0, 20);
-    const filtered = fields.find((field) => field.fieldId === filterField && field.type.kind === "text");
-    const next = await desk.request<CustomerProjection>(`${path}/customer-schema/query${suffix}`, {
-      contractVersion: 1, kind, fields: { required: [], optional: fields.map((field) => field.fieldId) },
-      filters: filtered && filterValue ? [{ fieldId: filtered.fieldId, op: "startsWith", value: { type: "text", value: filterValue } }] : [],
-      sorts: [], limit: 25, ...(pageCursor ? { cursor: pageCursor } : {}), reader: { versions: [1], features: [] },
-    });
-    if (!active.current || current !== sequence.current) return;
-    setAccess(nextAccess); setRegistry(nextRegistry); setStaff(nextStaff); setSource(nextSource);
-    const previous = currentProjection.current;
-    if (previous && (previous.viewId !== next.viewId || previous.generation !== next.generation || previous.sourceGeneration !== next.sourceGeneration)) {
-        setSelected([]); setEditField(""); setEditValue(""); setRecordId(""); setDraftPreview(null);
-    }
-    currentProjection.current = next; setProjection(next);
-    setError("");
-  }, [desk.request, path, suffix, kind, filterField, filterValue, pageCursor, workspace.mode]);
+    const isCurrent = () => active.current && current === sequence.current && latestContext.current === contextKey;
+    try {
+      const nextAccess = await desk.request<SchemaAccess>(`${path}/customer-schema/context${suffix}`);
+      if (!nextAccess.permissions.includes("schema.preview")) {
+        const nextRegistry = nextAccess.canAdmin ? await desk.request<Registry>(`${path}/customer-schema/registry${suffix}`) : null;
+        if (!isCurrent()) return;
+        setAccess(nextAccess); setRegistry(nextRegistry); setCatalog(null); currentProjection.current = null; setProjection(null); setDraftPreview(null); setStaff([]); setSource(null); setSelected([]);
+        setMessage("Assign field preview permission to open operational records."); setError(""); return;
+      }
+      const [nextRegistry, metadata, nextStaff, nextSource] = await Promise.all([
+        nextAccess.canAdmin ? desk.request<Registry>(`${path}/customer-schema/registry${suffix}`) : Promise.resolve(null),
+        desk.request<CustomerFieldCatalog>(`${path}/customer-schema/field-catalog${suffix}`),
+        nextAccess.permissions.includes("staff.reference.read") ? desk.request<{ targets: StaffTarget[] }>(`${path}/customer-schema/staff-targets${suffix}`).then((result) => result.targets) : Promise.resolve([]),
+        workspace.mode === "connected" ? desk.request<SourceSnapshot>(`${path}/snapshot`) : Promise.resolve(null),
+      ]);
+      if (!isCurrent()) return;
+      const available = metadata.fields.filter((field) => field.entityKind === kind);
+      const filtered = available.find((field) => field.fieldId === filterField && field.type.kind === "text" && field.permissions.search.length > 0 && field.permissions.search.every((right) => nextAccess.permissions.includes(right)));
+      const chosen = fieldIds === null ? available : available.filter((field) => fieldIds.includes(field.fieldId));
+      // A filter also consumes the shared twenty-field query budget.
+      const fields = [...(filtered ? [filtered] : []), ...chosen.filter((field) => field.fieldId !== filtered?.fieldId)].slice(0, 20);
+      const next = await desk.request<CustomerProjection>(`${path}/customer-schema/query${suffix}`, {
+        contractVersion: 1, kind, fields: { required: [], optional: fields.map((field) => field.fieldId) },
+        filters: filtered && filterValue ? [{ fieldId: filtered.fieldId, op: "startsWith", value: { type: "text", value: filterValue } }] : [],
+        sorts: [], limit: 25, ...(pageCursor ? { cursor: pageCursor } : {}), reader: { versions: [1], features: [] },
+      });
+      if (!isCurrent()) return;
+      setAccess(nextAccess); setRegistry(nextRegistry); setCatalog(metadata); setStaff(nextStaff); setSource(nextSource);
+      const previous = currentProjection.current;
+      if (previous && (previous.viewId !== next.viewId || previous.generation !== next.generation || previous.sourceGeneration !== next.sourceGeneration)) {
+          setSelected([]); setEditField(""); setEditValue(""); setRecordId(""); setDraftPreview(null);
+      }
+      currentProjection.current = next; setProjection(next);
+      setError("");
+    } catch (failure) { if (isCurrent()) throw failure; }
+  }, [desk.request, path, suffix, kind, filterField, filterValue, pageCursor, workspace.mode, fieldIds, contextKey]);
+  latestLoad.current = load;
   useEffect(() => {
     active.current = true;
-    void load().catch((failure: Error) => { if (active.current) { setProjection(null); setDraftPreview(null); setStaff([]); setError(failure.message); } });
+    void load().catch((failure: Error) => { if (active.current && latestContext.current === contextKey) { setProjection(null); setCatalog(null); setDraftPreview(null); setStaff([]); setError(failure.message); } });
     return () => { active.current = false; sequence.current++; };
   }, [load]);
+  useEffect(() => {
+    try { setPendingEdit(JSON.parse(sessionStorage.getItem(editKey) ?? "null")); } catch { setPendingEdit(null); }
+  }, [editKey]);
   useEffect(() => {
     if (grantActor === desk.session?.actorId && access) setGrantRights(access.permissions);
   }, [grantActor, desk.session?.actorId, access?.permissions.join("|")]);
@@ -140,34 +158,42 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     if (!access?.permissions.includes("schema.preview")) return;
     let refresh: ReturnType<typeof setTimeout> | undefined;
     const stream = new EventSource(`/api/v1${path}/customer-schema/events${suffix}`);
-    const changed = () => { clearTimeout(refresh); refresh = setTimeout(() => { void load().catch(() => { setProjection(null); setSelected([]); setStaff([]); }); }, 100); };
+    const changed = () => { clearTimeout(refresh); refresh = setTimeout(() => { const context = latestContext.current; void latestLoad.current().catch(() => { if (active.current && latestContext.current === context) { setProjection(null); setCatalog(null); setSelected([]); setStaff([]); } }); }, 100); };
     stream.addEventListener("snapshot", changed); stream.addEventListener("replacement", changed);
     stream.addEventListener("context", () => {
-      stream.close(); setProjection(null); setDraftPreview(null); setStaff([]); setSelected([]); setAccess(null); setRegistry(null); setParty(null); setPendingEdit(null);
+      stream.close(); sequence.current++; currentProjection.current = null; setProjection(null); setCatalog(null); setDraftPreview(null); setStaff([]); setSelected([]); setAccess(null); setRegistry(null); setParty(null);
       setMessage("Access or source context changed. Loading the authorized view.");
-      void load().catch((failure: Error) => { if (active.current) setError(failure.message); });
+      const context = latestContext.current;
+      void latestLoad.current().catch((failure: Error) => { if (active.current && latestContext.current === context) setError(failure.message); });
     });
     stream.onerror = () => { stream.close(); setMessage("Live view disconnected. Refresh to reconnect."); };
     return () => { clearTimeout(refresh); stream.close(); };
   }, [path, suffix, load, access?.permissions.includes("schema.preview"), reconnect]);
-  const action = async (work: () => Promise<void>) => {
+  const action = async (work: () => Promise<void>, refresh = true) => {
     setBusy(true); setError(""); setMessage("");
-    try { await work(); await load(); } catch (failure) { setError(failure instanceof Error ? failure.message : "The operation could not be completed."); }
+    try { await work(); if (refresh && active.current) await latestLoad.current(); } catch (failure) { setError(failure instanceof Error ? failure.message : "The operation could not be completed."); }
     finally { setBusy(false); }
   };
-  const row = projection?.records.find((row) => row.record.id === recordId);
+  const row = projection?.records.find((row) => row.record.id === recordId && row.record.kind === kind);
   const selectedRows = projection?.records.filter((row) => selected.includes(row.record.id) && row.record.kind === "passengerLeg") ?? [];
   const canSubmitParty = (actionName: "checkIn" | "board") => !!access?.canOperate && selectedRows.length > 0
     && selectedRows.every((row) => row.actions?.some((action) => action.action === actionName && action.available));
   const visibleFields = projection?.fields.filter((field) => field.entityKind === kind) ?? [];
   const columnFields = visibleFields.filter((field) => !projection?.layouts.some((layout) => layout.fieldIds.includes(field.fieldId)) || projection.layouts.some((layout) => layout.placement === "columns" && layout.fieldIds.includes(field.fieldId)));
-  const definition = projection?.fields.find((field) => field.fieldId === editField);
+  const definition = row && projection?.fields.find((field) => field.fieldId === editField && field.entityKind === row.record.kind && row.fields.some((entry) => entry.fieldId === field.fieldId));
   const canEdit = definition?.owner === "local" && definition.permissions.write.length > 0 && definition.permissions.write.every((right) => access?.permissions.includes(right));
-  const textFields = projection?.fields.filter((field) => field.entityKind === kind && field.type.kind === "text" && field.permissions.search.length > 0 && field.permissions.search.every((right) => access?.permissions.includes(right))) ?? [];
+  const catalogFields = catalog?.fields.filter((field) => field.entityKind === kind) ?? [];
+  const selectedFieldIds = [...(catalogFields.some((field) => field.fieldId === filterField) ? [filterField] : []), ...catalogFields.filter((field) => (fieldIds === null || fieldIds.includes(field.fieldId)) && field.fieldId !== filterField).map((field) => field.fieldId)].slice(0, 20);
+  const textFields = catalog?.fields.filter((field) => field.entityKind === kind && field.type.kind === "text" && field.permissions.search.length > 0 && field.permissions.search.every((right) => access?.permissions.includes(right))) ?? [];
   const toValue = (field: FieldDefinition, input: string): TypedValue => {
     switch (field.type.kind) {
       case "boolean": return { type: "boolean", value: input === "true" };
-      case "integer": return { type: "integer", value: Number(input) };
+      case "integer": {
+        if (!/^[+-]?\d+$/.test(input.trim()) || !Number.isSafeInteger(Number(input))) throw new Error("Enter a whole number. Blank values are not captured as zero.");
+        const value = Number(input);
+        if (field.type.minimum !== undefined && value < field.type.minimum || field.type.maximum !== undefined && value > field.type.maximum) throw new Error("Enter a whole number within the field's allowed range.");
+        return { type: "integer", value };
+      }
       case "decimal": return { type: "decimal", value: input };
       case "measurement": return { type: "measurement", value: input, unit: field.type.unit };
       case "reference": {
@@ -180,7 +206,8 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     }
   };
   const saveLocal = async (formId?: string) => {
-    if (!row || !definition || !access || !projection) return;
+    if (pendingEdit || sessionStorage.getItem(editKey)) throw new Error("Recover the original local save before submitting another edit.");
+    if (!row || !definition || !canEdit || !access || !projection) return;
     const entity = { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id };
     const request: LocalEditRequest = { operationId: crypto.randomUUID(), entity, scope: { tenantId: workspace.tenantId, installationId: access.installation.id, environment: access.installation.environment, ...(definition.localScope === "workspace" ? { workspaceId: workspace.id } : {}), ...(access.synthetic ?? {}) }, schemaRevision: projection.schemaRevision,
       expectedContributionRevision: row.contributionRevisions?.[definition.localScope ?? "tenant"] ?? row.contributionRevision,
@@ -227,13 +254,15 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
   };
   return <div className="customer-schema-workbench">
     <section className="sheet">
-      <div className="section-heading"><div><div className="eyebrow">Customer workspace</div><h2>Operational fields</h2><p>Shared operational records with your authorized customer attributes.</p></div><button disabled={busy} onClick={() => { setPageCursor(undefined); setReconnect((current) => current + 1); void action(load); }}>Refresh fields</button></div>
+      <div className="section-heading"><div><div className="eyebrow">Customer workspace</div><h2>Operational fields</h2><p>Shared operational records with your authorized customer attributes.</p></div><button disabled={busy} onClick={() => { setPageCursor(undefined); setReconnect((current) => current + 1); void action(() => latestLoad.current(), false); }}>Refresh fields</button></div>
       {error && <div className="task-feedback warning" role="alert">{error}</div>}{message && <div className="task-feedback success" role="status">{message}</div>}
       <div className="schema-toolbar">
-        {!!access?.installations?.length && <label>Source installation<select value={namespace || access.installation.namespace} onChange={(event) => { setNamespace(event.target.value); setPageCursor(undefined); setRecordId(""); setSelected([]); setDraftPreview(null); }}>{access.installations.map((installation) => <option key={installation.id} value={installation.namespace}>{installation.namespace} · {installation.environment}</option>)}</select></label>}
-        <label>Record type<select value={kind} onChange={(event) => { setKind(event.target.value as CanonicalKind); setPageCursor(undefined); setSelected([]); setRecordId(""); }}>{["passengerLeg", "flightLeg", "passenger", "reservation", "reservationMembership", "itinerarySegment", "entitlement", "acceptance", "boarding", "seat", "document", "bag", "loading", "closeout", "output", "codeshare"].map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+        {!!access?.installations?.length && <label>Source installation<select value={namespace || access.installation.namespace} onChange={(event) => { sequence.current++; setProjection(null); setCatalog(null); setFieldIds(null); setFieldLayout(""); setFilterField(""); setFilterValue(""); setNamespace(event.target.value); setPageCursor(undefined); setRecordId(""); setSelected([]); setDraftPreview(null); }}>{access.installations.map((installation) => <option key={installation.id} value={installation.namespace}>{installation.namespace} · {installation.environment}</option>)}</select></label>}
+        <label>Record type<select value={kind} onChange={(event) => { sequence.current++; setProjection(null); setFieldIds(null); setFieldLayout(""); setFilterField(""); setFilterValue(""); setEditField(""); setKind(event.target.value as CanonicalKind); setPageCursor(undefined); setSelected([]); setRecordId(""); }}>{["passengerLeg", "flightLeg", "passenger", "reservation", "reservationMembership", "itinerarySegment", "entitlement", "acceptance", "boarding", "seat", "document", "bag", "loading", "closeout", "output", "codeshare"].map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+        {catalog && <><label>Field layout<select value={fieldLayout} onChange={(event) => { const layout = catalog.layouts.find((layout) => layout.layoutId === event.target.value && layout.entityKind === kind); setFieldLayout(event.target.value); setFieldIds(layout ? layout.fieldIds.slice(0, 20) : null); setPageCursor(undefined); }}><option value="">All authorized fields</option>{catalog.layouts.filter((layout) => layout.entityKind === kind).map((layout) => <option key={layout.layoutId} value={layout.layoutId}>{layout.label}</option>)}</select></label>
+        <label>Visible customer fields<select multiple size={Math.min(5, Math.max(2, catalog.fields.filter((field) => field.entityKind === kind).length))} value={selectedFieldIds} onChange={(event) => { const ids = Array.from(event.target.selectedOptions, (option) => option.value); const selected = [...(filterField ? [filterField] : []), ...ids.filter((id) => id !== filterField)]; if (selected.length > 20) setError("Choose at most twenty fields, including the search field."); setFieldIds(selected.slice(0, 20)); setFieldLayout(""); setPageCursor(undefined); }}>{catalog.fields.filter((field) => field.entityKind === kind).map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label></>}
         <label>Find on this page<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Record or flight" /></label>
-        <label>Search customer field<select value={filterField} onChange={(event) => { setFilterField(event.target.value); setPageCursor(undefined); }}><option value="">No filter</option>{textFields.map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
+        <label>Search customer field<select value={filterField} onChange={(event) => { const id = event.target.value; setFilterField(id); setFieldIds((current) => current === null ? null : [...(id ? [id] : []), ...current.filter((fieldId) => fieldId !== id)].slice(0, 20)); setPageCursor(undefined); }}><option value="">No filter</option>{textFields.map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
         {filterField && <label>Starts with<input value={filterValue} onChange={(event) => { setFilterValue(event.target.value); setPageCursor(undefined); }} /></label>}
       </div>
       <div className="schema-table-wrap"><table><thead><tr><th>Select</th><th>Operational record</th><th>Scope</th>{columnFields.map((field) => <th key={field.fieldId}>{field.label}</th>)}</tr></thead><tbody>{projection?.records.filter((row) => `${recordTitle(row.record)} ${row.record.id}`.toLowerCase().includes(search.toLowerCase())).map((row) => <tr key={row.record.id} className={recordId === row.record.id ? "selected" : ""}>
@@ -245,7 +274,7 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       <div className="schema-toolbar"><span>Schema revision {projection?.schemaRevision ?? 0} · {projection?.coverage.state ?? "unknown"} coverage</span><button disabled={busy || !projection?.nextCursor} onClick={() => setPageCursor(projection?.nextCursor ?? undefined)}>Next records</button><button disabled={busy} onClick={() => { void action(async () => { const result = await desk.request(endpoint("export")); const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "authorized-operational-fields.json"; link.click(); URL.revokeObjectURL(url); setMessage("Authorized field export downloaded."); }); }}>Export authorized fields</button></div>
       {workspace.mode === "connected" && kind === "passengerLeg" && <div className="schema-toolbar"><strong>{selectedRows.length} selected</strong><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !canSubmitParty("checkIn")} onClick={() => void action(() => submitParty("checkIn"))}>Check in selected</button><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !canSubmitParty("board")} onClick={() => void action(() => submitParty("board"))}>Board selected</button></div>}
     </section>
-    {row && <section className="sheet"><h3>{recordTitle(row.record)}</h3><p>Fields provide information and local capture. Operational facts retain their source meaning.</p>{projection?.unavailableForms?.filter((form) => form.entityKind === row.record.kind).map((form) => <p key={form.formId} className="task-feedback warning" role="status">{form.label} is unavailable with your current field access.</p>)}<dl>{projection?.layouts.filter((layout) => layout.placement === "details" && layout.entityKind === row.record.kind).flatMap((layout) => layout.fieldIds).map((fieldId) => { const field = projection.fields.find((field) => field.fieldId === fieldId); const entry = row.fields.find((entry) => entry.fieldId === fieldId); return field && <div key={fieldId}><dt>{field.label}</dt><dd>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</dd></div>; })}</dl><div className="schema-toolbar"><label>Editable field<select value={editField} onChange={(event) => { setEditField(event.target.value); setEditValue(""); setEditPresence("set"); }}><option value="">Choose a local field</option>{projection?.fields.filter((field) => field.entityKind === row.record.kind && field.owner === "local").map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
+    {row && <section className="sheet"><h3>{recordTitle(row.record)}</h3><p>Fields provide information and local capture. Operational facts retain their source meaning.</p>{projection?.unavailableForms?.filter((form) => form.entityKind === row.record.kind).map((form) => <p key={form.formId} className="task-feedback warning" role="status">{form.label} is unavailable with your current field access.</p>)}<dl>{projection?.layouts.filter((layout) => layout.placement === "details" && layout.entityKind === row.record.kind).flatMap((layout) => layout.fieldIds).map((fieldId) => { const field = projection.fields.find((field) => field.fieldId === fieldId); const entry = row.fields.find((entry) => entry.fieldId === fieldId); return field && <div key={fieldId}><dt>{field.label}</dt><dd>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</dd></div>; })}</dl><div className="schema-toolbar"><label>Editable field<select value={editField} onChange={(event) => { setEditField(event.target.value); setEditValue(""); setEditPresence("set"); }}><option value="">Choose a local field</option>{projection?.fields.filter((field) => field.entityKind === row.record.kind && field.owner === "local" && row.fields.some((entry) => entry.fieldId === field.fieldId)).map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
       {definition && <><label>Capture state<select value={editPresence} onChange={(event) => setEditPresence(event.target.value)}><option value="set">Set value</option>{definition.nullable && <option value="null">Set none</option>}<option value="unset">Unset contribution</option></select></label>{editPresence === "set" && <label>{definition.label}{definition.type.kind === "reference" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose approved staff</option>{staff.map((target) => <option key={target.id} value={target.id}>{target.label ?? target.id}</option>)}</select> : definition.type.kind === "boolean" ? <select value={editValue || "false"} onChange={(event) => setEditValue(event.target.value)}><option value="false">False</option><option value="true">True</option></select> : definition.type.kind === "enum" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose a code</option>{definition.type.values.map((code) => <option key={code}>{code}</option>)}</select> : <input type={definition.type.kind === "date" ? "date" : definition.type.kind === "instant" ? "datetime-local" : "text"} value={editValue} onChange={(event) => setEditValue(event.target.value)} />}</label>}<button disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal())}>Save field</button>{projection?.forms.filter((form) => form.entityKind === row.record.kind && form.fieldIds.includes(definition.fieldId)).map((form) => <button key={form.formId} disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal(form.formId))}>Complete {form.label}</button>)}</>}
       </div></section>}
     {pendingEdit && access?.permissions.includes("schema.preview") && <section className="sheet"><h3>Local save recovery</h3><p>The original save may have completed. Recover it before submitting another edit.</p><button disabled={busy} onClick={() => void action(async () => { const originalParams = new URLSearchParams({ namespace: pendingEdit.entity.namespace, ...(pendingEdit.scope.runId ? { runId: pendingEdit.scope.runId } : {}) }); await desk.request(`${path}/customer-schema/edits?${originalParams}`, pendingEdit); retainEdit(null); setMessage("Original local save recovered."); })}>Recover original save</button></section>}

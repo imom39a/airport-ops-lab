@@ -26,9 +26,19 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
     const passenger = authority.record(item.externalId), flight = authority.record(item.operatingLegId);
     const acceptance = authority.record("acceptance-" + item.externalId);
     const entitlement = passenger?.data.entitlementId ? authority.record(passenger.data.entitlementId) : undefined;
+    const segment = entitlement?.data.itinerarySegmentId ? authority.record(entitlement.data.itinerarySegmentId) : undefined;
+    const traveller = passenger?.data.passengerId ? authority.record(passenger.data.passengerId) : undefined;
+    const live = (record: any, kind: string) => !!record && !record.deleted && record.kind === kind && record.airline === item.airline && record.station === item.station;
     const target = { itemId: item.itemId, externalId: item.externalId, operatingLegId: item.operatingLegId, airline: item.airline, station: item.station };
-    if (!passenger || passenger.deleted || passenger.kind !== "passengerLeg" || passenger.data.operatingLegId !== item.operatingLegId || passenger.airline !== item.airline || passenger.station !== item.station || !flight || flight.deleted || passenger.revision !== item.expectedRevision || entitlement?.data.status !== "valid" || request.action === "board" && acceptance?.data.status !== "accepted")
-      return { ...target, status: "rejected", code: "PROVIDER_PRECONDITION_FAILED" };
+    const reject = () => ({ ...target, status: "rejected", code: "PROVIDER_PRECONDITION_FAILED" });
+    if (!live(passenger, "passengerLeg") || passenger.data.operatingLegId !== item.operatingLegId || passenger.revision !== item.expectedRevision || !live(flight, "flightLeg") || !live(traveller, "passenger") || !live(entitlement, "entitlement") || !live(segment, "itinerarySegment")) return reject();
+    const datedFlight = ["operatingCarrier", "operatingFlightNumber", "originDate", "departureStation"].every((field) => typeof flight.data[field] === "string" && flight.data[field].length > 0);
+    const sameJourney = entitlement.data.status === "valid" && entitlement.data.passengerId === passenger.data.passengerId && segment.data.operatingLegId === item.operatingLegId
+      && (passenger.data.itinerarySegmentId === undefined || passenger.data.itinerarySegmentId === entitlement.data.itinerarySegmentId)
+      && (segment.data.passengerId === undefined || segment.data.passengerId === passenger.data.passengerId)
+      && (passenger.data.reservationId === undefined || passenger.data.reservationId === segment.data.reservationId);
+    const accepted = request.action !== "board" || live(acceptance, "acceptance") && acceptance.data.passengerLegId === item.externalId && acceptance.data.status === "accepted";
+    if (!datedFlight || !sameJourney || !accepted) return reject();
     if (mode === "reject") return { ...target, status: "rejected", code: "CONTROLLED_DOCUMENT_REVIEW" };
     if (mode === "pending") return { ...target, status: "accepted" };
     effect(request, item);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonicalRecordSchema, fieldDefinitionSchema, validateFieldValue, partyRequestSchema, partyReceiptSchema, schemaBundleSchema, localEditRequestSchema, toCanonicalRecord, customerQuerySchema, customerProjectionSchema, fieldMappingSchema } from "../../packages/contracts/src/customer-schema.ts";
+import { canonicalRecordSchema, fieldDefinitionSchema, validateFieldValue, partyRequestSchema, partyReceiptSchema, schemaBundleSchema, localEditRequestSchema, toCanonicalRecord, customerQuerySchema, customerProjectionSchema, customerFieldCatalogSchema, fieldMappingSchema } from "../../packages/contracts/src/customer-schema.ts";
 
 test("canonical passenger identity does not acquire a name, adult type or reservation", () => {
   const passenger = canonicalRecordSchema.parse({
@@ -29,6 +29,35 @@ test("publication and local edits reject injected operational gates and ambiguou
   assert.equal(localEditRequestSchema.safeParse(edit).success, true);
   assert.equal(localEditRequestSchema.safeParse({ ...edit, changes: [edit.changes[0], edit.changes[0]] }).success, false);
   assert.equal(localEditRequestSchema.safeParse({ ...edit, scope: { ...edit.scope, runId: "demo-run" } }).success, false);
+});
+
+test("named forms and layouts cannot reuse identities or repeat required fields", () => {
+  const field = fieldDefinitionSchema.parse({ fieldId: "custom.tenant-a.note", namespace: "custom.tenant-a", tenantId: "tenant-a", entityKind: "passengerLeg", definitionRevision: 1, label: "Note", meaning: "Local note", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 100 }, nullable: false, applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: ["note.read"], write: ["note.write"], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" });
+  const form = { formId: "capture", entityKind: field.entityKind, label: "Capture", fieldIds: [field.fieldId], requiredFieldIds: [field.fieldId] };
+  const layout = { layoutId: "details", entityKind: field.entityKind, label: "Details", fieldIds: [field.fieldId], placement: "details" };
+  const bundle = { contractVersion: 1, bundleId: "bundle-a", tenantId: field.tenantId, revision: 1, fields: [field], forms: [form], layouts: [layout], packs: [], mappings: [] };
+  assert.equal(schemaBundleSchema.safeParse(bundle).success, true);
+  assert.equal(schemaBundleSchema.safeParse({ ...bundle, forms: [{ ...form, requiredFieldIds: [] }, form] }).success, false, "An optional duplicate must not shadow a required capture form.");
+  assert.equal(schemaBundleSchema.safeParse({ ...bundle, layouts: [layout, { ...layout, label: "Other layout" }] }).success, false);
+  assert.equal(schemaBundleSchema.safeParse({ ...bundle, forms: [{ ...form, requiredFieldIds: [field.fieldId, field.fieldId] }] }).success, false);
+});
+
+test("field discovery rejects values, duplicate metadata and hidden presentation references", () => {
+  const field = fieldDefinitionSchema.parse({ fieldId: "custom.tenant-a.note", namespace: "custom.tenant-a", tenantId: "tenant-a", entityKind: "flightLeg", definitionRevision: 1, label: "Note", meaning: "Local note", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 100 }, nullable: false, applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: ["note.read"], write: ["note.write"], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" });
+  const layout = { layoutId: "details", entityKind: "flightLeg", label: "Details", fieldIds: [field.fieldId], placement: "details" };
+  const form = { formId: "capture", entityKind: "flightLeg", label: "Capture", fieldIds: [field.fieldId], requiredFieldIds: [field.fieldId] };
+  const catalog = { contractVersion: 1, schemaRevision: 1, generation: 1, viewId: "authorized-view", fields: [field], layouts: [layout], forms: [form], unavailableForms: [] };
+  assert.equal(customerFieldCatalogSchema.safeParse(catalog).success, true);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, records: [] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, fields: [field, field] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, forms: [form, form] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, layouts: [layout, layout] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, layouts: [{ ...layout, fieldIds: ["custom.tenant-a.hidden"] }] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, forms: [{ ...form, entityKind: "passengerLeg" }] }).success, false);
+  assert.equal(customerFieldCatalogSchema.safeParse({ ...catalog, unavailableForms: [{ formId: form.formId, entityKind: "flightLeg", label: "Capture", code: "CAPTURE_UNAVAILABLE" }] }).success, false);
+  const projection = { ...catalog, sourceGeneration: 1, cursor: "authorized-cursor", coverage: { state: "partial" }, nextCursor: null, records: [] };
+  assert.equal(customerProjectionSchema.safeParse(projection).success, true);
+  assert.equal(customerProjectionSchema.safeParse({ ...projection, forms: [form, form] }).success, false);
 });
 
 test("party commands pin unique items and cannot report finished while an item is unknown", () => {

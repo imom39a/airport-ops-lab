@@ -7,6 +7,11 @@ import { join, resolve } from "node:path";
 import { copyFile, rm } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { Store } from "../../apps/service/src/store.js";
+import { PartyOperations, type PartyHooks, type PinnedPartyTarget } from "../../apps/service/src/integrations/party-operations.js";
+import { ControlledPartyAdapter } from "../../apps/service/src/integrations/adapters/controlled-party.js";
+import { AdapterError } from "../../apps/service/src/integrations/adapters/index.js";
+import type { IntegrationContext } from "../../apps/service/src/integrations/runtime.js";
 import { LabClient, harness } from "./helpers.js";
 import { sourceProvider, sourceProfile, provisionSource, eventually } from "../support/source-lab.js";
 
@@ -129,4 +134,46 @@ test("positive original party evidence keeps a stale not-sent backup fenced when
     assert.equal((await recovered.request(root + "/party-operations/" + request.operationId)).body.outcome, "confirmed");
     assert.equal((await source.control()).partyEffects.length, 1);
   } finally { await source.control({ releasePartyLookups: true }); if (app) await kill(app.child); await new Promise<void>((resolve) => relay.close(() => resolve())); await source.dispose(); }
+});
+
+for (const invalid of ["not-found items", "not-found empty items", "not-found hash", "known missing hash"] as const) test("party codec rejects " + invalid, async () => {
+  const value: any = { operationId: "original", status: invalid.startsWith("not-found") ? "not-found" : "known" };
+  if (invalid === "not-found hash") value.requestHash = "original-hash";
+  if (invalid === "not-found items") value.items = [{ itemId: "one", externalId: "passenger", operatingLegId: "flight", airline: "LAB", station: "JFK", status: "confirmed" }];
+  if (invalid === "not-found empty items") value.items = [];
+  const adapter = new ControlledPartyAdapter(async () => value);
+  await assert.rejects(() => adapter.lookup("original"), (error) => error instanceof AdapterError && error.code === "PARTY_RESULT_INVALID");
+});
+
+test("contradictory absence from a bypassed adapter preserves the durable recovery fence", async () => {
+  const store = new Store(":memory:");
+  store.db.exec("CREATE TABLE external_operations(tenant_id TEXT,operation_id TEXT)");
+  const ctx: IntegrationContext = { tenantId: "tenant", workspaceId: "desk", actorId: "actor", canAdmin: true, canOperate: true, airlines: ["LAB"], stations: ["JFK"], authorize: () => true };
+  const target: PinnedPartyTarget = { itemId: "one", passengerLegId: "canonical-passenger", externalId: "passenger", operatingLegId: "flight", canonicalOperatingLegId: "canonical-flight", operatingSubjectId: "dated-flight", airline: "LAB", station: "JFK", expectedRevision: 1, connectionId: "connection", namespace: "account", profileId: "profile", baseUrl: "http://airline-ops-lab.invalid", secretRef: "secret", configurationFingerprint: "config", mappingVersion: 1, policyVersion: 1, schemaRevision: 0, adapterId: "controlled-http" };
+  let submits = 0;
+  const hooks: PartyHooks = { resolve: () => target, check: () => {}, visible: () => true, emit: () => {}, sanitize: (_, value) => value, adapter: (group) => ({ lookup: async () => ({ operationId: group.externalKey, status: "not-found", requestHash: group.requestHash, items: [{ itemId: "one", externalId: "passenger", operatingLegId: "flight", airline: "LAB", station: "JFK", status: "confirmed" }] }), submit: async () => { submits++; throw new Error("Recovery must not submit."); } }) as unknown as ControlledPartyAdapter };
+  const original = new PartyOperations(store, hooks);
+  await original.close();
+  const id = randomUUID();
+  const admitted = original.submit(ctx, { contractVersion: 1, operationId: id, action: "checkIn", items: [{ itemId: "one", passengerLegId: "canonical-passenger", expectedRevision: 1, input: {} }] });
+  const restarted = new PartyOperations(store, hooks);
+  try {
+    const recovered = await restarted.get(ctx, id);
+    assert.equal(recovered.items[0].status, "unknown");
+    assert.notEqual(recovered.items[0].code, "RECOVERED_NOT_SENT");
+    assert.deepEqual(recovered.groups, admitted.groups);
+    const saved = JSON.parse(store.get("SELECT value FROM party_operations WHERE operation_id=?", id)!.value);
+    assert.equal(saved.groups[0].recoveryRequired, true);
+    assert.equal(saved.groups[0].admission, "not-sent");
+    restarted.poll(); await restarted.close();
+    assert.equal(submits, 0);
+  } finally { await restarted.close(); store.close(); }
+});
+
+test("known original party results may omit item evidence without inventing completion", async () => {
+  const adapter = new ControlledPartyAdapter(async () => ({ operationId: "original", status: "known", requestHash: "original-hash" }));
+  const result = await adapter.lookup("original");
+  assert.equal(result.status, "known");
+  assert.equal(result.requestHash, "original-hash");
+  assert.equal(result.items, undefined);
 });
