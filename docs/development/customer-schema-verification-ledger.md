@@ -2,7 +2,8 @@
 
 Date: 2026-10-05. Accepted: all seven scoped tickets are complete.
 Review baseline: `16637173a6681407e6afc45c7af9b5e520fcf3a6`.
-Final code checkpoint: `dcf4690`.
+Final verification checkpoint: `8b40514`.
+Runtime, workstation and contract code checkpoint: `96e316d`.
 
 The user authorized seven vertical tickets from the
 [schema requirements](../specifications/customer-schema-requirements.md) and
@@ -32,6 +33,40 @@ gaps. Independent reviewers examine Standards and Spec separately.
 | 05: Authorized views | Public schema tests cover masks, exact decimal comparisons, filters, sorting, bounded pages, export/tool rights and stream revocation. [Wire tests](../../tests/api/customer-schema-live-wire.test.ts) validate HTTP masks and reader negotiation for snapshot/export/SSE, plus explicit replacement after a changed publication on reconnect. [Installation tests](../../tests/api/customer-schema-installations.test.ts) retain an authorized empty source installation and reject unknown or withdrawn access. |
 | 06: Controlled passenger parties | [Party operations](../../tests/api/saas-party-operations.test.ts) cover separate approval, check-in versus boarding facts, rejection beside accepted incomplete work, omitted items, lost replies, scope revocation, quota deferral, freshness expiry, pause/resume, pending cutover fences and schema changes. [Process recovery](../../tests/api/saas-party-recovery.test.ts) uses SIGKILL and a stale SQLite backup; original evidence cannot be retargeted or cleared by a later negative lookup. Independent provider effects prove one original mutation per item. |
 | 07: Executable freeze and acceptance | [Contract generation](../../tests/api/customer-contract-generation.test.ts) validates examples before any artifact write and checks deterministic output. Generated JSON Schema, OpenAPI and SSE examples come from runtime codecs. The browser completes field publication, mapping, capture, query/live refresh, original recovery, controlled check-in and boarding. Final broad checks and both review axes are recorded below. |
+
+## Current completion audit acceptance
+
+The [completion audit](customer-schema-completion-audit.md) rechecks every
+requirement against all seven tickets. It preserves both independent review
+axes, public counterexamples, repairs and current evidence. All seven tickets
+and four derived repair tickets are done. The original planning parent stays
+unchanged.
+
+| Check | Current result |
+| --- | --- |
+| Full automated suite | 410 passed; zero failures, cancellations or skips at 8b40514 |
+| Full browser suite | 31 stories across 21 isolated cohorts pass |
+| Shared generated contracts | Four artifacts, 43 schemas and 43 validated examples are current |
+| Typecheck and production build | Pass |
+| Ordinary application/provider process | Pass; confirmed HTTP mutation and fenced original recovery after restart |
+| Rebuilt portable container | Pass; non-root startup, tenant provisioning, forced/graceful restart, writer lease and two isolated deployments |
+| Standards review | Zero remaining findings; original counterexamples independently resolved |
+| Spec review | Zero remaining findings in the agreed scope; original counterexamples independently resolved |
+
+The image is `airline-ops-lab:customer-schema-audited`, ID
+`sha256:c1f006280dbc476256e63f7bd941d0ae206826ac52f408694ee8c5d0bc9d3319`.
+Runtime, UI and contracts remain identical to the verified `96e316d` build.
+Commit `8b40514` only corrects the bounded synchronization of one acceptance
+test. The audit records the exact checkpoint for each check and reproducible
+commands. Current logs and container evidence live in
+`.scratch/customer-schema-completion-audit/`.
+
+The audit repaired exact passenger relationship checks, installation-bound
+grants, authorized metadata discovery, original-save recovery, strict numeric
+input, retained definition revisions, verified mapping dependencies and
+exactly-once passenger facts. Historical broad grant rows stay stored and grant
+no authority. Administrators explicitly regrant each installation after upgrade.
+Definitions and local values remain stored.
 
 ## Integration repairs
 
@@ -68,7 +103,7 @@ The parent and workers caught gaps at public seams and added regression proof:
 Both independent review axes and their repairs are preserved in the
 [review record](customer-schema-implementation-review.md).
 
-## Final checks
+## Historical checks at dcf4690
 
 | Check | Result |
 | --- | --- |

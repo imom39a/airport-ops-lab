@@ -195,6 +195,12 @@ offer current observations without inventing ordering, timestamps or replay.
 - [Schema requirements](docs/specifications/customer-schema-requirements.md)
 - [Executable contracts and setup](docs/development/customer-schema-contracts.md)
 - [Customer schema verification](docs/development/customer-schema-verification-ledger.md)
+- [Completion audit and reacceptance](docs/development/customer-schema-completion-audit.md)
+
+The latest completion audit passes 410 automated tests and 31 browser stories.
+Both independent review axes pass. Existing databases need explicit customer
+field permissions for each installation after upgrading; the contract guide
+describes this retained-data, fail-closed grant migration.
 
 Regenerate the JSON Schema, OpenAPI and validated examples with
 `node --import tsx scripts/generate-customer-contracts.ts`. Add `--check` to verify
