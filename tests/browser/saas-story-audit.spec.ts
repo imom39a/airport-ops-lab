@@ -129,6 +129,7 @@ test("reviewed scoped owners coexist and rollback creates a fresh generation wit
   await expect(page.getByLabel("Completed request details", { exact: true })).toHaveValue("25");
   await page.setViewportSize({ width: 390, height: 844 });
   const review = original.getByRole("button", { name: "Review source comparison", exact: true });
+  await expect(review).toBeEnabled();
   await review.focus();
   await review.press("Enter");
   await expect(original.getByRole("table", { name: "Source candidate comparison" })).toBeVisible();

@@ -1861,6 +1861,7 @@ export class IntegrationRuntime {
         this.setReceipt(row, r, ctx.actorId, { route: dest.configurationFingerprint, attempt: state.attempts, dispatchAdmission: "io-started" });
       } : undefined));
       const existing = await adapter.lookup(dest.requestKey);
+      this.validateResult(row, existing, dest.requestKey);
       if (existing.status !== "not-found") { this.reconcileResult(row, r, existing, dest.requestKey, ctx.actorId); return; }
       check();
       const result = await adapter.setGate({ operationId: dest.requestKey, externalId: dest.externalId, expectedRevision: b.expectedRevision, payload: b.payload });
@@ -1883,13 +1884,7 @@ export class IntegrationRuntime {
       this.setReceipt(row, r, ctx.actorId, { dispatchAdmission: state.admission });
     }
   }
-  private reconcileResult(
-    row: Record<string, any>,
-    r: ConnectedReceipt,
-    result: any,
-    requestKey: string,
-    actorId = row.actor_id,
-  ) {
+  private validateResult(row: Record<string, any>, result: any, requestKey: string) {
     const destination = JSON.parse(row.destination);
     if (
       result.operationId !== requestKey ||
@@ -1904,6 +1899,15 @@ export class IntegrationRuntime {
       );
     if (result.record && (result.record.kind !== "flightLeg" || result.record.externalId !== destination.externalId || result.record.airline !== destination.airline || result.record.station !== destination.station))
       fail(502, "RESULT_CORRELATION_INVALID", "The provider evidence does not identify the original operating flight leg.");
+  }
+  private reconcileResult(
+    row: Record<string, any>,
+    r: ConnectedReceipt,
+    result: any,
+    requestKey: string,
+    actorId = row.actor_id,
+  ) {
+    this.validateResult(row, result, requestKey);
     r.status =
       result.status === "confirmed"
         ? "confirmed"
@@ -1968,6 +1972,7 @@ export class IntegrationRuntime {
         const dest = JSON.parse(row!.destination);
         const result = await this.adapter(c, (path, init) => this.operationRemote(c, dest, path, init)).lookup(dest.requestKey);
         this.check(ctx);
+        this.validateResult(row!, result, dest.requestKey);
         const state = this.lifecycle.state(ctx.tenantId, id);
         if (result.status === "not-found" && state?.admission === "not-sent" && state.recoveryRequired && c.ready && c.health.state === "healthy" && manifestFor(c.adapterId).recovery.lookup && ctx.actorId === row!.actor_id && ctx.canOperate) {
           state.recoveryRequired = false; state.nextAttemptAt = 0; this.lifecycle.save(ctx.tenantId, id, state);
