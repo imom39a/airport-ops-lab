@@ -153,6 +153,7 @@ export async function createService(config: ServiceConfig = {}) {
       },
       staffTargets: (ctx, ids) => approvedStaffTargets(ctx, ids),
       providerAttribute: (ctx, record, mapping, definition) => mappedProviderAttribute(ctx, record, mapping, definition),
+      connectionInstallation: (ctx, connectionId) => integrations.connectionInstallation(ctx.readContext, connectionId),
       actions: (ctx, record) => !ctx.synthetic && record.kind === "passengerLeg"
         ? integrations.partyReadiness(ctx.readContext, record.id)
         : [],
@@ -1298,7 +1299,7 @@ export async function createService(config: ServiceConfig = {}) {
         if (approvalRoute && req.method === "POST" && access.mode === "connected") {
           const input = partyApprovalRequestSchema.parse(await body(req)); auth(req);
           const current = integrationContext(s, workspaceId, true);
-          const installation = integrations.approvalInstallation(current, approvalRoute[1]!);
+          const installation = integrations.connectionInstallation(current, approvalRoute[1]!);
           const selected = new URL(req.url!, "http://localhost");
           selected.searchParams.set("namespace", installation.namespace);
           const schema = schemaContext(s, workspaceId, selected);

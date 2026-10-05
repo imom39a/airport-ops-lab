@@ -1517,7 +1517,7 @@ export class IntegrationRuntime {
   partySubmit(ctx: IntegrationContext, input: unknown) { return this.parties.submit(ctx, input); }
   partyGet(ctx: IntegrationContext, id: string) { return this.parties.get(ctx, id); }
   partyList(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) { return this.parties.list(ctx, query); }
-  approvalInstallation(ctx: IntegrationContext, connectionId: string) {
+  connectionInstallation(ctx: IntegrationContext, connectionId: string) {
     this.check(ctx);
     const c = this.scoped(ctx, connectionId);
     return { namespace: c.namespace, environment: this.profile(c).environment ?? "controlled" };
@@ -1561,7 +1561,11 @@ export class IntegrationRuntime {
     if (dependencies.some((cap) => ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(cap))) return false;
     if (dependencies.some((cap) => { const id = this.bindings.owner(ctx.workspaceId, cap, airline, station), owner = id && this.connection(id); return !owner || owner.namespace !== c.namespace || !owner.ready || owner.health.state !== "healthy" || this.freshness(owner).stale; })) return false;
     const records = this.store.all("SELECT value FROM source_current WHERE tenant_id=? AND namespace=? AND deleted=0", c.tenantId, c.namespace).map((row) => JSON.parse(row.value) as ConnectedRecord).filter((record) => record.airline === airline && record.station === station);
-    return records.some((passenger) => passenger.kind === "passengerLeg" && this.partyFactsAvailable(records, passenger, capability === "boarding.board" ? "board" : "checkIn"));
+    return records.some((passenger) => passenger.kind === "passengerLeg" && !this.partyCompleted(records, passenger, capability === "boarding.board" ? "board" : "checkIn") && this.partyFactsAvailable(records, passenger, capability === "boarding.board" ? "board" : "checkIn"));
+  }
+  private partyCompleted(records: ConnectedRecord[], passenger: ConnectedRecord, action: "checkIn" | "board") {
+    const kind = action === "checkIn" ? "acceptance" : "boarding", status = action === "checkIn" ? "accepted" : "boarded";
+    return records.some((record) => record.kind === kind && record.provenance.namespace === passenger.provenance.namespace && record.airline === passenger.airline && record.station === passenger.station && record.relationships?.passengerLegId?.kind === "passengerLeg" && record.relationships.passengerLegId.namespace === passenger.provenance.namespace && record.relationships.passengerLegId.id === passenger.id && record.data.status === status);
   }
   /** Readiness and command admission use the same exact traveller and journey facts. */
   private partyFactsAvailable(records: ConnectedRecord[], passenger: ConnectedRecord, action: "checkIn" | "board") {
@@ -1630,6 +1634,7 @@ export class IntegrationRuntime {
     const records = this.visibleRecords(ctx), passenger = records.find((record) => record.id === target.passengerLegId && record.kind === "passengerLeg"), flight = records.find((record) => record.kind === "flightLeg" && record.id === passenger?.relationships?.operatingLegId?.id);
     if (!passenger || passenger.airline !== target.airline || passenger.station !== target.station || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.provenance.namespace !== target.namespace || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
     if (!this.partyFactsAvailable(records, passenger, action)) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled passenger actions require matching traveller, journey, valid entitlement and acceptance facts.");
+    if (this.partyCompleted(records, passenger, action)) fail(409, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED", "This passenger already has the requested authoritative effect. Recover its original request.");
   }
   captureTrainingFlight(ctx: IntegrationContext, recordId: string) {
     const snapshot = this.snapshot(ctx);

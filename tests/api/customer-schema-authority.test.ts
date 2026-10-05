@@ -61,6 +61,22 @@ test("schema grants bind installation and environment while synthetic runs share
   } finally { x.dispose(); }
 });
 
+test("retained definition advancement is installation-specific and does not prevent template reuse", () => {
+  const x = setup();
+  try {
+    const field = x.field(1), revised = { ...field, definitionRevision: 2, label: "Revised label" };
+    x.runtime.publish(x.ctx, { expectedActiveRevision: 0, bundle: x.bundle([field]) });
+    x.runtime.publish(x.ctx, { expectedActiveRevision: 1, bundle: x.bundle([revised], { revision: 2 }) });
+    x.runtime.publish(x.ctx, { expectedActiveRevision: 2, bundle: x.bundle([], { revision: 3 }) });
+    assert.throws(() => x.runtime.publish(x.ctx, { expectedActiveRevision: 3, bundle: x.bundle([field], { revision: 4 }) }), { code: "FIELD_REVISION_INVALID" });
+    const production = x.context("account", "production");
+    assert.equal(x.runtime.publish(production, { expectedActiveRevision: 0, bundle: x.bundle([field]) }).schemaRevision, 1);
+    assert.deepEqual(x.runtime.permissions(production), [], "Definitions reuse does not carry a grant.");
+    assert.equal(x.runtime.activeRevision(x.ctx), 3);
+    assert.equal(x.sourceCalls(), 0);
+  } finally { x.dispose(); }
+});
+
 test("the authorized field catalog returns all two hundred definitions without reading provider values", () => {
   const x = setup();
   try {

@@ -11,6 +11,11 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
   const json = (res: any, status: number, value: unknown) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(value)); };
   const canonical = (value: any): string => JSON.stringify(value && typeof value === "object" ? Array.isArray(value) ? value.map((item) => JSON.parse(canonical(item))) : Object.fromEntries(Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, JSON.parse(canonical(value[key]))])) : value);
   const requestHash = (request: any) => createHash("sha256").update(canonical({ action: request.action, items: request.items })).digest("hex");
+  const completedCode = (request: any, item: any) => {
+    const checkIn = request.action === "checkIn", kind = checkIn ? "acceptance" : "boarding";
+    const record = authority.record(kind + "-" + item.externalId);
+    return record && !record.deleted && record.kind === kind && record.airline === item.airline && record.station === item.station && record.data.passengerLegId === item.externalId && record.data.status === (checkIn ? "accepted" : "boarded") ? checkIn ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED" : undefined;
+  };
   const effect = (request: any, item: any) => {
     const old = db.prepare("SELECT 1 FROM party_effects WHERE operation_id=? AND item_id=?").get(request.operationId, item.itemId);
     if (old) return;
@@ -39,6 +44,8 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
       && (passenger.data.reservationId === undefined || passenger.data.reservationId === segment.data.reservationId);
     const accepted = request.action !== "board" || live(acceptance, "acceptance") && acceptance.data.passengerLegId === item.externalId && acceptance.data.status === "accepted";
     if (!datedFlight || !sameJourney || !accepted) return reject();
+    const completed = completedCode(request, item);
+    if (completed) return { ...target, status: "rejected", code: completed };
     if (mode === "reject") return { ...target, status: "rejected", code: "CONTROLLED_DOCUMENT_REVIEW" };
     if (mode === "pending") return { ...target, status: "accepted" };
     effect(request, item);
@@ -99,6 +106,8 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
             for (const selected of body.resolvePartyOperation.itemIds ?? request.items.map((item: any) => item.itemId)) {
               const item = request.items.find((item: any) => item.itemId === selected), stored = result.items.find((item: any) => item.itemId === selected);
               if (!item || stored.status !== "accepted") continue;
+              const completed = completedCode(request, item);
+              if (completed) { stored.status = "rejected"; stored.code = completed; continue; }
               effect(request, item); stored.status = "confirmed"; stored.revision = authority.record(item.externalId).revision;
             }
             db.prepare("UPDATE party_requests SET result=? WHERE id=?").run(JSON.stringify(result), request.operationId); db.exec("COMMIT");

@@ -683,6 +683,59 @@ for (const duplicate of ["formId", "layoutId"] as const) test(`duplicate ${dupli
   } finally { await x.dispose(); }
 });
 
+test("removed fields cannot roll back retained access revisions through a stale template", async () => {
+  const x = await configured();
+  try {
+    const first = x.field("retainedRollback"), privateRead = "customer.private.read";
+    assert.equal((await x.c.request(`${x.root}/registry`, { id: privateRead, label: "Private capture read" })).status, 201);
+    assert.equal((await x.publish(x.bundle([first]))).status, 201);
+    const edit = x.edit(first.fieldId, "original capture");
+    assert.equal((await x.c.request(`${x.root}/edits`, edit)).status, 201);
+    const revised = { ...first, definitionRevision: 2, label: "Revised capture", permissions: { ...first.permissions, read: [privateRead] } };
+    assert.equal((await x.publish(x.bundle([revised], { revision: 2 }), 1)).status, 201);
+    assert.equal((await x.publish(x.bundle([], { revision: 3 }), 2)).status, 201);
+    const receipt = `${x.root}/receipts/${edit.operationId}`;
+    assert.equal((await x.c.request(receipt)).status, 404);
+    const rollback = await x.publish(x.bundle([first], { revision: 4 }), 3);
+    assert.equal(rollback.status, 409, JSON.stringify(rollback.body));
+    assert.equal(rollback.body.error.code, "FIELD_REVISION_INVALID");
+    assert.equal((await x.c.request(`${x.root}/registry`)).body.activeRevision, 3);
+    assert.equal((await x.c.request(receipt)).status, 404);
+    assert.equal((await x.publish(x.bundle([revised], { revision: 4 }), 3)).status, 201, "An unchanged latest definition can be reinstated.");
+    assert.equal((await x.c.request(receipt)).status, 404);
+    assert.equal((await x.publish(x.bundle([{ ...first, definitionRevision: 3 }], { revision: 5 }), 4)).status, 201, "An intentional access change advances the definition revision.");
+    assert.equal((await x.c.request(receipt)).status, 200);
+  } finally { await x.dispose(); }
+});
+
+test("explicit mapping connections must belong to the verified selected installation", async () => {
+  const x = await configured({}, { scope: { airlines: ["LAB", "OTH"] }, profiles: base => [sourceProfile(base, { id: "other", namespace: "other-account", environment: "sandbox", airlines: ["OTH"], capabilities: ["flight.read"] })] });
+  try {
+    const seed = (await x.control()).records[0];
+    await x.control({ record: { ...seed, revision: 2, attributes: { handlingContract: "synthetic-handler" } } });
+    assert.equal((await x.c.request(`${x.root.replace(/\/customer-schema$/, "")}/connections/${x.connection.id}/sync`, {})).status, 200);
+    const field = x.field("verifiedHandler", { owner: "provider", localScope: undefined, permissions: { read: [rights[0]], write: [], search: [], export: [], ai: [] } });
+    const mapping = { fieldId: field.fieldId, sourceKind: "flightLeg", connectionId: x.connection.id, namespace: x.entity.namespace, selector: ["handlingContract"], conversion: "string", onInvalid: "quarantine" };
+    const endpoint = (route: string) => `${x.root}/${route}?namespace=${encodeURIComponent(x.entity.namespace)}`;
+    const bundle = x.bundle([field], { mappings: [mapping] });
+    assert.equal((await x.c.request(endpoint("publish"), { expectedActiveRevision: 0, bundle })).status, 201);
+    const known = (await x.c.request(endpoint("snapshot"))).body.records[0].fields[0];
+    assert.deepEqual(known.value, { state: "known", value: { type: "text", value: "synthetic-handler" } });
+    assert.equal(known.provenance.connectionId, x.connection.id);
+    const other = await x.create("other");
+    for (const connectionId of ["does-not-exist", other.connection.id]) {
+      const invalid = { ...bundle, revision: 2, mappings: [{ ...mapping, connectionId }] };
+      for (const [route, input] of [["drafts", invalid], ["preview", { bundle: invalid }], ["publish", { expectedActiveRevision: 1, bundle: invalid }]] as const) {
+        const response = await x.c.request(endpoint(route), input);
+        assert.equal(response.status, 422, `${route}: ${JSON.stringify(response.body)}`);
+        assert.equal(response.body.error.code, "SCHEMA_MAPPING_SCOPE_INVALID");
+      }
+      assert.equal((await x.c.request(endpoint("registry"))).body.activeRevision, 1);
+      assert.deepEqual((await x.c.request(endpoint("snapshot"))).body.records[0].fields[0], known);
+    }
+  } finally { await x.dispose(); }
+});
+
 test("schema route admission counts UTF-8 bytes and rejects oversized bundles before changing activation", async () => {
   const x = await configured();
   try {

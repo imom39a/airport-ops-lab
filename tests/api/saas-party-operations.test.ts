@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { canonical } from "../../apps/service/src/auth.js";
 import { sourceLab, sourceProvider, eventually, gateRequest } from "../support/source-lab.js";
 
@@ -282,5 +283,148 @@ test("optional leg and segment links remain optional when the exact traveller an
     assert.equal((await x.c.request(x.root + "/party-operations", request)).status, 202);
     assert.equal((await eventually(() => x.get(request.operationId), (result) => result.body.resolution === "resolved")).body.outcome, "confirmed");
     assert.equal((await x.control()).partyEffects.length, 1);
+  } finally { await x.dispose(); }
+});
+
+for (const action of ["checkIn", "board"] as const) test("new " + action + " intents cannot repeat an established effect while original recovery remains available", async () => {
+  const x = await partyLab();
+  try {
+    await x.approve(); await x.approve("board");
+    const checkIn = x.request("checkIn", x.snapshot, 1);
+    await x.c.request(x.root + "/party-operations", checkIn);
+    await eventually(() => x.get(checkIn.operationId), (result) => result.body.outcome === "confirmed");
+    await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {});
+    let fresh = (await x.c.request(x.root + "/snapshot")).body;
+    let original = checkIn;
+    if (action === "board") {
+      original = x.request("board", fresh, 1);
+      await x.c.request(x.root + "/party-operations", original);
+      await eventually(() => x.get(original.operationId), (result) => result.body.outcome === "confirmed");
+      await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {});
+      fresh = (await x.c.request(x.root + "/snapshot")).body;
+    }
+    const before = await x.control(), code = action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED";
+    const repeated = await x.c.request(x.root + "/party-operations", x.request(action, fresh, 1));
+    assert.equal(repeated.status, 409, JSON.stringify(repeated.body));
+    assert.equal(repeated.body.error.code, code);
+    assert.equal((await x.c.request(x.root + "/party-operations", original)).body.outcome, "confirmed");
+    assert.equal((await x.get(original.operationId)).body.outcome, "confirmed");
+    assert.deepEqual((await x.control()).partyEffects, before.partyEffects);
+    assert.deepEqual((await x.control()).records, before.records);
+  } finally { await x.dispose(); }
+});
+
+for (const action of ["checkIn", "board"] as const) test("independent provider prevents repeated " + action + " writes under a fresh key", async () => {
+  const x = await sourceProvider();
+  try {
+    await x.control({ fixture: "party-passengers" });
+    const send = async (action: string, revision: number, operationId = randomUUID()) => {
+      const intent = { action, items: [{ itemId: "one", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: revision }] };
+      const response = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId, requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const originalId = randomUUID();
+    let original = await send("checkIn", 1, action === "checkIn" ? originalId : randomUUID());
+    let revision = 1;
+    if (action === "board") { original = await send("board", 2, originalId); revision = 2; }
+    assert.equal(original.items[0].status, "confirmed");
+    const before = await x.control(), passenger = before.records.find((record: any) => record.externalId === "party-leg-1");
+    const duplicate = await send(action, passenger.revision);
+    assert.equal(duplicate.items[0].status, "rejected");
+    assert.equal(duplicate.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
+    assert.deepEqual(await send(action, revision, originalId), original);
+    const after = await x.control();
+    assert.deepEqual(after.partyEffects, before.partyEffects);
+    assert.deepEqual(after.records, before.records);
+  } finally { await x.dispose(); }
+});
+
+for (const action of ["checkIn", "board"] as const) test("original unknown " + action + " evidence remains recoverable after source synchronization", async () => {
+  const x = await partyLab();
+  try {
+    await x.approve(); await x.approve("board");
+    const checkIn = x.request("checkIn", x.snapshot, 1);
+    if (action === "board") {
+      await x.c.request(x.root + "/party-operations", checkIn);
+      await eventually(() => x.get(checkIn.operationId), (result) => result.body.outcome === "confirmed");
+      await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {});
+    }
+    const fresh = (await x.c.request(x.root + "/snapshot")).body;
+    const request = x.request(action, fresh, 1);
+    await x.control({ partyLoseReply: true });
+    await x.c.request(x.root + "/party-operations", request);
+    await eventually(x.control, (inspection: any) => inspection.partyEffects.length === (action === "board" ? 2 : 1));
+    const durable = new DatabaseSync(x.h.databasePath, { readOnly: true });
+    try {
+      await eventually(async () => JSON.parse((durable.prepare("SELECT value FROM party_operations WHERE operation_id=?").get(request.operationId) as { value: string }).value), (saved) => saved.receipt.items[0].status === "unknown");
+    } finally { durable.close(); }
+    await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {});
+    const recovered = await eventually(() => x.get(request.operationId), (result) => result.body.outcome === "confirmed");
+    assert.equal(recovered.body.items[0].status, "confirmed");
+    assert.equal((await x.control()).partyEffects.length, action === "board" ? 2 : 1);
+  } finally { await x.dispose(); }
+});
+
+for (const action of ["checkIn", "board"] as const) test("a completed " + action + " fact prevents deferred unsent duplicate dispatch", async () => {
+  let now = Date.now();
+  const x = await partyLab({ maxRequestsPerMinute: 3, freshnessMs: 120000 }, { now: () => now });
+  try {
+    await x.approve(); await x.approve("board");
+    if (action === "board") {
+      const acceptance = (await x.control()).records.find((record: any) => record.externalId === "acceptance-party-leg-1");
+      acceptance.revision++; acceptance.data.status = "accepted"; acceptance.data.acceptedAt = "2026-10-04T11:00:00.000Z";
+      await x.control({ record: acceptance });
+      now += 61000;
+      assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+      assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+      assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+    }
+    const fresh = (await x.c.request(x.root + "/snapshot")).body, request = x.request(action, fresh, 1);
+    assert.equal((await x.c.request(x.root + "/party-operations", request)).status, 202);
+    await eventually(() => x.get(request.operationId), (result) => result.body.items?.[0].code === "SOURCE_USAGE_LIMIT");
+    assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/pause", { dispatchPaused: true })).status, 200);
+    const before = await x.control(), externalId = (action === "checkIn" ? "acceptance-" : "boarding-") + "party-leg-1";
+    const changed = before.records.find((record: any) => record.externalId === externalId);
+    changed.revision++; changed.data.status = action === "checkIn" ? "accepted" : "boarded";
+    changed.data[action === "checkIn" ? "acceptedAt" : "boardedAt"] = "2026-10-04T11:30:00.000Z";
+    await x.control({ record: changed });
+    now += 61000;
+    assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
+    const synchronized = await x.control();
+    assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/pause", { dispatchPaused: false })).status, 200);
+    const rejected = await eventually(() => x.get(request.operationId), (result) => result.body.resolution === "resolved");
+    assert.equal(rejected.body.outcome, "rejected");
+    assert.equal(rejected.body.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
+    const after = await x.control();
+    assert.deepEqual(after.partyEffects, before.partyEffects);
+    assert.deepEqual(after.records, synchronized.records);
+    assert.equal(after.partyOperations.length, before.partyOperations.length);
+  } finally { await x.dispose(); }
+});
+
+for (const action of ["checkIn", "board"] as const) test("an older pending " + action + " cannot overwrite a later established effect", async () => {
+  const x = await sourceProvider();
+  try {
+    await x.control({ fixture: "party-passengers" });
+    const send = async (action: string, revision: number) => {
+      const intent = { action, items: [{ itemId: "one", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: revision }] };
+      const response = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId: randomUUID(), requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    if (action === "board") assert.equal((await send("checkIn", 1)).items[0].status, "confirmed");
+    await x.control({ partyBehavior: { one: "pending" } });
+    const original = await send(action, action === "board" ? 2 : 1);
+    assert.equal(original.items[0].status, "accepted");
+    await x.control({ partyBehavior: {} });
+    assert.equal((await send(action, action === "board" ? 2 : 1)).items[0].status, "confirmed");
+    const before = await x.control();
+    await x.control({ resolvePartyOperation: { operationId: original.operationId } });
+    const after = await x.control(), resolved = after.partyOperations.find((operation: any) => operation.request.operationId === original.operationId).result;
+    assert.equal(resolved.items[0].status, "rejected");
+    assert.equal(resolved.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
+    assert.deepEqual(after.partyEffects, before.partyEffects);
+    assert.deepEqual(after.records, before.records);
   } finally { await x.dispose(); }
 });

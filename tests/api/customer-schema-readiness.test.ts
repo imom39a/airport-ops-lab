@@ -47,7 +47,7 @@ test("public passenger readiness uses each sibling's entitlement and acceptance 
     t.mock.method(globalThis, "fetch", () => { throw new Error("Readiness must not call a provider."); });
     const totalChanges = x.store.get("SELECT total_changes() AS count")!.count;
     x.store.db.exec("PRAGMA query_only=ON");
-    assert.deepEqual(x.runtime.partyReadiness(x.ctx, x.passengers[0].id), [{ action: "checkIn", available: true }, { action: "board", available: true }]);
+    assert.deepEqual(x.runtime.partyReadiness(x.ctx, x.passengers[0].id), [{ action: "checkIn", available: false, code: "ALREADY_ACCEPTED" }, { action: "board", available: true }]);
     assert.deepEqual(x.runtime.partyReadiness(x.ctx, x.passengers[1].id), [{ action: "checkIn", available: false, code: "PARTY_REQUIRED_FACT_UNAVAILABLE" }, { action: "board", available: false, code: "PARTY_REQUIRED_FACT_UNAVAILABLE" }]);
     assert.deepEqual(x.runtime.partyReadiness(x.ctx, x.passengers[2].id), [{ action: "checkIn", available: true }, { action: "board", available: false, code: "PARTY_REQUIRED_FACT_UNAVAILABLE" }]);
     assert.equal(x.store.get("SELECT total_changes() AS count")!.count, totalChanges);
@@ -109,11 +109,11 @@ test("missing required customer capture leaves core passenger readiness availabl
     schemas.publish(schemaCtx, { expectedActiveRevision: 0, bundle: { contractVersion: 1, bundleId: "readiness-capture", tenantId: x.ctx.tenantId, revision: 1, fields: [field], forms: [{ formId: "assistance", entityKind: "passengerLeg", label: "Assistance capture", fieldIds: [fieldId], requiredFieldIds: [fieldId] }], layouts: [], packs: [], mappings: [] } });
     x.runtime.setPartySchemaRevision(() => schemas.activeRevision(schemaCtx));
     const projection = schemas.snapshot(schemaCtx);
-    const eligible = projection.records.find((record) => record.record.id === x.passengers[0].id)!;
+    const eligible = projection.records.find((record) => record.record.id === x.passengers[2].id)!;
     assert.equal(eligible.fields[0].value.state, "unset");
-    assert.deepEqual(eligible.actions, [{ action: "checkIn", available: true }, { action: "board", available: true }]);
+    assert.deepEqual(eligible.actions, [{ action: "checkIn", available: true }, { action: "board", available: false, code: "PARTY_REQUIRED_FACT_UNAVAILABLE" }]);
     x.store.db.exec("PRAGMA query_only=ON");
-    assert.ok(x.runtime.partyReadiness(x.ctx, x.passengers[0].id).every((action) => action.available));
+    assert.equal(x.runtime.partyReadiness(x.ctx, x.passengers[2].id)[0].available, true);
   } finally { x.store.db.exec("PRAGMA query_only=OFF"); schemas.close(); await x.close(); }
 });
 
@@ -150,8 +150,23 @@ test("source-wide passenger capabilities use the same valid traveller and journe
     assert.equal(snapshot.capabilities.includes("acceptance.checkIn"), false);
     assert.equal(snapshot.capabilities.includes("boarding.board"), false);
     x.put("entitlement", "synthetic-entitlement-1", { passengerId: "synthetic-person-1", itinerarySegmentId: "synthetic-segment-1", type: "ticketless", status: "valid" });
-    assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("acceptance.checkIn"), true);
+    assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("acceptance.checkIn"), false);
     assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("boarding.board"), true);
+    x.put("entitlement", "synthetic-entitlement-3", { passengerId: "synthetic-person-3", itinerarySegmentId: "synthetic-segment-3", type: "ticketless", status: "valid" });
+    assert.equal(x.runtime.snapshot(x.ctx).capabilities.includes("acceptance.checkIn"), true);
     assert.ok(x.runtime.partyReadiness({ ...x.ctx, capabilities: capabilities.filter((cap) => cap !== "reservation.read") }, x.passengers[0].id).every((action) => action.code === "PARTY_REQUIRED_FACT_UNAUTHORIZED"));
+  } finally { await x.close(); }
+});
+
+test("readiness blocks completed passenger actions using exact authoritative effect facts", async () => {
+  const x = readinessLab();
+  try {
+    const passenger = x.passengers[0];
+    x.put("boarding", "synthetic-boarding", { passengerLegId: "synthetic-leg-3", status: "boarded", boardedAt: "2026-10-04T11:00:00.000Z" });
+    assert.equal(x.runtime.partyReadiness(x.ctx, passenger.id)[1].available, true);
+    x.put("boarding", "synthetic-boarding", { passengerLegId: passenger.externalId, status: "boarded", boardedAt: "2026-10-04T11:00:00.000Z" });
+    assert.deepEqual(x.runtime.partyReadiness(x.ctx, passenger.id), [{ action: "checkIn", available: false, code: "ALREADY_ACCEPTED" }, { action: "board", available: false, code: "ALREADY_BOARDED" }]);
+    x.store.run("UPDATE source_current SET deleted=1 WHERE id=?", sourceIdentity(x.ctx.tenantId, x.namespace, "boarding", "synthetic-boarding"));
+    assert.equal(x.runtime.partyReadiness(x.ctx, passenger.id)[1].available, true);
   } finally { await x.close(); }
 });

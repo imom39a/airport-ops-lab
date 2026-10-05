@@ -22,6 +22,8 @@ const recordTitle = (record: CustomerProjection["records"][number]["record"]) =>
 const partyReadinessText = (action: "checkIn" | "board", readiness?: NonNullable<CustomerProjection["records"][number]["actions"]>[number]): string => {
   if (readiness?.available) return "Ready";
   const reasons: Record<string, string> = {
+    ALREADY_ACCEPTED: "This passenger is already checked in.",
+    ALREADY_BOARDED: "This passenger is already boarded.",
     FORBIDDEN: "Your current role cannot submit this action.",
     CAPABILITY_UNAVAILABLE: "This source does not support the action.",
     DISPATCH_FENCED: "The approved action source is unavailable.",

@@ -100,6 +100,14 @@ environment. Synthetic contributions additionally bind run identity and reset
 generation. Context returns the selected installation and may list other
 authorized installations. Selecting one does not expand source access.
 
+Schema grants bind tenant, workspace, actor, installation and environment. Grant
+and revocation routes affect the selected `namespace`. Synthetic runs share the
+stable simulator installation grant; their values retain separate run/reset
+identity. Existing broad `customer_schema_grants` rows remain stored for audit
+but confer no authority. After upgrading an existing database, an administrator
+must explicitly grant rights for each selected installation. No automatic
+sandbox-to-production grant migration occurs.
+
 Administration registers customer rights, grants scoped access, saves drafts,
 previews and publishes. Administration alone grants no preview or operational
 write authority. Field read, write, search, export and AI rights are checked
@@ -113,6 +121,14 @@ and atomically publishes a new immutable revision/generation/hash. A stale
 comparison fails `SCHEMA_PUBLICATION_CONFLICT`. Invalid or conflicting drafts
 cannot replace the active release. Draft preview requires current preview and
 field rights; publication never expands those rights.
+Empty airline or station applicability means unrestricted applicability and
+requires wildcard administration authority. Visible metadata requires a common
+intersection of field applicability, schema grant and current operational scope.
+Form and layout IDs are unique within a bundle. Reintroducing a removed field
+cannot lower its retained definition revision in that installation. An unchanged
+latest definition may return. A changed label or access policy advances its
+definition revision. Explicit mapping connection dependencies must resolve in
+the selected verified namespace and environment before draft, preview or publish.
 
 A local edit pins schema revision, definition revisions, entity, installation,
 environment and contribution scope. `expectedContributionRevision` is an
@@ -127,6 +143,9 @@ restore an older permission policy. Current grants, entity scope and reference
 visibility still apply.
 A lost HTTP reply is not evidence of failure. Receipt lookup still requires
 the original authorized actor/context and currently visible fields.
+The workstation retains an unresolved original envelope through access changes
+and reloads. Another save cannot overwrite it. Blank integer input is invalid;
+explicit zero, false and permitted empty text retain their meanings.
 
 Only a save naming a configured form can return `capture.status: complete`.
 The server validates its authorized required fields against the resulting
@@ -165,6 +184,12 @@ compare without floating-point conversion. Sorting uses known, null, unset,
 then other unavailable states for ascending order, reverses for descending
 order, and breaks ties by immutable record ID. Text uses deterministic JavaScript
 string comparison rather than a customer locale collation.
+
+`GET /customer-schema/field-catalog` returns up to 200 authorized definitions and
+their permitted layouts/forms. It returns no operational records or values and
+makes no provider call. It requires current preview and field rights. The
+workstation uses this catalog to select later fields and record kinds, then reads
+values through a mask of at most 20 fields. Filters and sorts share that budget.
 
 Pages bind query, current visibility and schema/source/contribution view
 revision. Page cursors expire after 60 seconds; at most 100 saved pages per
@@ -221,12 +246,22 @@ and adapter readiness. Controlled actions require at least three provider
 requests per minute for refresh, lookup and submission. An observation-only
 adapter exposes no passenger write capability. Synthetic runs retain simulator
 command authority rather than sending an external action.
+Mandatory facts identify the same traveller, itinerary, entitlement and dated
+operating flight. Acceptance must belong to that passenger leg and scope. New
+requests cannot repeat acceptance or boarding already established by authoritative
+facts. The independent provider checks these preconditions too. Original receipt
+recovery remains available after its own effect appears in current observations.
+An absence response cannot carry a request hash or item results. Contradictory
+lookup evidence cannot clear a durable recovery fence. Action approval uses the
+target connection's environment grant.
 
 ## Budgets and supported boundaries
 
 | Surface | Bound |
 | --- | --- |
 | Definitions / mappings per bundle | 200 / 200 |
+| Draft / preview / publication JSON body | 2,097,152 UTF-8 bytes |
+| Authorized metadata catalog / value mask | 200 definitions / 20 fields |
 | Forms / layouts / pack declarations | 20 each |
 | Text value / identifier | 4,096 characters / 160 characters |
 | Decimal precision / scale | 38 / 18 maximum |

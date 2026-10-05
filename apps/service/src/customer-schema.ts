@@ -33,6 +33,7 @@ export interface CustomerSchemaHooks {
   sourceProjection: (ctx: IntegrationContext) => ReturnType<IntegrationRuntime["snapshot"]> | { records: CanonicalRecord[]; generation: number; cursor?: unknown };
   staffTargets?: (ctx: SchemaContext, ids?: string[]) => StaffTarget[];
   providerAttribute?: (ctx: SchemaContext, record: CanonicalRecord, mapping: FieldMapping, definition: FieldDefinition) => ProviderAttribute;
+  connectionInstallation?: (ctx: SchemaContext, connectionId: string) => Pick<CustomerInstallation, "namespace" | "environment"> | undefined;
   actions?: (ctx: SchemaContext, record: CanonicalRecord) => CustomerProjection["records"][number]["actions"];
 }
 const builtInPermissions = [
@@ -252,6 +253,12 @@ export class CustomerSchemaRuntime {
       const field = fields.get(mapping.fieldId);
       if (!field || field.owner !== "provider" || field.entityKind !== mapping.sourceKind || mapped.has(mapping.fieldId)) fail(422, "SCHEMA_MAPPING_INVALID", "Each provider mapping requires one matching provider-owned field.");
       if (mapping.namespace && mapping.namespace !== ctx.installation.namespace) fail(422, "SCHEMA_MAPPING_SCOPE_INVALID", "Mappings must bind the selected installation namespace.");
+      if (mapping.connectionId) {
+        let installation: Pick<CustomerInstallation, "namespace" | "environment"> | undefined;
+        try { installation = this.hooks.connectionInstallation?.(ctx, mapping.connectionId); }
+        catch (error) { if (!(error instanceof HttpError)) throw error; }
+        if (!installation || installation.namespace !== ctx.installation.namespace || installation.environment !== ctx.installation.environment) fail(422, "SCHEMA_MAPPING_SCOPE_INVALID", "An explicit mapping connection must belong to the authorized selected installation.");
+      }
       if (mapping.selector.some((part) => ["__proto__", "prototype", "constructor"].includes(part))) fail(422, "SCHEMA_MAPPING_INVALID", "Use bounded declared source selectors.");
       if (mapping.selector.length !== 1) fail(422, "SCHEMA_MAPPING_UNSUPPORTED", "The current approved attribute source supports one declared attribute selector.");
       const types: Record<string, string[]> = { identity: [field.type.kind], string: ["text"], boolean: ["boolean"], integer: ["integer"], decimal: ["decimal", "measurement"], enum: ["enum"] };
@@ -288,10 +295,14 @@ export class CustomerSchemaRuntime {
       const prior = this.active(ctx);
       if ((prior?.revision ?? 0) !== request.expectedActiveRevision) fail(409, "SCHEMA_PUBLICATION_CONFLICT", "The active schema changed. Review the current revision.");
       if (bundle.revision <= (prior?.revision ?? 0)) fail(409, "SCHEMA_REVISION_INVALID", "Publish a new immutable schema revision.");
+      const retained = new Map<string, FieldDefinition>();
+      for (const row of this.store.all<{ value: string }>("SELECT value FROM customer_schema_releases WHERE tenant_id=? AND installation_id=? AND environment=? AND revision<=?", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, prior?.revision ?? 0)) {
+        for (const old of (JSON.parse(row.value) as SchemaBundle).fields) if (!retained.has(old.fieldId) || retained.get(old.fieldId)!.definitionRevision < old.definitionRevision) retained.set(old.fieldId, old);
+      }
       for (const field of bundle.fields) {
-        const old = prior?.bundle.fields.find((candidate) => candidate.fieldId === field.fieldId);
+        const old = retained.get(field.fieldId);
         if (!old) continue;
-        if (stable(old) !== stable(field) && field.definitionRevision <= old.definitionRevision) fail(409, "FIELD_REVISION_INVALID", "Advance changed field definitions.");
+        if (field.definitionRevision < old.definitionRevision || stable(old) !== stable(field) && field.definitionRevision <= old.definitionRevision) fail(409, "FIELD_REVISION_INVALID", "Retain the latest unchanged definition or advance a changed field revision.");
       }
       if (this.store.get("SELECT 1 FROM customer_schema_releases WHERE tenant_id=? AND installation_id=? AND environment=? AND revision=?", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, bundle.revision)) fail(409, "SCHEMA_REVISION_EXISTS", "This immutable release revision already exists.");
       this.store.run("INSERT INTO customer_schema_releases VALUES(?,?,?,?,?,?)", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, bundle.revision, JSON.stringify(bundle), this.now());
