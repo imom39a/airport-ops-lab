@@ -428,3 +428,48 @@ for (const action of ["checkIn", "board"] as const) test("an older pending " + a
     assert.deepEqual(after.records, before.records);
   } finally { await x.dispose(); }
 });
+
+for (const action of ["checkIn", "board"] as const) for (const variant of ["live", "foreign airline", "foreign station", "wrong passenger", "deleted", "wrong kind", "pending"] as const) test("provider " + action + " resolves alternate fact IDs by relationship: " + variant, async () => {
+  const x = await sourceProvider();
+  try {
+    await x.control({ fixture: "party-passengers" });
+    const send = async (action: string, revision: number) => {
+      const intent = { action, items: [{ itemId: "one", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: revision }] };
+      const response = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId: randomUUID(), requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+      assert.equal(response.status, 200); return response.json();
+    };
+    if (action === "board") assert.equal((await send("checkIn", 1)).items[0].status, "confirmed");
+    let original: any;
+    if (variant === "pending") { await x.control({ partyBehavior: { one: "pending" } }); original = await send(action, action === "board" ? 2 : 1); assert.equal(original.items[0].status, "accepted"); }
+    const kind = action === "checkIn" ? "acceptance" : "boarding", records = (await x.control()).records;
+    const alternate = { ...records.find((record: any) => record.externalId === kind + "-party-leg-1"), externalId: "alternate-authoritative-fact", revision: 1, data: { passengerLegId: variant === "wrong passenger" ? "party-leg-2" : "party-leg-1", status: action === "checkIn" ? "accepted" : "boarded", [action === "checkIn" ? "acceptedAt" : "boardedAt"]: "2026-10-04T11:30:00.000Z" } };
+    if (variant === "foreign airline") alternate.airline = "ALT";
+    if (variant === "foreign station") alternate.station = "LAX";
+    if (variant === "deleted") alternate.deleted = true;
+    if (variant === "wrong kind") alternate.kind = "reservation";
+    await x.control({ record: alternate });
+    const before = await x.control();
+    let result: any;
+    if (variant === "pending") { await x.control({ resolvePartyOperation: { operationId: original.operationId } }); result = (await x.control()).partyOperations.find((operation: any) => operation.request.operationId === original.operationId).result; }
+    else result = await send(action, action === "board" ? 2 : 1);
+    const blocked = variant === "live" || variant === "pending";
+    assert.equal(result.items[0].status, blocked ? "rejected" : "confirmed");
+    if (blocked) {
+      assert.equal(result.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
+      const after = await x.control(); assert.deepEqual(after.partyEffects, before.partyEffects); assert.deepEqual(after.records, before.records);
+    }
+  } finally { await x.dispose(); }
+});
+
+test("independent boarding accepts exact authoritative acceptance under an alternate fact ID", async () => {
+  const x = await sourceProvider();
+  try {
+    await x.control({ fixture: "party-passengers" });
+    const acceptance = (await x.control()).records.find((record: any) => record.externalId === "acceptance-party-leg-1");
+    await x.control({ record: { ...acceptance, externalId: "alternate-acceptance", data: { passengerLegId: "party-leg-1", status: "accepted", acceptedAt: "2026-10-04T11:00:00.000Z" } } });
+    const intent = { action: "board", items: [{ itemId: "one", externalId: "party-leg-1", operatingLegId: "LAB102-2026-10-04-JFK-LAX", airline: "LAB", station: "JFK", expectedRevision: 1 }] };
+    const response = await fetch(x.base + "/party-commands", { method: "POST", headers: { Authorization: "Bearer source-secret", "Content-Type": "application/json" }, body: JSON.stringify({ ...intent, operationId: randomUUID(), requestHash: createHash("sha256").update(canonical(intent)).digest("hex") }) });
+    assert.equal((await response.json()).items[0].status, "confirmed");
+    assert.equal((await x.control()).partyEffects.length, 1);
+  } finally { await x.dispose(); }
+});

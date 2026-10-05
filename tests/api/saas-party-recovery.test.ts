@@ -177,3 +177,55 @@ test("known original party results may omit item evidence without inventing comp
   assert.equal(result.requestHash, "original-hash");
   assert.equal(result.items, undefined);
 });
+
+for (const action of ["checkIn", "board"] as const) test("restarted proven-unsent " + action + " rejects a newly completed effect and clears its safe recovery fence", async () => {
+  const source = await sourceProvider();
+  const database = join(source.directory, "deferred-restart.sqlite"), now = Date.now();
+  const profile = sourceProfile(source.base, { capabilities, maxRequestsPerMinute: 3, freshnessMs: 120000 });
+  let app: Awaited<ReturnType<typeof launch>> | undefined;
+  try {
+    await source.control({ fixture: "party-passengers" });
+    if (action === "board") {
+      const acceptance = (await source.control()).records.find((record: any) => record.externalId === "acceptance-party-leg-1");
+      acceptance.revision++; acceptance.data.status = "accepted"; acceptance.data.acceptedAt = "2026-10-04T11:00:00.000Z";
+      await source.control({ record: acceptance });
+    }
+    app = await launch(database, [profile], now);
+    const c = await LabClient.create(app.base), { root, actorId } = await provisionSource(c);
+    const { connection } = await prepare(c, root, actorId);
+    if (action === "board") assert.equal((await c.request(root + "/connections/" + connection.id + "/party-approval", { action })).status, 201);
+    const snapshot = (await c.request(root + "/snapshot")).body, passenger = snapshot.records.find((record: any) => record.externalId === "party-leg-1");
+    const request = { contractVersion: 1, operationId: randomUUID(), action, items: [{ itemId: "original-item", passengerLegId: passenger.id, expectedRevision: 1, input: action === "board" ? { operatingLegId: passenger.relationships.operatingLegId.id } : {} }] };
+    assert.equal((await c.request(root + "/party-operations", request)).status, 202);
+    const deferred = await eventually(() => c.request(root + "/party-operations/" + request.operationId), (result) => result.body.items?.[0].code === "SOURCE_USAGE_LIMIT");
+    assert.equal(deferred.body.items[0].status, "localaccepted");
+    await kill(app.child);
+    const fact = (await source.control()).records.find((record: any) => record.externalId === (action === "checkIn" ? "acceptance-" : "boarding-") + "party-leg-1");
+    fact.revision++; fact.data.status = action === "checkIn" ? "accepted" : "boarded";
+    fact.data[action === "checkIn" ? "acceptedAt" : "boardedAt"] = "2026-10-04T12:00:00.000Z";
+    await source.control({ record: fact });
+    const before = await source.control();
+    app = await launch(database, [profile], now + 61000);
+    const recovered = await LabClient.create(app.base); recovered.cookie = c.cookie; recovered.csrf = c.csrf;
+    assert.equal((await recovered.request(root + "/connections/" + connection.id + "/sync", {})).status, 200);
+    const eligible = await recovered.request(root + "/party-operations/" + request.operationId);
+    assert.equal(eligible.body.items[0].status, "localaccepted");
+    assert.equal(eligible.body.items[0].code, "RECOVERED_NOT_SENT");
+    // Restart pauses dispatch. Safe absence now permits an explicit resume instead of stranding the fence.
+    assert.equal((await recovered.request(root + "/connections/" + connection.id + "/pause", { dispatchPaused: false })).status, 200);
+    const receipt = await eventually(() => recovered.request(root + "/party-operations/" + request.operationId), (result) => result.body.resolution === "resolved");
+    assert.equal(receipt.body.outcome, "rejected");
+    assert.equal(receipt.body.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
+    assert.deepEqual(receipt.body.groups, deferred.body.groups);
+    const durable = new DatabaseSync(database, { readOnly: true });
+    try {
+      const saved = JSON.parse((durable.prepare("SELECT value FROM party_operations WHERE operation_id=?").get(request.operationId) as { value: string }).value);
+      assert.equal(saved.groups[0].recoveryRequired, false);
+      assert.equal(saved.groups[0].admission, "not-sent");
+    } finally { durable.close(); }
+    assert.equal((await recovered.request(root + "/connections/" + connection.id + "/pause", { dispatchPaused: false })).status, 200);
+    const after = await source.control();
+    assert.equal(after.partyEffects.length, 0); assert.equal(after.partyOperations.length, 0);
+    assert.deepEqual(after.records, before.records);
+  } finally { if (app) await kill(app.child); await source.dispose(); }
+});

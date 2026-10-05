@@ -32,8 +32,22 @@ test("synthetic bag-tag output references its issued tag document and exact pass
     const boardingPass = snapshot.state.boardingDocuments.find(d => d.passengerLegId === passenger.id)!;
     committed(await c.command("printDocument", { documentId: boardingPass.id, documentKind: "pass", deviceId: "lobby-pass-1" }, { documentRevision: boardingPass.revision }));
     const query = async (kind: string) => {
-      const reply = await c.request(`${root}/query?runId=${c.runId}`, { contractVersion: 1, kind, fields: { required: [], optional: [] }, filters: [], sorts: [], limit: 100, reader: { versions: [1], features: [] } });
-      assert.equal(reply.status, 200, JSON.stringify(reply.body)); return customerProjectionSchema.parse(reply.body).records.map(row => row.record);
+      // The fixture spans more than one hundred passenger legs. Follow the
+      // bounded pages; a background output completion requires a fresh view.
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const records: ReturnType<typeof customerProjectionSchema.parse>["records"] = [];
+        let cursor: string | undefined;
+        let replaced = false;
+        do {
+          const reply = await c.request(`${root}/query?runId=${c.runId}`, { contractVersion: 1, kind, fields: { required: [], optional: [] }, filters: [], sorts: [], limit: 100, ...(cursor ? { cursor } : {}), reader: { versions: [1], features: [] } });
+          if (reply.status === 409 && reply.body.error.code === "VIEW_REPLACEMENT_REQUIRED") { replaced = true; break; }
+          assert.equal(reply.status, 200, JSON.stringify(reply.body));
+          const projection = customerProjectionSchema.parse(reply.body);
+          records.push(...projection.records); cursor = projection.nextCursor ?? undefined;
+        } while (cursor);
+        if (!replaced) return records.map(row => row.record);
+      }
+      throw new Error("Synthetic output view did not stabilize within five attempts.");
     };
     const id = (kind: any, externalId: string) => sourceIdentity(tenant.id, `synthetic:${c.runId}`, kind, externalId);
     const outputs = await query("output"), documents = await query("document"), legs = await query("passengerLeg"), flights = await query("flightLeg");

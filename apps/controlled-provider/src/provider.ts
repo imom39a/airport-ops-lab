@@ -98,7 +98,7 @@ export async function createControlledProvider(config: {
     });
     res.end(JSON.stringify(value));
   };
-  const parties = createPartyAuthority(db, { record, update });
+  const parties = createPartyAuthority(db, { record, update, records: () => (db.prepare("SELECT value FROM records ORDER BY id").all() as { value: string }[]).map((row) => JSON.parse(row.value)) });
   const heldChanges: { res: any; payload: any }[] = [];
   let holdChanges = false;
   const heldOperationLookups: { res: any; payload: any }[] = [];

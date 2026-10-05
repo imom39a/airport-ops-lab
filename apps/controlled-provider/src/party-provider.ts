@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 
-interface Authority { record(id: string): any; update(record: any): void }
+interface Authority { record(id: string): any; records(): any[]; update(record: any): void }
 /** Independent synthetic authority; deliberately imports no application schemas or rules. */
 export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
   db.exec("CREATE TABLE IF NOT EXISTS party_requests(id TEXT PRIMARY KEY,request TEXT NOT NULL,result TEXT NOT NULL); CREATE TABLE IF NOT EXISTS party_effects(id INTEGER PRIMARY KEY AUTOINCREMENT,operation_id TEXT NOT NULL,item_id TEXT NOT NULL,external_id TEXT NOT NULL,operating_leg_id TEXT NOT NULL,action TEXT NOT NULL,UNIQUE(operation_id,item_id));");
@@ -11,10 +11,10 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
   const json = (res: any, status: number, value: unknown) => { res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(value)); };
   const canonical = (value: any): string => JSON.stringify(value && typeof value === "object" ? Array.isArray(value) ? value.map((item) => JSON.parse(canonical(item))) : Object.fromEntries(Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, JSON.parse(canonical(value[key]))])) : value);
   const requestHash = (request: any) => createHash("sha256").update(canonical({ action: request.action, items: request.items })).digest("hex");
+  const effectFact = (item: any, kind: string, status: string) => authority.records().find((record) => !record.deleted && record.kind === kind && record.airline === item.airline && record.station === item.station && record.data.passengerLegId === item.externalId && record.data.status === status);
   const completedCode = (request: any, item: any) => {
-    const checkIn = request.action === "checkIn", kind = checkIn ? "acceptance" : "boarding";
-    const record = authority.record(kind + "-" + item.externalId);
-    return record && !record.deleted && record.kind === kind && record.airline === item.airline && record.station === item.station && record.data.passengerLegId === item.externalId && record.data.status === (checkIn ? "accepted" : "boarded") ? checkIn ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED" : undefined;
+    const checkIn = request.action === "checkIn";
+    return effectFact(item, checkIn ? "acceptance" : "boarding", checkIn ? "accepted" : "boarded") ? checkIn ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED" : undefined;
   };
   const effect = (request: any, item: any) => {
     const old = db.prepare("SELECT 1 FROM party_effects WHERE operation_id=? AND item_id=?").get(request.operationId, item.itemId);
@@ -29,7 +29,7 @@ export function createPartyAuthority(db: DatabaseSync, authority: Authority) {
   };
   const resultItem = (request: any, item: any, mode: string) => {
     const passenger = authority.record(item.externalId), flight = authority.record(item.operatingLegId);
-    const acceptance = authority.record("acceptance-" + item.externalId);
+    const acceptance = effectFact(item, "acceptance", "accepted");
     const entitlement = passenger?.data.entitlementId ? authority.record(passenger.data.entitlementId) : undefined;
     const segment = entitlement?.data.itinerarySegmentId ? authority.record(entitlement.data.itinerarySegmentId) : undefined;
     const traveller = passenger?.data.passengerId ? authority.record(passenger.data.passengerId) : undefined;

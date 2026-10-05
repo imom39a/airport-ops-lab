@@ -188,7 +188,8 @@ export class PartyOperations {
           const result = await this.hooks.adapter(group, () => fail(409, "RECOVERY_READ_ONLY", "Lookup cannot submit replacement work.")).lookup(group.externalKey);
           this.hooks.check(ctx, saved, undefined, true); this.validate(saved, group, result);
           if (result.status === "not-found" && group.admission === "not-sent" && group.recoveryRequired) {
-            this.hooks.check(ctx, saved, group, true);
+            // Definitive original absence plus durable not-sent admission removes only the uncertainty fence.
+            // Current dispatch guards run when this same intent resumes; they may reject or defer it.
             group.recoveryRequired = false; group.nextAttemptAt = 0;
             for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) { item.status = "localaccepted"; item.code = "RECOVERED_NOT_SENT"; }
             this.contexts.set(key, ctx); this.save(ctx.tenantId, id, saved);
