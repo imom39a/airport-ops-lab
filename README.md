@@ -197,9 +197,10 @@ offer current observations without inventing ordering, timestamps or replay.
 - [Customer schema verification](docs/development/customer-schema-verification-ledger.md)
 - [Completion audit and reacceptance](docs/development/customer-schema-completion-audit.md)
 
-The latest completion audit passes 410 automated tests and 31 browser stories.
-Both independent review axes pass. Existing databases need explicit customer
-field permissions for each installation after upgrading; the contract guide
+The latest ticket fidelity audit passes 466 automated tests and 31 browser stories.
+All 29 original criteria and 22 derived repair criteria are accepted. Both
+independent review axes have zero remaining findings. Existing databases need
+explicit customer field permissions for each installation after upgrading; the contract guide
 describes this retained-data, fail-closed grant migration.
 
 Regenerate the JSON Schema, OpenAPI and validated examples with

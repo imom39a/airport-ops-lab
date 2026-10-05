@@ -1,9 +1,9 @@
 # Customer schema execution and verification
 
-Date: 2026-10-05. Accepted: all seven scoped tickets are complete.
+Date: 2026-10-05. Status: all seven scoped tickets reaccepted after fresh fidelity review.
 Review baseline: `16637173a6681407e6afc45c7af9b5e520fcf3a6`.
-Final verification checkpoint: `8b40514`.
-Runtime, workstation and contract code checkpoint: `96e316d`.
+Current code checkpoint: `86ab446`.
+Prior verification checkpoint: `8b40514`; prior runtime checkpoint: `96e316d`.
 
 The user authorized seven vertical tickets from the
 [schema requirements](../specifications/customer-schema-requirements.md) and
@@ -34,7 +34,32 @@ gaps. Independent reviewers examine Standards and Spec separately.
 | 06: Controlled passenger parties | [Party operations](../../tests/api/saas-party-operations.test.ts) cover separate approval, check-in versus boarding facts, rejection beside accepted incomplete work, omitted items, lost replies, scope revocation, quota deferral, freshness expiry, pause/resume, pending cutover fences and schema changes. [Process recovery](../../tests/api/saas-party-recovery.test.ts) uses SIGKILL and a stale SQLite backup; original evidence cannot be retargeted or cleared by a later negative lookup. Independent provider effects prove one original mutation per item. |
 | 07: Executable freeze and acceptance | [Contract generation](../../tests/api/customer-contract-generation.test.ts) validates examples before any artifact write and checks deterministic output. Generated JSON Schema, OpenAPI and SSE examples come from runtime codecs. The browser completes field publication, mapping, capture, query/live refresh, original recovery, controlled check-in and boarding. Final broad checks and both review axes are recorded below. |
 
-## Current completion audit acceptance
+## Current published-ticket fidelity acceptance
+
+The latest [fidelity review](customer-schema-completion-audit.md#published-ticket-fidelity-review)
+compares all 29 original ticket criteria and all 22 derived repair criteria
+against executable code and public seam tests. It found and repaired three further
+paths: snapshot-only preview metadata and delayed provider mandatory facts in
+b4add8d, then a permission-draft refresh race in 86ab446. Separate fresh reviewers
+independently repeated their failed public probes and reviewed the deterministic
+browser regression. Both axes now report zero remaining findings.
+
+The intermediate b4add8d browser run passed 30 of 31 stories and exposed the UI
+race. Final full acceptance at 86ab446 passes all 466 automated tests and all
+31 browser stories across 21 isolated cohorts. Typecheck, production build,
+four generated artifacts with 43 schemas/examples, ordinary process recovery
+and rebuilt Docker acceptance pass. Both independent review axes have zero
+remaining findings. All seven original and four derived repair tickets are done.
+The original planning parents remain unchanged.
+
+Current image: `airline-ops-lab:customer-schema-faithful`, ID
+`sha256:6de66d95750536bfdeedc32cf95cc598f5d535f8d03c78c7ff10227be0e006ef`.
+Final logs and packaged evidence live in
+`.scratch/customer-schema-ticket-fidelity-review/final-*` and `final-evidence/`.
+Runtime, UI and contracts stayed fixed at 86ab446 during final acceptance.
+Later documentation edits record proof only.
+
+## Historical completion audit acceptance at 8b40514
 
 The [completion audit](customer-schema-completion-audit.md) rechecks every
 requirement against all seven tickets. It preserves both independent review

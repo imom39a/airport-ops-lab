@@ -14,7 +14,8 @@ resolved language and product boundaries. The
 record the subsequent engineering delivery. The
 [completion audit](../development/customer-schema-completion-audit.md) records
 fresh independent review, repaired counterexamples and final reacceptance of
-all seven tickets at `8b40514`.
+all seven tickets at code checkpoint `86ab446`, including all 29 original and
+22 derived repair criteria.
 
 ## Evidence and decision provenance
 

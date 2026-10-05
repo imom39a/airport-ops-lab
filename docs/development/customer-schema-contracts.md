@@ -60,6 +60,12 @@ upstream ordering or replay. `sourceMetadata` marks missing upstream facts;
 canonical provenance omits their unavailable values. Coverage and source
 freshness remain distinct from optional field availability.
 
+Snapshot-only connection previews return `checkpoint: null` and the actual
+opaque `publicationId`, including empty complete inventories. That identity
+does not imply ordering or replay. Required legacy record slots retain their
+explicit metadata availability flags; canonical conversion omits unavailable
+upstream values.
+
 An identity-derived value carries `derivation` with its approved dependency's
 field ID and definition revision. It retains derived ownership and carries
 neither copied provider provenance nor local contribution attribution. The
@@ -115,6 +121,10 @@ independently. Built-in `schema.preview`, `staff.reference.read` and
 `source.actions.approve` retain separate purposes. A display layout or form
 does not establish field security. Staff labels and local actor attribution
 remain filtered; an omitted actor does not erase contribution time/revision.
+
+The workstation permission editor retains unsaved choices through same-context
+access refreshes. Actor, installation or workspace changes reset that draft.
+Current access still controls previews, live views and saves independently.
 
 Publication compares `expectedActiveRevision`, validates the complete bundle
 and atomically publishes a new immutable revision/generation/hash. A stale
@@ -249,7 +259,10 @@ command authority rather than sending an external action.
 Mandatory facts identify the same traveller, itinerary, entitlement and dated
 operating flight. Acceptance must belong to that passenger leg and scope. New
 requests cannot repeat acceptance or boarding already established by authoritative
-facts. The independent provider checks these preconditions too. Original receipt
+facts. The independent provider checks these preconditions at admission and
+again before delayed pending completion. Changed, missing, deleted or mismatched
+mandatory facts reject that original item without an effect. Healthy siblings
+and their original receipts retain their own outcomes. Original receipt
 recovery remains available after its own effect appears in current observations.
 An absence response cannot carry a request hash or item results. Contradictory
 lookup evidence cannot clear a durable recovery fence. Action approval uses the

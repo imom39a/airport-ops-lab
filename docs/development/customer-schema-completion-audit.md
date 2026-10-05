@@ -1,9 +1,9 @@
 # Customer schema completion audit
 
-Date: 2026-10-05. Status: accepted; all seven scoped tickets revalidated.
+Date: 2026-10-05. Status: accepted after fresh published-ticket fidelity review.
 Initial accepted checkpoint: `ffecc451a41cdd304651e3630787ce5a893b7a25`.
-Final verification checkpoint: `8b40514`.
-Runtime, workstation and contract repair checkpoint: `96e316d`.
+Current code checkpoint: `86ab446`.
+Prior verification checkpoint: `8b40514`; prior runtime checkpoint: `96e316d`.
 Review baseline: `16637173a6681407e6afc45c7af9b5e520fcf3a6`.
 
 The user requested a fresh review and repair of missed implementation gaps.
@@ -203,7 +203,7 @@ mapping-dependency repairs remain intact. No edits or full-suite run occurred.
 All probes used isolated databases and ephemeral ports. The root owns broader
 browser, baseline and packaging verification.
 
-## Final acceptance
+## Historical acceptance at 8b40514
 
 | Check | Result at final code checkpoint |
 | --- | --- |
@@ -268,3 +268,204 @@ Real airline contracts, credentials and write acceptance remain external gates.
 No public deployment occurred. The application remains one monorepo and one
 portable Node/SQLite service. Unrelated local research files and original
 screenshots remain untouched.
+
+## Published-ticket fidelity review
+
+The user requested another direct comparison with the published tickets.
+This pass pinned the full feature range `1663717...fb1a557` and reviewed all
+29 acceptance criteria in the seven original tickets plus 22 criteria in the
+four derived repair tickets. Two fresh Sol 6.1 high agents reviewed Standards
+and Spec independently. The root checked executable evidence at public seams.
+The previous accepted status did not count as proof.
+
+Two additional public counterexamples were confirmed and repaired in `b4add8d`.
+Full browser acceptance then exposed a third defect, repaired in `86ab446`:
+
+| Axis | Finding at fb1a557 | Repair and independent proof |
+| --- | --- | --- |
+| Standards | A snapshot-only connection preview exposed the invented checkpoint epoch snapshot-inventory and cursor zero despite having no upstream ordering/replay. | Preview now returns checkpoint null and the actual opaque publicationId, including empty inventories. Flagged legacy bookkeeping slots remain compatible; canonical conversion omits unavailable upstream metadata. The original HTTP counterexample is independently resolved. |
+| Spec | Pending provider completion checked duplicates but bypassed mandatory current traveller, entitlement, itinerary, flight and acceptance facts. Deleted entitlement still allowed check-in; deleted acceptance still allowed boarding. | Delayed completion reuses the current admission validation before effects, inside the original transaction. Existing completed-effect guards retain priority. Both original HTTP probes now reject with PROVIDER_PRECONDITION_FAILED, zero new effects and unchanged records. |
+| Root browser acceptance | An access refresh overwrote a dirty permission draft while its preceding save was still in flight. The next submitted grant silently retained schema.preview. | The editor preserves drafts for the same actor and installation, and resets them on context changes. Save completion only clears the matching draft version. The deterministic browser regression checks both the retained checkbox and the actual submitted rights, current revocation, original-save recovery and actor/installation isolation. |
+
+The provider regression matrix contains 55 public HTTP cases. All failed
+before repair. It covers both actions, mandatory kinds, scope, links, deletion,
+status and revision, mixed outcomes, immutable original identities, repeated
+lookup/resolve/submit, and exactly one healthy pending effect. The public preview
+regression also failed before repair. It covers nonempty and empty inventories,
+real opaque publication identity, canonical metadata absence and no replay I/O.
+
+The first broad browser run passed 30 of 31 stories. Its request trace showed
+that the server correctly honored the submitted grant. The UI had restored a
+permission the user unchecked during the previous save. The strengthened story
+holds that response while the user edits the next draft. It failed at the
+overwritten checkbox before repair and passed after repair. The test also
+establishes a second synthetic installation through reviewed flight.read
+activation; the original passenger source remains active. No live source changed.
+
+### Standards report at b4add8d
+
+No remaining documented violations or fix-worthy heuristic smells found.
+The reviewer independently repeated the public preview counterexample. It now
+returns checkpoint null and the provider's actual opaque publication identity.
+Legacy bookkeeping remains explicitly unavailable, as permitted by the contract.
+Canonical conversion omits unavailable metadata. Ordered replay previews retain
+their existing checkpoint behavior.
+
+Pending completion reuses current admission checks before effects. Existing
+completed-effect guards retain priority. Tests prove rejection after facts change,
+unchanged records/effects, immutable requests, repeated recovery, and mixed
+outcomes with exactly one healthy completion. All 62 targeted provider-pending
+and snapshot-inventory tests passed. No edits, full-suite run or live-service
+mutation occurred.
+
+### Spec report at b4add8d
+
+No remaining findings. The pending-completion repair satisfies the requirement
+to reject mismatched, deleted or missing mandatory facts. It validates the exact
+original passenger journey before effects. Duplicate-effect detection retains
+priority. Both independently repeated HTTP counterexamples now reject with zero
+new effects and unchanged records.
+
+The snapshot-only repair also satisfies the absent ordering/replay criterion.
+The focused preview HTTP regression passed independently. All seven original
+tickets have faithful implementations; the root owns final broad acceptance.
+No unasked product scope appeared. The reviewer made no edits and did not run
+the full suite or touch the running service.
+
+### Standards report at 86ab446
+
+Zero additional findings. The prior b4add8d report remains unchanged. Context and
+version guards preserve edits made while a permission save is pending.
+Same-target access refreshes retain dirty drafts. Actor, installation and workspace
+changes reset the draft. Current authorization still comes from refreshed access
+and server checks.
+
+The regression deterministically holds the first grant request, edits the draft,
+then releases the response. It checks the retained checkbox and the next submitted
+permissions, access revocation, original-save recovery and context resets. The
+recorded red failure and green pass exercise the intended race. The reviewer read
+both changed files and evidence logs; no fixtures, edits or live operations occurred.
+
+### Spec report at 86ab446
+
+Zero additional findings. The UI repair is faithful to tickets 02, 04 and 05.
+It preserves unsaved permission choices during refresh and resets actor,
+workspace and installation drafts. Completed saves clear protection only for
+their original context and version. The browser regression verifies actual
+schema.preview revocation, hidden rows, retained original-save identity, restored
+receipt recovery and actor/installation isolation. The second-source fixture
+uses reviewed flight.read activation and preserves the passenger source.
+
+Separate administration/preview rights, original-receipt recovery and authorized
+live views remain intact. No unasked scope appeared. This incremental report is
+separate from the earlier b4add8d review. The reviewer read code and logs only.
+
+### Acceptance criterion coverage
+
+Each row refers to the numbered checkbox in its original published ticket.
+All code and targeted seam checks pass. Final browser/package acceptance is
+recorded below.
+
+| Ticket / criterion | Executable evidence |
+| --- | --- |
+| 01.1 Authorized typed workstation and relationships | Discriminated canonical codecs, shared projection, Fields screen and integration tests |
+| 01.2 Unnamed, membership, ticketless and partial facts | Codec and integration fixtures preserve absent facts without defaults |
+| 01.3 Gate compatibility and strict identity/properties | Existing source gate tests, strict codec negatives and ordinary HTTP mutation smoke |
+| 01.4 Codec, HTTP and screen share meaning | Source/synthetic typed projection and complete customer field browser journey |
+| 02.1 Workstation create, preview and publish | Workbench prepare/preview/publish and browser field publication |
+| 02.2 Governed identity, meaning, type, units, scope and dependencies | Public schema and authority tests, including verified mapping connections |
+| 02.3 Immutable CAS and incompatible meaning rejection | Publication, historical definition and stale active revision regressions |
+| 02.4 Separate preview rights and definition-only promotion | Authority, installations, approval, environment promotion and scoped permission-draft browser regression |
+| 03.1 Two customers reuse one adapter | Integration tests with different optional source attributes and scopes |
+| 03.2 Provider field states, attribution and no local write | Known/missing/quarantined mapping and owner-write rejection tests |
+| 03.3 Independent weaker protocol | Snapshot inventory replacement, partial coverage, preview, SSE and stale capture tests |
+| 03.4 Raw attributes remain private | Legacy payload and mapped projection assertions |
+| 04.1 Shared staff reference and revision conflict | Two-desk edits, scoped targets and atomic contribution conflict tests |
+| 04.2 Exact set/unset values and immutable retry | Typed values, original receipt and browser input/recovery through real permission changes |
+| 04.3 Server-held forms and partial saves | Active named-form validation, hidden required forms and partial edit tests |
+| 04.4 Tenant/installation/workspace/run/reset isolation without action gate | Scope/reset tests and independent per-action readiness proof |
+| 05.1 Authorized masks, search, sort, export and tools | Public query, authority and live wire tests |
+| 05.2 Deterministic bounded pages and stale scopes | Snapshot-bound cursor, cross-scope and grant replacement tests |
+| 05.3 Live authorization generation and replacement | HTTP/SSE wire, publication and browser-confirmed current revocation tests |
+| 05.4 Compatible readers and retained interpretation | Reader upgrade and historical definition/receipt regression tests |
+| 06.1 Workstation party request pins items/groups | Browser party journey, submit/retry and pinned-route tests |
+| 06.2 Accurate per-item and parent outcomes | Receipt codecs and mixed confirmed/rejected/accepted/unknown HTTP tests |
+| 06.3 Lost reply/restart retains one effect | Original lookup, SIGKILL, stale backup and uncertainty fence tests |
+| 06.4 Current authority/readiness and source fences | Dispatch/lookup revocation, exact mandatory facts, pause/cutover and recovery tests |
+| 06.5 Independent provider while real airline writes remain gated | Direct provider pending matrix, public effect inspection and declared delivery boundary |
+| 07.1 One executable contract source and exact artifacts | Generator/codecs validate four artifacts, 43 schemas and 43 examples |
+| 07.2 Complete publish/map/edit/query/live/action browser journey | Dedicated customer schema browser story in the full isolated suite |
+| 07.3 Restart, two customers/desks, revocation and baseline | API/process/browser/container acceptance at the repaired checkpoint |
+| 07.4 Both review axes, tests/build and scoped commit | Separate independent reports, full acceptance logs and repair commits b4add8d and 86ab446 |
+
+### Derived repair ticket coverage
+
+These rows preserve the numbered criteria from the four local repair tickets.
+They repair original scope rather than introduce additional product features.
+
+| Repair ticket / criterion | Executable evidence |
+| --- | --- |
+| R01.1 Bounded applicability cannot become global | Public schema wildcard-authority negatives |
+| R01.2 Metadata needs one common authorized scope | Public schema, authority, export/tool and live wire tests |
+| R01.3 Exact installation/environment grants and safe legacy rows | Authority and installation grant/revocation tests |
+| R01.4 Unique form and layout identities | Codec and atomic publication negatives |
+| R01.5 All 200 definitions, bounded masks and HTTP admission | Catalog/late-kind public tests, UTF-8 body tests and browser field discovery |
+| R01.6 Retained revisions cannot roll access backward | Historical definition publication, latest reinstatement and advancing revision tests |
+| R01.7 Verified mapping connection dependencies | Same-installation/environment mapping draft, preview and publication negatives |
+| R02.1 Original save survives replacement and reload | Browser lost-reply, permission refresh/revocation and original receipt recovery |
+| R02.2 Unresolved original save blocks replacement | Workstation pending-envelope browser assertions |
+| R02.3 Blank/invalid integers versus exact valid values | Browser input cases and typed set/unset public tests |
+| R02.4 Record-kind refresh cannot display old rows | Current-context load guards and browser kind-switch regression |
+| R03.1 Exact mandatory facts before effects | Readiness, party dispatch and direct pending-provider regression matrix |
+| R03.2 Optional display facts versus required journey evidence | Canonical partial-observation and action readiness cases |
+| R03.3 Contradictory absence cannot erase a fence | Party adapter admission and durable restart/recovery negatives |
+| R03.4 Approval uses the target environment | Public customer-schema-approval tests with sandbox/production installations |
+| R03.5 New/pending requests cannot repeat established facts | Exact and alternate-ID provider facts, duplicate guards and pending matrix |
+| R03.6 Definitive unsent recovery preserves current guards | Restart absence, durable admission and positive/uncertain fence tests |
+| R04.1 Original criteria have executable evidence | All 29 uniquely numbered rows above |
+| R04.2 Separate independent reviews and repaired findings | Standards and Spec reports at both repair checkpoints |
+| R04.3 Current generated/type/API/browser checks | Final acceptance at 86ab446 below |
+| R04.4 Repaired production/container recovery | Ordinary-process and rebuilt-image acceptance below |
+| R04.5 Scoped branch commits and unrelated work preserved | Repair commits b4add8d/86ab446 and final evidence commit; no unrelated files staged |
+
+### Current acceptance at 86ab446
+
+| Check | Result |
+| --- | --- |
+| Initial focused review acceptance | 148 passed; the new public probes exposed uncovered paths |
+| Provider pending and existing party regressions | 105 passed; all 55 new cases first failed before repair |
+| Preview and existing source integration regressions | 29 passed; the new preview case first failed before repair |
+| Full automated suite | 466 passed; zero failures, cancellations or skips |
+| Full browser suite | 31 stories across 21 isolated cohorts pass |
+| Typecheck, production build and contract generation | Pass; four artifacts, 43 schemas and 43 validated examples |
+| Ordinary production application/provider process | Pass |
+| Rebuilt container and recovery | Pass; non-root startup, retained forced/graceful recovery, writer lease and isolated deployments |
+| Standards | Zero remaining findings after independent counterexample recheck |
+| Spec | Zero remaining findings after independent counterexample recheck |
+
+The current runtime image is `airline-ops-lab:customer-schema-faithful`, ID
+`sha256:6de66d95750536bfdeedc32cf95cc598f5d535f8d03c78c7ff10227be0e006ef`.
+Logs and packaged recovery evidence live in
+`.scratch/customer-schema-ticket-fidelity-review/`.
+Final logs use the `final-` prefix. Packaged evidence lives in `final-evidence/`.
+Runtime, UI and contracts remained fixed at 86ab446 during final acceptance.
+Subsequent edits record evidence and ticket status only.
+Tests use isolated stores/ports. The live service at 4318, source screenshots,
+planning parents and unrelated local research files remain unchanged.
+
+All seven original tickets and all four derived repair tickets are reaccepted.
+All 51 published acceptance criteria have executable evidence. No criterion
+remains pending in this scoped schema delivery. Planning parents are unchanged.
+
+Reproduce the latest acceptance with Node 24.18.1 and pnpm 11.19.0:
+
+```sh
+pnpm build
+pnpm test
+pnpm test:e2e
+node --import tsx scripts/generate-customer-contracts.ts --check
+OPS_EVIDENCE_DIR=.scratch/customer-schema-ticket-fidelity-review/final-evidence pnpm test:saas-production
+docker build -t airline-ops-lab:customer-schema-faithful .
+OPS_CONTAINER_IMAGE=airline-ops-lab:customer-schema-faithful OPS_CONTAINER_PORT=4381 \
+  OPS_EVIDENCE_DIR=.scratch/customer-schema-ticket-fidelity-review/final-evidence pnpm test:container
+```
