@@ -1,7 +1,7 @@
 # Customer schema requirements
 
 Date: 2026-10-05. Status: requirements established; bounded v1 implemented,
-with final regression and independent review in progress.
+independently reviewed and accepted across all seven scoped tickets.
 
 This document records the grill-with-docs interview. It sharpens the reviewed
 [contract proposal](customer-extensible-operational-contracts-proposal.md) and
@@ -49,7 +49,7 @@ Shared operational model
 ├── Definition, value and ownership: delegated rules below
 ├── Applicability and cross-environment reuse: delegated rules below
 ├── Publication, permissions and compatibility: inherited reviewed rules
-└── Concrete wire schemas / errors / budgets: next engineering deliverables
+└── Concrete wire schemas / errors / budgets: executable v1 delivery accepted
 ```
 
 No further product question is open on this frontier. Later action-gate approval,

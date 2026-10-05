@@ -1,7 +1,8 @@
 # Customer schema execution and verification
 
-Date: 2026-10-05. Final regression and independent review are in progress.
+Date: 2026-10-05. Accepted: all seven scoped tickets are complete.
 Review baseline: `16637173a6681407e6afc45c7af9b5e520fcf3a6`.
+Final code checkpoint: `dcf4690`.
 
 The user authorized seven vertical tickets from the
 [schema requirements](../specifications/customer-schema-requirements.md) and
@@ -50,20 +51,56 @@ The parent and workers caught gaps at public seams and added regression proof:
 - Empty authoritative feeds retain their source installation and published schema.
 - A reconnecting stream receives replacement after its interpretation changes.
 - Required customer capture does not add a check-in or boarding prerequisite.
+- Candidate draft dependencies use their candidate bundle's authorization.
+- Derived values retain distinct lineage across masked reads, export, tools and
+  SSE. They carry neither provider provenance nor local contribution ownership.
+- Restricted required forms return a safe unavailable explanation. Hidden
+  field identities, labels and counts stay absent.
+- Per-passenger readiness checks current action rights and exact operational
+  facts. It makes no provider call or SQLite write.
+  [Readiness proof](../../tests/api/customer-schema-readiness.test.ts).
+- Original receipts retain their original interpretation through retirement and
+  removal. Current or latest retained field rights and applicability govern
+  recovery. Removing a field cannot restore superseded access. New public
+  regressions first reproduced that leak, then proved denial and intentional
+  recovery under the latest right.
+
+Both independent review axes and their repairs are preserved in the
+[review record](customer-schema-implementation-review.md).
 
 ## Final checks
 
 | Check | Result |
 | --- | --- |
-| Focused codec, HTTP, SSE, independent provider and restart checks | Pass; final aggregate below |
-| Customer field browser journey | Pass, including lost reply/reload recovery and 780 px layout |
-| Generated artifact consistency | Pending final check |
-| Full automated suite | Pending final run |
-| Full browser suite | Pending final run |
-| Typecheck and production build | Focused runs pass; final run pending |
-| Ordinary application/provider process smoke | Pending final run |
-| Standards review | Pending |
-| Spec review | Pending |
+| Focused codec, HTTP, SSE, independent provider and restart checks | Pass; includes both newly reproduced historical-policy regressions |
+| Customer field browser journey | Pass, including safe restricted forms, sibling readiness, lost reply/reload recovery and 780 px layout |
+| Generated artifact consistency | Pass; 4 artifacts, 42 schemas and 42 codec-validated examples |
+| Full automated suite | Pass at dcf4690; 331 tests, zero failures or skips |
+| Full browser suite | Pass at dcf4690; 27 stories across 17 isolated cohorts |
+| Typecheck and production build | Pass; portable image and browser builds use the real workstation |
+| Ordinary application/provider process smoke | Pass; approved tenant configuration, controlled HTTP mutation and fenced original-request restart recovery |
+| Container acceptance | Pass; non-root service/UI, tenant provisioning, forced and graceful restarts, writer lease and two isolated dedicated deployments |
+| Standards review | 0 documented violations or correctness findings; 1 accepted maintainability heuristic |
+| Spec review | 0 missing, incorrect or unasked requirements in the agreed bounded scope; 12 focused re-review checks pass |
+
+The accepted image is `airline-ops-lab:customer-schema`, ID
+`sha256:ff27920f78f3ac1d992e903f72f42c61a2842d2a5894a03db3f4a345b6fcb814`.
+It was built from the final code checkpoint. The local container evidence is
+`.scratch/customer-schema-implementation/evidence/container.json`; full test,
+browser, production and image logs sit beside the local tracker. All processes
+returned success. The final typecheck and whitespace check also passed.
+
+Reproduce acceptance with Node 24.18.1:
+
+```sh
+pnpm test
+pnpm test:e2e
+node --import tsx scripts/generate-customer-contracts.ts --check
+pnpm test:saas-production
+docker build -t airline-ops-lab:customer-schema .
+OPS_CONTAINER_IMAGE=airline-ops-lab:customer-schema OPS_CONTAINER_PORT=4381 \
+  OPS_EVIDENCE_DIR=.scratch/customer-schema-implementation/evidence pnpm test:container
+```
 
 Acceptance uses temporary databases, ephemeral API ports and isolated browser
 services. It does not mutate the running local service or its database. Captures,

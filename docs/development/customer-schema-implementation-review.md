@@ -110,6 +110,94 @@ field access and applicability after removal.
 Re-review totals: Standards had zero hard or correctness findings and one
 heuristic judgment; Spec had one finding, with superseded receipt access as P1.
 
-Final independent re-review and aggregate results will be recorded before
-acceptance. The [verification ledger](customer-schema-verification-ledger.md)
-owns final check results and the delivery boundary.
+## Final independent review at dcf4690
+
+### Standards
+
+Reviewed the full baseline diff at frozen HEAD `dcf4690`, including the
+historical receipt repair.
+
+**Documented standards: no breaches found.** The change preserves README's
+service and deployment boundaries. Synthetic records, local screenshots,
+domain terminology and interpretations in `docs/` remain consistent with
+repository guidance.
+
+**Confirmed correctness findings: none remaining in this review.** The new
+`retainedFieldPolicy` selects the latest published definition containing the
+field, bounded by tenant, installation, environment and active revision.
+Drafts and another installation's policies cannot affect recovery.
+
+`receiptVisible` now separates authorization from interpretation:
+
+> `const policy = current ? ... : this.retainedFieldPolicy(...)`
+
+Current or latest retained field permissions and applicability govern access.
+The original release validates the saved value. Current grants, entity
+visibility and strict reference visibility remain enforced. Removing a field
+therefore no longer falls back to superseded original access rules.
+
+The two added public regressions cover narrower read permission and workspace
+applicability before and after removal. They also verify that the latest read
+grant recovers the identical original receipt, while restoring obsolete grants
+remains denied. I inspected these tests; I did not execute them.
+
+Candidate draft dependency evaluation, distinct derived lineage and centralized
+party membership remain intact. The workstation remains a bounded screen
+assembly; decomposition is optional.
+
+**One unresolved heuristic judgment: possible Duplicated Code.** Aggregate
+availability and exact-item admission repeat:
+
+> `dependencies = manifest.actions[capability]?.requires.filter((cap) => manifest.reads[cap]) ?? []`
+
+They independently evaluate dependency permissions, namespace, health and
+freshness. This remains the accepted maintainability tradeoff between a boolean
+summary and authoritative admission errors. It is not a documented standards
+violation or a confirmed correctness defect.
+
+Totals: **0 hard violations, 0 confirmed correctness findings, 1 heuristic
+judgment.**
+
+### Spec
+
+Reviewed frozen HEAD `dcf4690` against the full baseline diff.
+
+**Missing or partial requirements:** None found within the agreed bounded v1
+scope.
+
+**Unasked behavior or scope creep:** None found. Customer-created objects,
+arbitrary formulas, optional pack installation and customer action gates remain
+deferred. Real DCS authorization and provider acceptance remain external gates.
+
+**Implemented incorrectly:** No current findings. The previous P1
+historical-policy issue is fixed. Receipt recovery now selects the latest
+retained field policy within the exact tenant, installation and environment.
+It separately preserves the original receipt interpretation.
+
+An independent isolated public API probe confirmed:
+
+- Tightened read permission followed by field removal keeps receipt lookup and
+  identical retry denied.
+- Granting the latest required read permission recovers the exact original
+  receipt.
+- Restoring only obsolete rights denies recovery again.
+- Later narrowed workspace applicability remains enforced after removal.
+
+Twelve focused regressions passed. Direct uncomplicated retirement/removal still
+recovers the original receipt. Current grants, entity scope and reference
+visibility remain checked. Provider/local identity derivations preserve distinct
+lineage across read surfaces. Candidate draft dependencies remain visible.
+Passenger readiness uses exact item facts and safe explanations. Missing
+customer capture does not gate boarding. Discoverable restricted forms explain
+unavailability without exposing hidden input metadata.
+
+Review remained read-only. Tests and the independent probe used temporary
+databases and ephemeral ports. No full suite or live service access was used.
+
+The [verification ledger](customer-schema-verification-ledger.md) records final
+acceptance. The parent accepts the remaining standards heuristic as the stated
+maintainability tradeoff; it does not leave a required ticket unfinished.
+
+Final totals: Standards has 0 hard violations, 0 correctness findings and 1
+accepted heuristic judgment; Spec has 0 findings. Neither axis has a remaining
+correctness issue.
