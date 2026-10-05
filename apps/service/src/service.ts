@@ -33,6 +33,9 @@ import {
   type IntegrationContext,
 } from "./integrations/runtime.js";
 import { operationalHistory } from "./history.js";
+import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
+import { syntheticSource } from "./synthetic-source.js";
+import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
 import {
   canonical,
   digest,
@@ -128,6 +131,8 @@ export async function createService(config: ServiceConfig = {}) {
   }
   let tenancy: Tenancy;
   let integrations: IntegrationRuntime;
+  let customerSchemas: CustomerSchemaRuntime;
+  const syntheticReads = new WeakMap<IntegrationContext, string>();
   const authority = new Authority(store, now, config.log);
   try {
     tenancy = new Tenancy(store, now, config.deployment);
@@ -136,6 +141,20 @@ export async function createService(config: ServiceConfig = {}) {
     integrations = new IntegrationRuntime(store, {
       profiles: config.integrationProfiles,
       now,
+    });
+    customerSchemas = new CustomerSchemaRuntime(store, {
+      now,
+      sourceProjection: (ctx) => {
+        const runId = syntheticReads.get(ctx);
+        return runId ? syntheticSource(authority.snapshot(runId), ctx) : integrations.snapshot(ctx);
+      },
+      staffTargets: (ctx, ids) => approvedStaffTargets(ctx, ids),
+      providerAttribute: (ctx, record, mapping, definition) => mappedProviderAttribute(ctx, record, mapping, definition),
+    });
+    integrations.setPartySchemaRevision((ctx, accountNamespace) => {
+      const namespace = accountNamespace ?? integrations.snapshot(ctx).records[0]?.provenance.namespace ?? `workspace:${ctx.workspaceId}`;
+      const environment = integrations.installation(ctx, namespace)?.environment ?? "controlled";
+      return customerSchemas.activeRevision({ readContext: ctx, installation: { id: `${ctx.tenantId}:${environment}:${namespace}`, environment, namespace }, canAdmin: ctx.canAdmin, authorize: () => ctx.authorize() });
     });
   } catch (error) {
     store.close();
@@ -299,6 +318,81 @@ export async function createService(config: ServiceConfig = {}) {
         return true;
       },
     };
+  }
+  function schemaContext(s: Session, workspaceId: string, url?: URL): SchemaContext {
+    const access = tenancy.access(workspaceId, s, "read");
+    const readContext = integrationContext(s, workspaceId);
+    const runId = url?.searchParams.get("runId") ?? undefined;
+    let runRole: Role | undefined;
+    if (runId) {
+      if (tenancy.runAccess(runId, s).id !== workspaceId) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Use a run in this workspace.");
+      runRole = membership(runId, s);
+      if (authority.metadata(runId).status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Use the current run after reset.");
+      syntheticReads.set(readContext, runId);
+    }
+    const connectedView = access.mode === "demo" || runId ? undefined : integrations.snapshot(readContext);
+    const namespaces = connectedView ? [...new Set([...connectedView.records.map((record) => record.provenance.namespace), ...connectedView.bindings.filter((binding) => binding.capability.endsWith(".read")).map((binding) => binding.namespace)])] : [`synthetic:${runId ?? "catalog"}`];
+    const requested = url?.searchParams.get("namespace");
+    if (requested && !namespaces.includes(requested)) throw new HttpError(403, "INSTALLATION_SCOPE_REQUIRED", "Select a currently authorized source installation.");
+    const namespace = requested ?? namespaces[0] ?? `workspace:${workspaceId}`;
+    const environment = access.mode === "demo" || runId ? "synthetic" : integrations.installation(readContext, namespace)?.environment ?? "controlled";
+    const installation = customerInstallationSchema.parse({ id: `${access.tenantId}:${environment}:${environment === "synthetic" ? "simulator" : namespace}`, environment, namespace });
+    return {
+      readContext, installation, ...(runId ? { synthetic: { runId, resetGeneration: 0 } } : {}), canAdmin: access.canAdmin,
+      authorize: () => {
+        readContext.authorize();
+        if (runId) {
+          const live = store.get<Session>("SELECT * FROM sessions WHERE token_hash=?", s.token_hash);
+          if (!live) throw new HttpError(401, "SESSION_REQUIRED", "Your session expired.");
+          if (tenancy.runAccess(runId, live).id !== workspaceId || membership(runId, live) !== runRole || authority.metadata(runId).status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The run or its access changed. Refresh the current view.");
+        }
+        return true;
+      },
+    };
+  }
+  function approvedStaffTargets(ctx: SchemaContext, ids?: string[]) {
+    customerSchemas.requirePermission(ctx, "staff.reference.read");
+    const scope = customerSchemas.permissionScope(ctx, "staff.reference.read");
+    const intersect = (left: string[], right: string[]) => left.includes("*") ? right : right.includes("*") ? left : left.filter((value) => right.includes(value));
+    const airlines = intersect(ctx.readContext.airlines, scope.airlines), stations = intersect(ctx.readContext.stations, scope.stations);
+    if (!airlines.length || !stations.length || ids?.length === 0) return [];
+    if (ids && ids.length > 100) throw new HttpError(422, "LIMIT_EXCEEDED", "Resolve no more than one hundred approved staff identities.");
+    const targets = store.all<{ actor_id: string }>(`
+      SELECT m.actor_id FROM tenant_memberships m JOIN workspace_grants g ON g.actor_id=m.actor_id AND g.workspace_id=?
+      WHERE m.tenant_id=? AND m.revoked=0 AND g.revoked=0
+      AND EXISTS (SELECT 1 FROM json_each(g.airlines) target, json_each(?) allowed WHERE target.value='*' OR allowed.value='*' OR target.value=allowed.value)
+      AND EXISTS (SELECT 1 FROM json_each(g.stations) target, json_each(?) allowed WHERE target.value='*' OR allowed.value='*' OR target.value=allowed.value)
+      ${ids ? `AND m.actor_id IN (${ids.map(() => "?").join(",")})` : ""}
+      ORDER BY m.actor_id LIMIT 100`, ctx.readContext.workspaceId, ctx.readContext.tenantId, JSON.stringify(airlines), JSON.stringify(stations), ...(ids ?? []));
+    return targets.map((member) => ({ id: member.actor_id, tenantId: ctx.readContext.tenantId, namespace: "tenant-staff", label: member.actor_id, available: true }));
+  }
+  function mappedProviderAttribute(ctx: SchemaContext, record: CanonicalRecord, input: FieldMapping, definition: FieldDefinition): ProviderAttribute {
+    const mapping = fieldMappingSchema.parse(input);
+    const attributed = (value: FieldValue): ProviderAttribute => ({ value, provenance: record.provenance });
+    if (mapping.selector.length !== 1) return attributed({ state: "unavailable", reason: "unsupported" });
+    const raw = integrations.providerAttribute(ctx.readContext, record.id, mapping.selector[0]!);
+    if (raw.state !== "known") return attributed({ state: "unavailable", reason: "not-provided" });
+    if (raw.value === null) return { value: { state: "null" }, provenance: record.provenance };
+    let value: unknown = raw.value;
+    if (mapping.conversion === "string") value = String(value);
+    if (mapping.conversion === "boolean") {
+      if (value === "true" || value === 1) value = true;
+      else if (value === "false" || value === 0) value = false;
+      else if (typeof value !== "boolean") return attributed({ state: "quarantined", code: "MAPPING_VALUE_INVALID" });
+    }
+    if (mapping.conversion === "integer") {
+      if (typeof value === "string" && /^-?(0|[1-9][0-9]*)$/.test(value)) value = Number(value);
+      if (!Number.isSafeInteger(value)) return attributed({ state: "quarantined", code: "MAPPING_VALUE_INVALID" });
+    }
+    if (mapping.conversion === "decimal" && typeof value !== "string") return attributed({ state: "quarantined", code: "MAPPING_PRECISION_UNAVAILABLE" });
+    if (mapping.conversion === "enum") {
+      value = mapping.enumMap?.[String(value)];
+      if (value === undefined) return attributed({ state: "quarantined", code: "MAPPING_CODE_UNREGISTERED" });
+    }
+    const type = definition.type.kind;
+    if (type === "reference") return attributed({ state: "quarantined", code: "MAPPING_REFERENCE_UNSUPPORTED" });
+    const datum = { type, value, ...(type === "measurement" && definition.type.kind === "measurement" ? { unit: definition.type.unit } : {}) };
+    return { value: { state: "known", value: datum } as FieldValue, provenance: record.provenance };
   }
   function createScopedRun(
     preset: Parameters<Authority["create"]>[0],
@@ -1140,6 +1234,74 @@ export async function createService(config: ServiceConfig = {}) {
           auth(req);
           json(res, 201, tenancy.invite(workspaceId, s, input));
           return;
+        }
+        if (route.startsWith("customer-schema/")) {
+          const schemaRoute = route.slice("customer-schema/".length);
+          const ctx = schemaContext(s, workspaceId, new URL(req.url!, "http://localhost"));
+          const readInput = () => {
+            const params = new URL(req.url!, "http://localhost").searchParams;
+            let reader: unknown;
+            if (params.has("reader")) {
+              const raw = params.get("reader")!;
+              if (raw.length > 4096) throw new HttpError(400, "INVALID_REQUEST", "Reader declarations exceed the supported limit.");
+              try { reader = JSON.parse(raw); } catch { throw new HttpError(400, "INVALID_REQUEST", "Supply a valid reader declaration."); }
+            }
+            return customerSnapshotRequestSchema.parse({ ...(params.has("fields") ? { fields: params.get("fields")!.split(",").filter(Boolean) } : {}), ...(params.has("cursor") ? { cursor: params.get("cursor")! } : {}), ...(reader !== undefined ? { reader } : {}) });
+          };
+          if (req.method !== "GET") auth(req);
+          if (schemaRoute === "context" && req.method === "GET") {
+            const namespaces = ctx.installation.environment === "synthetic" ? [ctx.installation.namespace] : [...new Set(integrations.snapshot(ctx.readContext).bindings.filter((binding) => binding.capability.endsWith(".read")).map((binding) => binding.namespace))];
+            const installations = namespaces.map((namespace) => { const environment = ctx.installation.environment === "synthetic" ? "synthetic" : integrations.installation(ctx.readContext, namespace)?.environment ?? "controlled"; return { id: `${ctx.readContext.tenantId}:${environment}:${environment === "synthetic" ? "simulator" : namespace}`, environment, namespace }; });
+            json(res, 200, customerSchemaContextSchema.parse({ contractVersion: 1, installation: ctx.installation, installations, synthetic: ctx.synthetic, canAdmin: ctx.canAdmin, canOperate: ctx.readContext.canOperate, permissions: customerSchemas.permissions(ctx), activeRevision: customerSchemas.activeRevision(ctx) }));
+            return;
+          }
+          if (schemaRoute === "registry" && req.method === "GET") { json(res, 200, customerSchemas.registry(ctx)); return; }
+          if (schemaRoute === "registry" && req.method === "POST") { json(res, 201, customerSchemas.registerPermission(ctx, await body(req))); return; }
+          if (schemaRoute === "grants" && req.method === "GET") { json(res, 200, customerSchemas.grants(ctx)); return; }
+          if (schemaRoute === "grants" && req.method === "POST") { json(res, 201, customerSchemas.setGrant(ctx, await body(req))); return; }
+          if (schemaRoute.startsWith("grants/") && req.method === "DELETE") { json(res, 200, customerSchemas.revokeGrant(ctx, decodeURIComponent(schemaRoute.slice(7)))); return; }
+          if (schemaRoute === "staff-targets" && req.method === "GET") { json(res, 200, staffTargetListSchema.parse({ targets: approvedStaffTargets(ctx) })); return; }
+          if (schemaRoute === "drafts" && req.method === "POST") { json(res, 201, customerSchemas.saveDraft(ctx, await body(req))); return; }
+          if (schemaRoute === "preview" && req.method === "POST") { json(res, 200, customerSchemas.preview(ctx, await body(req))); return; }
+          if (schemaRoute === "publish" && req.method === "POST") { json(res, 201, customerSchemas.publish(ctx, await body(req))); return; }
+          if (schemaRoute === "snapshot" && req.method === "GET") {
+            json(res, 200, customerSchemas.snapshot(ctx, readInput())); return;
+          }
+          if (schemaRoute === "query" && req.method === "POST") { json(res, 200, customerSchemas.query(ctx, await body(req))); return; }
+          if (schemaRoute === "export" && req.method === "GET") { json(res, 200, customerSchemas.export(ctx, readInput())); return; }
+          if (schemaRoute === "export" && req.method === "POST") { json(res, 200, customerSchemas.export(ctx, await body(req))); return; }
+          if (schemaRoute === "tool" && req.method === "POST") { json(res, 200, customerSchemas.tool(ctx, await body(req))); return; }
+          if (schemaRoute === "edits" && req.method === "POST") { json(res, 201, customerSchemas.edit(ctx, await body(req))); return; }
+          if (schemaRoute.startsWith("receipts/") && req.method === "GET") { json(res, 200, customerSchemas.receipt(ctx, decodeURIComponent(schemaRoute.slice(9)))); return; }
+          if (schemaRoute === "events" && req.method === "GET") { customerSchemas.stream(req, res, ctx, readInput()); return; }
+          throw new HttpError(404, "NOT_FOUND", "This customer schema route was not found.");
+        }
+        if (route === "party-operations" && req.method === "POST" && access.mode === "connected") {
+          const input = await body(req); auth(req);
+          json(res, 202, integrations.partySubmit(integrationContext(s, workspaceId), input)); return;
+        }
+        if (route === "party-operations" && req.method === "GET" && access.mode === "connected") {
+          const url = new URL(req.url!, "http://localhost");
+          json(res, 200, integrations.partyList(integrationContext(s, workspaceId), { after: url.searchParams.get("after") ?? undefined, limit: url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : undefined })); return;
+        }
+        if (route.startsWith("party-operations/") && req.method === "GET" && access.mode === "connected") {
+          json(res, 200, await integrations.partyGet(integrationContext(s, workspaceId), decodeURIComponent(route.slice(17)))); return;
+        }
+        const approvalRoute = route.match(/^connections\/([^/]+)\/party-approval$/);
+        if (approvalRoute && req.method === "POST" && access.mode === "connected") {
+          const input = partyApprovalRequestSchema.parse(await body(req)); auth(req);
+          const schema = schemaContext(s, workspaceId);
+          const permission = customerSchemas.permissionScope(schema, "source.actions.approve");
+          const current = integrationContext(s, workspaceId, true);
+          const intersection = (left: string[], right: string[]) => left.includes("*") ? right : right.includes("*") ? left : left.filter((value) => right.includes(value));
+          const scope = { airlines: intersection(current.airlines, permission.airlines), stations: intersection(current.stations, permission.stations) };
+          const signature = canonical(permission);
+          const ctx: IntegrationContext = { ...current, ...scope, capabilities: [...(current.capabilities ?? []), "source.actions.approve"], authorize: () => {
+            current.authorize(); schema.authorize();
+            if (canonical(customerSchemas.permissionScope(schema, "source.actions.approve")) !== signature) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "Source approval authority changed. Refresh your scope.");
+            return true;
+          } };
+          json(res, 201, partyApprovalSchema.parse(integrations.partyApprove(ctx, approvalRoute[1]!, input.action))); return;
         }
         if (access.mode !== "demo") {
           if (
@@ -2056,6 +2218,7 @@ export async function createService(config: ServiceConfig = {}) {
   let closePromise: Promise<void> | undefined;
   const shutdown = async () => {
     closing = true;
+    customerSchemas.close();
     await integrations.close();
     clearInterval(timer);
     for (const r of store.all<RunMetadata>(

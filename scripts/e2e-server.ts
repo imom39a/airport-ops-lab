@@ -43,6 +43,11 @@ const passengerControl = async (body?: unknown) => (await fetch(`http://127.0.0.
 const passengerSeed = (await passengerControl()).records[0];
 await passengerControl({ record: { ...passengerSeed, revision: 2, deleted: true } });
 await passengerControl({ record: { externalId: "browser-passenger-leg", kind: "passengerLeg", airline: "LAB", station: "JFK", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { passengerId: "browser-synthetic-passenger", operatingLegId: passengerSeed.externalId } } });
+const schemaProviderPort = Number(process.env.OPS_E2E_SCHEMA_PROVIDER_PORT ?? 4375);
+const schemaProvider = await createControlledProvider({ databasePath: join(directory, "schema-provider.sqlite"), token: providerToken, controlToken: "Synthetic-browser-control-only-2026" });
+schemaProvider.server.listen(schemaProviderPort, "127.0.0.1");
+await once(schemaProvider.server, "listening");
+await fetch(`http://127.0.0.1:${schemaProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ fixture: "party-passengers" }) });
 const service = await createService({
   databasePath: join(directory, "operations.sqlite"),
   origin,
@@ -63,6 +68,7 @@ const service = await createService({
     },
     { id: "browser-mapping-two", label: "Controlled mapping two", namespace: "controlled-lab", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${providerPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "flight.setGate", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], mappingVersion: 2 },
     { id: "browser-passengers", label: "Independent passenger observations", namespace: "controlled-passengers", relationshipNamespaces: { operatingLegId: "controlled-lab" }, tenantIds: ["*"], baseUrl: `http://127.0.0.1:${secondProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["passenger.read"], airlines: ["LAB"], stations: ["JFK"] },
+    { id: "browser-schema", label: "Customer field and party laboratory", namespace: "controlled-schema", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${schemaProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "passenger.read", "reservation.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], pollIntervalMs: 1000, maxRequestsPerMinute: 300 },
   ],
 });
 service.server.listen(port, "127.0.0.1", () =>
@@ -75,6 +81,7 @@ async function stop() {
   await service.close();
   await provider.close();
   await secondProvider.close();
+  await schemaProvider.close();
   await rm(directory, { recursive: true, force: true });
   process.exit(0);
 }

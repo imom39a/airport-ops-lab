@@ -1,5 +1,14 @@
 import { z } from "zod";
 const key = z.string().min(1).max(160);
+/** Availability of upstream metadata; required legacy slots can hold platform bookkeeping. */
+export const sourceMetadataSchema = z.strictObject({
+  revision: z.enum(["provided", "unavailable"]),
+  observedAt: z.enum(["provided", "unavailable"]),
+  checkpoint: z.enum(["provided", "unavailable"]),
+  ordering: z.enum(["per-entity", "none"]),
+  publicationId: key.optional(),
+});
+export type SourceMetadata = z.infer<typeof sourceMetadataSchema>;
 export const sourceRecordSchema = z.strictObject({
   externalId: key,
   kind: z.enum([
@@ -17,12 +26,16 @@ export const sourceRecordSchema = z.strictObject({
     "loading",
     "boarding",
     "closeout",
+    "passenger",
+    "reservationMembership",
   ]),
   airline: key,
   station: key,
   revision: z.number().int().positive(),
   observedAt: z.iso.datetime(),
+  sourceMetadata: sourceMetadataSchema.optional(),
   data: z.record(z.string(), z.unknown()),
+  attributes: z.record(z.string().min(1).max(160), z.union([z.string().max(4096), z.number().finite(), z.boolean(), z.null()])).refine((value) => Object.keys(value).length <= 200, "At most 200 optional source attributes.").optional(),
   deleted: z.boolean().optional(),
 });
 export type SourceRecord = z.infer<typeof sourceRecordSchema>;
@@ -44,6 +57,8 @@ const flightData = z.strictObject({
 });
 /** Explicit source facts. Missing fields remain absent; no servicing status is inferred. */
 export const sourceDataSchemas = {
+  passenger: z.strictObject({ givenName: z.string().max(160).optional(), familyName: z.string().max(160).optional(), passengerType: z.enum(["adult", "child", "infant", "unknown"]).optional() }),
+  reservationMembership: z.strictObject({ passengerId: key, reservationId: key, status: z.enum(["active", "removed", "unknown"]).optional() }),
   flightLeg: flightData,
   codeshare: z.strictObject({ operatingLegId: key, marketingCarrier: key, marketingFlightNumber: key }),
   itinerarySegment: z.strictObject({ reservationId: key, operatingLegId: key, marketedFlightId: optionalKey, passengerId: optionalKey }),
@@ -104,7 +119,7 @@ export interface ConnectedRecord {
   airline: string;
   station: string;
   data: Record<string, unknown>;
-  relationships?: Record<string, { id: string; kind: SourceKind | "passenger"; externalId: string }>;
+  relationships?: Record<string, { id: string; kind: SourceKind | "passenger"; externalId: string; namespace?: string }>;
   operatingSubject?: { id: string; operatingCarrier: string; operatingFlightNumber: string; originDate: string; departureStation: string };
   provenance: {
     connectionId: string;
@@ -114,6 +129,7 @@ export interface ConnectedRecord {
     sourceRevision: number;
     sourceEpoch?: string;
     sourceObservedAt: string;
+    sourceMetadata?: SourceMetadata;
     ingestedAt: string;
   };
 }

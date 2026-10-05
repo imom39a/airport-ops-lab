@@ -303,6 +303,37 @@ A tenant-defined fact or contribution that adds customer-specific meaning to an
 established operational entity.
 _Avoid_: Replacement definition for acceptance, boarding, or authority.
 
+**Field definition**:
+The declared meaning and permitted values of an attribute within its applicable
+operational scope.
+_Avoid_: A particular passenger's value, a display label as the meaning.
+
+**Field value**:
+An attributed value of a defined attribute for one operational subject.
+_Avoid_: Field definition, default value as proof of a source fact.
+
+**Local contribution**:
+Information entered within the customer's operation, distinct from an
+observation supplied by an operational provider.
+_Avoid_: Confirmed DCS outcome, correction of an upstream fact.
+
+**Customer schema release**:
+A published collection of customer field definitions with established meanings
+and applicability.
+_Avoid_: Provider payload, backend environment, collection of passenger values.
+
+**Screen layout**:
+The arrangement of authorized operational information and controls for a viewer.
+_Avoid_: Permission grant, operational policy.
+
+**Capture requirement**:
+Information needed to complete a defined local information-entry form.
+_Avoid_: Boarding prerequisite, a fact every provider must supply.
+
+**Action precondition**:
+Evidence or conditions required before requesting a specified operational action.
+_Avoid_: Required display field, confirmed action outcome.
+
 ## Simulation and experiments
 
 **Scenario**:

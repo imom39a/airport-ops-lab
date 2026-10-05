@@ -1,0 +1,4125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:airline-ops-lab:customer-schema:v1",
+  "title": "Customer schema v1 codec collection",
+  "$comment": "Select a named $defs contract. Structural export does not encode all Zod refinements, permissions or durable transitions.",
+  "$defs": {
+    "CanonicalRecord": {
+      "$id": "#/$defs/CanonicalRecord",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/__shared/$defs/schema0"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema13"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema14"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema15"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema18"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema19"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema20"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema21"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema22"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema23"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema24"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema25"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema26"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema27"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema28"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema29"
+        }
+      ]
+    },
+    "EntityReference": {
+      "$id": "#/$defs/EntityReference",
+      "type": "object",
+      "properties": {
+        "tenantId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "namespace": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "kind": {
+          "$ref": "#/$defs/__shared/$defs/schema5"
+        },
+        "id": {
+          "$ref": "#/$defs/EntityIdentifier"
+        }
+      },
+      "required": [
+        "tenantId",
+        "namespace",
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "FieldDefinition": {
+      "$id": "#/$defs/FieldDefinition",
+      "type": "object",
+      "properties": {
+        "fieldId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "namespace": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "tenantId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "entityKind": {
+          "$ref": "#/$defs/__shared/$defs/schema30"
+        },
+        "definitionRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "label": {
+          "$ref": "#/$defs/__shared/$defs/schema31"
+        },
+        "meaning": {
+          "$ref": "#/$defs/__shared/$defs/schema32"
+        },
+        "owner": {
+          "$ref": "#/$defs/__shared/$defs/schema33"
+        },
+        "localScope": {
+          "$ref": "#/$defs/__shared/$defs/schema34"
+        },
+        "type": {
+          "$ref": "#/$defs/FieldType"
+        },
+        "nullable": {
+          "$ref": "#/$defs/__shared/$defs/schema35"
+        },
+        "applicability": {
+          "$ref": "#/$defs/__shared/$defs/schema36"
+        },
+        "permissions": {
+          "$ref": "#/$defs/__shared/$defs/schema37"
+        },
+        "dependencies": {
+          "$ref": "#/$defs/__shared/$defs/schema39"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/__shared/$defs/schema40"
+        }
+      },
+      "required": [
+        "fieldId",
+        "namespace",
+        "tenantId",
+        "entityKind",
+        "definitionRevision",
+        "label",
+        "meaning",
+        "owner",
+        "type",
+        "nullable",
+        "applicability",
+        "permissions",
+        "dependencies",
+        "lifecycle"
+      ],
+      "additionalProperties": false
+    },
+    "FieldType": {
+      "$id": "#/$defs/FieldType",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4096
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4096
+            }
+          },
+          "required": [
+            "kind",
+            "minLength",
+            "maxLength"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "boolean"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "integer"
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "minimum",
+            "maximum"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "decimal"
+            },
+            "precision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 38
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18
+            }
+          },
+          "required": [
+            "kind",
+            "precision",
+            "scale"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "measurement"
+            },
+            "precision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 38
+            },
+            "scale": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18
+            },
+            "unit": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "conversion": {
+              "type": "string",
+              "const": "none"
+            },
+            "rounding": {
+              "type": "string",
+              "const": "reject"
+            }
+          },
+          "required": [
+            "kind",
+            "precision",
+            "scale",
+            "unit",
+            "conversion",
+            "rounding"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "instant"
+            },
+            "precision": {
+              "type": "string",
+              "const": "millisecond"
+            }
+          },
+          "required": [
+            "kind",
+            "precision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "enum"
+            },
+            "values": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reference"
+            },
+            "targetKinds": {
+              "minItems": 1,
+              "maxItems": 17,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema5"
+              }
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "cardinality": {
+              "type": "string",
+              "const": "one"
+            },
+            "lifecycle": {
+              "type": "string",
+              "const": "unavailable-on-missing"
+            }
+          },
+          "required": [
+            "kind",
+            "targetKinds",
+            "namespace",
+            "cardinality",
+            "lifecycle"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "TypedValue": {
+      "$id": "#/$defs/TypedValue",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text"
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "decimal"
+            },
+            "value": {
+              "$ref": "#/$defs/__shared/$defs/schema41"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "measurement"
+            },
+            "value": {
+              "$ref": "#/$defs/__shared/$defs/schema41"
+            },
+            "unit": {
+              "$ref": "#/$defs/EntityIdentifier"
+            }
+          },
+          "required": [
+            "type",
+            "value",
+            "unit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "date"
+            },
+            "value": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "instant"
+            },
+            "value": {
+              "$ref": "#/$defs/__shared/$defs/schema8"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "enum"
+            },
+            "value": {
+              "$ref": "#/$defs/EntityIdentifier"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "reference"
+            },
+            "value": {
+              "$ref": "#/$defs/EntityReference"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FieldValue": {
+      "$id": "#/$defs/FieldValue",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "known"
+            },
+            "value": {
+              "$ref": "#/$defs/TypedValue"
+            }
+          },
+          "required": [
+            "state",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "null"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "unset"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "unavailable"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "not-provided",
+                "unknown",
+                "not-applicable",
+                "target-unavailable",
+                "unsupported"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "const": "quarantined"
+            },
+            "code": {
+              "$ref": "#/$defs/EntityIdentifier"
+            }
+          },
+          "required": [
+            "state",
+            "code"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FieldMapping": {
+      "$id": "#/$defs/FieldMapping",
+      "type": "object",
+      "properties": {
+        "fieldId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "sourceKind": {
+          "$ref": "#/$defs/__shared/$defs/schema30"
+        },
+        "connectionId": {
+          "$ref": "#/$defs/__shared/$defs/schema42"
+        },
+        "namespace": {
+          "$ref": "#/$defs/__shared/$defs/schema43"
+        },
+        "selector": {
+          "$ref": "#/$defs/__shared/$defs/schema44"
+        },
+        "conversion": {
+          "$ref": "#/$defs/__shared/$defs/schema46"
+        },
+        "enumMap": {
+          "$ref": "#/$defs/__shared/$defs/schema47"
+        },
+        "onInvalid": {
+          "$ref": "#/$defs/__shared/$defs/schema48"
+        }
+      },
+      "required": [
+        "fieldId",
+        "sourceKind",
+        "selector",
+        "conversion",
+        "onInvalid"
+      ],
+      "additionalProperties": false
+    },
+    "SchemaBundle": {
+      "$id": "#/$defs/SchemaBundle",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "$ref": "#/$defs/__shared/$defs/schema49"
+        },
+        "bundleId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "tenantId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "revision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "fields": {
+          "$ref": "#/$defs/__shared/$defs/schema50"
+        },
+        "forms": {
+          "$ref": "#/$defs/__shared/$defs/schema51"
+        },
+        "layouts": {
+          "$ref": "#/$defs/__shared/$defs/schema53"
+        },
+        "packs": {
+          "$ref": "#/$defs/__shared/$defs/schema55"
+        },
+        "mappings": {
+          "$ref": "#/$defs/__shared/$defs/schema57"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "bundleId",
+        "tenantId",
+        "revision",
+        "fields",
+        "forms",
+        "layouts",
+        "packs",
+        "mappings"
+      ],
+      "additionalProperties": false
+    },
+    "PublishSchemaRequest": {
+      "$id": "#/$defs/PublishSchemaRequest",
+      "type": "object",
+      "properties": {
+        "expectedActiveRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "bundle": {
+          "$ref": "#/$defs/SchemaBundle"
+        }
+      },
+      "required": [
+        "expectedActiveRevision",
+        "bundle"
+      ],
+      "additionalProperties": false
+    },
+    "PublicationReceipt": {
+      "$id": "#/$defs/PublicationReceipt",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "schemaRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "generation": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "schemaHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "schemaRevision",
+        "generation",
+        "schemaHash"
+      ],
+      "additionalProperties": false
+    },
+    "LocalEditRequest": {
+      "$id": "#/$defs/LocalEditRequest",
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/__shared/$defs/schema58"
+        },
+        "entity": {
+          "$ref": "#/$defs/EntityReference"
+        },
+        "scope": {
+          "$ref": "#/$defs/__shared/$defs/schema59"
+        },
+        "schemaRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "expectedContributionRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "changes": {
+          "$ref": "#/$defs/__shared/$defs/schema63"
+        },
+        "formId": {
+          "$ref": "#/$defs/__shared/$defs/schema65"
+        }
+      },
+      "required": [
+        "operationId",
+        "entity",
+        "scope",
+        "schemaRevision",
+        "expectedContributionRevision",
+        "changes"
+      ],
+      "additionalProperties": false
+    },
+    "LocalEditReceipt": {
+      "$id": "#/$defs/LocalEditReceipt",
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "entity": {
+          "$ref": "#/$defs/EntityReference"
+        },
+        "scope": {
+          "$ref": "#/$defs/__shared/$defs/schema59"
+        },
+        "schemaRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "contributionRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "status": {
+          "type": "string",
+          "const": "committed"
+        },
+        "changes": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema64"
+          }
+        },
+        "createdAt": {
+          "$ref": "#/$defs/__shared/$defs/schema8"
+        },
+        "capture": {
+          "type": "object",
+          "properties": {
+            "formId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "status": {
+              "type": "string",
+              "const": "complete"
+            },
+            "schemaRevision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            }
+          },
+          "required": [
+            "formId",
+            "status",
+            "schemaRevision"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "operationId",
+        "entity",
+        "scope",
+        "schemaRevision",
+        "contributionRevision",
+        "status",
+        "changes",
+        "createdAt"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerQuery": {
+      "$id": "#/$defs/CustomerQuery",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "$ref": "#/$defs/__shared/$defs/schema66"
+        },
+        "kind": {
+          "$ref": "#/$defs/__shared/$defs/schema30"
+        },
+        "fields": {
+          "$ref": "#/$defs/__shared/$defs/schema67"
+        },
+        "filters": {
+          "$ref": "#/$defs/__shared/$defs/schema68"
+        },
+        "sorts": {
+          "$ref": "#/$defs/__shared/$defs/schema70"
+        },
+        "limit": {
+          "$ref": "#/$defs/CustomerPageLimit"
+        },
+        "cursor": {
+          "$ref": "#/$defs/__shared/$defs/schema72"
+        },
+        "reader": {
+          "$ref": "#/$defs/CustomerReader"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "kind",
+        "fields",
+        "filters",
+        "sorts",
+        "limit",
+        "reader"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerProjection": {
+      "$id": "#/$defs/CustomerProjection",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "$ref": "#/$defs/__shared/$defs/schema75"
+        },
+        "schemaRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "generation": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "sourceGeneration": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "viewId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "cursor": {
+          "$ref": "#/$defs/__shared/$defs/schema73"
+        },
+        "fields": {
+          "$ref": "#/$defs/__shared/$defs/schema76"
+        },
+        "layouts": {
+          "$ref": "#/$defs/__shared/$defs/schema77"
+        },
+        "forms": {
+          "$ref": "#/$defs/__shared/$defs/schema78"
+        },
+        "coverage": {
+          "$ref": "#/$defs/__shared/$defs/schema79"
+        },
+        "nextCursor": {
+          "$ref": "#/$defs/__shared/$defs/schema80"
+        },
+        "records": {
+          "$ref": "#/$defs/__shared/$defs/schema81"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "schemaRevision",
+        "generation",
+        "sourceGeneration",
+        "viewId",
+        "cursor",
+        "fields",
+        "layouts",
+        "forms",
+        "coverage",
+        "nextCursor",
+        "records"
+      ],
+      "additionalProperties": false
+    },
+    "PartyRequest": {
+      "$id": "#/$defs/PartyRequest",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/__shared/$defs/schema85"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema87"
+        }
+      ]
+    },
+    "PartyReceipt": {
+      "$id": "#/$defs/PartyReceipt",
+      "type": "object",
+      "properties": {
+        "operationId": {
+          "$ref": "#/$defs/__shared/$defs/schema89"
+        },
+        "action": {
+          "$ref": "#/$defs/__shared/$defs/schema90"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/__shared/$defs/schema8"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/__shared/$defs/schema8"
+        },
+        "progress": {
+          "$ref": "#/$defs/__shared/$defs/schema91"
+        },
+        "resolution": {
+          "$ref": "#/$defs/__shared/$defs/schema92"
+        },
+        "outcome": {
+          "$ref": "#/$defs/__shared/$defs/schema93"
+        },
+        "items": {
+          "$ref": "#/$defs/__shared/$defs/schema94"
+        },
+        "groups": {
+          "$ref": "#/$defs/__shared/$defs/schema96"
+        }
+      },
+      "required": [
+        "operationId",
+        "action",
+        "createdAt",
+        "updatedAt",
+        "progress",
+        "resolution",
+        "outcome",
+        "items",
+        "groups"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerSchemaError": {
+      "$id": "#/$defs/CustomerSchemaError",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "SCHEMA_INVALID",
+            "SCHEMA_CONFLICT",
+            "SCHEMA_UNSUPPORTED",
+            "SCHEMA_UPGRADE_REQUIRED",
+            "SCHEMA_FORBIDDEN",
+            "FIELD_UNAVAILABLE",
+            "FIELD_INVALID",
+            "EDIT_CONFLICT",
+            "OPERATION_ID_REUSED",
+            "CURSOR_INVALID",
+            "CURSOR_EXPIRED",
+            "VIEW_REPLACEMENT_REQUIRED",
+            "LIMIT_EXCEEDED",
+            "REFERENCE_UNAVAILABLE",
+            "CAPTURE_INCOMPLETE",
+            "FORBIDDEN",
+            "SCHEMA_PERMISSION_REQUIRED",
+            "PERMISSION_ID_RESERVED",
+            "SCHEMA_SCOPE_EXCEEDS_AUTHORITY",
+            "TENANT_MEMBERSHIP_REQUIRED",
+            "SCHEMA_PERMISSION_UNKNOWN",
+            "SCHEMA_PERMISSION_INVALID",
+            "SCHEMA_TENANT_MISMATCH",
+            "SCHEMA_DUPLICATE_FIELD",
+            "SCHEMA_FIELD_ID_INVALID",
+            "SCHEMA_DEPENDENCY_UNAVAILABLE",
+            "DERIVATION_UNSUPPORTED",
+            "SCHEMA_DEPENDENCY_CYCLE",
+            "SCHEMA_MAPPING_INVALID",
+            "SCHEMA_MAPPING_SCOPE_INVALID",
+            "SCHEMA_MAPPING_UNSUPPORTED",
+            "SCHEMA_MAPPING_REQUIRED",
+            "SCHEMA_LAYOUT_INVALID",
+            "SCHEMA_FORM_INVALID",
+            "CAPTURE_SCOPE_MIXED",
+            "SCHEMA_DRAFT_CONFLICT",
+            "SCHEMA_PUBLICATION_CONFLICT",
+            "SCHEMA_REVISION_INVALID",
+            "FIELD_MEANING_IMMUTABLE",
+            "FIELD_REVISION_INVALID",
+            "SCHEMA_REVISION_EXISTS",
+            "ENTITY_UNAVAILABLE",
+            "VALUE_SCOPE_MISMATCH",
+            "RECEIPT_UNAVAILABLE",
+            "LOCAL_SCOPE_MISMATCH",
+            "CAPTURE_UNAVAILABLE",
+            "CAPTURE_FIELD_INVALID"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "fieldId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "operationId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerHttpError": {
+      "$id": "#/$defs/CustomerHttpError",
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{0,159}$"
+            },
+            "message": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "context": {
+              "$ref": "#/$defs/__shared/$defs/schema98"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerSchemaEvent": {
+      "$id": "#/$defs/CustomerSchemaEvent",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/__shared/$defs/schema99"
+        },
+        {
+          "$ref": "#/$defs/__shared/$defs/schema100"
+        }
+      ]
+    },
+    "EntityIdentifier": {
+      "$id": "#/$defs/EntityIdentifier",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "PermissionRegistration": {
+      "$id": "#/$defs/PermissionRegistration",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "label"
+      ],
+      "additionalProperties": false
+    },
+    "SchemaGrantRequest": {
+      "$id": "#/$defs/SchemaGrantRequest",
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "permissions": {
+          "$ref": "#/$defs/__shared/$defs/schema101"
+        },
+        "airlines": {
+          "$ref": "#/$defs/__shared/$defs/schema102"
+        },
+        "stations": {
+          "$ref": "#/$defs/__shared/$defs/schema102"
+        }
+      },
+      "required": [
+        "actorId",
+        "permissions",
+        "airlines",
+        "stations"
+      ],
+      "additionalProperties": false
+    },
+    "SchemaGrant": {
+      "$id": "#/$defs/SchemaGrant",
+      "type": "object",
+      "properties": {
+        "actorId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "permissions": {
+          "$ref": "#/$defs/__shared/$defs/schema101"
+        },
+        "airlines": {
+          "$ref": "#/$defs/__shared/$defs/schema102"
+        },
+        "stations": {
+          "$ref": "#/$defs/__shared/$defs/schema102"
+        },
+        "version": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "revoked": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "const": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "actorId",
+        "permissions",
+        "airlines",
+        "stations",
+        "version",
+        "revoked"
+      ],
+      "additionalProperties": false
+    },
+    "SchemaGrantList": {
+      "$id": "#/$defs/SchemaGrantList",
+      "type": "object",
+      "properties": {
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SchemaGrant"
+          }
+        }
+      },
+      "required": [
+        "grants"
+      ],
+      "additionalProperties": false
+    },
+    "SchemaGrantRevocation": {
+      "$id": "#/$defs/SchemaGrantRevocation",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "const": "revoked"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerReader": {
+      "$id": "#/$defs/CustomerReader",
+      "type": "object",
+      "properties": {
+        "versions": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema74"
+          }
+        },
+        "features": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        }
+      },
+      "required": [
+        "versions",
+        "features"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerSnapshotRequest": {
+      "$id": "#/$defs/CustomerSnapshotRequest",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "$ref": "#/$defs/CustomerFieldMask"
+        },
+        "cursor": {
+          "$ref": "#/$defs/CustomerPageCursor"
+        },
+        "reader": {
+          "$ref": "#/$defs/CustomerReader"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CustomerPreviewRequest": {
+      "$id": "#/$defs/CustomerPreviewRequest",
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "$ref": "#/$defs/SchemaBundle"
+        },
+        "fields": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "CustomerInstallation": {
+      "$id": "#/$defs/CustomerInstallation",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "environment": {
+          "type": "string",
+          "enum": [
+            "controlled",
+            "sandbox",
+            "production",
+            "synthetic"
+          ]
+        },
+        "namespace": {
+          "$ref": "#/$defs/EntityIdentifier"
+        }
+      },
+      "required": [
+        "id",
+        "environment",
+        "namespace"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerSyntheticScope": {
+      "$id": "#/$defs/CustomerSyntheticScope",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "resetGeneration": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        }
+      },
+      "required": [
+        "runId",
+        "resetGeneration"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerSchemaContext": {
+      "$id": "#/$defs/CustomerSchemaContext",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "installation": {
+          "$ref": "#/$defs/CustomerInstallation"
+        },
+        "installations": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CustomerInstallation"
+          }
+        },
+        "synthetic": {
+          "$ref": "#/$defs/CustomerSyntheticScope"
+        },
+        "canAdmin": {
+          "type": "boolean"
+        },
+        "canOperate": {
+          "type": "boolean"
+        },
+        "permissions": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        },
+        "activeRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "installation",
+        "canAdmin",
+        "canOperate",
+        "permissions",
+        "activeRevision"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerRegistry": {
+      "$id": "#/$defs/CustomerRegistry",
+      "type": "object",
+      "properties": {
+        "contractVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PermissionRegistration"
+          }
+        },
+        "activeRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "bundle": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SchemaBundle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "installation": {
+          "$ref": "#/$defs/CustomerInstallation"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "permissions",
+        "activeRevision",
+        "bundle",
+        "installation"
+      ],
+      "additionalProperties": false
+    },
+    "StaffTarget": {
+      "$id": "#/$defs/StaffTarget",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "tenantId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "namespace": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "available": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "tenantId",
+        "namespace",
+        "available"
+      ],
+      "additionalProperties": false
+    },
+    "StaffTargetList": {
+      "$id": "#/$defs/StaffTargetList",
+      "type": "object",
+      "properties": {
+        "targets": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StaffTarget"
+          }
+        }
+      },
+      "required": [
+        "targets"
+      ],
+      "additionalProperties": false
+    },
+    "PartyApprovalRequest": {
+      "$id": "#/$defs/PartyApprovalRequest",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "checkIn",
+            "board"
+          ]
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    },
+    "PartyApproval": {
+      "$id": "#/$defs/PartyApproval",
+      "type": "object",
+      "properties": {
+        "connectionId": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "capability": {
+          "type": "string",
+          "enum": [
+            "acceptance.checkIn",
+            "boarding.board"
+          ]
+        },
+        "scopes": {
+          "minItems": 1,
+          "maxItems": 2500,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema2"
+          }
+        },
+        "configurationFingerprint": {
+          "$ref": "#/$defs/EntityIdentifier"
+        }
+      },
+      "required": [
+        "connectionId",
+        "capability",
+        "scopes",
+        "configurationFingerprint"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerReadRequest": {
+      "$id": "#/$defs/CustomerReadRequest",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CustomerQuery"
+        },
+        {
+          "$ref": "#/$defs/CustomerSnapshotRequest"
+        }
+      ]
+    },
+    "PartyReceiptList": {
+      "$id": "#/$defs/PartyReceiptList",
+      "type": "object",
+      "properties": {
+        "operations": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartyReceipt"
+          }
+        },
+        "nextCursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__shared/$defs/schema73"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operations",
+        "nextCursor"
+      ],
+      "additionalProperties": false
+    },
+    "CustomerFieldMask": {
+      "$id": "#/$defs/CustomerFieldMask",
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EntityIdentifier"
+      }
+    },
+    "CustomerPageCursor": {
+      "$id": "#/$defs/CustomerPageCursor",
+      "type": "string",
+      "maxLength": 4096
+    },
+    "CustomerPageLimit": {
+      "$id": "#/$defs/CustomerPageLimit",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "__shared": {
+      "$defs": {
+        "schema0": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "flightLeg"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "operatingCarrier": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "operatingFlightNumber": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "flightNumber": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "displayFlight": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "originDate": {
+                  "$ref": "#/$defs/__shared/$defs/schema11"
+                },
+                "departureLocalDate": {
+                  "$ref": "#/$defs/__shared/$defs/schema11"
+                },
+                "departureStation": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "arrivalStation": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "scheduledDeparture": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "scheduledArrival": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "estimatedDeparture": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "estimatedArrival": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "actualDeparture": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "actualArrival": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "gate": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12
+                },
+                "aircraftId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "layoutId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "bookedCount": {
+                  "$ref": "#/$defs/__shared/$defs/schema12"
+                },
+                "acceptedCount": {
+                  "$ref": "#/$defs/__shared/$defs/schema12"
+                },
+                "boardedCount": {
+                  "$ref": "#/$defs/__shared/$defs/schema12"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema1": {
+          "type": "number",
+          "const": 1
+        },
+        "schema2": {
+          "type": "object",
+          "properties": {
+            "airline": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "station": {
+              "$ref": "#/$defs/EntityIdentifier"
+            }
+          },
+          "required": [
+            "airline",
+            "station"
+          ],
+          "additionalProperties": false
+        },
+        "schema3": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "schema4": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/EntityIdentifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/EntityReference"
+          }
+        },
+        "schema5": {
+          "type": "string",
+          "enum": [
+            "flightLeg",
+            "passengerLeg",
+            "reservation",
+            "entitlement",
+            "bag",
+            "document",
+            "codeshare",
+            "itinerarySegment",
+            "acceptance",
+            "seat",
+            "output",
+            "loading",
+            "boarding",
+            "closeout",
+            "passenger",
+            "reservationMembership",
+            "staffActor"
+          ]
+        },
+        "schema6": {
+          "$ref": "#/$defs/__shared/$defs/schema7"
+        },
+        "schema7": {
+          "type": "object",
+          "properties": {
+            "connectionId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "accountNamespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "observedAt": {
+              "$ref": "#/$defs/__shared/$defs/schema8"
+            },
+            "ingestedAt": {
+              "$ref": "#/$defs/__shared/$defs/schema8"
+            },
+            "mappingVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "policyVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "sourceRevision": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "sourceEpoch": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "sourceCheckpoint": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "sourceMetadata": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "string",
+                  "enum": [
+                    "provided",
+                    "unavailable"
+                  ]
+                },
+                "observedAt": {
+                  "type": "string",
+                  "enum": [
+                    "provided",
+                    "unavailable"
+                  ]
+                },
+                "checkpoint": {
+                  "type": "string",
+                  "enum": [
+                    "provided",
+                    "unavailable"
+                  ]
+                },
+                "ordering": {
+                  "type": "string",
+                  "enum": [
+                    "per-entity",
+                    "none"
+                  ]
+                },
+                "publicationId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                }
+              },
+              "required": [
+                "revision",
+                "observedAt",
+                "checkpoint",
+                "ordering"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "connectionId",
+            "accountNamespace",
+            "ingestedAt",
+            "mappingVersion"
+          ],
+          "additionalProperties": false
+        },
+        "schema8": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d\\.\\d{3}(?:Z))$"
+        },
+        "schema9": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "schema10": {
+          "$ref": "#/$defs/__shared/$defs/schema9"
+        },
+        "schema11": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+        },
+        "schema12": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "schema13": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "passengerLeg"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "reservationId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "itinerarySegmentId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "entitlementId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                }
+              },
+              "required": [
+                "passengerId",
+                "operatingLegId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema14": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "reservation"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "reservationSystem": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "locator": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "passengerIds": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__shared/$defs/schema9"
+                  }
+                },
+                "itinerarySegmentIds": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/__shared/$defs/schema9"
+                  }
+                }
+              },
+              "required": [
+                "reservationSystem",
+                "locator"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema15": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "entitlement"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "itinerarySegmentId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "type": {
+                  "$ref": "#/$defs/__shared/$defs/schema16"
+                },
+                "status": {
+                  "$ref": "#/$defs/__shared/$defs/schema17"
+                },
+                "ticketNumber": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "couponNumber": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                }
+              },
+              "required": [
+                "passengerId",
+                "itinerarySegmentId",
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema16": {
+          "type": "string",
+          "enum": [
+            "ticket-coupon",
+            "ticketless"
+          ]
+        },
+        "schema17": {
+          "type": "string",
+          "enum": [
+            "valid",
+            "invalid",
+            "unknown"
+          ]
+        },
+        "schema18": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "bag"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "tag": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "acceptanceStatus": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "not-accepted",
+                    "unknown"
+                  ]
+                },
+                "acceptedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "passengerLegId",
+                "acceptanceStatus"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema19": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "document"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "documentType": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "issued",
+                    "void",
+                    "unknown"
+                  ]
+                },
+                "issuedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "passengerLegId",
+                "documentType",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema20": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "codeshare"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "marketingCarrier": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "marketingFlightNumber": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                }
+              },
+              "required": [
+                "operatingLegId",
+                "marketingCarrier",
+                "marketingFlightNumber"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema21": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "itinerarySegment"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "reservationId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "marketedFlightId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "passengerId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                }
+              },
+              "required": [
+                "reservationId",
+                "operatingLegId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema22": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "acceptance"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "not-accepted",
+                    "unknown"
+                  ]
+                },
+                "acceptedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "passengerLegId",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema23": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "seat"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "passengerLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "label": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "assigned",
+                    "available",
+                    "blocked",
+                    "unknown"
+                  ]
+                }
+              },
+              "required": [
+                "operatingLegId",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema24": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "output"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "documentId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "submitted",
+                    "acknowledged",
+                    "failed",
+                    "unknown"
+                  ]
+                },
+                "deviceId": {
+                  "$ref": "#/$defs/__shared/$defs/schema10"
+                },
+                "acknowledgedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "documentId",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema25": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "loading"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "bagId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "loaded",
+                    "not-loaded",
+                    "unknown"
+                  ]
+                },
+                "observedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "bagId",
+                "operatingLegId",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema26": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "boarding"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "boarded",
+                    "not-boarded",
+                    "unknown"
+                  ]
+                },
+                "boardedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "passengerLegId",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema27": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "closeout"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "operatingLegId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "closed",
+                    "unknown"
+                  ]
+                },
+                "closedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                }
+              },
+              "required": [
+                "operatingLegId",
+                "status"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema28": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "passenger"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "givenName": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "familyName": {
+                  "type": "string",
+                  "maxLength": 160
+                },
+                "passengerType": {
+                  "type": "string",
+                  "enum": [
+                    "adult",
+                    "child",
+                    "infant",
+                    "unknown"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema29": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "$ref": "#/$defs/__shared/$defs/schema1"
+            },
+            "id": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "namespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "scope": {
+              "$ref": "#/$defs/__shared/$defs/schema2"
+            },
+            "revision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "relationships": {
+              "$ref": "#/$defs/__shared/$defs/schema4"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema6"
+            },
+            "kind": {
+              "type": "string",
+              "const": "reservationMembership"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "passengerId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "reservationId": {
+                  "$ref": "#/$defs/__shared/$defs/schema9"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "removed",
+                    "unknown"
+                  ]
+                }
+              },
+              "required": [
+                "passengerId",
+                "reservationId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "contractVersion",
+            "id",
+            "tenantId",
+            "namespace",
+            "scope",
+            "revision",
+            "relationships",
+            "kind",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema30": {
+          "type": "string",
+          "enum": [
+            "flightLeg",
+            "passengerLeg",
+            "reservation",
+            "entitlement",
+            "bag",
+            "document",
+            "codeshare",
+            "itinerarySegment",
+            "acceptance",
+            "seat",
+            "output",
+            "loading",
+            "boarding",
+            "closeout",
+            "passenger",
+            "reservationMembership"
+          ]
+        },
+        "schema31": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "schema32": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "schema33": {
+          "type": "string",
+          "enum": [
+            "provider",
+            "local",
+            "derived"
+          ]
+        },
+        "schema34": {
+          "type": "string",
+          "enum": [
+            "tenant",
+            "workspace"
+          ]
+        },
+        "schema35": {
+          "type": "boolean"
+        },
+        "schema36": {
+          "type": "object",
+          "properties": {
+            "airlines": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "stations": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "workspaceIds": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            }
+          },
+          "required": [
+            "airlines",
+            "stations",
+            "workspaceIds"
+          ],
+          "additionalProperties": false
+        },
+        "schema37": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "$ref": "#/$defs/__shared/$defs/schema38"
+            },
+            "write": {
+              "$ref": "#/$defs/__shared/$defs/schema38"
+            },
+            "search": {
+              "$ref": "#/$defs/__shared/$defs/schema38"
+            },
+            "export": {
+              "$ref": "#/$defs/__shared/$defs/schema38"
+            },
+            "ai": {
+              "$ref": "#/$defs/__shared/$defs/schema38"
+            }
+          },
+          "required": [
+            "read",
+            "write",
+            "search",
+            "export",
+            "ai"
+          ],
+          "additionalProperties": false
+        },
+        "schema38": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        },
+        "schema39": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        },
+        "schema40": {
+          "type": "string",
+          "enum": [
+            "active",
+            "deprecated",
+            "retired"
+          ]
+        },
+        "schema41": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^(?:0|[1-9]\\d*|-[1-9]\\d*)(?:\\.\\d*[1-9])?$|^-0\\.\\d*[1-9]$"
+        },
+        "schema42": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "schema43": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "schema44": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema45"
+          }
+        },
+        "schema45": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "schema46": {
+          "type": "string",
+          "enum": [
+            "identity",
+            "string",
+            "boolean",
+            "integer",
+            "decimal",
+            "enum"
+          ]
+        },
+        "schema47": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/EntityIdentifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        },
+        "schema48": {
+          "type": "string",
+          "const": "quarantine"
+        },
+        "schema49": {
+          "type": "number",
+          "const": 1
+        },
+        "schema50": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldDefinition"
+          }
+        },
+        "schema51": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema52"
+          }
+        },
+        "schema52": {
+          "type": "object",
+          "properties": {
+            "formId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "entityKind": {
+              "$ref": "#/$defs/__shared/$defs/schema30"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "fieldIds": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "requiredFieldIds": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            }
+          },
+          "required": [
+            "formId",
+            "entityKind",
+            "label",
+            "fieldIds",
+            "requiredFieldIds"
+          ],
+          "additionalProperties": false
+        },
+        "schema53": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema54"
+          }
+        },
+        "schema54": {
+          "type": "object",
+          "properties": {
+            "layoutId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "entityKind": {
+              "$ref": "#/$defs/__shared/$defs/schema30"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "fieldIds": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "placement": {
+              "type": "string",
+              "enum": [
+                "columns",
+                "details"
+              ]
+            }
+          },
+          "required": [
+            "layoutId",
+            "entityKind",
+            "label",
+            "fieldIds",
+            "placement"
+          ],
+          "additionalProperties": false
+        },
+        "schema55": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema56"
+          }
+        },
+        "schema56": {
+          "type": "object",
+          "properties": {
+            "packId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "version": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "prerequisites": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            }
+          },
+          "required": [
+            "packId",
+            "version",
+            "prerequisites"
+          ],
+          "additionalProperties": false
+        },
+        "schema57": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldMapping"
+          }
+        },
+        "schema58": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "schema59": {
+          "type": "object",
+          "properties": {
+            "tenantId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "installationId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "environment": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "workspaceId": {
+              "$ref": "#/$defs/__shared/$defs/schema60"
+            },
+            "runId": {
+              "$ref": "#/$defs/__shared/$defs/schema61"
+            },
+            "resetGeneration": {
+              "$ref": "#/$defs/__shared/$defs/schema62"
+            }
+          },
+          "required": [
+            "tenantId",
+            "installationId",
+            "environment"
+          ],
+          "additionalProperties": false
+        },
+        "schema60": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "schema61": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "schema62": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "schema63": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema64"
+          }
+        },
+        "schema64": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "fieldId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "definitionRevision": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "op": {
+                  "type": "string",
+                  "const": "set"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "const": "known"
+                        },
+                        "value": {
+                          "$ref": "#/$defs/TypedValue"
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "const": "null"
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "fieldId",
+                "definitionRevision",
+                "op",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "fieldId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "definitionRevision": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "op": {
+                  "type": "string",
+                  "const": "unset"
+                }
+              },
+              "required": [
+                "fieldId",
+                "definitionRevision",
+                "op"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "schema65": {
+          "$ref": "#/$defs/EntityIdentifier"
+        },
+        "schema66": {
+          "type": "number",
+          "const": 1
+        },
+        "schema67": {
+          "type": "object",
+          "properties": {
+            "required": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "optional": {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            }
+          },
+          "required": [
+            "required",
+            "optional"
+          ],
+          "additionalProperties": false
+        },
+        "schema68": {
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema69"
+          }
+        },
+        "schema69": {
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "ne",
+                "lt",
+                "lte",
+                "gt",
+                "gte",
+                "startsWith",
+                "isNull",
+                "isUnset"
+              ]
+            },
+            "value": {
+              "$ref": "#/$defs/TypedValue"
+            }
+          },
+          "required": [
+            "fieldId",
+            "op"
+          ],
+          "additionalProperties": false
+        },
+        "schema70": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema71"
+          }
+        },
+        "schema71": {
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          "required": [
+            "fieldId",
+            "direction"
+          ],
+          "additionalProperties": false
+        },
+        "schema72": {
+          "$ref": "#/$defs/__shared/$defs/schema73"
+        },
+        "schema73": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "schema74": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "schema75": {
+          "type": "number",
+          "const": 1
+        },
+        "schema76": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FieldDefinition"
+          }
+        },
+        "schema77": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema54"
+          }
+        },
+        "schema78": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema52"
+          }
+        },
+        "schema79": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "complete",
+                "partial",
+                "unknown"
+              ]
+            },
+            "observedAt": {
+              "$ref": "#/$defs/__shared/$defs/schema8"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "schema80": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/__shared/$defs/schema73"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "schema81": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema82"
+          }
+        },
+        "schema82": {
+          "type": "object",
+          "properties": {
+            "record": {
+              "$ref": "#/$defs/CanonicalRecord"
+            },
+            "contributionRevision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "contributionRevisions": {
+              "type": "object",
+              "properties": {
+                "tenant": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "workspace": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                }
+              },
+              "required": [
+                "tenant",
+                "workspace"
+              ],
+              "additionalProperties": false
+            },
+            "fields": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema83"
+              }
+            },
+            "actions": {
+              "maxItems": 3,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema84"
+              }
+            }
+          },
+          "required": [
+            "record",
+            "contributionRevision",
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "schema83": {
+          "type": "object",
+          "properties": {
+            "fieldId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "definitionRevision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "value": {
+              "$ref": "#/$defs/FieldValue"
+            },
+            "provenance": {
+              "$ref": "#/$defs/__shared/$defs/schema7"
+            },
+            "targetLabel": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "contribution": {
+              "type": "object",
+              "properties": {
+                "actorId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "updatedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "revision": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                }
+              },
+              "required": [
+                "updatedAt",
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "fieldId",
+            "definitionRevision",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "schema84": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "setGate",
+                "checkIn",
+                "board"
+              ]
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "code": {
+              "$ref": "#/$defs/EntityIdentifier"
+            }
+          },
+          "required": [
+            "action",
+            "available"
+          ],
+          "additionalProperties": false
+        },
+        "schema85": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "operationId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "action": {
+              "type": "string",
+              "const": "checkIn"
+            },
+            "items": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema86"
+              }
+            }
+          },
+          "required": [
+            "contractVersion",
+            "operationId",
+            "action",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "schema86": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "passengerLegId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "expectedRevision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "input": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "itemId",
+            "passengerLegId",
+            "expectedRevision",
+            "input"
+          ],
+          "additionalProperties": false
+        },
+        "schema87": {
+          "type": "object",
+          "properties": {
+            "contractVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "operationId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "action": {
+              "type": "string",
+              "const": "board"
+            },
+            "items": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema88"
+              }
+            }
+          },
+          "required": [
+            "contractVersion",
+            "operationId",
+            "action",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "schema88": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "passengerLegId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "expectedRevision": {
+              "$ref": "#/$defs/__shared/$defs/schema3"
+            },
+            "input": {
+              "type": "object",
+              "properties": {
+                "operatingLegId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                }
+              },
+              "required": [
+                "operatingLegId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "itemId",
+            "passengerLegId",
+            "expectedRevision",
+            "input"
+          ],
+          "additionalProperties": false
+        },
+        "schema89": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "schema90": {
+          "type": "string",
+          "enum": [
+            "checkIn",
+            "board"
+          ]
+        },
+        "schema91": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "active",
+            "finished"
+          ]
+        },
+        "schema92": {
+          "type": "string",
+          "enum": [
+            "unresolved",
+            "resolved"
+          ]
+        },
+        "schema93": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "confirmed",
+            "rejected",
+            "mixed"
+          ]
+        },
+        "schema94": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema95"
+          }
+        },
+        "schema95": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "passengerLegId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "localaccepted",
+                "dispatched",
+                "externallyaccepted",
+                "confirmed",
+                "rejected",
+                "unknown"
+              ]
+            },
+            "code": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "providerReason": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            },
+            "evidence": {
+              "type": "object",
+              "properties": {
+                "operationId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "itemId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "passengerLegId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "operatingLegId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "sourceRevision": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "observedAt": {
+                  "$ref": "#/$defs/__shared/$defs/schema8"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "accepted",
+                    "boarded",
+                    "not-accepted",
+                    "not-boarded"
+                  ]
+                }
+              },
+              "required": [
+                "operationId",
+                "itemId",
+                "passengerLegId",
+                "status"
+              ],
+              "additionalProperties": false
+            },
+            "recoveryEligible": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "itemId",
+            "passengerLegId",
+            "status",
+            "recoveryEligible"
+          ],
+          "additionalProperties": false
+        },
+        "schema96": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/__shared/$defs/schema97"
+          }
+        },
+        "schema97": {
+          "type": "object",
+          "properties": {
+            "groupId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "itemIds": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/EntityIdentifier"
+              }
+            },
+            "connectionId": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "accountNamespace": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "externalKey": {
+              "$ref": "#/$defs/EntityIdentifier"
+            },
+            "interpretation": {
+              "type": "object",
+              "properties": {
+                "adapterId": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                },
+                "schemaRevision": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "mappingVersion": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "policyVersion": {
+                  "$ref": "#/$defs/__shared/$defs/schema3"
+                },
+                "configurationFingerprint": {
+                  "$ref": "#/$defs/EntityIdentifier"
+                }
+              },
+              "required": [
+                "schemaRevision",
+                "mappingVersion",
+                "policyVersion",
+                "configurationFingerprint"
+              ],
+              "additionalProperties": false
+            },
+            "deduplicationExpiresAt": {
+              "$ref": "#/$defs/__shared/$defs/schema8"
+            }
+          },
+          "required": [
+            "groupId",
+            "itemIds",
+            "connectionId",
+            "accountNamespace",
+            "externalKey",
+            "interpretation"
+          ],
+          "additionalProperties": false
+        },
+        "schema98": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/__shared/$defs/schema98"
+              }
+            },
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/__shared/$defs/schema98"
+              }
+            }
+          ]
+        },
+        "schema99": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "enum": [
+                "snapshot",
+                "replacement"
+              ]
+            },
+            "id": {
+              "$ref": "#/$defs/__shared/$defs/schema73"
+            },
+            "data": {
+              "$ref": "#/$defs/CustomerProjection"
+            }
+          },
+          "required": [
+            "event",
+            "id",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema100": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "context"
+            },
+            "data": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "const": "VIEW_REPLACEMENT_REQUIRED"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "event",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "schema101": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        },
+        "schema102": {
+          "minItems": 1,
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntityIdentifier"
+          }
+        }
+      }
+    },
+    "DraftReceipt": {
+      "$ref": "#/$defs/SchemaBundle"
+    }
+  }
+}

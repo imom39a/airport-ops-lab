@@ -3,6 +3,7 @@ import { Plane, ArrowLeft } from "lucide-react";
 import type { Desk } from "./presentation";
 import type { Platform, Workspace, SourceCatalog } from "./platform-api";
 import { Sources } from "./WorkspaceSources";
+import { CustomerSchemaWorkbench } from "./CustomerSchemaWorkbench";
 import { TaskTabs, TaskPanel } from "./TaskTabs";
 
 const split = (value: string) =>
@@ -89,6 +90,7 @@ export function WorkspaceAdmin({
     "Overview",
     ...(workspaceAdmin && workspace.mode !== "demo" ? ["Sources"] : []),
     ...(workspace && (workspace.mode === "connected" || (workspaceAdmin && workspace.mode === "training")) ? ["Requests"] : []),
+    ...(workspace ? ["Fields"] : []),
     "Access",
     ...(workspaceAdmin && workspace.mode !== "demo" ? ["Audit"] : []),
     ...(context?.operator || admin ? ["Setup"] : []),
@@ -537,7 +539,8 @@ export function WorkspaceAdmin({
             </form>
           </section>
         </div>
-        {workspace && (
+        {workspace && activeView === "Fields" && <CustomerSchemaWorkbench key={`${workspace.id}:${desk.runContext?.workspaceId === workspace.id ? desk.snapshot?.runId ?? "" : ""}`} desk={desk} workspace={workspace} runId={desk.runContext?.workspaceId === workspace.id ? desk.snapshot?.runId : undefined} />}
+        {workspace && activeView !== "Fields" && (
           <Sources
             key={`${workspace.id}:${workspace.role}:${workspace.airlines.join(",")}:${workspace.stations.join(",")}:${workspace.capabilities?.join(",") ?? "role"}`}
             desk={desk}

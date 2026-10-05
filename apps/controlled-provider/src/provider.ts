@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID, createHmac } from "node:crypto";
+import { createPartyAuthority } from "./party-provider.js";
 
 // This is an independent controlled wire protocol. It imports no product authority or adapter mapper.
 export async function createControlledProvider(config: {
@@ -97,6 +98,7 @@ export async function createControlledProvider(config: {
     });
     res.end(JSON.stringify(value));
   };
+  const parties = createPartyAuthority(db, { record, update });
   const heldChanges: { res: any; payload: any }[] = [];
   let holdChanges = false;
   const heldOperationLookups: { res: any; payload: any }[] = [];
@@ -137,6 +139,7 @@ export async function createControlledProvider(config: {
         }
         b = JSON.parse(text || "{}");
       }
+      if (parties.handle(req, res, url.pathname, b)) return;
       if (url.pathname === "/health") {
         json(res, 200, { ok: true, protocol: "controlled-http-v1" });
         return;
@@ -270,6 +273,7 @@ export async function createControlledProvider(config: {
       }
       if (url.pathname === "/inspection") {
         json(res, 200, {
+          ...parties.inspection(),
           heldChanges: heldChanges.length,
           heldOperationLookups: heldOperationLookups.length,
           heldCallbacks: heldCallbacks.length,
@@ -291,6 +295,7 @@ export async function createControlledProvider(config: {
         return;
       }
       if (url.pathname === "/control" && req.method === "POST") {
+        parties.control(b);
         if (typeof b.holdCallbacks === "boolean") holdCallbacks = b.holdCallbacks;
         if (b.sendCallback && config.callbackSecret) {
           const target = new URL(b.sendCallback.url);

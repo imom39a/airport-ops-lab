@@ -1,15 +1,23 @@
 # Customer-extensible operational contracts
 
-Date: 2026-10-05. Status: proposed design and contract-freeze plan.
-Second review: complete; semantic gaps corrected. Executable schemas remain
-the next deliverable before a wire-contract freeze.
+Date: 2026-10-05. Status: reviewed design; bounded v1 scope implemented.
+Second review: complete; semantic gaps corrected. Executable schemas now live in
+the [contract guide](../development/customer-schema-contracts.md).
 Multi-provider SaaS review: complete; the proposal and companion operating model
-are ready for an implementation specification.
+informed the approved schema requirements.
 
 This proposal responds to the request for one explainable airline platform that
 serves customers with different backend systems and different UI attributes.
-It changes no application code or approved specification. The design needs a
-follow-up implementation specification before execution.
+It preserves the design and research reasoning. The subsequent schema requirements
+and scope decision govern implementation. The
+[execution ledger](../development/customer-schema-verification-ledger.md)
+records the engineering proof and retained external gates.
+
+The subsequent [schema requirements interview](customer-schema-requirements.md)
+records the user's first-release choices: extend established records and use
+custom fields for information/local capture. Customer-created object types and
+customer-defined operational action gates require later reviewed use cases.
+See [ADR 0005](../adr/0005-scope-customer-schema-extensions.md).
 
 ## Recommendation
 
@@ -33,15 +41,15 @@ or certify a real passenger transaction.
 
 ## Evidence and established constraints
 
-The current [contracts](../../packages/contracts/src/integrations.ts) declare
+At drafting baseline `1663717`, the [contracts](../../packages/contracts/src/integrations.ts) declared
 explicit source kinds and strict per-kind data schemas. The adapter applies
-those schemas and rejects unknown normalized fields. The outer source `data`
-and public `ConnectedRecord.data` remain generic records; public frontend typing
-is not yet a fully discriminated canonical schema. The connected command and
-receipt currently cover a single `setGate` action; they do not implement party
+those schemas and rejected unknown normalized fields. The outer source `data`
+and public `ConnectedRecord.data` remained generic records; public frontend typing
+was not yet a fully discriminated canonical schema. The connected command and
+receipt covered a single `setGate` action; they did not implement party
 passenger outcomes or a tenant
 field registry. The [adapter interfaces](../../apps/service/src/integrations/adapters/index.ts)
-already separate observation and action responsibilities. The baseline
+already separated observation and action responsibilities. The baseline
 [synthetic contracts](../../packages/contracts/src/index.ts) intentionally have
 synthetic-only passenger, document, and scenario assumptions.
 

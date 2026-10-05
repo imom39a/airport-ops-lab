@@ -1027,13 +1027,13 @@ function RecordTable({ records }: { records: SourceRecord[] }) {
       <div className="source-record-summary">
         {(record.data.departureStation !== undefined || record.data.arrivalStation !== undefined) && <span>{display(record.data.departureStation)} → {display(record.data.arrivalStation)}</span>}
         <span>{display(record.data.departureLocalDate ?? record.data.originDate ?? record.data.scheduledDeparture)}</span>
-        <span>Observed {instant(record.provenance.sourceObservedAt)}</span>
+        <span>Observed {record.provenance.sourceMetadata?.observedAt === "unavailable" ? "Unavailable from provider" : instant(record.provenance.sourceObservedAt)}</span>
         <span>Source {record.provenance.namespace}</span>
         {(record.data.status !== undefined || record.data.acceptanceStatus !== undefined) && <span>Source state {display(record.data.status ?? record.data.acceptanceStatus)}</span>}
       </div>
       <details><summary>Source facts and provenance · {record.externalId}</summary>
         <div className="source-record-evidence"><dl>{Object.entries(record.data).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl>
-          <dl>{Object.entries({ "Source namespace": record.provenance.namespace, Connection: record.provenance.connectionId, Revision: record.provenance.sourceRevision, "Source observed": instant(record.provenance.sourceObservedAt), "Locally ingested": instant(record.provenance.ingestedAt), "Configuration / mapping": `${record.provenance.configurationVersion} / ${record.provenance.mappingVersion}` }).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl></div>
+          <dl>{Object.entries({ "Source namespace": record.provenance.namespace, Connection: record.provenance.connectionId, Revision: record.provenance.sourceMetadata?.revision === "unavailable" ? "Unavailable from provider" : record.provenance.sourceRevision, "Source observed": record.provenance.sourceMetadata?.observedAt === "unavailable" ? "Unavailable from provider" : instant(record.provenance.sourceObservedAt), "Locally ingested": instant(record.provenance.ingestedAt), "Configuration / mapping": `${record.provenance.configurationVersion} / ${record.provenance.mappingVersion}` }).map(([field, value]) => <div key={field}><dt>{field}</dt><dd>{display(value)}</dd></div>)}</dl></div>
       </details>
     </td></tr>)}
   </tbody></table></div>;

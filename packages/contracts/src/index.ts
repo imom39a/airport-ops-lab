@@ -1,4 +1,5 @@
 import { z } from "zod";
+export * from "./customer-schema.ts";
 
 export const SCHEMA_VERSION = 1 as const;
 export * from './platform.js';

@@ -176,3 +176,27 @@ Choose a concrete agent experiment against the same authorized command API.
 Standby, unboard/reboard, richer operations, and standards adapters follow the
 baseline. Worldstream's role remains a separate recorded decision. Server
 selection, public deployment, and hosted verification follow the portable build.
+
+## Customer fields and contracted operations
+
+Workspaces → Fields uses the shared typed operational model with governed tenant
+attributes. Administrators publish bounded definitions and layouts. Authorized
+desks read mapped provider fields, share local assistance assignments and recover
+original saves. Select a source installation to keep account/environment values
+separate. Explicit field, preview, staff-reference and action-approval permissions
+retain their own purposes.
+
+The user selected extensions on established records and informational/local
+capture. Missing customer capture does not block core check-in or boarding.
+The optional controlled provider exercises recoverable multi-passenger check-in
+and boarding. A separate snapshot-only adapter proves that a weaker provider can
+offer current observations without inventing ordering, timestamps or replay.
+
+- [Schema requirements](docs/specifications/customer-schema-requirements.md)
+- [Executable contracts and setup](docs/development/customer-schema-contracts.md)
+- [Customer schema verification](docs/development/customer-schema-verification-ledger.md)
+
+Regenerate the JSON Schema, OpenAPI and validated examples with
+`node --import tsx scripts/generate-customer-contracts.ts`. Add `--check` to verify
+that the checked-in artifacts match the runtime codecs. Real airline transaction
+enablement retains provider-specific acceptance gates.

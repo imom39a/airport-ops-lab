@@ -35,7 +35,7 @@ if (args.length) {
   const { code } = await run(args);
   if (!interrupted) process.exitCode = code;
 } else {
-  const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts'];
+  const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts'];
   const baseline = (await readdir('tests/browser'))
     .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
     .sort()

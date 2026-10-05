@@ -14,10 +14,13 @@ import type { Store } from "../store.js";
 import { SourceLifecycle, type SourceRetention, type DispatchState } from "./lifecycle.js";
 import { createObservationAdapter, manifestFor, AdapterError, sourceIdentity, relationshipIdentities, operatingSubjectIdentity, authenticationHeaders } from "./adapters/index.js";
 import { SourceBindings } from "./bindings.js";
+import { PartyOperations, partyCapability, type PartyGroup, type PinnedPartyTarget } from "./party-operations.js";
+import { ControlledPartyAdapter } from "./adapters/controlled-party.js";
 export interface IntegrationProfile {
   id: string;
   label: string;
   namespace: string;
+  environment?: "controlled" | "sandbox" | "production";
   tenantIds: string[];
   baseUrl: string;
   secretRef: string;
@@ -68,6 +71,9 @@ interface Connection {
   dispatchPaused: boolean;
   ready: boolean;
   checkpoint: { epoch: string; cursor: number } | null;
+  observationPublicationId?: string;
+  localObservationRevision?: number;
+  preparedObservationRevision?: number;
   preparedAuthorityCheckpoint?: { epoch: string; cursor: number } | null;
   health: {
     state: string;
@@ -120,11 +126,19 @@ export class IntegrationRuntime {
   private bindings: SourceBindings;
   private deferredContexts = new Map<string, IntegrationContext>();
   private callbackPending = new Set<string>();
+  private parties: PartyOperations;
+  private partySchemaRevision: (ctx: IntegrationContext, namespace?: string) => number = () => 0;
   constructor(
     private store: Store,
     config: { profiles?: IntegrationProfile[]; now?: () => number } = {},
   ) {
     this.now = config.now ?? Date.now;
+    const environments = new Map<string, string>();
+    for (const profile of config.profiles ?? []) {
+      const environment = profile.environment ?? "controlled";
+      if (environments.has(profile.namespace) && environments.get(profile.namespace) !== environment) fail(500, "SOURCE_ENVIRONMENT_CONFLICT", "An approved source namespace cannot span different installation environments.");
+      environments.set(profile.namespace, environment);
+    }
     this.profiles = new Map((config.profiles ?? []).map((p) => [p.id, p]));
     store.db
       .exec(`CREATE TABLE IF NOT EXISTS source_connections(id TEXT PRIMARY KEY,workspace_id TEXT NOT NULL,tenant_id TEXT NOT NULL,value TEXT NOT NULL);
@@ -138,7 +152,7 @@ export class IntegrationRuntime {
       CREATE TABLE IF NOT EXISTS source_usage_windows(connection_id TEXT PRIMARY KEY,started INTEGER NOT NULL,count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS source_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,connection_id TEXT,created TEXT NOT NULL,code TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS source_quarantine(id INTEGER PRIMARY KEY AUTOINCREMENT,workspace_id TEXT NOT NULL,connection_id TEXT NOT NULL,created TEXT NOT NULL,code TEXT NOT NULL);`);
-    store.db.exec("CREATE TABLE IF NOT EXISTS source_record_routes(tenant_id TEXT NOT NULL,namespace TEXT NOT NULL,id TEXT NOT NULL,external_id TEXT NOT NULL,PRIMARY KEY(tenant_id,namespace,id))");
+    store.db.exec("CREATE TABLE IF NOT EXISTS source_inventory_publications(tenant_id TEXT NOT NULL,namespace TEXT NOT NULL,revision INTEGER NOT NULL,PRIMARY KEY(tenant_id,namespace)); CREATE TABLE IF NOT EXISTS source_record_routes(tenant_id TEXT NOT NULL,namespace TEXT NOT NULL,id TEXT NOT NULL,external_id TEXT NOT NULL,PRIMARY KEY(tenant_id,namespace,id))");
     this.lifecycle = new SourceLifecycle(store, this.now, (workspaceId) => {
       const row = store.get("SELECT connection.value FROM source_workspaces AS workspace JOIN source_connections AS connection ON connection.id=workspace.connection_id WHERE workspace.workspace_id=?", workspaceId);
       return row ? this.profiles.get(JSON.parse(row.value).profileId)?.retention ?? {} : {};
@@ -146,6 +160,27 @@ export class IntegrationRuntime {
     if (store.all("PRAGMA table_info(source_bindings)").length && !store.all("PRAGMA table_info(source_bindings)").some((row) => row.name === "airline")) store.db.exec("DROP TABLE source_bindings");
     store.db.exec("CREATE TABLE IF NOT EXISTS source_bindings(workspace_id TEXT NOT NULL,capability TEXT NOT NULL,airline TEXT NOT NULL,station TEXT NOT NULL,connection_id TEXT NOT NULL,PRIMARY KEY(workspace_id,capability,airline,station))");
     this.bindings = new SourceBindings(store);
+    store.db.exec("CREATE TABLE IF NOT EXISTS source_party_approvals(connection_id TEXT NOT NULL,capability TEXT NOT NULL,airline TEXT NOT NULL,station TEXT NOT NULL,fingerprint TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(connection_id,capability,airline,station)); CREATE TABLE IF NOT EXISTS source_private_attributes(connection_id TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(connection_id,id));");
+    this.parties = new PartyOperations(store, {
+      resolve: (ctx, action, item) => this.resolvePartyTarget(ctx, action, item),
+      check: (ctx, saved, group, recovery) => {
+        this.check(ctx);
+        if (!this.partyVisible(ctx, saved)) fail(403, "DISPATCH_FENCED", "Current original-item visibility is required.");
+        if (recovery && !group) return;
+        if (!ctx.canOperate || ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(partyCapability(saved.request.action))) fail(403, "DISPATCH_FENCED", "Current passenger action permission is required.");
+        if (saved.authorization.visibilityVersion !== ctx.visibilityVersion) fail(403, "VIEW_SCOPE_CHANGED", "Original request authorization changed.");
+        for (const target of group?.targets ?? []) this.checkPartyTarget(ctx, saved.request.action, target, Boolean(recovery));
+      },
+      visible: (ctx, saved) => this.partyVisible(ctx, saved),
+      adapter: (group, admitted) => {
+        const target = group.targets[0], c = this.connection(target.connectionId);
+        if (!c) fail(502, "ORIGINAL_ROUTE_UNAVAILABLE", "The original party route is unavailable.");
+        return new ControlledPartyAdapter((path, init) => this.operationRemote(c!, target, path, init, init?.method === "POST" ? admitted : undefined));
+      },
+      emit: (ctx, operationId, group, evidence) => this.bump(ctx.workspaceId, "party.operation", group?.targets[0].connectionId ?? null, ctx.actorId, operationId, evidence),
+      sanitize: (id, value) => { const c = this.connection(id); return c ? this.safeData(c, value) : undefined; },
+    }, this.now);
+
     for (const row of store.all("SELECT value FROM source_connections")) {
       const c = JSON.parse(row.value) as Connection;
       const profile = this.profiles.get(c.profileId);
@@ -214,6 +249,7 @@ export class IntegrationRuntime {
   private poll() {
     if (this.closing) return;
     this.dispatchDeferred();
+    this.parties.poll();
     for (const row of this.store.all("SELECT value FROM source_connections")) {
       const c = JSON.parse(row.value) as Connection;
       const p = this.profiles.get(c.profileId);
@@ -274,7 +310,7 @@ export class IntegrationRuntime {
     return new Date(this.now()).toISOString();
   }
   private profileFingerprint(p: IntegrationProfile) {
-    return hash(canonical({ profileId: p.id, namespace: p.namespace, baseUrl: p.baseUrl, adapterId: p.adapterId ?? "controlled-http", mappingVersion: p.mappingVersion ?? 1, policyVersion: p.policyVersion ?? 1, capabilities: [...p.capabilities].sort(), airlines: [...p.airlines].sort(), stations: [...p.stations].sort(), relationshipNamespaces: p.relationshipNamespaces ?? {} }));
+    return hash(canonical({ profileId: p.id, namespace: p.namespace, environment: p.environment ?? "controlled", baseUrl: p.baseUrl, adapterId: p.adapterId ?? "controlled-http", mappingVersion: p.mappingVersion ?? 1, policyVersion: p.policyVersion ?? 1, capabilities: [...p.capabilities].sort(), airlines: [...p.airlines].sort(), stations: [...p.stations].sort(), relationshipNamespaces: p.relationshipNamespaces ?? {} }));
   }
   private configurationFingerprint(c: Connection) {
     return hash(canonical({ profileFingerprint: c.profileFingerprint, adapterId: c.adapterId, mappingVersion: c.mappingVersion, policyVersion: c.policyVersion, capabilities: [...c.capabilities].sort(), airlines: [...c.airlines].sort(), stations: [...c.stations].sort() }));
@@ -299,7 +335,7 @@ export class IntegrationRuntime {
   }
   private actionBudgetAvailable(c: Connection) {
     const manifest = manifestFor(c.adapterId);
-    return (this.profiles.get(c.profileId)?.maxRequestsPerMinute ?? manifest.rateHints.defaultRequestsPerMinute) >= manifest.actions["flight.setGate"]!.minimumRequestsPerMinute;
+    return (this.profiles.get(c.profileId)?.maxRequestsPerMinute ?? manifest.rateHints.defaultRequestsPerMinute) >= (manifest.actions["flight.setGate"]?.minimumRequestsPerMinute ?? Number.POSITIVE_INFINITY);
   }
   private owns(c: Connection, capability: string, airline?: string, station?: string) {
     return this.bindings.owner(c.workspaceId, capability, airline, station) === c.id;
@@ -854,7 +890,7 @@ export class IntegrationRuntime {
       this.admin(ctx);
       c = this.scoped(ctx, parts[1]);
       if (parts[2] === "update") {
-        if (c.active || this.store.all("SELECT receipt FROM external_operations WHERE connection_id=?", c.id).some((row) => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status))) fail(409, "SOURCE_UPDATE_REQUIRES_CANDIDATE", "Prepare a separate candidate before changing an active or unresolved source.");
+        if (c.active || this.parties.unresolved(c.id) || this.store.all("SELECT receipt FROM external_operations WHERE connection_id=?", c.id).some((row) => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status))) fail(409, "SOURCE_UPDATE_REQUIRES_CANDIDATE", "Prepare a separate candidate before changing an active or unresolved source.");
         const allowedKeys = ["profileId", "capabilities", "airlines", "stations"];
         if (!b || Object.keys(b).some((key) => !allowedKeys.includes(key))) fail(400, "INVALID_CONNECTION_UPDATE", "Choose an approved profile and optional narrower capabilities and scope.");
         const p = this.profiles.get(b.profileId ?? c.profileId);
@@ -894,11 +930,11 @@ export class IntegrationRuntime {
       if (parts[2] === "pause") {
         const parsed = connectionPauseSchema.parse(b);
         if (parsed.dispatchPaused === false) this.profile(c);
-        if (parsed.dispatchPaused === false && c.generation > 0 && !this.bindings.all(c.workspaceId).some((binding) => binding.connectionId === c.id && binding.capability === "flight.setGate")) fail(409, "DISPATCH_OWNER_FENCED", "A retired action owner must complete a new reviewed cutover before dispatch can resume.");
+        if (parsed.dispatchPaused === false && c.generation > 0 && !this.bindings.all(c.workspaceId).some((binding) => binding.connectionId === c.id && ["flight.setGate", "acceptance.checkIn", "boarding.board"].includes(binding.capability))) fail(409, "DISPATCH_OWNER_FENCED", "A retired action owner must complete a new reviewed cutover before dispatch can resume.");
         Object.assign(c, parsed);
         if (
           parsed.dispatchPaused === false &&
-          (!c.ready || c.health.state !== "healthy" ||
+          (!c.ready || c.health.state !== "healthy" || this.parties.uncertain(c.id) ||
             this.store
               .all(
                 "SELECT receipt FROM external_operations WHERE connection_id=?",
@@ -1052,6 +1088,7 @@ export class IntegrationRuntime {
         sourceRevision: r.revision,
         sourceEpoch: c.checkpoint?.epoch,
         sourceObservedAt: r.observedAt,
+        sourceMetadata: r.sourceMetadata,
         ingestedAt: this.instant(),
       }) as ConnectedRecord["provenance"],
     };
@@ -1155,6 +1192,10 @@ export class IntegrationRuntime {
       record.id,
     );
     if (old && old.revision >= r.revision) return;
+    const attributeId = sourceIdentity(c.tenantId, c.namespace, r.kind, r.externalId);
+    if (r.deleted) this.store.run("DELETE FROM source_private_attributes WHERE connection_id=? AND id=?", c.id, attributeId);
+    else this.store.run("INSERT INTO source_private_attributes VALUES(?,?,?) ON CONFLICT(connection_id,id) DO UPDATE SET value=excluded.value", c.id, attributeId, JSON.stringify({ attributes: r.attributes ?? {}, sourceRevision: r.revision, observedAt: r.observedAt, sourceMetadata: r.sourceMetadata }));
+
     if (
       !old &&
       this.store.get(
@@ -1189,7 +1230,9 @@ export class IntegrationRuntime {
       c.namespace,
     );
     try {
-      const bootstrap = !c.checkpoint || !c.ready;
+      const snapshotOnly = manifestFor(c.adapterId).syncMode === "snapshot-only";
+      const observationAtStart = Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0);
+      const bootstrap = snapshotOnly || !c.checkpoint || !c.ready;
       const adapter = this.adapter(c);
       const snapshot = bootstrap ? await adapter.snapshot() : undefined;
       if (snapshot && !snapshot.complete)
@@ -1201,7 +1244,7 @@ export class IntegrationRuntime {
       const checkpoint = snapshot
         ? { epoch: snapshot.epoch, cursor: snapshot.cursor }
         : c.checkpoint!;
-      const changes = await adapter.changes(checkpoint);
+      const changes = snapshotOnly ? { epoch: checkpoint.epoch, cursor: checkpoint.cursor, changes: [] } : await adapter.changes(checkpoint);
       this.admin(ctx);
       const current = this.scoped(ctx, c.id);
       if (
@@ -1264,7 +1307,8 @@ export class IntegrationRuntime {
         ...unique.map((e) => e.record),
       ];
       this.store.transaction(() => {
-        if (c.active) {
+        if (snapshotOnly && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== observationAtStart) fail(409, "SOURCE_CHECKPOINT_STALE", "Another workspace published a newer complete capture while this inventory request waited. Repeat the snapshot.");
+        if (c.active && !snapshotOnly) {
           const namespace = this.store.get(
             "SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?",
             c.tenantId,
@@ -1285,6 +1329,7 @@ export class IntegrationRuntime {
             );
         }
         if (snapshot) {
+          this.store.run("DELETE FROM source_private_attributes WHERE connection_id=?", c.id);
           this.store.run(
             "DELETE FROM source_records WHERE connection_id=?",
             c.id,
@@ -1309,10 +1354,16 @@ export class IntegrationRuntime {
             }
           }
         }
-        c.checkpoint = { epoch: changes.epoch, cursor: changes.cursor };
+        c.checkpoint = snapshotOnly ? null : { epoch: changes.epoch, cursor: changes.cursor };
+        if (snapshotOnly) {
+          c.localObservationRevision = Math.max(c.localObservationRevision ?? 0, observationAtStart) + 1;
+          c.preparedObservationRevision = observationAtStart;
+          if (c.active) this.store.run("INSERT INTO source_inventory_publications VALUES(?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET revision=excluded.revision", c.tenantId, c.namespace, c.localObservationRevision);
+          c.observationPublicationId = snapshot?.publicationId;
+        }
         if (!c.active) c.preparedAuthorityCheckpoint = namespaceAtStart ? { epoch: namespaceAtStart.epoch, cursor: namespaceAtStart.cursor } : null;
-        for (const r of records) this.apply(c, r);
-        if (c.active)
+        for (const r of records) this.apply(c, snapshotOnly ? { ...r, revision: c.localObservationRevision!, observedAt: this.instant() } : r);
+        if (c.active && !snapshotOnly)
           this.store.run(
             "INSERT INTO source_namespaces VALUES(?,?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET epoch=excluded.epoch,cursor=excluded.cursor",
             c.tenantId,
@@ -1327,6 +1378,7 @@ export class IntegrationRuntime {
           lastSuccessAt: this.instant(),
           upstreamObservedAt:
             records
+              .filter((r) => r.sourceMetadata?.observedAt !== "unavailable")
               .map((r) => r.observedAt)
               .sort()
               .at(-1) ?? c.health.upstreamObservedAt,
@@ -1403,14 +1455,16 @@ export class IntegrationRuntime {
     this.adapter(c);
     if (!c.ready || c.health.state !== "healthy" || c.ingestionPaused)
       fail(409, "SOURCE_NOT_READY", "Synchronize a complete healthy replacement before activation.");
+    if (manifestFor(c.adapterId).syncMode === "snapshot-only" && !c.active && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== (c.preparedObservationRevision ?? 0)) fail(409, "SOURCE_CHECKPOINT_STALE", "Repeat the candidate inventory snapshot after the active authority changes.");
     const selected = this.bindings.selection(c, input);
     const comparison = this.comparison(c);
     if (input.reviewFingerprint !== undefined && input.reviewFingerprint !== comparison.reviewFingerprint) fail(409, "SOURCE_REVIEW_STALE", "Repeat the comparison after the source or ownership context changes.");
     const epoch = this.store.get("SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace);
     const replaced = new Set(this.bindings.all(c.workspaceId).filter((binding) => selected.includes(binding.capability) && c.airlines.includes(binding.airline) && c.stations.includes(binding.station) && binding.connectionId !== c.id).map((binding) => binding.connectionId));
     if (replaced.size && (comparison.authority.reviewRequired || comparison.authority.epochChanged || comparison.identity.namespaceChanged || comparison.identity.missing.length || comparison.mapping.activeVersions.some((version) => version !== comparison.mapping.candidate) || comparison.policy.activeVersions.some((version) => version !== comparison.policy.candidate)) && input.reviewFingerprint !== comparison.reviewFingerprint) fail(409, "SOURCE_REVIEW_REQUIRED", "Review the replacement authority, identity, coverage, mapping, and policy comparison before activation.");
-    if (epoch && (epoch.epoch === c.checkpoint?.epoch ? epoch.cursor > c.checkpoint!.cursor : input.reviewFingerprint !== comparison.reviewFingerprint || canonical(epoch) !== canonical(c.preparedAuthorityCheckpoint)))
+    if (manifestFor(c.adapterId).syncMode !== "snapshot-only" && epoch && (epoch.epoch === c.checkpoint?.epoch ? epoch.cursor > c.checkpoint!.cursor : input.reviewFingerprint !== comparison.reviewFingerprint || canonical(epoch) !== canonical(c.preparedAuthorityCheckpoint)))
       fail(409, "SOURCE_CHECKPOINT_STALE", "Synchronize the replacement against the current source epoch.");
+    if (selected.some((capability) => [...replaced].some((id) => this.parties.unresolved(id, capability, c.airlines, c.stations)))) fail(409, "UNRESOLVED_OPERATIONS", "Reconcile original passenger requests before transferring affected ownership.");
     if (selected.includes("flight.setGate") && this.store.all("SELECT connection_id,receipt FROM external_operations WHERE workspace_id=?", c.workspaceId).some((row) => replaced.has(row.connection_id) && !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status)))
       fail(409, "UNRESOLVED_OPERATIONS", "Reconcile original requests before transferring source ownership.");
     if (selected.includes("flight.setGate"))
@@ -1427,7 +1481,8 @@ export class IntegrationRuntime {
         else this.save(owner);
       }
       this.lastPoll.set(c.id, this.now());
-      this.store.run("INSERT INTO source_namespaces VALUES(?,?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET epoch=excluded.epoch,cursor=excluded.cursor", c.tenantId, c.namespace, c.checkpoint!.epoch, c.checkpoint!.cursor);
+      if (manifestFor(c.adapterId).syncMode === "snapshot-only") this.store.run("INSERT INTO source_inventory_publications VALUES(?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET revision=excluded.revision", c.tenantId, c.namespace, c.localObservationRevision ?? 1);
+      if (c.checkpoint) this.store.run("INSERT INTO source_namespaces VALUES(?,?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET epoch=excluded.epoch,cursor=excluded.cursor", c.tenantId, c.namespace, c.checkpoint.epoch, c.checkpoint.cursor);
       for (const current of this.store.all("SELECT id,value FROM source_current WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)) {
         const record = JSON.parse(current.value);
         if (this.ownsKind(c, record.kind, record.airline, record.station) && c.airlines.includes(record.airline) && c.stations.includes(record.station) && !this.store.get("SELECT id FROM source_records WHERE connection_id=? AND id=?", c.id, current.id))
@@ -1441,6 +1496,100 @@ export class IntegrationRuntime {
       this.store.run("UPDATE source_workspaces SET generation=?,connection_id=? WHERE workspace_id=?", c.generation, primary, c.workspaceId);
       this.bump(c.workspaceId, "source.activated", c.id, ctx.actorId, c.id, { generation: c.generation, capabilities: selected, configurationFingerprint: c.configurationFingerprint, reviewFingerprint: comparison.reviewFingerprint, comparison: { authority: comparison.authority, identity: comparison.identity, coverage: comparison.coverage, mapping: comparison.mapping, policy: comparison.policy, recovery: comparison.recovery } });
     });
+  }
+  setPartySchemaRevision(resolve: (ctx: IntegrationContext, namespace?: string) => number) { this.partySchemaRevision = resolve; }
+  partySubmit(ctx: IntegrationContext, input: unknown) { return this.parties.submit(ctx, input); }
+  partyGet(ctx: IntegrationContext, id: string) { return this.parties.get(ctx, id); }
+  partyList(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) { return this.parties.list(ctx, query); }
+  partyApprove(ctx: IntegrationContext, connectionId: string, action: "checkIn" | "board") {
+    this.check(ctx);
+    if (!ctx.capabilities?.includes("source.actions.approve")) fail(403, "FORBIDDEN", "Explicit operational action approval permission is required.");
+    if (!["checkIn", "board"].includes(action)) fail(400, "PARTY_ACTION_INVALID", "Choose a controlled passenger action.");
+    const c = this.scoped(ctx, connectionId), capability = partyCapability(action);
+    this.profile(c);
+    if (c.adapterId !== "controlled-http" || !c.capabilities.includes(capability)) fail(422, "CAPABILITY_UNAVAILABLE", "This controlled source does not declare the requested passenger action.");
+    const scopes = c.airlines.filter((airline) => ctx.airlines.includes("*") || ctx.airlines.includes(airline)).flatMap((airline) => c.stations.filter((station) => ctx.stations.includes("*") || ctx.stations.includes(station)).map((station) => ({ airline, station })));
+    if (!scopes.length) fail(403, "FORBIDDEN", "Current approval scope does not overlap the source.");
+    this.store.transaction(() => {
+      for (const scope of scopes) this.store.run("INSERT INTO source_party_approvals VALUES(?,?,?,?,?,?) ON CONFLICT(connection_id,capability,airline,station) DO UPDATE SET fingerprint=excluded.fingerprint,actor_id=excluded.actor_id", c.id, capability, scope.airline, scope.station, c.configurationFingerprint, ctx.actorId);
+      this.bump(ctx.workspaceId, "party.action-approved", c.id, ctx.actorId, capability, { capability, scopes, configurationFingerprint: c.configurationFingerprint });
+    });
+    return { connectionId: c.id, capability, scopes, configurationFingerprint: c.configurationFingerprint };
+  }
+  providerAttribute(ctx: IntegrationContext, recordId: string, input: string | string[]) {
+    this.check(ctx);
+    const selector = Array.isArray(input) && input.length === 1 ? input[0] : typeof input === "string" ? input : "";
+    if (!/^[a-zA-Z][a-zA-Z0-9_.-]{0,159}$/.test(selector)) fail(400, "ATTRIBUTE_SELECTOR_INVALID", "Use one registered attribute selector.");
+    const record = this.snapshot(ctx).records.find((record) => record.id === recordId);
+    if (!record) return { state: "unavailable" as const };
+    const row = this.store.get("SELECT value FROM source_private_attributes WHERE connection_id=? AND id=?", record.provenance.connectionId, recordId);
+    if (!row) return { state: "unavailable" as const };
+    const data = JSON.parse(row.value), c = this.connection(record.provenance.connectionId);
+    if (!c || !Object.hasOwn(data.attributes, selector)) return { state: "unavailable" as const };
+    return { state: "known" as const, value: this.safeData(c, data.attributes[selector]) as string | number | boolean | null, sourceRevision: data.sourceMetadata?.revision === "unavailable" ? undefined : String(data.sourceRevision), observedAt: data.sourceMetadata?.observedAt === "unavailable" ? undefined : data.observedAt, sourceMetadata: data.sourceMetadata, connectionId: c.id, namespace: c.namespace, mappingVersion: c.mappingVersion };
+  }
+  installation(ctx: IntegrationContext, namespace: string) {
+    this.check(ctx);
+    const connection = this.store.all("SELECT value FROM source_connections WHERE tenant_id=? AND workspace_id=?", ctx.tenantId, ctx.workspaceId).map((row) => JSON.parse(row.value) as Connection).find((c) => c.namespace === namespace && c.active && c.ownedCapabilities.some((cap) => manifestFor(c.adapterId).reads[cap] && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes(cap))) && c.airlines.some((airline) => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) && c.stations.some((station) => ctx.stations.includes("*") || ctx.stations.includes(station)));
+    if (!connection) return undefined;
+    return { namespace, environment: this.profile(connection).environment ?? "controlled" };
+  }
+  private partyAvailable(c: Connection, ctx: IntegrationContext, capability: string, airline: string, station: string) {
+    if (!(ctx.canOperate && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes(capability)) && c.ready && c.health.state === "healthy" && !this.freshness(c).stale && !c.dispatchPaused && (this.profiles.get(c.profileId)?.maxRequestsPerMinute ?? manifestFor(c.adapterId).rateHints.defaultRequestsPerMinute) >= (manifestFor(c.adapterId).actions[capability]?.minimumRequestsPerMinute ?? Infinity) && this.store.get("SELECT 1 FROM source_party_approvals WHERE connection_id=? AND capability=? AND airline=? AND station=? AND fingerprint=?", c.id, capability, airline, station, c.configurationFingerprint))) return false;
+    const manifest = manifestFor(c.adapterId), dependencies = manifest.actions[capability]?.requires.filter((cap) => manifest.reads[cap]) ?? [];
+    if (dependencies.some((cap) => ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(cap))) return false;
+    if (dependencies.some((cap) => { const id = this.bindings.owner(ctx.workspaceId, cap, airline, station), owner = id && this.connection(id); return !owner || owner.namespace !== c.namespace || !owner.ready || owner.health.state !== "healthy" || this.freshness(owner).stale; })) return false;
+    const records = this.store.all("SELECT value FROM source_current WHERE tenant_id=? AND namespace=? AND deleted=0", c.tenantId, c.namespace).map((row) => JSON.parse(row.value) as ConnectedRecord).filter((record) => record.airline === airline && record.station === station);
+    return records.some((passenger) => passenger.kind === "passengerLeg" && records.some((flight) => flight.kind === "flightLeg" && flight.id === passenger.relationships?.operatingLegId?.id && flight.operatingSubject) && records.some((entitlement) => entitlement.kind === "entitlement" && entitlement.id === passenger.relationships?.entitlementId?.id && entitlement.data.status === "valid") && (capability !== "boarding.board" || records.some((acceptance) => acceptance.kind === "acceptance" && acceptance.relationships?.passengerLegId?.id === passenger.id && acceptance.data.status === "accepted")));
+  }
+  private partyVisible(ctx: IntegrationContext, saved: { request: { action: "checkIn" | "board" }; groups: PartyGroup[] }) {
+    const read = saved.request.action === "checkIn" ? "acceptance.read" : "boarding.read";
+    if (ctx.capabilities && !ctx.capabilities.includes("*") && (!ctx.capabilities.includes("passenger.read") || !ctx.capabilities.includes(read))) return false;
+    return saved.groups.every((group) => group.targets.every((target) => (ctx.airlines.includes("*") || ctx.airlines.includes(target.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(target.station))));
+  }
+  private rawPartyId(c: Connection, id: string) {
+    const route = this.store.get("SELECT external_id FROM source_record_routes WHERE tenant_id=? AND namespace=? AND id=?", c.tenantId, c.namespace, id);
+    if (!route) fail(409, "PARTY_TARGET_UNRESOLVED", "The exact approved source target is unavailable.");
+    return route!.external_id as string;
+  }
+  private resolvePartyTarget(ctx: IntegrationContext, action: "checkIn" | "board", item: { itemId: string; passengerLegId: string; expectedRevision: number; input: { operatingLegId?: string } }): PinnedPartyTarget {
+    this.check(ctx);
+    const passenger = this.snapshot(ctx).records.find((record) => record.id === item.passengerLegId && record.kind === "passengerLeg");
+    if (!passenger) fail(404, "RECORD_NOT_FOUND", "Choose an authorized passenger-leg observation.");
+    const capability = partyCapability(action), id = this.bindings.owner(ctx.workspaceId, capability, passenger!.airline, passenger!.station), c = id ? this.connection(id) : undefined;
+    if (!c || c.adapterId !== "controlled-http") fail(422, "CAPABILITY_UNAVAILABLE", "No controlled passenger action owner is bound.");
+    if (passenger!.provenance.namespace !== c!.namespace) fail(422, "PARTY_TARGET_UNRESOLVED", "The action owner requires an established same-account target mapping.");
+    const operatingId = passenger!.relationships?.operatingLegId?.id;
+    if (!operatingId || action === "board" && item.input.operatingLegId !== operatingId) fail(422, "PARTY_TARGET_UNRESOLVED", "The requested operating leg does not match the passenger's exact original target.");
+    if (item.expectedRevision !== passenger!.provenance.sourceRevision) fail(409, "REVISION_CONFLICT", "Refresh the passenger observation before creating a new intent.");
+    const flight = this.snapshot(ctx).records.find((record) => record.id === operatingId && record.kind === "flightLeg");
+    if (!flight?.operatingSubject) fail(409, "PARTY_TARGET_UNRESOLVED", "Establish the exact dated operating subject before passenger actions.");
+    const target: PinnedPartyTarget = { itemId: item.itemId, passengerLegId: item.passengerLegId, externalId: this.rawPartyId(c!, passenger!.id), operatingLegId: this.rawPartyId(c!, operatingId!), canonicalOperatingLegId: operatingId!, operatingSubjectId: flight!.operatingSubject!.id, airline: passenger!.airline, station: passenger!.station, expectedRevision: item.expectedRevision, connectionId: c!.id, namespace: c!.namespace, profileId: c!.profileId, baseUrl: this.profile(c!).baseUrl, secretRef: c!.secretRef, configurationFingerprint: c!.configurationFingerprint, mappingVersion: c!.mappingVersion, policyVersion: c!.policyVersion, adapterId: c!.adapterId, schemaRevision: this.partySchemaRevision(ctx, c!.namespace) };
+    this.checkPartyTarget(ctx, action, target);
+    return target;
+  }
+  private checkPartyTarget(ctx: IntegrationContext, action: "checkIn" | "board", target: PinnedPartyTarget, allowPaused = false) {
+    const c = this.scoped(ctx, target.connectionId), capability = partyCapability(action);
+    this.profile(c);
+    if (!c.active || !this.owns(c, capability, target.airline, target.station) || c.configurationFingerprint !== target.configurationFingerprint || !c.capabilities.includes(capability) || !c.capabilities.includes("operation.lookup")) fail(403, "DISPATCH_FENCED", "The original passenger action owner and contract are required.");
+    if (!this.store.get("SELECT 1 FROM source_party_approvals WHERE connection_id=? AND capability=? AND airline=? AND station=? AND fingerprint=?", c.id, capability, target.airline, target.station, target.configurationFingerprint)) fail(403, "PARTY_ACTION_NOT_APPROVED", "This controlled action requires separate operational approval.");
+    if (!allowPaused && c.dispatchPaused) fail(409, "SOURCE_DISPATCH_PAUSED", "The original passenger request is waiting for dispatch to resume.");
+    if (!c.ready || c.health.state !== "healthy") fail(409, "SOURCE_NOT_READY", "The original passenger request requires healthy source facts.");
+    if (this.freshness(c).stale) fail(409, "SOURCE_STALE", "Refresh the source facts before passenger dispatch.");
+    if ((this.profile(c).maxRequestsPerMinute ?? manifestFor(c.adapterId).rateHints.defaultRequestsPerMinute) < (manifestFor(c.adapterId).actions[capability]?.minimumRequestsPerMinute ?? Infinity)) fail(422, "CAPABILITY_QUOTA_UNAVAILABLE", "Controlled passenger actions require at least three provider requests per minute.");
+    const manifest = manifestFor(c.adapterId), dependencies = manifest.actions[capability]?.requires.filter((cap) => manifest.reads[cap]) ?? [];
+    for (const read of dependencies) {
+      if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(read)) fail(403, "PARTY_REQUIRED_FACT_UNAUTHORIZED", "Current permission for essential action facts is required.");
+      const ownerId = this.bindings.owner(ctx.workspaceId, read, target.airline, target.station), owner = ownerId && this.connection(ownerId);
+      if (!owner || owner.namespace !== target.namespace) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "An approved same-account dependency owner is required for this controlled action.");
+      if (!owner.ready || owner.health.state !== "healthy") fail(409, "SOURCE_NOT_READY", "The original passenger request is waiting for healthy dependency facts.");
+      if (this.freshness(owner).stale) fail(409, "SOURCE_STALE", "Refresh the authoritative dependency facts before passenger dispatch.");
+    }
+    const snapshot = this.snapshot(ctx), passenger = snapshot.records.find((record) => record.id === target.passengerLegId && record.kind === "passengerLeg"), flight = snapshot.records.find((record) => record.kind === "flightLeg" && record.id === passenger?.relationships?.operatingLegId?.id);
+    if (!passenger || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
+    const entitlement = snapshot.records.find((record) => record.id === passenger.relationships?.entitlementId?.id && record.kind === "entitlement");
+    if (!entitlement || entitlement.data.status !== "valid") fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled passenger actions require explicit valid entitlement.");
+    if (action === "board" && !snapshot.records.some((record) => record.kind === "acceptance" && record.relationships?.passengerLegId?.id === passenger.id && record.data.status === "accepted")) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled boarding requires an authoritative accepted passenger.");
   }
   captureTrainingFlight(ctx: IntegrationContext, recordId: string) {
     const snapshot = this.snapshot(ctx);
@@ -1477,7 +1626,7 @@ export class IntegrationRuntime {
     const records = [...visible.values()].sort((a, b) => a.id.localeCompare(b.id));
     const bindings = this.bindings.all(ctx.workspaceId).filter((binding) => (ctx.airlines.includes("*") || ctx.airlines.includes(binding.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(binding.station)) && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes(binding.capability))).map((binding) => {
       const owner = this.connection(binding.connectionId)!;
-      return { ...binding, namespace: this.safeData(owner, owner.namespace) as string, ready: owner.ready, health: owner.health, freshness: this.freshness(owner), dispatchPaused: owner.dispatchPaused, configurationFingerprint: owner.configurationFingerprint, mappingVersion: owner.mappingVersion, policyVersion: owner.policyVersion, available: binding.capability === "flight.setGate" ? this.actionAvailable(owner, ctx) : owner.ready };
+      return { ...binding, namespace: this.safeData(owner, owner.namespace) as string, ready: owner.ready, health: owner.health, freshness: this.freshness(owner), dispatchPaused: owner.dispatchPaused, configurationFingerprint: owner.configurationFingerprint, mappingVersion: owner.mappingVersion, policyVersion: owner.policyVersion, available: binding.capability === "flight.setGate" ? this.actionAvailable(owner, ctx) : ["acceptance.checkIn", "boarding.board"].includes(binding.capability) ? this.partyAvailable(owner, ctx, binding.capability, binding.airline, binding.station) : owner.ready };
     });
     const visiblePrimary = bindings.find((binding) => binding.capability === "flight.read") ?? bindings.find((binding) => manifestFor(this.connection(binding.connectionId)!.adapterId).reads[binding.capability]);
     c = visiblePrimary ? this.connection(visiblePrimary.connectionId) : undefined;
@@ -1497,6 +1646,7 @@ export class IntegrationRuntime {
         ingestionPaused: c?.ingestionPaused,
         dispatchPaused: c?.dispatchPaused,
         operations: this.operationsFor(ctx),
+        partyOperations: this.parties.list(ctx).operations,
       }),
     );
     const prior = this.store.get(
@@ -1534,9 +1684,9 @@ export class IntegrationRuntime {
         (cap) =>
           cap !== "flight.setGate" ||
           anyActionAvailable,
-      ),
+      ).filter((cap) => !["acceptance.checkIn", "boarding.board"].includes(cap) || bindings.some((binding) => binding.capability === cap && binding.available)),
       canOperate: ctx.canOperate,
-      sourceHealth: c ? { ...c.health, ...this.freshness(c), backlog: this.pendingCount(ctx) } : { state: "unconfigured", ageMs: null, stale: true, backlog: 0 },
+      sourceHealth: c ? { ...c.health, ...this.freshness(c), backlog: this.pendingCount(ctx) + this.parties.pendingCount(ctx) } : { state: "unconfigured", ageMs: null, stale: true, backlog: 0 },
       ingestionPaused: c?.ingestionPaused ?? false,
       dispatchPaused: c?.dispatchPaused ?? true,
     };
@@ -1582,7 +1732,7 @@ export class IntegrationRuntime {
           const event = last ? "refreshed" : "snapshot";
           if (
             !res.write(
-              `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ snapshot: snap, operations: this.operationsFor(ctx) })}\n\n`,
+              `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ snapshot: snap, operations: this.operationsFor(ctx), partyOperations: this.parties.list(ctx).operations })}\n\n`,
             )
           ) {
             end();
@@ -1685,6 +1835,7 @@ export class IntegrationRuntime {
         "FORBIDDEN",
         "A current operational workspace grant is required.",
       );
+    if (this.store.get("SELECT 1 FROM party_operations WHERE tenant_id=? AND operation_id=?", ctx.tenantId, b.operationId)) fail(409, "OPERATION_ID_REUSED", "This identity names an original passenger operation.");
     const old = this.store.get(
       "SELECT envelope,receipt,workspace_id,actor_id,connection_id,destination FROM external_operations WHERE tenant_id=? AND operation_id=?",
       ctx.tenantId,
@@ -2037,6 +2188,7 @@ export class IntegrationRuntime {
   async close() {
     this.closing = true;
     clearInterval(this.pollingTimer);
+    await this.parties.close();
     for (const end of [...this.streams]) end();
     await Promise.allSettled([...this.pending]);
   }

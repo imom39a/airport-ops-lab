@@ -23,6 +23,7 @@ export class ControlledHttpAdapter {
     const envelope = sourceRecordSchema.safeParse(raw);
     if (!envelope.success) throw new AdapterError("SOURCE_SCHEMA_INVALID", [{ code: "SOURCE_SCHEMA_INVALID", fields: envelope.error.issues.map((issue) => issue.path.map(String).join(".")).slice(0, 20) }]);
     const record = envelope.data;
+    if (record.sourceMetadata !== undefined) throw new AdapterError("SOURCE_METADATA_INVALID", [{ code: "SOURCE_METADATA_INVALID", externalId: record.externalId, kind: record.kind }]);
     const supported = this.config.capabilities.some((capability) => this.manifest.reads[capability]?.includes(record.kind));
     if (requireRead && !supported) throw new AdapterError("SOURCE_CAPABILITY_UNAVAILABLE", [{ code: "SOURCE_CAPABILITY_UNAVAILABLE", externalId: record.externalId, kind: record.kind }]);
     // A tombstone needs identity and revision; it must not invent missing former fields.

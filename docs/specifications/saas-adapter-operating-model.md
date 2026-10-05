@@ -1,12 +1,20 @@
 # SaaS adapter operating model
 
-Date: 2026-10-05. Status: reviewed proposed design; ready for an implementation specification.
+Date: 2026-10-05. Status: reviewed design; bounded v1 scope implemented.
 
 This companion completes the installation and connector lifecycle of the
 [customer contract proposal](customer-extensible-operational-contracts-proposal.md).
-It describes the intended platform. It does not claim the current application
-implements the field registry, generalized adapter interface or onboarding flow.
-It changes no accepted ADR or application code.
+It describes the intended platform, including later provider onboarding work.
+The [executable contract guide](../development/customer-schema-contracts.md)
+documents the implemented registry, mappings and controlled protocols. The
+[execution ledger](../development/customer-schema-verification-ledger.md)
+records their acceptance without claiming a full production onboarding product.
+
+The [schema interview requirements](customer-schema-requirements.md) now settle
+first-release customization: fields on established entities, information and
+local capture. Installation metadata does not introduce customer-defined
+operational gates in this slice. Existing core/provider preconditions still
+apply.
 
 The user wants one operational SaaS model, customer attributes and reusable
 adapters for unlike backend systems. The existing

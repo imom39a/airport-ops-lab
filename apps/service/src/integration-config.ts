@@ -10,6 +10,7 @@ const profileSchema = z
     id: identifier,
     label: z.string().min(1).max(120),
     namespace: connectionNamespaceSchema,
+    environment: z.enum(["controlled", "sandbox", "production"]).optional(),
     tenantIds: z.array(identifier).min(1).max(100),
     baseUrl: z.url().refine((value) => {
       const url = new URL(value);

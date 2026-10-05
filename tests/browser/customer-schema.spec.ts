@@ -1,0 +1,84 @@
+import { test, expect } from "@playwright/test";
+import { password, workspaceTask } from "./helpers";
+
+test("one workstation publishes maps and shares customer fields before controlled check-in and boarding", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Staff lab", exact: true }).click();
+  await page.getByLabel("Staff password").fill(password);
+  await page.getByRole("button", { name: "Sign in to staff lab", exact: true }).click();
+  const context = await page.evaluate(async () => {
+    const session = await (await fetch("/api/v1/session")).json();
+    const post = async (path: string, input: unknown) => {
+      const response = await fetch("/api/v1" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken }, body: JSON.stringify(input) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const tenant = await post("/platform/tenants", { name: "Customer schema browser" });
+    const workspace = await post(`/platform/tenants/${tenant.id}/workspaces`, { name: "Customer schema desk", mode: "connected", airlines: ["LAB"], stations: ["JFK"] });
+    const root = `/platform/workspaces/${workspace.id}`;
+    await post(`${root}/grants`, { actorId: session.actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"] });
+    const connection = await post(`${root}/connections`, { profileId: "browser-schema" });
+    await post(`${root}/connections/${connection.id}/sync`, {});
+    await post(`${root}/connections/${connection.id}/activate`, {});
+    return { tenant, workspace, actorId: session.actorId };
+  });
+  await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await page.getByRole("combobox", { name: "Tenant", exact: true }).selectOption(context.tenant.id);
+  await workspaceTask(page, "Fields");
+  await expect(page.getByRole("heading", { name: "Operational fields", exact: true })).toBeVisible();
+  await expect(page.getByText("Assign field preview permission to open operational records.", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Require this field to complete its local capture form" }).check();
+  await page.getByRole("button", { name: "Publish customer field", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Customer fields: read", exact: true })).toBeVisible();
+  for (const right of ["Preview authorized schema data", "Read scoped staff reference labels", "Customer fields: read", "Customer fields: write", "Customer fields: search", "Customer fields: export", "Customer fields: ai", "Approve authorized source passenger actions"]) await page.getByRole("checkbox", { name: right, exact: true }).check();
+  await page.getByRole("button", { name: "Save field permissions", exact: true }).click();
+  await expect(page.locator(".schema-table-wrap tbody tr")).toHaveCount(3);
+
+  await page.getByLabel("Stable field key", { exact: true }).fill("handling-contract");
+  await page.getByLabel("Label", { exact: true }).fill("Handling agreement");
+  await page.getByRole("textbox", { name: "Meaning", exact: true }).fill("Provider-owned synthetic handling agreement reference.");
+  await page.getByRole("combobox", { name: "Value type", exact: true }).selectOption("text");
+  await page.getByRole("combobox", { name: "Owner", exact: true }).selectOption("provider");
+  await page.getByRole("button", { name: "Preview customer field", exact: true }).click();
+  await expect(page.locator(".schema-draft-preview")).toContainText("SYN-HANDLER-A");
+  await expect(page.locator(".schema-table-wrap")).not.toContainText("SYN-HANDLER-A");
+  await page.getByRole("button", { name: "Publish customer field", exact: true }).click();
+  await expect(page.locator(".schema-table-wrap")).toContainText("SYN-HANDLER-A");
+  const first = page.locator(".schema-table-wrap tbody tr").filter({ hasText: "SYN-HANDLER-A" });
+  await first.getByRole("button").click();
+  await page.getByRole("combobox", { name: "Editable field", exact: true }).selectOption({ label: "Assistance owner" });
+  await page.getByRole("combobox", { name: "Assistance owner", exact: true }).selectOption(context.actorId);
+  const editRoute = "**/customer-schema/edits";
+  // The service commits once, then the browser loses the reply and reloads.
+  await page.route(editRoute, async (route) => { await route.fetch(); await route.abort("failed"); }, { times: 1 });
+  await page.getByRole("button", { name: "Complete Assistance owner capture", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Recover original save", exact: true })).toBeVisible();
+  const originalEdit = await page.evaluate(() => JSON.parse(sessionStorage.getItem(Object.keys(sessionStorage).find((key) => key.startsWith("customer-edit:"))!)!));
+  await page.reload();
+  await page.getByRole("button", { name: "Workspaces", exact: true }).click();
+  await page.getByRole("combobox", { name: "Tenant", exact: true }).selectOption(context.tenant.id);
+  await workspaceTask(page, "Fields");
+  await page.getByRole("button", { name: "Recover original save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Recover original save", exact: true })).not.toBeVisible();
+  const recovered = await page.evaluate(async ({ workspaceId, operationId }) => (await (await fetch(`/api/v1/platform/workspaces/${workspaceId}/customer-schema/receipts/${operationId}`)).json()), { workspaceId: context.workspace.id, operationId: originalEdit.operationId });
+  expect(recovered.contributionRevision).toBe(1);
+  expect(recovered.capture.status).toBe("complete");
+  await expect(first).toContainText(context.actorId);
+  await page.getByRole("button", { name: "Approve check-in", exact: true }).click();
+  await page.getByRole("button", { name: "Approve boarding", exact: true }).click();
+  // Include two passengers whose local assistance capture remains incomplete.
+  for (const checkbox of await page.locator(".schema-table-wrap tbody input[type=checkbox]").all()) await checkbox.check();
+  await page.getByRole("button", { name: "Check in selected", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Passenger request", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Recover request", exact: true }).click();
+  await expect(page.getByText("Check-in · finished · confirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Board selected", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Board selected", exact: true }).click();
+  await page.getByRole("button", { name: "Recover request", exact: true }).click();
+  await expect(page.getByText("Boarding · finished · confirmed", { exact: true })).toBeVisible();
+  const provider = `http://127.0.0.1:${process.env.OPS_E2E_SCHEMA_PROVIDER_PORT ?? 4375}`;
+  const inspection = await (await page.request.get(provider + "/inspection", { headers: { Authorization: "Bearer Synthetic-browser-control-only-2026" } })).json();
+  expect(inspection.partyEffects.map((effect: { action: string }) => effect.action).sort()).toEqual(["board", "board", "board", "checkIn", "checkIn", "checkIn"]);
+  await page.setViewportSize({ width: 780, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
