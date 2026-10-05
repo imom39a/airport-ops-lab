@@ -1498,6 +1498,22 @@ export class IntegrationRuntime {
     });
   }
   setPartySchemaRevision(resolve: (ctx: IntegrationContext, namespace?: string) => number) { this.partySchemaRevision = resolve; }
+  /** Explain current passenger action prerequisites without creating or dispatching work. */
+  partyReadiness(ctx: IntegrationContext, recordId: string): Array<{ action: "checkIn" | "board"; available: boolean; code?: string }> {
+    this.check(ctx);
+    const passenger = this.visibleRecords(ctx).find((record) => record.id === recordId && record.kind === "passengerLeg");
+    if (!passenger) fail(404, "RECORD_NOT_FOUND", "Choose an authorized passenger-leg observation.");
+    return (["checkIn", "board"] as const).map((action) => {
+      if (!ctx.canOperate || ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(partyCapability(action)) || !(ctx.airlines.includes("*") || ctx.airlines.includes(passenger!.airline)) || !(ctx.stations.includes("*") || ctx.stations.includes(passenger!.station))) return { action, available: false, code: "FORBIDDEN" };
+      try {
+        this.resolvePartyTarget(ctx, action, { itemId: recordId, passengerLegId: recordId, expectedRevision: passenger!.provenance.sourceRevision, input: action === "board" ? { operatingLegId: passenger!.relationships?.operatingLegId?.id } : {} });
+        return { action, available: true };
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        return { action, available: false, code: error.code };
+      }
+    });
+  }
   partySubmit(ctx: IntegrationContext, input: unknown) { return this.parties.submit(ctx, input); }
   partyGet(ctx: IntegrationContext, id: string) { return this.parties.get(ctx, id); }
   partyList(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) { return this.parties.list(ctx, query); }
@@ -1554,7 +1570,7 @@ export class IntegrationRuntime {
   }
   private resolvePartyTarget(ctx: IntegrationContext, action: "checkIn" | "board", item: { itemId: string; passengerLegId: string; expectedRevision: number; input: { operatingLegId?: string } }): PinnedPartyTarget {
     this.check(ctx);
-    const passenger = this.snapshot(ctx).records.find((record) => record.id === item.passengerLegId && record.kind === "passengerLeg");
+    const records = this.visibleRecords(ctx), passenger = records.find((record) => record.id === item.passengerLegId && record.kind === "passengerLeg");
     if (!passenger) fail(404, "RECORD_NOT_FOUND", "Choose an authorized passenger-leg observation.");
     const capability = partyCapability(action), id = this.bindings.owner(ctx.workspaceId, capability, passenger!.airline, passenger!.station), c = id ? this.connection(id) : undefined;
     if (!c || c.adapterId !== "controlled-http") fail(422, "CAPABILITY_UNAVAILABLE", "No controlled passenger action owner is bound.");
@@ -1562,7 +1578,7 @@ export class IntegrationRuntime {
     const operatingId = passenger!.relationships?.operatingLegId?.id;
     if (!operatingId || action === "board" && item.input.operatingLegId !== operatingId) fail(422, "PARTY_TARGET_UNRESOLVED", "The requested operating leg does not match the passenger's exact original target.");
     if (item.expectedRevision !== passenger!.provenance.sourceRevision) fail(409, "REVISION_CONFLICT", "Refresh the passenger observation before creating a new intent.");
-    const flight = this.snapshot(ctx).records.find((record) => record.id === operatingId && record.kind === "flightLeg");
+    const flight = records.find((record) => record.id === operatingId && record.kind === "flightLeg");
     if (!flight?.operatingSubject) fail(409, "PARTY_TARGET_UNRESOLVED", "Establish the exact dated operating subject before passenger actions.");
     const target: PinnedPartyTarget = { itemId: item.itemId, passengerLegId: item.passengerLegId, externalId: this.rawPartyId(c!, passenger!.id), operatingLegId: this.rawPartyId(c!, operatingId!), canonicalOperatingLegId: operatingId!, operatingSubjectId: flight!.operatingSubject!.id, airline: passenger!.airline, station: passenger!.station, expectedRevision: item.expectedRevision, connectionId: c!.id, namespace: c!.namespace, profileId: c!.profileId, baseUrl: this.profile(c!).baseUrl, secretRef: c!.secretRef, configurationFingerprint: c!.configurationFingerprint, mappingVersion: c!.mappingVersion, policyVersion: c!.policyVersion, adapterId: c!.adapterId, schemaRevision: this.partySchemaRevision(ctx, c!.namespace) };
     this.checkPartyTarget(ctx, action, target);
@@ -1585,11 +1601,11 @@ export class IntegrationRuntime {
       if (!owner.ready || owner.health.state !== "healthy") fail(409, "SOURCE_NOT_READY", "The original passenger request is waiting for healthy dependency facts.");
       if (this.freshness(owner).stale) fail(409, "SOURCE_STALE", "Refresh the authoritative dependency facts before passenger dispatch.");
     }
-    const snapshot = this.snapshot(ctx), passenger = snapshot.records.find((record) => record.id === target.passengerLegId && record.kind === "passengerLeg"), flight = snapshot.records.find((record) => record.kind === "flightLeg" && record.id === passenger?.relationships?.operatingLegId?.id);
-    if (!passenger || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
-    const entitlement = snapshot.records.find((record) => record.id === passenger.relationships?.entitlementId?.id && record.kind === "entitlement");
+    const records = this.visibleRecords(ctx), passenger = records.find((record) => record.id === target.passengerLegId && record.kind === "passengerLeg"), flight = records.find((record) => record.kind === "flightLeg" && record.id === passenger?.relationships?.operatingLegId?.id);
+    if (!passenger || passenger.provenance.namespace !== target.namespace || passenger.relationships?.operatingLegId?.externalId !== target.operatingLegId || !flight?.operatingSubject || flight.provenance.namespace !== target.namespace || flight.id !== target.canonicalOperatingLegId || flight.operatingSubject.id !== target.operatingSubjectId) fail(409, "PARTY_TARGET_UNRESOLVED", "The original dated passenger operating target must remain established.");
+    const entitlement = records.find((record) => record.id === passenger.relationships?.entitlementId?.id && record.kind === "entitlement" && record.provenance.namespace === target.namespace);
     if (!entitlement || entitlement.data.status !== "valid") fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled passenger actions require explicit valid entitlement.");
-    if (action === "board" && !snapshot.records.some((record) => record.kind === "acceptance" && record.relationships?.passengerLegId?.id === passenger.id && record.data.status === "accepted")) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled boarding requires an authoritative accepted passenger.");
+    if (action === "board" && !records.some((record) => record.kind === "acceptance" && record.provenance.namespace === target.namespace && record.relationships?.passengerLegId?.id === passenger.id && record.data.status === "accepted")) fail(422, "PARTY_REQUIRED_FACT_UNAVAILABLE", "Controlled boarding requires an authoritative accepted passenger.");
   }
   captureTrainingFlight(ctx: IntegrationContext, recordId: string) {
     const snapshot = this.snapshot(ctx);
@@ -1610,10 +1626,7 @@ export class IntegrationRuntime {
       );
     return { record: record!, generation: snapshot.generation };
   }
-  snapshot(ctx: IntegrationContext) {
-    this.check(ctx);
-    const w = this.ensure(ctx.workspaceId);
-    let c = w.connection_id ? this.connection(w.connection_id) : undefined;
+  private visibleRecords(ctx: IntegrationContext): ConnectedRecord[] {
     const owners = this.store.all("SELECT value FROM source_connections WHERE workspace_id=? AND tenant_id=?", ctx.workspaceId, ctx.tenantId).map((row) => JSON.parse(row.value) as Connection).filter((owner) => owner.active);
     const visible = new Map<string, ConnectedRecord>();
     for (const owner of owners) {
@@ -1623,7 +1636,13 @@ export class IntegrationRuntime {
         if (reads.some((capability) => this.owns(owner, capability, record.airline, record.station) && this.readable(owner, record.kind, [capability])) && owner.airlines.includes(record.airline) && owner.stations.includes(record.station) && (ctx.airlines.includes("*") || ctx.airlines.includes(record.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(record.station))) visible.set(record.id, this.safeData(owner, record) as ConnectedRecord);
       }
     }
-    const records = [...visible.values()].sort((a, b) => a.id.localeCompare(b.id));
+    return [...visible.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+  snapshot(ctx: IntegrationContext) {
+    this.check(ctx);
+    const w = this.ensure(ctx.workspaceId);
+    let c = w.connection_id ? this.connection(w.connection_id) : undefined;
+    const records = this.visibleRecords(ctx);
     const bindings = this.bindings.all(ctx.workspaceId).filter((binding) => (ctx.airlines.includes("*") || ctx.airlines.includes(binding.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(binding.station)) && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes(binding.capability))).map((binding) => {
       const owner = this.connection(binding.connectionId)!;
       return { ...binding, namespace: this.safeData(owner, owner.namespace) as string, ready: owner.ready, health: owner.health, freshness: this.freshness(owner), dispatchPaused: owner.dispatchPaused, configurationFingerprint: owner.configurationFingerprint, mappingVersion: owner.mappingVersion, policyVersion: owner.policyVersion, available: binding.capability === "flight.setGate" ? this.actionAvailable(owner, ctx) : ["acceptance.checkIn", "boarding.board"].includes(binding.capability) ? this.partyAvailable(owner, ctx, binding.capability, binding.airline, binding.station) : owner.ready };

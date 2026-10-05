@@ -33,6 +33,7 @@ export interface CustomerSchemaHooks {
   sourceProjection: (ctx: IntegrationContext) => ReturnType<IntegrationRuntime["snapshot"]> | { records: CanonicalRecord[]; generation: number; cursor?: unknown };
   staffTargets?: (ctx: SchemaContext, ids?: string[]) => StaffTarget[];
   providerAttribute?: (ctx: SchemaContext, record: CanonicalRecord, mapping: FieldMapping, definition: FieldDefinition) => ProviderAttribute;
+  actions?: (ctx: SchemaContext, record: CanonicalRecord) => CustomerProjection["records"][number]["actions"];
 }
 const builtInPermissions = [
   { id: "schema.preview", label: "Preview authorized schema data" },
@@ -161,7 +162,7 @@ export class CustomerSchemaRuntime {
         && (!field.applicability.airlines.length || covers(field.applicability.airlines, [record.scope.airline]))
         && (!field.applicability.stations.length || covers(field.applicability.stations, [record.scope.station]))));
   }
-  private fieldAllowed(ctx: SchemaContext, field: FieldDefinition, action: keyof FieldDefinition["permissions"], record?: CanonicalRecord, seen = new Set<string>()): boolean {
+  private fieldAllowed(ctx: SchemaContext, field: FieldDefinition, action: keyof FieldDefinition["permissions"], record?: CanonicalRecord, bundle = this.active(ctx)?.bundle, seen = new Set<string>()): boolean {
     if (seen.has(field.fieldId) || !this.applies(ctx, field, record)) return false;
     if (action === "write" && field.owner !== "local") return false;
     const required = field.permissions[action];
@@ -171,13 +172,12 @@ export class CustomerSchemaRuntime {
       const intersects = (a: string[], b: string[]) => !a.length || a.includes("*") || b.includes("*") || a.some((scope) => b.includes(scope));
       if (!intersects(field.applicability.airlines, grant.airlines) || !intersects(field.applicability.stations, grant.stations) || !intersects(field.applicability.airlines, ctx.readContext.airlines) || !intersects(field.applicability.stations, ctx.readContext.stations)) return false;
     }
-    if (action !== "read" && !this.fieldAllowed(ctx, field, "read", record)) return false;
+    if (action !== "read" && !this.fieldAllowed(ctx, field, "read", record, bundle, seen)) return false;
     if (field.owner === "derived") {
-      const bundle = this.active(ctx)?.bundle;
       const next = new Set(seen).add(field.fieldId);
       return field.dependencies.length > 0 && field.dependencies.every((id) => {
         const dependency = bundle?.fields.find((candidate) => candidate.fieldId === id);
-        return !!dependency && this.fieldAllowed(ctx, dependency, action, record, next);
+        return !!dependency && this.fieldAllowed(ctx, dependency, action, record, bundle, next);
       });
     }
     return true;
@@ -296,6 +296,7 @@ export class CustomerSchemaRuntime {
     let value: FieldValue;
     let provenance: CanonicalRecord["provenance"];
     let contribution: { actorId?: string; updatedAt: string; revision: number } | undefined;
+    let derivation: CustomerProjection["records"][number]["fields"][number]["derivation"];
     if (field.owner === "local") {
       const current = this.contribution(ctx, record, field.localScope!);
       const entry = current.values[field.fieldId];
@@ -322,32 +323,38 @@ export class CustomerSchemaRuntime {
       }
     } else {
       const dependency = bundle.fields.find((candidate) => candidate.fieldId === field.dependencies[0]);
-      if (!dependency || !this.fieldAllowed(ctx, dependency, "read", record)) value = { state: "unavailable", reason: "unsupported" };
+      if (!dependency || !this.fieldAllowed(ctx, dependency, "read", record, bundle)) value = { state: "unavailable", reason: "unsupported" };
       else {
         const input = this.projectedValue(ctx, bundle, dependency, record, records);
-        try { value = validateFieldValue(field, input.value); provenance = input.provenance; }
+        derivation = { kind: "identity", fieldId: dependency.fieldId, definitionRevision: dependency.definitionRevision };
+        try { value = validateFieldValue(field, input.value); }
         catch { value = { state: "quarantined", code: "DERIVATION_INVALID" }; }
       }
     }
     const target = this.targetValue(ctx, value, records);
-    return { fieldId: field.fieldId, definitionRevision: field.definitionRevision, ...target, ...(provenance ? { provenance } : {}), ...(contribution ? { contribution } : {}) };
+    return { fieldId: field.fieldId, definitionRevision: field.definitionRevision, ...target, ...(provenance ? { provenance } : {}), ...(contribution ? { contribution } : {}), ...(derivation ? { derivation } : {}) };
   }
   private projection(ctx: SchemaContext, bundle: SchemaBundle | undefined, mask?: string[], action: "read" | "search" | "export" | "ai" = "read"): CustomerProjection {
     const source = this.source(ctx);
     const active = this.active(ctx);
-    const fields = (bundle?.fields ?? []).filter((field) => (!mask || mask.includes(field.fieldId)) && this.fieldAllowed(ctx, field, action)).slice(0, 20);
+    const fields = (bundle?.fields ?? []).filter((field) => (!mask || mask.includes(field.fieldId)) && this.fieldAllowed(ctx, field, action, undefined, bundle)).slice(0, 20);
     const records = source.records.map((record) => ({ record,
       contributionRevision: Math.max(this.contribution(ctx, record, "tenant").revision, this.contribution(ctx, record, "workspace").revision),
       contributionRevisions: { tenant: this.contribution(ctx, record, "tenant").revision, workspace: this.contribution(ctx, record, "workspace").revision },
-      fields: fields.filter((field) => this.fieldAllowed(ctx, field, action, record)).map((field) => this.projectedValue(ctx, bundle!, field, record, source.records)),
+      fields: fields.filter((field) => this.fieldAllowed(ctx, field, action, record, bundle)).map((field) => this.projectedValue(ctx, bundle!, field, record, source.records)),
+      ...(this.hooks.actions ? { actions: this.hooks.actions(ctx, record) } : {}),
     }));
     const visible = new Set(fields.map((field) => field.fieldId));
     const layouts = (bundle?.layouts ?? []).map((layout) => ({ ...layout, fieldIds: layout.fieldIds.filter((id) => visible.has(id)) })).filter((layout) => layout.fieldIds.length);
     // Hide an unusable capture form as a whole. Its hidden required inputs cannot be bypassed or disclosed.
     const forms = (bundle?.forms ?? []).filter((form) => form.requiredFieldIds.every((id) => visible.has(id))).map((form) => ({ ...form, fieldIds: form.fieldIds.filter((id) => visible.has(id)) }));
+    const unavailableForms = (bundle?.forms ?? []).filter((form) => form.fieldIds.some((id) => visible.has(id)) && form.requiredFieldIds.some((id) => {
+      const field = bundle?.fields.find((candidate) => candidate.fieldId === id);
+      return !!field && !this.fieldAllowed(ctx, field, action, undefined, bundle);
+    })).map(({ formId, entityKind, label }) => ({ formId, entityKind, label, code: "CAPTURE_UNAVAILABLE" as const }));
     const viewId = hash({ actorId: ctx.readContext.actorId, tenant: this.tenant(ctx), installation: ctx.installation, synthetic: ctx.synthetic, workspace: ctx.readContext.workspaceId, visibilityVersion: ctx.readContext.visibilityVersion, airlines: ctx.readContext.airlines, stations: ctx.readContext.stations, capabilities: ctx.readContext.capabilities, grant: this.grant(ctx), action });
-    const fingerprint = hash({ sourceGeneration: source.generation, sourceCursor: source.cursor, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, records, fields, layouts, forms });
-    return { contractVersion: 1, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, sourceGeneration: source.generation, viewId, cursor: `${viewId}:${fingerprint}`, fields, layouts, forms, records, coverage: { state: ctx.synthetic ? "complete" : "unknown" }, nextCursor: null };
+    const fingerprint = hash({ sourceGeneration: source.generation, sourceCursor: source.cursor, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, records, fields, layouts, forms, unavailableForms });
+    return { contractVersion: 1, schemaRevision: bundle?.revision ?? 0, generation: active?.generation ?? 0, sourceGeneration: source.generation, viewId, cursor: `${viewId}:${fingerprint}`, fields, layouts, forms, unavailableForms, records, coverage: { state: ctx.synthetic ? "complete" : "unknown" }, nextCursor: null };
   }
   preview(ctx: SchemaContext, input: unknown = {}) {
     this.requirePermission(ctx, "schema.preview");
@@ -440,6 +447,7 @@ export class CustomerSchemaRuntime {
     projection.fields = projection.fields.filter((field) => selected.includes(field.fieldId));
     projection.layouts = projection.layouts.map((layout) => ({ ...layout, fieldIds: layout.fieldIds.filter((id) => selected.includes(id)) })).filter((layout) => layout.fieldIds.length);
     projection.forms = projection.forms.filter((form) => form.requiredFieldIds.every((id) => selected.includes(id))).map((form) => ({ ...form, fieldIds: form.fieldIds.filter((id) => selected.includes(id)) }));
+    projection.unavailableForms = projection.unavailableForms?.filter((unavailable) => bundle?.forms.find((form) => form.formId === unavailable.formId)?.fieldIds.some((id) => selected.includes(id)));
     projection.records = projection.records.map((row) => ({ ...row, fields: row.fields.filter((field) => selected.includes(field.fieldId)) }));
     return { query, projection };
   }
@@ -484,9 +492,15 @@ export class CustomerSchemaRuntime {
     this.checkScope(ctx, receipt.scope);
     const { record, records } = this.editTarget(ctx, receipt.entity);
     const active = this.active(ctx);
+    const release = this.store.get("SELECT value FROM customer_schema_releases WHERE tenant_id=? AND installation_id=? AND environment=? AND revision=?", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, receipt.schemaRevision);
+    const original = release ? JSON.parse(release.value) as SchemaBundle : undefined;
     for (const change of receipt.changes) {
-      const field = active?.bundle.fields.find((field) => field.fieldId === change.fieldId);
-      if (!field || !this.fieldAllowed(ctx, field, "read", record)) fail(404, "RECEIPT_UNAVAILABLE", "The original receipt is unavailable in the current authorized view.");
+      const retained = original?.fields.find((field) => field.fieldId === change.fieldId && field.definitionRevision === change.definitionRevision);
+      const current = active?.bundle.fields.find((field) => field.fieldId === change.fieldId);
+      const field = current ?? retained;
+      // Retirement hides current projections and edits, but does not erase the
+      // committed receipt. Current rights and applicability still govern recovery.
+      if (!retained || !field || !this.fieldAllowed(ctx, { ...field, lifecycle: "active" }, "read", record, current ? active?.bundle : original)) fail(404, "RECEIPT_UNAVAILABLE", "The original receipt is unavailable in the current authorized view.");
       if (change.op === "set" && change.value.state === "known" && change.value.value.type === "reference") this.targetValue(ctx, change.value, records, true);
     }
   }

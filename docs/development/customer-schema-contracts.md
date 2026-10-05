@@ -60,6 +60,17 @@ upstream ordering or replay. `sourceMetadata` marks missing upstream facts;
 canonical provenance omits their unavailable values. Coverage and source
 freshness remain distinct from optional field availability.
 
+An identity-derived value carries `derivation` with its approved dependency's
+field ID and definition revision. It retains derived ownership and carries
+neither copied provider provenance nor local contribution attribution. The
+server checks current rights recursively against the published or previewed
+bundle. Explicit field masks do not expand to dependency metadata; the codec
+checks its revision when that metadata is also projected. A declared dependency
+does not itself grant access to that dependency's value or label.
+Identity derivation preserves an unset local input as unset. That is an absence
+observation with lineage, not a write to the derived field. Provider fields
+cannot be unset; local edit admission still requires local ownership.
+
 | Field state | Meaning |
 | --- | --- |
 | `known` | Typed value; empty text, false and zero remain values when permitted |
@@ -117,6 +128,13 @@ The server validates its authorized required fields against the resulting
 contributions. A partial patch omits that completion claim. Restricted required
 inputs cannot be bypassed. Customer capture requirements do not become
 check-in or boarding preconditions in this release.
+
+When a configured form has a visible field but restricted required inputs, the
+projection may include `unavailableForms` with only form ID, entity kind, safe
+form label and `CAPTURE_UNAVAILABLE`. It omits hidden field identities, labels
+and required counts. Fully invisible forms are omitted. The server establishes
+that the form has a currently visible configured field; a generic explanation
+cannot make the form available or claim successful capture.
 
 | Transition | Required evidence | Result |
 | --- | --- | --- |

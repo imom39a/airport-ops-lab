@@ -19,6 +19,26 @@ const recordTitle = (record: CustomerProjection["records"][number]["record"]) =>
   if (record.kind === "reservation") return record.data.locator;
   return `${record.kind === "passengerLeg" ? "Passenger leg" : record.kind} · ${record.id.slice(0, 8)}`;
 };
+const partyReadinessText = (action: "checkIn" | "board", readiness?: NonNullable<CustomerProjection["records"][number]["actions"]>[number]): string => {
+  if (readiness?.available) return "Ready";
+  const reasons: Record<string, string> = {
+    FORBIDDEN: "Your current role cannot submit this action.",
+    CAPABILITY_UNAVAILABLE: "This source does not support the action.",
+    DISPATCH_FENCED: "The approved action source is unavailable.",
+    PARTY_ACTION_NOT_APPROVED: "Operational approval is required.",
+    SOURCE_DISPATCH_PAUSED: "Source dispatch is paused.",
+    SOURCE_NOT_READY: "The source needs healthy operational facts.",
+    SOURCE_STALE: "Refresh the source facts.",
+    CAPABILITY_QUOTA_UNAVAILABLE: "The source request limit cannot support the action.",
+    PARTY_REQUIRED_FACT_UNAUTHORIZED: "Access to required operational facts is missing.",
+    PARTY_TARGET_UNRESOLVED: "A confirmed passenger and operating flight relationship is required.",
+    REVISION_CONFLICT: "Refresh this passenger record.",
+  };
+  if (readiness?.code === "PARTY_REQUIRED_FACT_UNAVAILABLE") return action === "board"
+    ? "Boarding requires acceptance, valid entitlement and a confirmed flight."
+    : "Check-in requires valid entitlement and a confirmed flight.";
+  return reasons[readiness?.code ?? ""] ?? "Current action readiness is unavailable.";
+};
 
 /** Customer fields share one workstation; publication never changes operational authority. */
 export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk; workspace: Workspace; runId?: string }) {
@@ -136,6 +156,9 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     finally { setBusy(false); }
   };
   const row = projection?.records.find((row) => row.record.id === recordId);
+  const selectedRows = projection?.records.filter((row) => selected.includes(row.record.id) && row.record.kind === "passengerLeg") ?? [];
+  const canSubmitParty = (actionName: "checkIn" | "board") => !!access?.canOperate && selectedRows.length > 0
+    && selectedRows.every((row) => row.actions?.some((action) => action.action === actionName && action.available));
   const visibleFields = projection?.fields.filter((field) => field.entityKind === kind) ?? [];
   const columnFields = visibleFields.filter((field) => !projection?.layouts.some((layout) => layout.fieldIds.includes(field.fieldId)) || projection.layouts.some((layout) => layout.placement === "columns" && layout.fieldIds.includes(field.fieldId)));
   const definition = projection?.fields.find((field) => field.fieldId === editField);
@@ -169,8 +192,8 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     retainEdit(null); setMessage(formId ? "Local capture completed." : "Field saved. Operational status is unchanged.");
   };
   const submitParty = async (actionName: "checkIn" | "board") => {
-    const targets = projection?.records.filter((row) => selected.includes(row.record.id) && row.record.kind === "passengerLeg") ?? [];
-    if (!targets.length) return;
+    const targets = selectedRows;
+    if (!canSubmitParty(actionName)) throw new Error("Every selected passenger must be ready for this action. Review the passenger readiness explanations.");
     const base = { contractVersion: 1 as const, operationId: crypto.randomUUID() };
     const request: PartyRequest = actionName === "checkIn" ? { ...base, action: "checkIn", items: targets.map(({ record }) => ({ itemId: record.id, passengerLegId: record.id, expectedRevision: record.revision, input: {} })) } : { ...base, action: "board", items: targets.map(({ record }) => {
       const target = record.relationships.operatingLegId;
@@ -215,14 +238,14 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       </div>
       <div className="schema-table-wrap"><table><thead><tr><th>Select</th><th>Operational record</th><th>Scope</th>{columnFields.map((field) => <th key={field.fieldId}>{field.label}</th>)}</tr></thead><tbody>{projection?.records.filter((row) => `${recordTitle(row.record)} ${row.record.id}`.toLowerCase().includes(search.toLowerCase())).map((row) => <tr key={row.record.id} className={recordId === row.record.id ? "selected" : ""}>
         <td><input aria-label={`Select ${recordTitle(row.record)}`} type="checkbox" checked={selected.includes(row.record.id)} disabled={row.record.kind !== "passengerLeg"} onChange={(event) => setSelected((current) => event.target.checked ? [...current, row.record.id] : current.filter((id) => id !== row.record.id))} /></td>
-        <td><button className="link-button" onClick={() => { setRecordId(row.record.id); setEditField(""); setEditValue(""); }}>{recordTitle(row.record)}</button><small>{row.record.namespace} · revision {row.record.revision}</small></td><td>{row.record.scope.airline} · {row.record.scope.station}</td>
+        <td><button className="link-button" onClick={() => { setRecordId(row.record.id); setEditField(""); setEditValue(""); }}>{recordTitle(row.record)}</button><small>{row.record.namespace} · revision {row.record.revision}</small>{workspace.mode === "connected" && row.record.kind === "passengerLeg" && (["checkIn", "board"] as const).map((actionName) => <small key={actionName}>{actionName === "checkIn" ? "Check-in" : "Boarding"}: {partyReadinessText(actionName, row.actions?.find((action) => action.action === actionName))}</small>)}</td><td>{row.record.scope.airline} · {row.record.scope.station}</td>
         {columnFields.map((field) => { const entry = row.fields.find((entry) => entry.fieldId === field.fieldId); return <td key={field.fieldId}>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</td>; })}
       </tr>)}</tbody></table></div>
       {projection && !projection.records.length && <p className="empty">No authorized records match this view.</p>}
       <div className="schema-toolbar"><span>Schema revision {projection?.schemaRevision ?? 0} · {projection?.coverage.state ?? "unknown"} coverage</span><button disabled={busy || !projection?.nextCursor} onClick={() => setPageCursor(projection?.nextCursor ?? undefined)}>Next records</button><button disabled={busy} onClick={() => { void action(async () => { const result = await desk.request(endpoint("export")); const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" })); const link = document.createElement("a"); link.href = url; link.download = "authorized-operational-fields.json"; link.click(); URL.revokeObjectURL(url); setMessage("Authorized field export downloaded."); }); }}>Export authorized fields</button></div>
-      {workspace.mode === "connected" && kind === "passengerLeg" && <div className="schema-toolbar"><strong>{selected.length} selected</strong><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !access?.canOperate || !selected.length || !source?.capabilities.includes("acceptance.checkIn")} onClick={() => void action(() => submitParty("checkIn"))}>Check in selected</button><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !access?.canOperate || !selected.length || !source?.capabilities.includes("boarding.board")} onClick={() => void action(() => submitParty("board"))}>Board selected</button></div>}
+      {workspace.mode === "connected" && kind === "passengerLeg" && <div className="schema-toolbar"><strong>{selectedRows.length} selected</strong><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !canSubmitParty("checkIn")} onClick={() => void action(() => submitParty("checkIn"))}>Check in selected</button><button disabled={busy || !!originalParty && party?.resolution !== "resolved" || !canSubmitParty("board")} onClick={() => void action(() => submitParty("board"))}>Board selected</button></div>}
     </section>
-    {row && <section className="sheet"><h3>{recordTitle(row.record)}</h3><p>Fields provide information and local capture. Operational facts retain their source meaning.</p><dl>{projection?.layouts.filter((layout) => layout.placement === "details" && layout.entityKind === row.record.kind).flatMap((layout) => layout.fieldIds).map((fieldId) => { const field = projection.fields.find((field) => field.fieldId === fieldId); const entry = row.fields.find((entry) => entry.fieldId === fieldId); return field && <div key={fieldId}><dt>{field.label}</dt><dd>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</dd></div>; })}</dl><div className="schema-toolbar"><label>Editable field<select value={editField} onChange={(event) => { setEditField(event.target.value); setEditValue(""); setEditPresence("set"); }}><option value="">Choose a local field</option>{projection?.fields.filter((field) => field.entityKind === row.record.kind && field.owner === "local").map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
+    {row && <section className="sheet"><h3>{recordTitle(row.record)}</h3><p>Fields provide information and local capture. Operational facts retain their source meaning.</p>{projection?.unavailableForms?.filter((form) => form.entityKind === row.record.kind).map((form) => <p key={form.formId} className="task-feedback warning" role="status">{form.label} is unavailable with your current field access.</p>)}<dl>{projection?.layouts.filter((layout) => layout.placement === "details" && layout.entityKind === row.record.kind).flatMap((layout) => layout.fieldIds).map((fieldId) => { const field = projection.fields.find((field) => field.fieldId === fieldId); const entry = row.fields.find((entry) => entry.fieldId === fieldId); return field && <div key={fieldId}><dt>{field.label}</dt><dd>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</dd></div>; })}</dl><div className="schema-toolbar"><label>Editable field<select value={editField} onChange={(event) => { setEditField(event.target.value); setEditValue(""); setEditPresence("set"); }}><option value="">Choose a local field</option>{projection?.fields.filter((field) => field.entityKind === row.record.kind && field.owner === "local").map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
       {definition && <><label>Capture state<select value={editPresence} onChange={(event) => setEditPresence(event.target.value)}><option value="set">Set value</option>{definition.nullable && <option value="null">Set none</option>}<option value="unset">Unset contribution</option></select></label>{editPresence === "set" && <label>{definition.label}{definition.type.kind === "reference" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose approved staff</option>{staff.map((target) => <option key={target.id} value={target.id}>{target.label ?? target.id}</option>)}</select> : definition.type.kind === "boolean" ? <select value={editValue || "false"} onChange={(event) => setEditValue(event.target.value)}><option value="false">False</option><option value="true">True</option></select> : definition.type.kind === "enum" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose a code</option>{definition.type.values.map((code) => <option key={code}>{code}</option>)}</select> : <input type={definition.type.kind === "date" ? "date" : definition.type.kind === "instant" ? "datetime-local" : "text"} value={editValue} onChange={(event) => setEditValue(event.target.value)} />}</label>}<button disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal())}>Save field</button>{projection?.forms.filter((form) => form.entityKind === row.record.kind && form.fieldIds.includes(definition.fieldId)).map((form) => <button key={form.formId} disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal(form.formId))}>Complete {form.label}</button>)}</>}
       </div></section>}
     {pendingEdit && access?.permissions.includes("schema.preview") && <section className="sheet"><h3>Local save recovery</h3><p>The original save may have completed. Recover it before submitting another edit.</p><button disabled={busy} onClick={() => void action(async () => { const originalParams = new URLSearchParams({ namespace: pendingEdit.entity.namespace, ...(pendingEdit.scope.runId ? { runId: pendingEdit.scope.runId } : {}) }); await desk.request(`${path}/customer-schema/edits?${originalParams}`, pendingEdit); retainEdit(null); setMessage("Original local save recovered."); })}>Recover original save</button></section>}

@@ -44,8 +44,26 @@ test("one workstation publishes maps and shares customer fields before controlle
   await expect(page.locator(".schema-table-wrap")).not.toContainText("SYN-HANDLER-A");
   await page.getByRole("button", { name: "Publish customer field", exact: true }).click();
   await expect(page.locator(".schema-table-wrap")).toContainText("SYN-HANDLER-A");
+  await page.evaluate(async ({ workspaceId, tenantId }) => {
+    const session = await (await fetch("/api/v1/session")).json();
+    const root = `/api/v1/platform/workspaces/${workspaceId}/customer-schema`;
+    const post = async (route: string, input: unknown) => {
+      const response = await fetch(`${root}/${route}`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken }, body: JSON.stringify(input) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const registry = await (await fetch(`${root}/registry`)).json();
+    await post("registry", { id: "customer.restricted.read", label: "Restricted field access" });
+    const assignment = registry.bundle.fields.find((field: { owner: string }) => field.owner === "local");
+    const hidden = { ...assignment, fieldId: `custom.${tenantId}.passengerLeg.restricted-acknowledgement`, label: "Restricted acknowledgement", meaning: "Synthetic restricted local capture acknowledgement.", type: { kind: "boolean" }, permissions: { read: ["customer.restricted.read"], write: ["customer.restricted.read"], search: [], export: [], ai: [] } };
+    await post("publish", { expectedActiveRevision: registry.activeRevision, bundle: { ...registry.bundle, revision: registry.activeRevision + 1, fields: [...registry.bundle.fields, hidden], forms: [...registry.bundle.forms, { formId: "assistance-plan", entityKind: "passengerLeg", label: "Assistance plan", fieldIds: [assignment.fieldId, hidden.fieldId], requiredFieldIds: [hidden.fieldId] }] } });
+  }, { workspaceId: context.workspace.id, tenantId: context.tenant.id });
+  await page.getByRole("button", { name: "Refresh fields", exact: true }).click();
+  await expect(page.getByText("Schema revision 3 · unknown coverage", { exact: true })).toBeVisible();
   const first = page.locator(".schema-table-wrap tbody tr").filter({ hasText: "SYN-HANDLER-A" });
   await first.getByRole("button").click();
+  await expect(page.getByText("Assistance plan is unavailable with your current field access.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Restricted acknowledgement", { exact: true })).not.toBeVisible();
   await page.getByRole("combobox", { name: "Editable field", exact: true }).selectOption({ label: "Assistance owner" });
   await page.getByRole("combobox", { name: "Assistance owner", exact: true }).selectOption(context.actorId);
   const editRoute = "**/customer-schema/edits";
@@ -66,12 +84,21 @@ test("one workstation publishes maps and shares customer fields before controlle
   await expect(first).toContainText(context.actorId);
   await page.getByRole("button", { name: "Approve check-in", exact: true }).click();
   await page.getByRole("button", { name: "Approve boarding", exact: true }).click();
+  await first.getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Board selected", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Check in selected", exact: true }).click();
+  await page.getByRole("button", { name: "Recover request", exact: true }).click();
+  await expect(page.getByText("Check-in · finished · confirmed", { exact: true })).toBeVisible();
   // Include two passengers whose local assistance capture remains incomplete.
   for (const checkbox of await page.locator(".schema-table-wrap tbody input[type=checkbox]").all()) await checkbox.check();
+  await expect(first).toContainText("Boarding: Ready");
+  await expect(page.getByRole("button", { name: "Board selected", exact: true })).toBeDisabled();
+  await first.getByRole("checkbox").uncheck();
   await page.getByRole("button", { name: "Check in selected", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Passenger request", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Recover request", exact: true }).click();
   await expect(page.getByText("Check-in · finished · confirmed", { exact: true })).toBeVisible();
+  for (const checkbox of await page.locator(".schema-table-wrap tbody input[type=checkbox]").all()) await checkbox.check();
   await expect(page.getByRole("button", { name: "Board selected", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Board selected", exact: true }).click();
   await page.getByRole("button", { name: "Recover request", exact: true }).click();

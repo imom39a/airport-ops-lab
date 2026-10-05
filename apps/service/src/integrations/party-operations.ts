@@ -41,7 +41,7 @@ export class PartyOperations {
       let changed = false;
       for (const group of saved.groups) if (this.unresolvedGroup(saved, group)) {
         group.recoveryRequired = true;
-        for (const item of saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId))) if (!terminal(item.status)) { item.status = "unknown"; item.code = "PROCESS_RESTART"; changed = true; }
+        for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) { item.status = "unknown"; item.code = "PROCESS_RESTART"; changed = true; }
       }
       if (changed) this.save(row.tenant_id, row.operation_id, saved);
     }
@@ -105,7 +105,8 @@ export class PartyOperations {
     return partyReceiptSchema.parse(receipt);
   }
   private providerTarget(target: PinnedPartyTarget) { return { itemId: target.itemId, externalId: target.externalId, operatingLegId: target.operatingLegId, airline: target.airline, station: target.station, expectedRevision: target.expectedRevision }; }
-  private unresolvedGroup(saved: SavedParty, group: PartyGroup) { return saved.receipt.items.some((item) => group.targets.some((target) => target.itemId === item.itemId) && !terminal(item.status)); }
+  private groupItems(saved: SavedParty, group: PartyGroup) { return saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId)); }
+  private unresolvedGroup(saved: SavedParty, group: PartyGroup) { return this.groupItems(saved, group).some((item) => !terminal(item.status)); }
   private providerRequest(saved: SavedParty, group: PartyGroup): ProviderPartyRequest { return { operationId: group.externalKey, requestHash: group.requestHash, action: saved.request.action, items: group.targets.map(this.providerTarget) }; }
   private validate(saved: SavedParty, group: PartyGroup, result: ProviderPartyResult) {
     if (result.operationId !== group.externalKey || (result.status !== "not-found" && result.requestHash !== group.requestHash)) fail(502, "PARTY_RESULT_CORRELATION_INVALID", "The provider result does not identify the original group intent.");
@@ -120,7 +121,7 @@ export class PartyOperations {
     this.validate(saved, group, result);
     // Positive original-key evidence proves possible external I/O even when a restored local snapshot still says not-sent.
     if (result.status === "known") { group.admission = "io-started"; group.recoveryRequired = false; }
-    for (const item of saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId))) {
+    for (const item of this.groupItems(saved, group)) {
       if (terminal(item.status)) continue;
       const evidence = result.items?.find((entry) => entry.itemId === item.itemId);
       item.status = !evidence || result.status === "not-found" ? "unknown" : evidence.status === "accepted" ? "externallyaccepted" : evidence.status;
@@ -154,7 +155,7 @@ export class PartyOperations {
           const adapter = this.hooks.adapter(group, () => {
             this.hooks.check(ctx, saved, group);
             group.admission = "io-started"; group.attempts++;
-            for (const item of saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId))) if (!terminal(item.status)) item.status = "dispatched";
+            for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) item.status = "dispatched";
             this.store.transaction(() => {
               this.save(ctx.tenantId, id, saved);
               this.hooks.emit(ctx, id, group, { status: "dispatched", attempt: group.attempts });
@@ -168,7 +169,7 @@ export class PartyOperations {
           const code = error instanceof HttpError || error instanceof AdapterError ? error.code : "SOURCE_UNAVAILABLE";
           const deferred = group.admission === "not-sent" && ["SOURCE_BUSY", "SOURCE_USAGE_LIMIT", "SOURCE_TENANT_BUSY", "SOURCE_TENANT_USAGE_LIMIT", "SOURCE_DISPATCH_PAUSED", "SOURCE_NOT_READY", "SOURCE_STALE"].includes(code);
           group.nextAttemptAt = deferred ? this.now() + (code.includes("USAGE_LIMIT") ? 60000 : ["SOURCE_NOT_READY", "SOURCE_STALE", "SOURCE_DISPATCH_PAUSED"].includes(code) ? 0 : 250) : 0;
-          for (const item of saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId))) if (!terminal(item.status)) { item.status = deferred ? "localaccepted" : group.admission === "not-sent" ? "rejected" : "unknown"; item.code = code; item.recoveryEligible = !terminal(item.status); }
+          for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) { item.status = deferred ? "localaccepted" : group.admission === "not-sent" ? "rejected" : "unknown"; item.code = code; item.recoveryEligible = !terminal(item.status); }
           this.store.transaction(() => { this.save(ctx.tenantId, id, saved); this.hooks.emit(ctx, id, group, { code, dispatchAdmission: group.admission }); });
         }
       }
@@ -188,7 +189,7 @@ export class PartyOperations {
           if (result.status === "not-found" && group.admission === "not-sent" && group.recoveryRequired) {
             this.hooks.check(ctx, saved, group, true);
             group.recoveryRequired = false; group.nextAttemptAt = 0;
-            for (const item of saved.receipt.items.filter((item) => group.targets.some((target) => target.itemId === item.itemId))) if (!terminal(item.status)) { item.status = "localaccepted"; item.code = "RECOVERED_NOT_SENT"; }
+            for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) { item.status = "localaccepted"; item.code = "RECOVERED_NOT_SENT"; }
             this.contexts.set(key, ctx); this.save(ctx.tenantId, id, saved);
           } else this.apply(ctx, id, saved, group, result);
         } catch (error) {

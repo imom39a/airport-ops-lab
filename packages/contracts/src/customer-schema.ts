@@ -126,7 +126,7 @@ export function validateFieldValue(definition: FieldDefinition, input: unknown):
   const value = fieldValueSchema.parse(input);
   const invalid = (message: string): never => { throw new z.ZodError([{ code: "custom", path: ["value"], message }]); };
   if (value.state === "null" && !field.nullable) invalid("Field is not nullable.");
-  if (value.state === "unset" && field.owner !== "local") invalid("Only local contributions can be unset.");
+  if (value.state === "unset" && field.owner === "provider") invalid("Provider observations cannot be locally unset.");
   if (value.state !== "known") return value;
   const datum = value.value;
   if (datum.type !== field.type.kind) invalid("Value does not match declared field type.");
@@ -208,7 +208,7 @@ export const customerQuerySchema = z.strictObject({ contractVersion: z.literal(1
   if (new Set(query.sorts.map(sort => sort.fieldId)).size !== query.sorts.length) ctx.addIssue({ code: "custom", path: ["sorts"], message: "Sort fields must be unique." });
 });
 export type CustomerQuery = z.infer<typeof customerQuerySchema>;
-export const customerProjectionSchema = z.strictObject({ contractVersion: z.literal(1), schemaRevision: revision, generation: revision, sourceGeneration: revision, viewId: id, cursor, fields: z.array(fieldDefinitionSchema).max(200), layouts: z.array(layoutSchema).max(20), forms: z.array(captureFormSchema).max(20), coverage: z.strictObject({ state: z.enum(["complete", "partial", "unknown"]), observedAt: utcInstantSchema.optional() }), nextCursor: cursor.nullable(), records: z.array(z.strictObject({ record: canonicalRecordSchema, contributionRevision: revision, contributionRevisions: z.strictObject({ tenant: revision, workspace: revision }).optional(), fields: z.array(z.strictObject({ fieldId: id, definitionRevision: revision, value: fieldValueSchema, provenance: provenanceSchema.optional(), targetLabel: z.string().max(160).optional(), contribution: z.strictObject({ actorId: id.optional(), updatedAt: utcInstantSchema, revision }).optional() })).max(200), actions: z.array(z.strictObject({ action: z.enum(["setGate", "checkIn", "board"]), available: z.boolean(), code: id.optional() })).max(3).optional() })).max(100) }).superRefine((projection, ctx) => {
+export const customerProjectionSchema = z.strictObject({ contractVersion: z.literal(1), schemaRevision: revision, generation: revision, sourceGeneration: revision, viewId: id, cursor, fields: z.array(fieldDefinitionSchema).max(200), layouts: z.array(layoutSchema).max(20), forms: z.array(captureFormSchema).max(20), unavailableForms: z.array(z.strictObject({ formId: id, entityKind: canonicalKindSchema, label: z.string().min(1).max(160), code: z.literal("CAPTURE_UNAVAILABLE") })).max(20).optional(), coverage: z.strictObject({ state: z.enum(["complete", "partial", "unknown"]), observedAt: utcInstantSchema.optional() }), nextCursor: cursor.nullable(), records: z.array(z.strictObject({ record: canonicalRecordSchema, contributionRevision: revision, contributionRevisions: z.strictObject({ tenant: revision, workspace: revision }).optional(), fields: z.array(z.strictObject({ fieldId: id, definitionRevision: revision, value: fieldValueSchema, provenance: provenanceSchema.optional(), derivation: z.strictObject({ kind: z.literal("identity"), fieldId: id, definitionRevision: revision }).optional(), targetLabel: z.string().max(160).optional(), contribution: z.strictObject({ actorId: id.optional(), updatedAt: utcInstantSchema, revision }).optional() })).max(200), actions: z.array(z.strictObject({ action: z.enum(["setGate", "checkIn", "board"]), available: z.boolean(), code: id.optional() })).max(3).optional() })).max(100) }).superRefine((projection, ctx) => {
   const definitions = new Map(projection.fields.map(field => [field.fieldId, field]));
   if (definitions.size !== projection.fields.length) ctx.addIssue({ code: "custom", path: ["fields"], message: "Visible field metadata must have unique identities." });
   for (const row of projection.records) {
@@ -223,7 +223,16 @@ export const customerProjectionSchema = z.strictObject({ contractVersion: z.lite
       try { validateFieldValue(definition, entry.value); }
       catch { ctx.addIssue({ code: "custom", path: ["records"], message: "Projected value does not satisfy its definition." }); }
       if (entry.contribution && definition.owner !== "local" || entry.provenance && definition.owner !== "provider") ctx.addIssue({ code: "custom", path: ["records"], message: "Value attribution must match ownership." });
+      if (entry.derivation) {
+        const dependency = definitions.get(entry.derivation.fieldId);
+        if (definition.owner !== "derived" || definition.dependencies.length !== 1 || definition.dependencies[0] !== entry.derivation.fieldId || dependency && dependency.definitionRevision !== entry.derivation.definitionRevision) ctx.addIssue({ code: "custom", path: ["records"], message: "Derived lineage must match its declared dependency and any projected dependency revision." });
+      }
     }
+  }
+  const unavailableForms = new Set<string>();
+  for (const form of projection.unavailableForms ?? []) {
+    if (unavailableForms.has(form.formId) || projection.forms.some(available => available.formId === form.formId) || !projection.fields.some(field => field.entityKind === form.entityKind)) ctx.addIssue({ code: "custom", path: ["unavailableForms"], message: "Unavailable forms must have visible entity metadata and distinct identities from available forms." });
+    unavailableForms.add(form.formId);
   }
   for (const layout of [...projection.layouts, ...projection.forms]) if (layout.fieldIds.some(fieldId => !definitions.has(fieldId))) ctx.addIssue({ code: "custom", path: ["layouts"], message: "Presentation cannot reference hidden field metadata." });
 });

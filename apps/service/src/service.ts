@@ -150,6 +150,9 @@ export async function createService(config: ServiceConfig = {}) {
       },
       staffTargets: (ctx, ids) => approvedStaffTargets(ctx, ids),
       providerAttribute: (ctx, record, mapping, definition) => mappedProviderAttribute(ctx, record, mapping, definition),
+      actions: (ctx, record) => !ctx.synthetic && record.kind === "passengerLeg"
+        ? integrations.partyReadiness(ctx.readContext, record.id)
+        : [],
     });
     integrations.setPartySchemaRevision((ctx, accountNamespace) => {
       const namespace = accountNamespace ?? integrations.snapshot(ctx).records[0]?.provenance.namespace ?? `workspace:${ctx.workspaceId}`;

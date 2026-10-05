@@ -398,3 +398,158 @@ test("staff reference lookup applies authorized scope before the hundred-target 
     assert.equal(projection.records[0]!.fields[0]!.targetLabel, target);
   } finally { await x.dispose(); }
 });
+
+test("an initial draft evaluates derived dependency visibility against that draft", async () => {
+  const x = await configured();
+  try {
+    const base = x.field("draftBase");
+    const derived = x.field("draftIdentity", { owner: "derived", localScope: undefined, dependencies: [base.fieldId], permissions: { ...base.permissions, write: [] } });
+    const preview = await x.c.request(`${x.root}/preview`, { bundle: x.bundle([base, derived]) });
+    assert.equal(preview.status, 200, JSON.stringify(preview.body));
+    assert.deepEqual(preview.body.fields.map((field: any) => field.fieldId), [base.fieldId, derived.fieldId]);
+    assert.deepEqual(preview.body.records[0].fields.find((entry: any) => entry.fieldId === derived.fieldId).value, { state: "unset" });
+    assert.equal((await x.c.request(`${x.root}/registry`)).body.activeRevision, 0);
+  } finally { await x.dispose(); }
+});
+
+test("provider and local identity derivations have distinct lineage on every authorized projection", async () => {
+  const x = await configured();
+  const controller = new AbortController();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const dependencyRight = "customer.identity.input";
+    assert.equal((await x.c.request(`${x.root}/registry`, { id: dependencyRight, label: "Read identity inputs" })).status, 201);
+    await x.grant(x.actorId, ["schema.preview", ...rights, dependencyRight]);
+    const inputPermissions = { read: [dependencyRight], write: [rights[1]], search: [rights[2]], export: [rights[3]], ai: [rights[4]] };
+    const local = x.field("localIdentityInput", { permissions: inputPermissions });
+    const provider = x.field("providerIdentityInput", { owner: "provider", localScope: undefined, permissions: { ...inputPermissions, write: [] } });
+    const derived = [local, provider].map((input) => x.field(`${input.label}Copy`, { owner: "derived", localScope: undefined, dependencies: [input.fieldId], permissions: { ...input.permissions, read: [rights[0]], write: [] } }));
+    const seed = (await x.control()).records[0];
+    await x.control({ record: { ...seed, revision: seed.revision + 1, attributes: { identityText: "synthetic provider identity" } } });
+    assert.equal((await x.c.request(`${x.root.replace(/\/customer-schema$/, "")}/connections/${x.connection.id}/sync`, {})).status, 200);
+    assert.equal((await x.publish(x.bundle([local, provider, ...derived], { mappings: [{ fieldId: provider.fieldId, sourceKind: "flightLeg", namespace: x.entity.namespace, selector: ["identityText"], conversion: "string", onInvalid: "quarantine" }] }))).status, 201);
+    assert.equal((await x.c.request(`${x.root}/edits`, x.edit(local.fieldId, "synthetic local identity"))).status, 201);
+    const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [], optional: derived.map((field) => field.fieldId) }, filters: [], sorts: [], limit: 20, reader: { versions: [1], features: [] } };
+    const responses = [await x.c.request(`${x.root}/snapshot`), await x.c.request(`${x.root}/query`, query), await x.c.request(`${x.root}/export`), await x.c.request(`${x.root}/tool`, {})];
+    const verify = (body: any) => {
+      customerProjectionSchema.parse(body);
+      for (const [index, definition] of derived.entries()) {
+        const entry = body.records[0].fields.find((field: any) => field.fieldId === definition.fieldId);
+        assert.deepEqual(entry.value, { state: "known", value: { type: "text", value: index ? "synthetic provider identity" : "synthetic local identity" } });
+        assert.deepEqual(entry.derivation, { kind: "identity", fieldId: index ? provider.fieldId : local.fieldId, definitionRevision: 1 });
+        assert.equal(entry.provenance, undefined); assert.equal(entry.contribution, undefined);
+      }
+    };
+    for (const response of responses) { assert.equal(response.status, 200, JSON.stringify(response.body)); verify(response.body); }
+    const stream = await fetch(`${x.h.base}/api/v1${x.root}/events`, { headers: { Cookie: x.c.cookie }, signal: controller.signal });
+    assert.equal(stream.status, 200); reader = stream.body!.getReader(); let buffer = "";
+    const frame = async () => {
+      while (!buffer.includes("\n\n")) { const chunk = await reader!.read(); if (chunk.done) return null; buffer += new TextDecoder().decode(chunk.value); }
+      const end = buffer.indexOf("\n\n"), result = buffer.slice(0, end); buffer = buffer.slice(end + 2); return result;
+    };
+    const initial = await frame(); assert.match(initial!, /event: snapshot/); verify(JSON.parse(initial!.split("data: ")[1]!));
+    await x.grant(x.actorId, ["schema.preview", ...rights]);
+    assert.match((await frame())!, /event: context/); assert.equal(await frame(), null);
+    for (const response of [await x.c.request(`${x.root}/snapshot`), await x.c.request(`${x.root}/query`, query), await x.c.request(`${x.root}/export`), await x.c.request(`${x.root}/tool`, {})]) {
+      assert.equal(response.status, 200, JSON.stringify(response.body)); assert.deepEqual(response.body.fields, []);
+      assert.equal(JSON.stringify(response.body).includes("synthetic provider identity"), false); assert.equal(JSON.stringify(response.body).includes("synthetic local identity"), false);
+    }
+    const replacement = await fetch(`${x.h.base}/api/v1${x.root}/events`, { headers: { Cookie: x.c.cookie }, signal: controller.signal });
+    reader = replacement.body!.getReader(); buffer = "";
+    const replacementFrame = await frame(); assert.match(replacementFrame!, /event: snapshot/); assert.deepEqual(JSON.parse(replacementFrame!.split("data: ")[1]!).fields, []);
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { clearTimeout(timeout); controller.abort(); await reader?.cancel().catch(() => {}); await x.dispose(); }
+});
+
+for (const transition of ["retirement", "removal"] as const) test(`original lost-reply edit recovery survives field ${transition} while current read grants still fence it`, async () => {
+  const x = await configured();
+  try {
+    const memo = x.field("historicalMemo");
+    assert.equal((await x.publish(x.bundle([memo], { forms: [{ formId: "historicalCapture", entityKind: "flightLeg", label: "Synthetic capture", fieldIds: [memo.fieldId], requiredFieldIds: [memo.fieldId] }] }))).status, 201);
+    const request = { ...x.edit(memo.fieldId, "original historical contribution"), formId: "historicalCapture" };
+    const original = await x.c.request(`${x.root}/edits`, request); assert.equal(original.status, 201);
+    assert.equal((await x.publish(x.bundle(transition === "retirement" ? [{ ...memo, definitionRevision: 2, lifecycle: "retired" }] : [], { revision: 2 }), 1)).status, 201);
+    const snapshot = await x.c.request(`${x.root}/snapshot`); assert.equal(snapshot.status, 200); assert.deepEqual(snapshot.body.fields, []);
+    const retry = await x.c.request(`${x.root}/edits`, request), recovered = await x.c.request(`${x.root}/receipts/${request.operationId}`);
+    assert.equal(retry.status, 201, JSON.stringify(retry.body)); assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+    assert.deepEqual(retry.body, original.body); assert.deepEqual(recovered.body, original.body);
+    assert.deepEqual(recovered.body.capture, { formId: "historicalCapture", status: "complete", schemaRevision: 1 });
+    assert.equal((await x.c.request(`${x.root}/edits`, { ...request, operationId: randomUUID(), schemaRevision: 2, expectedContributionRevision: 1 })).status, 403);
+    await x.grant(x.actorId, ["schema.preview", ...rights.filter((right) => right !== rights[0])]);
+    assert.equal((await x.c.request(`${x.root}/edits`, request)).status, 404); assert.equal((await x.c.request(`${x.root}/receipts/${request.operationId}`)).status, 404);
+    await x.grant(x.actorId);
+    assert.deepEqual((await x.c.request(`${x.root}/receipts/${request.operationId}`)).body, original.body);
+    assert.equal((await x.c.request(`${x.root}/snapshot`)).body.records[0].contributionRevisions.tenant, 1);
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});
+
+test("retired receipt recovery uses current field rights and applicability rather than its old policy", async () => {
+  const x = await configured();
+  try {
+    const recoveryRight = "customer.historical.read";
+    assert.equal((await x.c.request(`${x.root}/registry`, { id: recoveryRight, label: "Read retained contributions" })).status, 201);
+    const memo = x.field("retainedPolicy"); assert.equal((await x.publish(x.bundle([memo]))).status, 201);
+    const request = x.edit(memo.fieldId, "retained original under current policy");
+    const original = await x.c.request(`${x.root}/edits`, request); assert.equal(original.status, 201);
+    const retired = { ...memo, definitionRevision: 2, lifecycle: "retired", permissions: { ...memo.permissions, read: [recoveryRight] } };
+    assert.equal((await x.publish(x.bundle([retired], { revision: 2 }), 1)).status, 201);
+    assert.equal((await x.c.request(`${x.root}/receipts/${request.operationId}`)).status, 404);
+    assert.equal((await x.c.request(`${x.root}/edits`, request)).status, 404);
+    await x.grant(x.actorId, ["schema.preview", ...rights, recoveryRight]);
+    assert.deepEqual((await x.c.request(`${x.root}/receipts/${request.operationId}`)).body, original.body);
+    assert.equal((await x.publish(x.bundle([{ ...retired, definitionRevision: 3, applicability: { ...memo.applicability, workspaceIds: ["different-workspace"] } }], { revision: 3 }), 2)).status, 201);
+    assert.equal((await x.c.request(`${x.root}/receipts/${request.operationId}`)).status, 404);
+    assert.equal((await x.c.request(`${x.root}/edits`, request)).status, 404);
+  } finally { await x.dispose(); }
+});
+
+test("removed reference receipt recovery still requires current target visibility", async () => {
+  const x = await configured();
+  try {
+    const owner = x.field("historicalStaffOwner", { type: { kind: "reference", targetKinds: ["staffActor"], namespace: "tenant-staff", cardinality: "one", lifecycle: "unavailable-on-missing" } });
+    assert.equal((await x.publish(x.bundle([owner]))).status, 201);
+    const request = { ...x.edit(owner.fieldId, "unused"), changes: [{ fieldId: owner.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "reference", value: { tenantId: x.tenant.id, namespace: "tenant-staff", kind: "staffActor", id: x.actorId } } } }] };
+    const original = await x.c.request(`${x.root}/edits`, request); assert.equal(original.status, 201);
+    assert.equal((await x.publish(x.bundle([], { revision: 2 }), 1)).status, 201);
+    assert.deepEqual((await x.c.request(`${x.root}/receipts/${request.operationId}`)).body, original.body);
+    await x.grant(x.actorId, ["schema.preview", ...rights]);
+    for (const response of [await x.c.request(`${x.root}/receipts/${request.operationId}`), await x.c.request(`${x.root}/edits`, request)]) {
+      assert.equal(response.status, 422); assert.equal(response.body.error.code, "REFERENCE_UNAVAILABLE"); assert.equal(JSON.stringify(response.body).includes(x.actorId), false);
+    }
+    await x.grant(x.actorId); assert.deepEqual((await x.c.request(`${x.root}/receipts/${request.operationId}`)).body, original.body);
+  } finally { await x.dispose(); }
+});
+
+test("an unavailable capture form discloses no restricted input metadata through snapshot or query", async () => {
+  const x = await configured();
+  try {
+    const privateRight = "customer.capture.private";
+    assert.equal((await x.c.request(`${x.root}/registry`, { id: privateRight, label: "Read restricted capture input" })).status, 201);
+    await x.grant(x.actorId, ["schema.preview", ...rights, privateRight]);
+    const memo = x.field("discoverableCaptureMemo"), secret = x.field("restrictedCaptureInput", { label: "Restricted synthetic field label", permissions: { ...x.field("unused").permissions, read: [privateRight] } });
+    const form = { formId: "restrictedHandoff", entityKind: "flightLeg", label: "Synthetic handoff form", fieldIds: [memo.fieldId, secret.fieldId], requiredFieldIds: [secret.fieldId] };
+    assert.equal((await x.publish(x.bundle([memo, secret], { forms: [form] }))).status, 201);
+    const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [memo.fieldId], optional: [] }, filters: [], sorts: [], limit: 20, reader: { versions: [1], features: [] } };
+    // Merely omitting a field from the request does not claim a permission failure.
+    assert.deepEqual((await x.c.request(`${x.root}/query`, query)).body.unavailableForms, []);
+    await x.grant(x.actorId, ["schema.preview", ...rights]);
+    for (const response of [await x.c.request(`${x.root}/snapshot`), await x.c.request(`${x.root}/query`, query)]) {
+      assert.equal(response.status, 200, JSON.stringify(response.body)); customerProjectionSchema.parse(response.body);
+      assert.deepEqual(response.body.forms, []);
+      assert.deepEqual(response.body.unavailableForms, [{ formId: form.formId, entityKind: form.entityKind, label: form.label, code: "CAPTURE_UNAVAILABLE" }]);
+      assert.equal(JSON.stringify(response.body).includes(secret.fieldId), false); assert.equal(JSON.stringify(response.body).includes(secret.label), false);
+    }
+    const hiddenQuery = await x.c.request(`${x.root}/query`, { ...query, fields: { required: [secret.fieldId], optional: [] } });
+    assert.equal(hiddenQuery.status, 422); assert.equal(hiddenQuery.body.error.code, "FIELD_UNAVAILABLE");
+    const unavailableCapture = await x.c.request(`${x.root}/edits`, { ...x.edit(memo.fieldId, "capture attempt"), formId: form.formId });
+    assert.equal(unavailableCapture.status, 403); assert.equal(unavailableCapture.body.error.code, "CAPTURE_UNAVAILABLE");
+    assert.equal((await x.c.request(`${x.root}/edits`, x.edit(memo.fieldId, "independent partial contribution"))).status, 201);
+    const noMetadata = await x.c.request(`${x.root}/query`, { ...query, fields: { required: [], optional: [] } });
+    assert.equal(noMetadata.status, 200); assert.deepEqual(noMetadata.body.unavailableForms, []);
+    await x.grant(x.actorId, ["schema.preview", ...rights, privateRight]);
+    const restored = await x.c.request(`${x.root}/snapshot`); assert.equal(restored.status, 200); assert.deepEqual(restored.body.forms, [form]); assert.deepEqual(restored.body.unavailableForms, []);
+    assert.equal((await x.control()).effects.length, 0);
+  } finally { await x.dispose(); }
+});

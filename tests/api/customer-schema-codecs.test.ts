@@ -103,3 +103,29 @@ test("mapping paths and canonical relationships reject undeclared interpretation
   assert.equal(canonicalRecordSchema.safeParse({ ...record, relationships: { passengerId: { ...record.relationships.passengerId, tenantId: "tenant-b" } } }).success, false);
   assert.equal(canonicalRecordSchema.safeParse({ ...record, relationships: { passengerId: { ...record.relationships.passengerId, kind: "staffActor" } } }).success, false);
 });
+
+test("derived lineage retains distinct ownership and unavailable forms disclose no hidden field metadata", () => {
+  const base = { namespace: "custom.tenant-a", tenantId: "tenant-a", entityKind: "passenger", definitionRevision: 1, label: "Visible information", meaning: "Synthetic information", owner: "provider", type: { kind: "text", minLength: 0, maxLength: 20 }, nullable: false, applicability: { airlines: [], stations: [], workspaceIds: [] }, permissions: { read: ["customer.note.read"], write: [], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const source = { ...base, fieldId: "custom.tenant-a.source" };
+  const derived = { ...base, fieldId: "custom.tenant-a.derived", owner: "derived", dependencies: [source.fieldId] };
+  const lineage = { kind: "identity", fieldId: source.fieldId, definitionRevision: 1 };
+  const row = { record: { contractVersion: 1, id: "p1", kind: "passenger", tenantId: "tenant-a", namespace: "host-a", scope: { airline: "LAB", station: "JFK" }, revision: 1, data: {}, relationships: {} }, contributionRevision: 0, fields: [{ fieldId: derived.fieldId, definitionRevision: 1, value: { state: "known", value: { type: "text", value: "approved" } }, derivation: lineage }] };
+  const unavailable = { formId: "capture-a", entityKind: "passenger", label: "Local capture", code: "CAPTURE_UNAVAILABLE" };
+  const projection = { contractVersion: 1, schemaRevision: 1, generation: 1, sourceGeneration: 1, viewId: "view-a", cursor: "event-0", fields: [source, derived], layouts: [], forms: [], unavailableForms: [unavailable], coverage: { state: "partial" }, nextCursor: null, records: [row] };
+  assert.equal(customerProjectionSchema.safeParse(projection).success, true);
+  assert.equal(customerProjectionSchema.safeParse({ ...projection, fields: [derived] }).success, true, "An explicit derived-only mask retains approved lineage without expanding dependency metadata.");
+  const entry = row.fields[0]!;
+  const localDependency = { ...source, owner: "local", localScope: "tenant", permissions: { ...source.permissions, write: ["customer.note.write"] } };
+  assert.deepEqual(validateFieldValue(fieldDefinitionSchema.parse(derived), { state: "unset" }), { state: "unset" }, "Identity-derived views preserve the absence of their local input.");
+  assert.throws(() => validateFieldValue(fieldDefinitionSchema.parse(source), { state: "unset" }));
+  assert.equal(customerProjectionSchema.safeParse({ ...projection, fields: [localDependency, derived], records: [{ ...row, fields: [{ ...entry, value: { state: "unset" } }] }] }).success, true);
+  for (const bad of [
+    { ...entry, fieldId: source.fieldId },
+    { ...entry, derivation: { ...lineage, fieldId: "custom.tenant-a.hidden" } },
+    { ...entry, derivation: { ...lineage, definitionRevision: 2 } },
+    { ...entry, contribution: { updatedAt: "2026-10-05T12:00:00.000Z", revision: 1 } },
+    { ...entry, provenance: { connectionId: "c1", accountNamespace: "host-a", ingestedAt: "2026-10-05T12:00:00.000Z", mappingVersion: 1 } },
+  ]) assert.equal(customerProjectionSchema.safeParse({ ...projection, records: [{ ...row, fields: [bad] }] }).success, false);
+  assert.equal(customerProjectionSchema.safeParse({ ...projection, unavailableForms: [{ ...unavailable, requiredFieldIds: ["custom.tenant-a.hidden"] }] }).success, false);
+  assert.equal(customerProjectionSchema.safeParse({ ...projection, unavailableForms: [{ ...unavailable, entityKind: "bag" }] }).success, false);
+});
