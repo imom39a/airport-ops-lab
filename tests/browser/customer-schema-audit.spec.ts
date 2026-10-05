@@ -48,13 +48,30 @@ test("original local save survives access replacement and access restoration", a
   await page.getByRole("button", { name: "Save field", exact: true }).click();
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).toBeVisible();
   const original = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(key => key.startsWith("customer-edit:"))!)!);
+  // Keep the first permission save in flight while the administrator drafts the next change.
+  let releaseGrant!: () => void;
+  const heldGrant = new Promise<void>(resolve => { releaseGrant = resolve; });
+  let grantStarted!: () => void;
+  const startedGrant = new Promise<void>(resolve => { grantStarted = resolve; });
+  await page.route("**/customer-schema/grants", async route => {
+    grantStarted();
+    await heldGrant;
+    await route.continue();
+  }, { times: 1 });
   await page.getByRole("checkbox", { name: "Customer fields: ai", exact: true }).uncheck();
   await page.getByRole("button", { name: "Save field permissions", exact: true }).click();
+  await startedGrant;
+  const previewRight = page.getByRole("checkbox", { name: "Preview authorized schema data", exact: true });
+  await previewRight.uncheck();
+  releaseGrant();
+  await expect(page.getByRole("button", { name: "Save field permissions", exact: true })).toBeEnabled();
+  await expect(previewRight).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).toBeVisible();
   await editCount(page);
   await expect(page.getByRole("button", { name: "Save field", exact: true })).toBeDisabled();
-  await page.getByRole("checkbox", { name: "Preview authorized schema data", exact: true }).uncheck();
+  const revokedGrant = page.waitForRequest(request => request.url().includes("/customer-schema/grants") && request.method() === "POST");
   await page.getByRole("button", { name: "Save field permissions", exact: true }).click();
+  expect((await revokedGrant).postDataJSON().permissions).not.toContain("schema.preview");
   await expect(page.locator(".schema-table-wrap tbody tr")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).not.toBeVisible();
   await page.getByRole("checkbox", { name: "Preview authorized schema data", exact: true }).check();
@@ -67,6 +84,38 @@ test("original local save survives access replacement and access restoration", a
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).not.toBeVisible();
   const receipt = await page.request.get(`/api/v1${context.root}/customer-schema/receipts/${JSON.parse(original).operationId}`);
   expect((await receipt.json()).contributionRevision).toBe(1);
+  // An unsaved draft belongs to the selected actor and source installation.
+  await previewRight.uncheck();
+  const grantActor = page.getByLabel("Approved tenant actor", { exact: true });
+  await grantActor.fill("another-synthetic-actor");
+  await expect(page.getByRole("checkbox", { name: "Customer fields: read", exact: true })).not.toBeChecked();
+  await grantActor.fill(context.actorId);
+  await expect(previewRight).toBeChecked();
+  await page.evaluate(async ({ root }) => {
+    const session = await (await fetch("/api/v1/session")).json();
+    const response = await fetch(`/api/v1${root}/connections`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken }, body: JSON.stringify({ profileId: "browser-source" }) });
+    if (!response.ok) throw new Error(await response.text());
+    const connection = await response.json();
+    const sync = await fetch(`/api/v1${root}/connections/${connection.id}/sync`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken }, body: "{}" });
+    if (!sync.ok) throw new Error(await sync.text());
+    const comparisonResponse = await fetch(`/api/v1${root}/connections/${connection.id}/comparison`);
+    if (!comparisonResponse.ok) throw new Error(await comparisonResponse.text());
+    const comparison = await comparisonResponse.json();
+    const activate = await fetch(`/api/v1${root}/connections/${connection.id}/activate`, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": session.csrfToken }, body: JSON.stringify({ capabilities: ["flight.read"], replace: true, reviewFingerprint: comparison.reviewFingerprint }) });
+    if (!activate.ok) throw new Error(await activate.text());
+  }, context);
+  await page.getByRole("button", { name: "Refresh fields", exact: true }).click();
+  const installation = page.getByRole("combobox", { name: "Source installation", exact: true });
+  await expect(installation.locator('option[value="controlled-lab"]')).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Customer fields: ai", exact: true }).check();
+  await installation.selectOption("controlled-lab");
+  await expect(page.locator(".schema-table-wrap tbody tr")).toHaveCount(0);
+  await expect(previewRight).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Customer fields: ai", exact: true })).not.toBeChecked();
+  await installation.selectOption("controlled-schema");
+  await expect(previewRight).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Customer fields: ai", exact: true })).not.toBeChecked();
+  await expect(page.locator(".schema-table-wrap tbody tr")).toHaveCount(3);
 });
 
 test("integer capture rejects absent and invalid input but accepts explicit zero", async ({ page }) => {

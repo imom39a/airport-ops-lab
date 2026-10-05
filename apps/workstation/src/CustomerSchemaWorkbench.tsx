@@ -98,6 +98,10 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
   const [unit, setUnit] = useState("kg");
   const [grantActor, setGrantActor] = useState(desk.session?.actorId ?? "");
   const [grantRights, setGrantRights] = useState<string[]>([]);
+  const grantInstallation = useRef("");
+  if (access) grantInstallation.current = access.installation.id;
+  const grantContext = JSON.stringify([path, suffix, grantActor, grantInstallation.current]);
+  const grantDraft = useRef({ context: "", version: 0, dirty: false });
   const [reconnect, setReconnect] = useState(0);
   const currentProjection = useRef<CustomerProjection | null>(null);
   const sequence = useRef(0);
@@ -154,8 +158,13 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     try { setPendingEdit(JSON.parse(sessionStorage.getItem(editKey) ?? "null")); } catch { setPendingEdit(null); }
   }, [editKey]);
   useEffect(() => {
-    if (grantActor === desk.session?.actorId && access) setGrantRights(access.permissions);
-  }, [grantActor, desk.session?.actorId, access?.permissions.join("|")]);
+    if (grantDraft.current.context !== grantContext) {
+      grantDraft.current = { context: grantContext, version: grantDraft.current.version + 1, dirty: false };
+      setGrantRights([]);
+    }
+    // Refresh authority independently, but preserve edits made after a permission save began.
+    if (!grantDraft.current.dirty && grantActor === desk.session?.actorId && access && (!namespace || access.installation.namespace === namespace)) setGrantRights(access.permissions);
+  }, [grantContext, grantActor, desk.session?.actorId, access, namespace]);
   useEffect(() => {
     if (!access?.permissions.includes("schema.preview")) return;
     let refresh: ReturnType<typeof setTimeout> | undefined;
@@ -293,7 +302,7 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       {type === "enum" && <label>Allowed codes<input required value={enumCodes} onChange={(event) => setEnumCodes(event.target.value)} /></label>}{type === "measurement" && <label>Unit<input required value={unit} onChange={(event) => setUnit(event.target.value)} /></label>}{owner === "local" && <label className="checkbox-label"><input type="checkbox" checked={requiredCapture} onChange={(event) => setRequiredCapture(event.target.checked)} />Require this field to complete its local capture form</label>}
       <button disabled={busy}>Publish customer field</button>
       <button type="button" disabled={busy || !access.permissions.includes("schema.preview")} onClick={() => void action(async () => { const bundle = await prepareFieldBundle(); if (bundle) { setDraftPreview(await desk.request<CustomerProjection>(endpoint("preview"), { bundle })); setMessage("Draft preview loaded with your current field permissions. The active schema is unchanged."); } })}>Preview customer field</button>
-    </form>{draftPreview && <div className="schema-draft-preview"><h3>Authorized draft preview</h3><p>Draft revision {draftPreview.schemaRevision}. Only fields you may read appear.</p><ul>{draftPreview.records.filter((entry) => entry.record.kind === kind).map((entry) => <li key={entry.record.id}>{recordTitle(entry.record)}{entry.fields.map((field) => <span key={field.fieldId}> · {draftPreview.fields.find((definition) => definition.fieldId === field.fieldId)?.label}: {valueText(field.value, field.targetLabel)}</span>)}</li>)}</ul></div>}<h3>Field access</h3><p>Assign access explicitly. Permission changes apply to open views and future saves.</p><form className="schema-form" onSubmit={(event) => { event.preventDefault(); void action(async () => { await desk.request(endpoint("grants"), { actorId: grantActor, permissions: grantRights, airlines: workspace.airlines, stations: workspace.stations }); setMessage("Field permissions saved."); }); }}><label>Approved tenant actor<input required value={grantActor} onChange={(event) => setGrantActor(event.target.value)} /></label><fieldset><legend>Permissions</legend>{registry.permissions.map((right) => <label key={right.id} className="checkbox-label"><input type="checkbox" checked={grantRights.includes(right.id)} onChange={(event) => setGrantRights((current) => event.target.checked ? [...current, right.id] : current.filter((id) => id !== right.id))} />{right.label}</label>)}</fieldset><button disabled={busy}>Save field permissions</button></form>
+    </form>{draftPreview && <div className="schema-draft-preview"><h3>Authorized draft preview</h3><p>Draft revision {draftPreview.schemaRevision}. Only fields you may read appear.</p><ul>{draftPreview.records.filter((entry) => entry.record.kind === kind).map((entry) => <li key={entry.record.id}>{recordTitle(entry.record)}{entry.fields.map((field) => <span key={field.fieldId}> · {draftPreview.fields.find((definition) => definition.fieldId === field.fieldId)?.label}: {valueText(field.value, field.targetLabel)}</span>)}</li>)}</ul></div>}<h3>Field access</h3><p>Assign access explicitly. Permission changes apply to open views and future saves.</p><form className="schema-form" onSubmit={(event) => { event.preventDefault(); void action(async () => { const savedDraft = { ...grantDraft.current }; await desk.request(endpoint("grants"), { actorId: grantActor, permissions: grantRights, airlines: workspace.airlines, stations: workspace.stations }); if (grantDraft.current.context === savedDraft.context && grantDraft.current.version === savedDraft.version) grantDraft.current.dirty = false; setMessage("Field permissions saved."); }); }}><label>Approved tenant actor<input required value={grantActor} onChange={(event) => setGrantActor(event.target.value)} /></label><fieldset><legend>Permissions</legend>{registry.permissions.map((right) => <label key={right.id} className="checkbox-label"><input type="checkbox" checked={grantRights.includes(right.id)} onChange={(event) => { grantDraft.current.version++; grantDraft.current.dirty = true; setGrantRights((current) => event.target.checked ? [...current, right.id] : current.filter((id) => id !== right.id)); }} />{right.label}</label>)}</fieldset><button disabled={busy}>Save field permissions</button></form>
       {access.permissions.includes("source.actions.approve") && source?.bindings && <div className="schema-toolbar"><strong>Controlled passenger actions</strong>{[...new Set(source.bindings.map((binding) => binding.connectionId))].map((connectionId) => <span key={connectionId}>{(["checkIn", "board"] as const).map((actionName) => <button key={actionName} disabled={busy} onClick={() => void action(async () => { await desk.request(`${path}/connections/${connectionId}/party-approval`, { action: actionName }); setMessage(`${actionName === "checkIn" ? "Check-in" : "Boarding"} approved for this controlled source.`); })}>Approve {actionName === "checkIn" ? "check-in" : "boarding"}</button>)}</span>)}</div>}
     </section>}
   </div>;
