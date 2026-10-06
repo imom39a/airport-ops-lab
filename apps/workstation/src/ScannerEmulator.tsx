@@ -1,0 +1,206 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plane, ScanLine } from "lucide-react";
+import { issuedPassSchema, scannerStateSchema, scannerRosterSchema, scannerHistorySchema, scannerRecoverySchema, scannerRecoveryReplySchema, scannerFaultReplySchema,
+  type IssuedPass, type ScannerAttempt, type ScannerState } from "@airline/contracts/scanner";
+import type { Session } from "./api";
+import { ScannerHistory, ScannerResult } from "./ScannerFeedback";
+import { readerReason, scannerPath, socketPath, useReaderSocket, type Presentation, type ReaderHistory, type ReaderResult, type ReaderRoster } from "./scanner-client";
+
+type Loaded = { issuedPass: IssuedPass | null; rawPayload: string; fault?: string };
+export function ScannerEmulator() {
+  const query = new URLSearchParams(window.location.search);
+  const runId = query.get("runId") ?? "", pairingId = query.get("pairingId") ?? "", token = query.get("token") ?? "";
+  const [session, setSession] = useState<Session | null>(null);
+  const csrf = useRef("");
+  const [state, setState] = useState<ScannerState | null>(null), [roster, setRoster] = useState<ReaderRoster | null>(null);
+  const [history, setHistory] = useState<ReaderHistory>({ current: [], previousPairings: [] });
+  const [loaded, setLoaded] = useState<Loaded | null>(null), [selectedId, setSelected] = useState("");
+  const [result, setResult] = useState<ReaderResult | null>(null), [pending, setPending] = useState<Presentation | null>(null);
+  const pendingRef = useRef(pending); pendingRef.current = pending;
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const pendingKey = `airline-reader-pending-v1:${runId}:${pairingId}`;
+  const request = useCallback(async <T,>(path: string, body?: unknown): Promise<T> => {
+    const response = await fetch(`/api/v1${path}`, { credentials: "include", method: body === undefined ? "GET" : "POST",
+      headers: { "Content-Type": "application/json", ...(body === undefined ? {} : { "X-CSRF-Token": csrf.current }) },
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message ?? data.message ?? "Reader request could not be completed.");
+    return data;
+  }, []);
+  const remember = (next: Presentation | null) => {
+    pendingRef.current = next; setPending(next);
+    if (next) sessionStorage.setItem(pendingKey, JSON.stringify(next));
+    else sessionStorage.removeItem(pendingKey);
+  };
+  const refreshHistory = useCallback(async () => {
+    try { setHistory(scannerHistorySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/history`)))); }
+    catch (e) { setError((e as Error).message); }
+  }, [runId, pairingId, request]);
+  const refreshRoster = useCallback(async () => {
+    try { setRoster(scannerRosterSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/roster`)))); }
+    catch (e) { setError((e as Error).message); }
+  }, [runId, pairingId, request]);
+  const updateState = (next: ScannerState) => {
+    setState(next);
+    if (!next.pairing || next.pairing.status === "revoked") { setLoaded(null); setSelected(""); }
+  };
+  useEffect(() => {
+    let alive = true;
+    if (!runId || !pairingId || !token) { setError("Open this emulator from a Gate workstation."); return; }
+    request<Session>("/session").then(async next => {
+      if (!alive) return;
+      csrf.current = next.csrfToken; setSession(next);
+      try {
+        const parsed = scannerRecoverySchema.safeParse(JSON.parse(sessionStorage.getItem(pendingKey) ?? "null"));
+        const saved = parsed.success && parsed.data.pairingId === pairingId ? parsed.data : null;
+        if (saved) {
+          setPending(saved); pendingRef.current = saved;
+          setResult({ status: "outcome-unknown", scanId: saved.scanId, rawPayload: saved.rawPayload, issuedPass: null, message: "Recover this original presentation before scanning again." });
+        }
+      } catch { sessionStorage.removeItem(pendingKey); }
+      const nextState = scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`)));
+      if (alive) updateState(nextState);
+      await Promise.all([refreshRoster(), refreshHistory()]);
+    }).catch(e => { if (alive) setError(e.message); });
+    return () => { alive = false; };
+  }, [runId, pairingId, token, pendingKey, request, refreshRoster, refreshHistory]);
+  const recover = async (presentation: Presentation = pendingRef.current!) => {
+    if (!presentation) return;
+    setBusy(true); setError("");
+    try {
+      const reply = scannerRecoveryReplySchema.parse(await request(scannerPath(runId, "/recover"), presentation));
+      if (reply.admission === "admitted") {
+        setResult(reply.scan);
+        if (["boarded", "rejected"].includes(reply.scan.status)) remember(null);
+      } else {
+        setResult({ status: "not-received", scanId: reply.scanId, rawPayload: presentation.rawPayload, issuedPass: null,
+          message: "The service fenced the original context. This presentation cannot arrive later. Pair and arm again for a new Scan." });
+        remember(null);
+      }
+      updateState(scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`))));
+      await refreshHistory(); await refreshRoster();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const reconnectSeen = useRef(false);
+  const url = session && runId && pairingId && token ? socketPath(runId, new URLSearchParams({ role: "emulator", pairingId, token })) : null;
+  const { connection, send } = useReaderSocket(url, frame => {
+    if (frame.type === "state") updateState(frame.state);
+    else if (frame.type === "roster-changed") { void refreshRoster(); void refreshHistory(); }
+    else if (frame.type === "scan") {
+      setResult(frame.scan);
+      if (["boarded", "rejected"].includes(frame.scan.status) && pendingRef.current?.scanId === frame.scan.scanId) remember(null);
+      void refreshHistory();
+    } else if (frame.type === "error") {
+      if (frame.scanId && frame.scanId === pendingRef.current?.scanId) {
+        setResult({ status: "rejected", scanId: frame.scanId, rawPayload: pendingRef.current.rawPayload, issuedPass: loaded?.issuedPass ?? null,
+          code: frame.error.code, message: frame.error.message });
+        remember(null);
+      } else setError(frame.error.message);
+    }
+  }, () => {
+    void refreshRoster(); void refreshHistory();
+    if (reconnectSeen.current && pendingRef.current) void recover(pendingRef.current);
+    reconnectSeen.current = true;
+  });
+  useEffect(() => {
+    if (!pending || result?.status === "outcome-unknown") return;
+    const timeout = setTimeout(() => setResult(current => current?.scanId === pending.scanId && !["boarded", "rejected", "not-received"].includes(current.status)
+      ? { ...current, status: "outcome-unknown" } : current), connection === "Connected" ? 4000 : 0);
+    return () => clearTimeout(timeout);
+  }, [pending?.scanId, connection, result?.status]);
+  const load = async (passengerLegId: string) => {
+    setBusy(true); setError(""); setSelected(passengerLegId);
+    try {
+      const issuedPass = issuedPassSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/passes/${passengerLegId}`)));
+      setLoaded({ issuedPass, rawPayload: issuedPass.rawPayload });
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const scan = () => {
+    if (!loaded || !state?.armId || !state.canScan || connection !== "Connected" || pendingRef.current) return;
+    const presentation = { scanId: crypto.randomUUID(), pairingId, armId: state.armId, rawPayload: loaded.rawPayload };
+    remember(presentation);
+    setResult({ status: "sending", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
+      message: "Sending the loaded document's exact decoded payload. Boarding is not yet confirmed." });
+    if (!send(presentation)) {
+      remember(null);
+      setResult({ status: "not-received", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
+        message: "The reader was disconnected before sending. Reconnect and make a new deliberate Scan." });
+    }
+  };
+  const fault = async (kind: string) => {
+    setBusy(true); setError("");
+    try {
+      const reply = scannerFaultReplySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/faults`),
+        { fault: kind, ...(selectedId ? { passengerLegId: selectedId } : {}) }));
+      if ("rawPayload" in reply) setLoaded({ issuedPass: reply.issuedPass, rawPayload: reply.rawPayload, fault: kind });
+      else setError("The next committed result will be hidden. Recover that original scan to confirm boarding.");
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const pairing = state?.pairing ?? roster?.pairing;
+  const pass = loaded?.issuedPass;
+  const live = roster?.passengers.find(p => p.passengerLegId === pass?.passengerLegId);
+  const newer = !!pass && !!live?.currentIssuedReference && live.currentIssuedReference !== pass.issuedReference;
+  const facilitator = session?.memberships.some(m => m.runId === runId && m.role === "facilitator");
+  const revoked = !state?.pairing || state.pairing.status === "revoked";
+  const recoverScan = (attempt: ScannerAttempt) => void recover({ pairingId: attempt.pairingId, scanId: attempt.scanId, armId: attempt.armId, rawPayload: attempt.rawPayload });
+  return <div className="reader-app">
+    <header className="topbar"><div className="brand"><Plane size={19} /><b>AIRLINE OPS LAB</b><span className="sim-label">SIMULATION</span></div>
+      <button onClick={() => window.opener?.focus()}>Return to Gate</button></header>
+    <main className="reader-main">
+      <div className="reader-page-heading"><div><div className="eyebrow">SYNTHETIC BOARDING DOCUMENTS</div><h1>Gate reader emulator</h1></div><ScanLine size={30} /></div>
+      <section className="reader-context" aria-label="Paired reader context">
+        <div><strong>{pairing?.flight.displayFlight ?? "Waiting for pairing"}</strong><span>{pairing?.flight.originDate} · {pairing?.flight.departureStation} → {pairing?.flight.arrivalStation} · gate {pairing?.flight.gate}</span></div>
+        <div><strong>{connection}</strong><span>{state?.armed ? "Armed" : "Paused"} · {state?.gateOnline ? "Gate online" : "Gate offline"}</span></div>
+        <small>Reader {pairing?.readerId ?? "—"} · desk {pairing?.workstationId ?? "—"}</small>
+      </section>
+      {state?.reason && <p className="notice" role="status">{readerReason(state.reason)}{revoked && " Join a replacement run in Gate after reset."}</p>}
+      {error && <p className="notice" role="alert">{error}</p>}
+      <div className="reader-grid">
+        <section className="sheet reader-roster"><div className="sheet-heading"><h2>Paired flight roster</h2><span>{roster?.passengers.length ?? 0} synthetic travellers</span></div>
+          <div className="reader-table-scroll"><table aria-label="Paired flight roster"><thead><tr><th>Traveller</th><th>Live seat</th><th>Check-in</th><th>Boarding</th><th>Issued pass</th></tr></thead><tbody>
+            {roster?.passengers.map(person => <tr key={person.passengerLegId} aria-selected={person.passengerLegId === selectedId}>
+              <td><strong>{person.passengerName}</strong>{person.holdReason && <small>{person.holdReason}</small>}</td><td>{person.seat ?? "—"}</td>
+              <td>{person.accepted ? "Accepted" : "Not accepted"}</td><td>{person.boarded ? "Boarded" : "Not boarded"}</td>
+              <td>{person.currentIssuedReference ? <button disabled={busy || revoked} onClick={() => void load(person.passengerLegId)} aria-label={`Load pass for ${person.passengerName}, seat ${person.seat ?? "unassigned"}`}>Load pass</button> : <span>No pass issued</span>}</td>
+            </tr>)}
+          </tbody></table></div>
+        </section>
+        <section className="sheet reader-loaded" aria-label="Loaded boarding pass"><div className="sheet-heading"><h2>Loaded boarding pass</h2></div>
+          <div className="reader-pass-body">
+            {pass ? <>
+              <div className="reader-pass-name">{pass.passenger.givenName} {pass.passenger.familyName}</div>
+              <dl className="reader-facts">
+                <div><dt>Flight</dt><dd>{pass.flight.displayFlight} · {pass.flight.originDate}</dd></div>
+                <div><dt>Route</dt><dd>{pass.flight.departureStation} → {pass.flight.arrivalStation}</dd></div>
+                <div><dt>Issued seat</dt><dd aria-label="Loaded seat">{pass.seat ?? "—"}</dd></div>
+                <div><dt>Issued at</dt><dd>{pass.issuedAt}</dd></div>
+                <div><dt>Document revision</dt><dd>{pass.documentRevision}</dd></div>
+                <div><dt>Issued pass reference</dt><dd aria-label="Loaded issuance">{pass.issuedReference}</dd></div>
+              </dl>
+              {pass.barcode ? <img className="reader-barcode" src={pass.barcode.dataUrl} alt="PDF417 for loaded boarding pass" /> : <p className="notice">PDF417 image is unavailable for this issuance.</p>}
+              <p className="subtle">{pass.profile} · one synthetic passenger and operating leg</p>
+              {live && <p>Live status · {live.accepted ? "Accepted" : "Not accepted"} · {live.boarded ? "Boarded" : "Not boarded"} · seat {live.seat ?? "—"}</p>}
+              {newer && <div className="binding-warning"><strong>Newer pass available</strong><p>The loaded issuance and barcode remain unchanged.</p><button disabled={busy || revoked} onClick={() => void load(pass.passengerLegId)}>Load latest</button></div>}
+            </> : loaded ? <p>Malformed decoded payload loaded for the next deliberate presentation.</p> : <p className="subtle">Load an existing pass from the roster. Create passes through check-in in the employee workstation.</p>}
+            {loaded?.fault && <p className="reader-fault-label">Facilitator sample · {loaded.fault.replaceAll("-", " ")}</p>}
+            {loaded && <details><summary>Loaded decoded payload</summary><pre className="reader-payload" aria-label="Loaded decoded payload">{loaded.rawPayload}</pre></details>}
+            <button className="primary reader-scan-button" disabled={busy || !loaded || !state?.canScan || connection !== "Connected" || !!pending}
+              onClick={scan}><ScanLine size={18} />Scan loaded pass</button>
+            {(pending || state?.unresolvedScanId) && <p className="prerequisite">One original scan is unresolved. Inspection and recovery remain available.</p>}
+            <ScannerResult result={result} recover={pending ? () => void recover(pending) : undefined} busy={busy} />
+          </div>
+        </section>
+      </div>
+      {facilitator && <section className="sheet reader-faults"><details><summary>Faults · facilitator controls</summary><p className="subtle">Load a sample, then make a deliberate Scan. Outdated pass uses an existing superseded issuance.</p><div className="reader-management">
+        <button disabled={busy || revoked} onClick={() => void fault("wrong-flight")}>Load wrong-flight pass</button>
+        <button disabled={busy || revoked} onClick={() => void fault("outdated-pass")}>Load outdated pass</button>
+        <button disabled={busy || revoked} onClick={() => void fault("malformed-payload")}>Load malformed payload</button>
+        <button disabled={busy || revoked} onClick={() => void fault("lost-reply")}>Hide next boarding reply</button>
+      </div></details></section>}
+      <section className="sheet reader-history-sheet"><div className="sheet-heading"><h2>Saved presentations</h2></div><ScannerHistory history={history} recover={recoverScan} busy={busy} /></section>
+    </main>
+  </div>;
+}

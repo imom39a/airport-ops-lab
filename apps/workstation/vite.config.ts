@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      "/api": serviceOrigin,
+      "/api": { target: serviceOrigin, ws: true },
       "/health": serviceOrigin,
     },
   },
