@@ -1,0 +1,560 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0012-station-gate-movement-semantics.md",
+    "docs/research/station-board-adapter-audit.md",
+    "docs/research/station-board-movement-conventions.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "name": "Station arrivals and departures \u2014 integrated acceptance",
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.contract",
+      "behavior": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
+      },
+      "cases": [
+        {
+          "id": "station.contract.sources",
+          "setup": "An authorized run and an approved independent connected installation contain distinct dated flights.",
+          "action": "Query each through the public station endpoint.",
+          "expected": "Both return the same typed envelope with exact source identity; connected reads work without a run.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.contract.movement",
+          "setup": "The source provides independently named gate and runway observations, explicit arrival gate and a verified station zone.",
+          "action": "Read departures and arrivals.",
+          "expected": "Gate columns retain gate semantics, runway observations remain separate, arrival gate never copies origin gate, and clock basis is explicit.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.contract.capabilities",
+          "setup": "A schedule-only source has no passenger workflow capabilities.",
+          "action": "Open the exact flight reference returned by the board.",
+          "expected": "Movement details remain readable; Gate and Lobby actions remain unavailable without supported data, authority and capabilities.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.scope",
+      "behavior": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
+      },
+      "cases": [
+        {
+          "id": "station.scope.inbound",
+          "setup": "A JFK-only employee and installation can view a BOS-to-JFK movement.",
+          "action": "Query JFK arrivals, then request origin passenger data and origin writes.",
+          "expected": "Inbound movement is visible while origin passenger facts and actions stay denied.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.scope.revocation",
+          "setup": "A scoped employee has an authorized board reference.",
+          "action": "Revoke station or workspace access and reuse the reference.",
+          "expected": "The board and detail requests deny current access and disclose no retained facts.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.scope.owners",
+          "setup": "Independent owners and field restrictions serve different airline/station subsets.",
+          "action": "Query a board under restricted station and source access.",
+          "expected": "Only authorized movements and fields are present; source ownership and mapping restrictions remain effective.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.partial",
+      "behavior": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
+      },
+      "cases": [
+        {
+          "id": "station.partial.missing",
+          "setup": "Partial observations have missing estimates, schedule date or station zone.",
+          "action": "Query calendar and rolling modes.",
+          "expected": "Available facts survive; variance is unavailable, unplaceable rows are separately grouped, and missing zones never use the browser zone.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.partial.coverage",
+          "setup": "Two active owners have different coverage, freshness and chronology declarations.",
+          "action": "Read the combined board, including empty results.",
+          "expected": "Coverage describes each actual binding and query; a healthy primary cannot mask partial, stale or unknown inventory.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.partial.paging",
+          "setup": "More than one page matches and the authorized source generation can change.",
+          "action": "Read a bounded first page, continue it, then reuse a cursor after source replacement.",
+          "expected": "Incomplete pages do not claim a finished collection; a stale generation cursor cannot return another context.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.emulator",
+      "behavior": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/station-emulator.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/02-operational-emulator.md",
+        "checkboxText": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
+      },
+      "cases": [
+        {
+          "id": "station.emulator.identity",
+          "setup": "A coherent emulator run contains outbound and inbound flights with related synthetic records.",
+          "action": "Open an outbound station reference through existing flight and passenger APIs.",
+          "expected": "All views use the same exact dated identity and related records.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.emulator.gate",
+          "setup": "A flight has an authorized gate/delay update and an explicit gate movement observation.",
+          "action": "Refresh, restart the service and query the board again.",
+          "expected": "Updated gate and movement observations persist with their original source and identity.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.emulator.closeout",
+          "setup": "A departure has no actual gate movement but completes passenger closeout.",
+          "action": "Read its board row before and after closeout.",
+          "expected": "Closeout does not establish actual departure; an independently recorded movement does.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.time",
+      "behavior": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/station-emulator.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/02-operational-emulator.md",
+        "checkboxText": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
+      },
+      "cases": [
+        {
+          "id": "station.time.overnight",
+          "setup": "A late origin-date departure arrives the next local day; a scheduled departure estimate crosses midnight.",
+          "action": "Query adjacent local calendar dates and a same-day range.",
+          "expected": "Membership uses the selected station scheduled date, keeps origin date, labels shifted estimates and applies inclusive start/exclusive end.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.rolling",
+          "setup": "A deterministic paused clock has estimated, scheduled-only, completed, canceled and overdue movements.",
+          "action": "Query Next 2/4/8 hours, refresh, then advance or pause the clock.",
+          "expected": "UTC elapsed windows cross midnight, label scheduled fallback, exclude completed/canceled and retain overdue separately; refresh cannot advance a paused clock.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.dst",
+          "setup": "The station has a 23-hour or 25-hour local day and both repeated-hour instants.",
+          "action": "Query all day and a local clock range covering the repeated hour.",
+          "expected": "Both qualifying UTC instants remain ordered with offset context; calendar days use IANA rules.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.observations",
+          "setup": "Canceled or diverted flights lack actual movement at the scheduled destination.",
+          "action": "Query calendar and upcoming modes.",
+          "expected": "Calendar retains explicit source status, never invents cancellation or destination completion from missing actuals, and upcoming removes canceled flights.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.ui",
+      "behavior": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/station-board.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/03-station-ui.md",
+        "checkboxText": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
+      },
+      "cases": [
+        {
+          "id": "station.ui.overview",
+          "setup": "An authorized emulator workspace has both directions and attributed movement facts.",
+          "action": "Navigate to Station and apply direction, station, date and time controls.",
+          "expected": "The existing visual scheme shows both tables, available fields and source limits; invalid draft retains applied results.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        },
+        {
+          "id": "station.ui.navigation",
+          "setup": "A user edits a filter draft and opens an exact permitted flight or read-only arrival.",
+          "action": "Return to Station and leave an armed Gate task.",
+          "expected": "Applied filters and newer drafts restore; exact source/flight identity is preserved; inbound view leaves registration intact and leaving Gate pauses the reader.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        },
+        {
+          "id": "station.ui.responsive",
+          "setup": "The station board is open at desktop and 320 px viewport widths.",
+          "action": "Use keyboard controls and scroll dense tables.",
+          "expected": "Controls and flight identity remain readable and reachable, tables stack and horizontal overflow stays inside tables.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.context",
+      "behavior": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/station-board.spec.ts",
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/03-station-ui.md",
+        "checkboxText": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
+      },
+      "cases": [
+        {
+          "id": "station.context.draft",
+          "setup": "A board request is held at the HTTP boundary.",
+          "action": "Edit a newer draft, release the request and inspect the submitted envelope and visible controls.",
+          "expected": "Facts update without overwriting the newer unsaved intent or changing its applied envelope.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.context.replacement",
+          "setup": "A board response or detail request is held.",
+          "action": "Change station, reset the run or replace workspace/source context, then release it.",
+          "expected": "No obsolete rows, references or workflow actions become visible in the new context.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.context.access",
+          "setup": "An authorized board or cursor is in flight.",
+          "action": "Revoke access or change its source generation before completion.",
+          "expected": "Current access is rechecked; obsolete results disappear and paging cannot imply premature completeness.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.connector",
+      "behavior": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/station-connector.test.ts",
+        "tests/browser/station-connected.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/04-connector-acceptance.md",
+        "checkboxText": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
+      },
+      "cases": [
+        {
+          "id": "station.connector.cutover",
+          "setup": "The same workstation has an emulator board and an approved independent backend installation.",
+          "action": "Switch to the connected source through governed configuration and query the same Station UI.",
+          "expected": "Distinct backend flights, gates and times replace emulator observations without a synthetic run or training import.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        },
+        {
+          "id": "station.connector.updates",
+          "setup": "The independent backend has been selected and exposes a source-owned flight reference.",
+          "action": "Change its source record through the backend protocol and refresh live delivery.",
+          "expected": "The same UI displays the later source update with mapping and observation attribution.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        },
+        {
+          "id": "station.connector.limited",
+          "setup": "A partial schedule-only connected source lacks passenger or operation capabilities.",
+          "action": "View rows and exact details, including stale/missing fields and context changes.",
+          "expected": "Details stay read-only, limits remain explicit, and absent fields/inventory never come from the emulator.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.regression",
+      "behavior": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation.spec.ts",
+        "tests/browser/ux-updates.spec.ts",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "scripts/check.mjs"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/04-connector-acceptance.md",
+        "checkboxText": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
+      },
+      "cases": [
+        {
+          "id": "station.regression.checks",
+          "setup": "The integration tree contains all station slices and current generated contracts.",
+          "action": "Run the pinned environment, repository checks and browser acceptance.",
+          "expected": "Types, automated tests, generated-contract consistency and affected employee/scanner/navigation stories pass.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation.spec.ts",
+            "tests/browser/ux-updates.spec.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "scripts/check.mjs"
+          ]
+        },
+        {
+          "id": "station.regression.review",
+          "setup": "Current public probes and logs are preserved in a fresh acceptance manifest.",
+          "action": "Independent Standards and Spec reviewers assess every criterion and case; verify their attestations against current fingerprints and ticket text.",
+          "expected": "Both axes resolve findings and the repository verifier accepts the current evidence before any final ticket closure.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation.spec.ts",
+            "tests/browser/ux-updates.spec.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "scripts/check.mjs"
+          ]
+        }
+      ]
+    }
+  ]
+}

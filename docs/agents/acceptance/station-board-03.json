@@ -1,0 +1,177 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0012-station-gate-movement-semantics.md",
+    "docs/research/station-board-adapter-audit.md",
+    "docs/research/station-board-movement-conventions.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "name": "Station arrivals and departures \u2014 delivery slice 3",
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "station-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/station-board.spec.ts"
+      ]
+    },
+    {
+      "id": "read-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/station-board.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.ui",
+      "behavior": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access.",
+      "checkIds": [
+        "station-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/station-board.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/03-station-ui.md",
+        "checkboxText": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
+      },
+      "cases": [
+        {
+          "id": "station.ui.overview",
+          "setup": "An authorized emulator workspace has both directions and attributed movement facts.",
+          "action": "Navigate to Station and apply direction, station, date and time controls.",
+          "expected": "The existing visual scheme shows both tables, available fields and source limits; invalid draft retains applied results.",
+          "checkIds": [
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        },
+        {
+          "id": "station.ui.navigation",
+          "setup": "A user edits a filter draft and opens an exact permitted flight or read-only arrival.",
+          "action": "Return to Station and leave an armed Gate task.",
+          "expected": "Applied filters and newer drafts restore; exact source/flight identity is preserved; inbound view leaves registration intact and leaving Gate pauses the reader.",
+          "checkIds": [
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        },
+        {
+          "id": "station.ui.responsive",
+          "setup": "The station board is open at desktop and 320 px viewport widths.",
+          "action": "Use keyboard controls and scroll dense tables.",
+          "expected": "Controls and flight identity remain readable and reachable, tables stack and horizontal overflow stays inside tables.",
+          "checkIds": [
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.context",
+      "behavior": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent.",
+      "checkIds": [
+        "station-browser",
+        "read-api"
+      ],
+      "proofPaths": [
+        "tests/browser/station-board.spec.ts",
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/03-station-ui.md",
+        "checkboxText": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
+      },
+      "cases": [
+        {
+          "id": "station.context.draft",
+          "setup": "A board request is held at the HTTP boundary.",
+          "action": "Edit a newer draft, release the request and inspect the submitted envelope and visible controls.",
+          "expected": "Facts update without overwriting the newer unsaved intent or changing its applied envelope.",
+          "checkIds": [
+            "station-browser",
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.context.replacement",
+          "setup": "A board response or detail request is held.",
+          "action": "Change station, reset the run or replace workspace/source context, then release it.",
+          "expected": "No obsolete rows, references or workflow actions become visible in the new context.",
+          "checkIds": [
+            "station-browser",
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.context.access",
+          "setup": "An authorized board or cursor is in flight.",
+          "action": "Revoke access or change its source generation before completion.",
+          "expected": "Current access is rechecked; obsolete results disappear and paging cannot imply premature completeness.",
+          "checkIds": [
+            "station-browser",
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/browser/station-board.spec.ts",
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

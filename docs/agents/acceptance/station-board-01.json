@@ -1,0 +1,212 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0012-station-gate-movement-semantics.md",
+    "docs/research/station-board-adapter-audit.md",
+    "docs/research/station-board-movement-conventions.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "name": "Station arrivals and departures \u2014 delivery slice 1",
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "read-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/station-board.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.contract",
+      "behavior": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics.",
+      "checkIds": [
+        "read-api"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
+      },
+      "cases": [
+        {
+          "id": "station.contract.sources",
+          "setup": "An authorized run and an approved independent connected installation contain distinct dated flights.",
+          "action": "Query each through the public station endpoint.",
+          "expected": "Both return the same typed envelope with exact source identity; connected reads work without a run.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.contract.movement",
+          "setup": "The source provides independently named gate and runway observations, explicit arrival gate and a verified station zone.",
+          "action": "Read departures and arrivals.",
+          "expected": "Gate columns retain gate semantics, runway observations remain separate, arrival gate never copies origin gate, and clock basis is explicit.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.contract.capabilities",
+          "setup": "A schedule-only source has no passenger workflow capabilities.",
+          "action": "Open the exact flight reference returned by the board.",
+          "expected": "Movement details remain readable; Gate and Lobby actions remain unavailable without supported data, authority and capabilities.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.scope",
+      "behavior": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced.",
+      "checkIds": [
+        "read-api"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
+      },
+      "cases": [
+        {
+          "id": "station.scope.inbound",
+          "setup": "A JFK-only employee and installation can view a BOS-to-JFK movement.",
+          "action": "Query JFK arrivals, then request origin passenger data and origin writes.",
+          "expected": "Inbound movement is visible while origin passenger facts and actions stay denied.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.scope.revocation",
+          "setup": "A scoped employee has an authorized board reference.",
+          "action": "Revoke station or workspace access and reuse the reference.",
+          "expected": "The board and detail requests deny current access and disclose no retained facts.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.scope.owners",
+          "setup": "Independent owners and field restrictions serve different airline/station subsets.",
+          "action": "Query a board under restricted station and source access.",
+          "expected": "Only authorized movements and fields are present; source ownership and mapping restrictions remain effective.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.partial",
+      "behavior": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution.",
+      "checkIds": [
+        "read-api"
+      ],
+      "proofPaths": [
+        "tests/api/station-board.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/01-station-board.md",
+        "checkboxText": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
+      },
+      "cases": [
+        {
+          "id": "station.partial.missing",
+          "setup": "Partial observations have missing estimates, schedule date or station zone.",
+          "action": "Query calendar and rolling modes.",
+          "expected": "Available facts survive; variance is unavailable, unplaceable rows are separately grouped, and missing zones never use the browser zone.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.partial.coverage",
+          "setup": "Two active owners have different coverage, freshness and chronology declarations.",
+          "action": "Read the combined board, including empty results.",
+          "expected": "Coverage describes each actual binding and query; a healthy primary cannot mask partial, stale or unknown inventory.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.partial.paging",
+          "setup": "More than one page matches and the authorized source generation can change.",
+          "action": "Read a bounded first page, continue it, then reuse a cursor after source replacement.",
+          "expected": "Incomplete pages do not claim a finished collection; a stale generation cursor cannot return another context.",
+          "checkIds": [
+            "read-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

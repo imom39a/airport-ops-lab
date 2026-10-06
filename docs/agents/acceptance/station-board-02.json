@@ -1,0 +1,172 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0012-station-gate-movement-semantics.md",
+    "docs/research/station-board-adapter-audit.md",
+    "docs/research/station-board-movement-conventions.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "name": "Station arrivals and departures \u2014 delivery slice 2",
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "emulator-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/station-emulator.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.emulator",
+      "behavior": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout.",
+      "checkIds": [
+        "emulator-api"
+      ],
+      "proofPaths": [
+        "tests/api/station-emulator.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/02-operational-emulator.md",
+        "checkboxText": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
+      },
+      "cases": [
+        {
+          "id": "station.emulator.identity",
+          "setup": "A coherent emulator run contains outbound and inbound flights with related synthetic records.",
+          "action": "Open an outbound station reference through existing flight and passenger APIs.",
+          "expected": "All views use the same exact dated identity and related records.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.emulator.gate",
+          "setup": "A flight has an authorized gate/delay update and an explicit gate movement observation.",
+          "action": "Refresh, restart the service and query the board again.",
+          "expected": "Updated gate and movement observations persist with their original source and identity.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.emulator.closeout",
+          "setup": "A departure has no actual gate movement but completes passenger closeout.",
+          "action": "Read its board row before and after closeout.",
+          "expected": "Closeout does not establish actual departure; an independently recorded movement does.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.time",
+      "behavior": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design.",
+      "checkIds": [
+        "emulator-api"
+      ],
+      "proofPaths": [
+        "tests/api/station-emulator.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/02-operational-emulator.md",
+        "checkboxText": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
+      },
+      "cases": [
+        {
+          "id": "station.time.overnight",
+          "setup": "A late origin-date departure arrives the next local day; a scheduled departure estimate crosses midnight.",
+          "action": "Query adjacent local calendar dates and a same-day range.",
+          "expected": "Membership uses the selected station scheduled date, keeps origin date, labels shifted estimates and applies inclusive start/exclusive end.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.rolling",
+          "setup": "A deterministic paused clock has estimated, scheduled-only, completed, canceled and overdue movements.",
+          "action": "Query Next 2/4/8 hours, refresh, then advance or pause the clock.",
+          "expected": "UTC elapsed windows cross midnight, label scheduled fallback, exclude completed/canceled and retain overdue separately; refresh cannot advance a paused clock.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.dst",
+          "setup": "The station has a 23-hour or 25-hour local day and both repeated-hour instants.",
+          "action": "Query all day and a local clock range covering the repeated hour.",
+          "expected": "Both qualifying UTC instants remain ordered with offset context; calendar days use IANA rules.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        },
+        {
+          "id": "station.time.observations",
+          "setup": "Canceled or diverted flights lack actual movement at the scheduled destination.",
+          "action": "Query calendar and upcoming modes.",
+          "expected": "Calendar retains explicit source status, never invents cancellation or destination completion from missing actuals, and upcoming removes canceled flights.",
+          "checkIds": [
+            "emulator-api"
+          ],
+          "proofPaths": [
+            "tests/api/station-emulator.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

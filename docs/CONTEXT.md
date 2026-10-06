@@ -120,6 +120,50 @@ _Avoid_: Aircraft movement, workspace.
 The airport at which an airport agent works or an operational activity occurs.
 _Avoid_: Gate when referring to the whole airport.
 
+**Inbound flight**:
+A flight leg whose arrival station is the station being viewed.
+_Avoid_: A separate flight identity for the same leg at its destination.
+
+**Outbound flight**:
+A flight leg whose departure station is the station being viewed.
+_Avoid_: A flight number as a complete dated identity.
+
+**Station board**:
+A view of inbound and outbound flight information for a selected station and
+period. Visibility does not establish permission to operate the flight.
+_Avoid_: Station-wide passenger access, departure authority.
+
+**Gate departure**:
+The aircraft's departure from its gate or passenger loading position, also
+called off-block. It is distinct from takeoff and passenger closeout.
+_Avoid_: Wheels off, all passengers boarded.
+
+**Gate arrival**:
+The aircraft's arrival at its gate or passenger unloading position, also
+called in-block. It is distinct from landing.
+_Avoid_: Wheels on, touchdown.
+
+**Takeoff**:
+The aircraft's departure from the runway, also called wheels off.
+_Avoid_: Gate departure, off-block.
+
+**Landing**:
+The aircraft's arrival on the runway, also called wheels on.
+_Avoid_: Gate arrival, in-block.
+
+**Station schedule date**:
+The local calendar date of a flight's scheduled gate departure or gate arrival
+at the station being viewed. A delay does not change that scheduled date.
+_Avoid_: Origin date as the date of every station movement, UTC date.
+
+**Estimated gate time**:
+A source's current prediction of a gate departure or gate arrival.
+_Avoid_: Scheduled time presented as an estimate, completed movement.
+
+**Actual gate time**:
+A source's recorded time of an observed gate departure or gate arrival.
+_Avoid_: An elapsed estimate, passenger closeout time.
+
 **Lobby operations**:
 Employee assisted passenger servicing at an airport counter, including
 reservation retrieval, check-in, seat assignment, and bag acceptance.
@@ -274,6 +318,11 @@ A system that supplies specified operational observations or executes specified
 operational actions. The simulator is a provider for synthetic operations.
 _Avoid_: Provider as proof of authority for every capability.
 
+**Operational adapter**:
+The interpretation of one provider's operational records and supported actions
+into the product's shared operational meanings.
+_Avoid_: Source connection, customer screen, schema field mapping alone.
+
 **Source connection**:
 A tenant's configured transport or subscription access to an established
 operational provider account and environment.
@@ -372,6 +421,11 @@ Evidence or conditions required before requesting a specified operational action
 _Avoid_: Required display field, confirmed action outcome.
 
 ## Simulation and experiments
+
+**Operational emulator**:
+A synthetic operational provider that represents backend flight and passenger
+facts and supported outcomes for demonstrations.
+_Avoid_: Gate reader emulator, sample rows embedded in a screen.
 
 **Gate reader emulator**:
 A simulated gate reader that presents synthetic boarding-document data and

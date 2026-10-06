@@ -1,0 +1,187 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0012-station-gate-movement-semantics.md",
+    "docs/research/station-board-adapter-audit.md",
+    "docs/research/station-board-movement-conventions.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "name": "Station arrivals and departures \u2014 delivery slice 4",
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "connector-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/station-connector.test.ts"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.connector",
+      "behavior": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down.",
+      "checkIds": [
+        "connector-api",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/station-connector.test.ts",
+        "tests/browser/station-connected.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/04-connector-acceptance.md",
+        "checkboxText": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
+      },
+      "cases": [
+        {
+          "id": "station.connector.cutover",
+          "setup": "The same workstation has an emulator board and an approved independent backend installation.",
+          "action": "Switch to the connected source through governed configuration and query the same Station UI.",
+          "expected": "Distinct backend flights, gates and times replace emulator observations without a synthetic run or training import.",
+          "checkIds": [
+            "connector-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        },
+        {
+          "id": "station.connector.updates",
+          "setup": "The independent backend has been selected and exposes a source-owned flight reference.",
+          "action": "Change its source record through the backend protocol and refresh live delivery.",
+          "expected": "The same UI displays the later source update with mapping and observation attribution.",
+          "checkIds": [
+            "connector-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        },
+        {
+          "id": "station.connector.limited",
+          "setup": "A partial schedule-only connected source lacks passenger or operation capabilities.",
+          "action": "View rows and exact details, including stale/missing fields and context changes.",
+          "expected": "Details stay read-only, limits remain explicit, and absent fields/inventory never come from the emulator.",
+          "checkIds": [
+            "connector-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/station-connector.test.ts",
+            "tests/browser/station-connected.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.regression",
+      "behavior": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation.spec.ts",
+        "tests/browser/ux-updates.spec.ts",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "scripts/check.mjs"
+      ],
+      "ticket": {
+        "path": ".scratch/station-board/issues/04-connector-acceptance.md",
+        "checkboxText": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
+      },
+      "cases": [
+        {
+          "id": "station.regression.checks",
+          "setup": "The integration tree contains all station slices and current generated contracts.",
+          "action": "Run the pinned environment, repository checks and browser acceptance.",
+          "expected": "Types, automated tests, generated-contract consistency and affected employee/scanner/navigation stories pass.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation.spec.ts",
+            "tests/browser/ux-updates.spec.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "scripts/check.mjs"
+          ]
+        },
+        {
+          "id": "station.regression.review",
+          "setup": "Current public probes and logs are preserved in a fresh acceptance manifest.",
+          "action": "Independent Standards and Spec reviewers assess every criterion and case; verify their attestations against current fingerprints and ticket text.",
+          "expected": "Both axes resolve findings and the repository verifier accepts the current evidence before any final ticket closure.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation.spec.ts",
+            "tests/browser/ux-updates.spec.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "scripts/check.mjs"
+          ]
+        }
+      ]
+    }
+  ]
+}

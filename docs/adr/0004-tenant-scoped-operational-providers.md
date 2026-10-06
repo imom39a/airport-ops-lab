@@ -40,3 +40,14 @@ Use an independent controlled HTTP provider to prove integration behavior.
 Actual airline connectors require actual authorized contracts and access.
 PostgreSQL and additional writable instances remain the recorded growth stage.
 No Worldstream dependency or external event broker follows from this decision.
+
+## Feature development rule
+
+On 2026-10-06, the user reaffirmed this boundary for all feature development.
+Demonstrations receive operational data through an emulator and adapters.
+Clients connect their backend through a supported adapter and see their records
+in the same product workflows. New screens must use shared operational meanings
+and source bindings. A customer connection changes the data source without
+requiring a customer-specific screen. The emulator must exercise that boundary;
+screen-local fixtures do not prove connector readiness. The station arrivals and
+departures photo is a workflow concept to adapt into the existing product design.

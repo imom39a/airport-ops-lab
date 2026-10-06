@@ -185,6 +185,11 @@ Standby, unboard/reboard, richer operations, and standards adapters follow the
 baseline. Worldstream's role remains a separate recorded decision. Server
 selection, public deployment, and hosted verification follow the portable build.
 
+The [station arrivals and departures design](docs/specifications/station-arrivals-departures.md)
+defines one station board over emulator and client adapters, explicit gate
+movements, scoped inbound visibility, and connector replacement acceptance.
+Implementation was authorized through `implement-spec` on 2026-10-06.
+
 ## Customer fields and contracted operations
 
 Workspaces → Fields uses the shared typed operational model with governed tenant
