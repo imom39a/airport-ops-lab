@@ -53,6 +53,17 @@ The [agent workflow](../agents/execution-workflow.md) describes transition revie
 and checked acceptance evidence. Full browser acceptance builds once and starts
 fresh service/provider fixtures for each isolated cohort.
 
+Workflow acceptance at `e78c5bf` uses the
+[checked plan](../agents/acceptance/workflow-improvements.json). Its accepted
+manifest, review attestations and ticket closure result are retained locally in
+`.scratch/agent-workflow-improvements/isolated-acceptance/manifest.json`,
+`reviews/reviews.json` and `closure-verification.json` under that effort.
+The attached `workflow-verification` worktree holds the reviewed source. Use a
+fixed checkout for acceptance when other sessions change source in parallel.
+Earlier interrupted and changed-source attempts remain as history. A real
+browser interruption returned 143, recorded a failed manifest and closed all
+four fixture ports; its evidence is in the effort's `real-interruption/` folder.
+
 ```sh
 pnpm test
 pnpm build
