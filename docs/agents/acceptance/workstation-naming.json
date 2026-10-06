@@ -71,6 +71,12 @@
       "id": "browser",
       "argv": [
         "scripts/agent-env.sh",
+        "env",
+        "OPS_E2E_PORT=14371",
+        "OPS_E2E_PROVIDER_PORT=14372",
+        "OPS_E2E_FIDELITY_PORT=14373",
+        "OPS_E2E_SECOND_PROVIDER_PORT=14374",
+        "OPS_E2E_SCHEMA_PROVIDER_PORT=14375",
         "pnpm",
         "test:e2e"
       ]
@@ -1386,7 +1392,10 @@
         "scripts/lib/acceptance-report.mjs",
         "tests/system/acceptance.test.ts",
         "docs/agents/execution-workflow.md",
-        "tests/system/acceptance-report.test.ts"
+        "tests/system/acceptance-report.test.ts",
+        "playwright.config.ts",
+        "tests/browser/saas-story-audit.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/workstation-naming/issues/04-independent-acceptance.md",
@@ -1411,7 +1420,10 @@
             "scripts/test.mjs",
             "scripts/test-e2e.mjs",
             "scripts/browser-build.mjs",
-            "docs/agents/acceptance/workstation-naming.json"
+            "docs/agents/acceptance/workstation-naming.json",
+            "playwright.config.ts",
+            "tests/browser/saas-story-audit.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
           ],
           "storyIds": [
             68,
