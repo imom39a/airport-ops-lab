@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ClientAttribution } from '../../../packages/contracts/src/operational-attribution.js';
 import { encodeLabBcbp, parseLabBcbp, resolveLabBcbpFlightDate, resolveLabBcbpIssuanceDate, LabBcbpError, type Role, type Flight, type Snapshot, type OperationalState, type Receipt, type CommandEnvelope } from '@airline/contracts';
 import { scannerGateEnrollmentSchema as gateInput, scannerPairingInputSchema as pairingInput,
   scannerArmSchema as armInput, scannerPauseSchema as contextInput,
@@ -14,6 +15,7 @@ import { canonical, digest, HttpError, opaque } from './auth.js';
 import type { ScannerPhase } from './scanner-phase.js';
 import { renderLabPdf417 } from '@airline/contracts/pdf417';
 
+export interface ScannerNamingContext { associationId?: string; captureReference?: string; browserReferenceId?: string; requiredAssociationId?: string }
 export interface ScannerSession {
   actor_id: string;
   token_hash: string;
@@ -54,7 +56,8 @@ export class ScannerRuntime {
     now: () => number;
     authorize: (runId: string, session: ScannerSession, operate: boolean) => ScannerAccess;
     snapshot: (runId: string) => Snapshot;
-    execute: (runId: string, session: ScannerSession, command: CommandEnvelope) => Promise<Receipt>;
+    execute: (runId: string, session: ScannerSession, command: CommandEnvelope, clientAttribution: ClientAttribution | null) => Promise<Receipt>;
+    admitClient?: (runId: string, session: ScannerSession, context: ScannerNamingContext) => ClientAttribution | null;
     lookup: (runId: string, actorId: string, operationId: string) => Receipt | undefined;
     phase: (phase: ScannerPhase, scanId: string) => Promise<void>;
   }) {
@@ -88,6 +91,7 @@ export class ScannerRuntime {
         reference TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
         document_id TEXT NOT NULL, document_revision INTEGER NOT NULL, token TEXT NOT NULL,
         facts TEXT NOT NULL, encoding_error TEXT, UNIQUE(run_id,document_id,document_revision));
+      CREATE TABLE IF NOT EXISTS scanner_client_contexts(arm_id TEXT PRIMARY KEY,pairing_id TEXT NOT NULL REFERENCES scanner_pairings(id) ON DELETE CASCADE,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS scanner_fences(
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, actor_id TEXT NOT NULL,
         scan_id TEXT NOT NULL, request TEXT NOT NULL, created INTEGER NOT NULL,
@@ -341,7 +345,7 @@ export class ScannerRuntime {
           await this.options.phase('before-command-dispatch', scanId);
           this.options.authorize(runId, session, true);
           dispatchStarted = true;
-          receipt = await this.options.execute(runId, session, envelope);
+          receipt = await this.options.execute(runId, session, envelope, scan.clientAttribution ?? null);
           if (receipt.outcome.status === 'committed') await this.options.phase('after-command-commit', scanId);
         }
         if (receipt.outcome.status === 'committed' && dispatchStarted && !recovering && !row.hide_reply) {
@@ -399,7 +403,11 @@ export class ScannerRuntime {
       const state = this.state(gate, pairing);
       if (!state.canScan || pairing.arm_id !== frame.armId)
         throw new HttpError(409, state.reason ?? 'ARM_CONTEXT_REVOKED', 'Keep the original paired Gate context armed before scanning.');
-      const scan: ScannerAttempt = { scanId: frame.scanId, pairingId, armId: frame.armId, runId,
+      const captured = this.store.get('SELECT value FROM scanner_client_contexts WHERE arm_id=? AND pairing_id=?', frame.armId, pairing.id);
+      const clientAttribution = this.options.admitClient?.(runId, session, captured ? JSON.parse(captured.value) : {}) ?? null;
+      if (clientAttribution && clientAttribution.station !== this.options.snapshot(runId).state.workstations.find(ws => ws.id === pairing.workstation_id)?.station)
+        throw new HttpError(409, 'CLIENT_STATION_CHANGED', 'Arm an operating reader at the current client station.');
+      const scan: ScannerAttempt = { ...(clientAttribution ? { clientAttribution } : {}), scanId: frame.scanId, pairingId, armId: frame.armId, runId,
         tenantId: pairing.tenant_id, workspaceId: pairing.workspace_id, actorId: session.actor_id,
         workstationId: pairing.workstation_id, readerId: pairing.reader_id,
         flightLegId: pairing.flight_leg_id, readerBindingRevision: pairing.reader_binding_revision,
@@ -484,7 +492,7 @@ export class ScannerRuntime {
     this.gates.clear(); this.emulators.clear();
     this.sockets.close();
   }
-  async http(runId: string, session: ScannerSession, route: string, method: string, url: URL, input?: unknown) {
+  async http(runId: string, session: ScannerSession, route: string, method: string, url: URL, input?: unknown, namingContext: ScannerNamingContext = {}) {
     if (route === 'gates' && method === 'POST') {
       const b = gateInput.parse(input);
       const result = this.store.transaction(() => {
@@ -617,9 +625,13 @@ export class ScannerRuntime {
         const flight = state.flights.find(f => f.id === pairing.flight_leg_id), reader = state.devices.find(d => d.id === pairing.reader_id);
         if (!flight || reader?.bindingRevision !== pairing.reader_binding_revision || !currentReadiness(state, flight, gate.workstation_id, pairing.reader_id))
           throw new HttpError(409, 'READINESS_REQUIRED', 'Acknowledge this flight and reader before arming.');
+        const clientAttribution = this.options.admitClient?.(runId, session, namingContext);
+        if (clientAttribution && clientAttribution.station !== state.workstations.find(ws => ws.id === pairing.workstation_id)?.station)
+          throw new HttpError(409, 'CLIENT_STATION_CHANGED', 'Arm an operating reader at the current client station.');
         pairing.arm_id = randomUUID();
         gate.arm_version++;
         this.store.run('UPDATE scanner_gates SET arm_version=? WHERE id=?', gate.arm_version, gate.id);
+        this.store.run('INSERT INTO scanner_client_contexts VALUES(?,?,?)', pairing.arm_id, pairing.id, JSON.stringify(namingContext));
         this.store.run('UPDATE scanner_pairings SET arm_id=? WHERE id=?', pairing.arm_id, pairing.id);
         this.store.afterCommit(() => this.broadcast(gate.id));
         return this.state(gate, pairing);

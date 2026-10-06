@@ -231,3 +231,14 @@ can demonstrate wrong-flight, outdated, malformed and lost-reply outcomes.
 - [Scanner requirements](docs/specifications/boarding-pass-scanner-requirements.md)
 - [Declared lab profile](docs/specifications/lab-bcbp-profile-v1.md)
 - [Scanner profile verification](docs/development/scanner-profile-verification.md)
+
+## Client names
+
+Fixed service positions use 14-character codes such as `JFKT04B12XXP01`.
+Portable logical profiles use stable codes such as `NOMAD7K3M9X2Q4`. Location
+aliases preserve the original labels, and portable movement keeps the name
+separate from operational authority and reader pairing.
+
+- [Naming specification](docs/specifications/workstation-and-mobile-naming.md)
+- [Client naming guide](docs/development/workstation-naming.md)
+- [Naming verification](docs/development/workstation-naming-verification.md)

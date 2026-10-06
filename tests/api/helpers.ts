@@ -38,7 +38,11 @@ export class LabClient {
   async request(path: string, body?: unknown, extra: RequestInit = {}) {
     const response = await fetch(this.base + '/api/v1' + path, { ...extra, method: extra.method ?? (body === undefined ? 'GET' : 'POST'), headers: { Cookie: this.cookie, Origin: this.origin, 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf, ...extra.headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     const cookie = response.headers.getSetCookie();
-    if (cookie.length) this.cookie = cookie.map(value => value.split(';')[0]).join('; ');
+    if (cookie.length) {
+      const jar = new Map(this.cookie.split(';').map(value => value.trim()).filter(Boolean).map(value => [value.slice(0, value.indexOf('=')), value]));
+      for (const value of cookie) { const pair = value.split(';')[0]!; jar.set(pair.slice(0, pair.indexOf('=')), pair); }
+      this.cookie = [...jar.values()].join('; ');
+    }
     const data = await response.json();
     return { status: response.status, body: data };
   }

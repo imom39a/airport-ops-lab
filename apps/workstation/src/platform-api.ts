@@ -1,3 +1,4 @@
+import type { NamingCapture } from "./client-naming";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Desk } from "./presentation";
 
@@ -100,6 +101,7 @@ export type SourceCatalog = {
   connections: SourceConnection[];
 };
 export type PendingSource = {
+  namingContext?: NamingCapture | null;
   workspaceId: string;
   viewId?: string;
   scope?: { airline: string; station: string };

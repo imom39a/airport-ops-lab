@@ -388,9 +388,10 @@ export class Authority {
     operationId: string,
     changes: JournalEvent["changes"],
     outcome?: JournalEvent["outcome"],
-    receipt?: { actorId: string; envelope: CommandEnvelope; value: Receipt },
+    receipt?: { actorId: string; envelope: CommandEnvelope; value: Receipt; admit?: () => void },
   ) {
     return this.store.transaction(() => {
+      receipt?.admit?.();
       const r = this.metadata(id),
         sequence = r.sequence + 1;
       const wallTime = iso(this.now());
@@ -562,6 +563,7 @@ export class Authority {
     envelope: CommandEnvelope,
     actorKind: "employee" | "simulator" | "device" | "ramp" = "employee",
     work?: Work[],
+    admit?: () => void,
   ): Receipt {
     const snap = this.snapshot(id);
     const pending = work ?? this.pending(id);
@@ -597,7 +599,7 @@ export class Authority {
       envelope.operationId,
       result.changes,
       result.outcome,
-      { actorId, envelope, value: receipt },
+      { actorId, envelope, value: receipt, admit },
     );
     this.store.afterCommit(() =>
       this.log({
@@ -1086,6 +1088,7 @@ export class Authority {
     actorId: string,
     role: Role,
     envelope: CommandEnvelope,
+    admit?: () => void,
   ): Promise<any> {
     const s = this.snapshot(id),
       r = this.metadata(id),
@@ -1143,7 +1146,8 @@ export class Authority {
       clock.state = "paused";
     }
     if (cmd === "step" || cmd === "advance") {
-      this.store.transaction(() =>
+      this.store.transaction(() => {
+        admit?.();
         this.store.run(
           "INSERT INTO intents VALUES(?,?,?,?,?,?)",
           id,
@@ -1152,8 +1156,8 @@ export class Authority {
           canonical(envelope),
           iso(target),
           "[]",
-        ),
-      );
+        );
+      });
       void this.queue(id, () =>
         this.finishIntent(id, actorId, envelope, iso(target), clock),
       ).catch(() => {});
@@ -1183,7 +1187,7 @@ export class Authority {
       envelope.operationId,
       emptyChanges(),
       receipt.outcome,
-      { actorId, envelope, value: receipt },
+      { actorId, envelope, value: receipt, admit },
     );
     this.anchors.set(id, {
       wall: this.now(),

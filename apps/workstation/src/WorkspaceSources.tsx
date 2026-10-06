@@ -486,6 +486,7 @@ export function Sources({
         payload: { gate },
       };
       const request: PendingSource = {
+        namingContext: desk.captureNaming(workspace.id),
         workspaceId: workspace.id,
         viewId: snapshot.cursor.viewId,
         scope: { airline: record.airline, station: record.station },
@@ -497,6 +498,7 @@ export function Sources({
         const receipt = await desk.request<SourceReceipt>(
           `${path}/commands`,
           envelope,
+          request.namingContext ?? null,
         );
         if (alive.current) setPending({ ...request, receipt });
         await load();

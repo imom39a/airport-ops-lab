@@ -2242,3 +2242,46 @@ fieldset { min-width: 0; max-width: 100%; border: 1px solid var(--border); borde
 .schema-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 14px; border: 1px solid var(--line, #dce2eb); padding: 14px; }
 .schema-form button { align-self: end; min-height: 40px; }
 @media (max-width: 850px) { .schema-form { grid-template-columns: 1fr; } .customer-schema-workbench .sheet { padding: 16px; } .schema-toolbar label { width: 100%; } }
+
+.client-strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 20px 0 76px; padding: 10px 16px; border-bottom: 1px solid var(--line, #ddd); background: var(--panel, #fff); }
+.client-strip > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; min-width: 0; }
+.client-strip code { font-size: 13px; letter-spacing: .03em; }
+.client-strip span { color: var(--muted, #666); font-size: 12px; }
+.naming-setup { margin: 16px auto; width: min(1100px, calc(100% - 32px)); padding: 20px; }
+.naming-setup .platform-form { margin: 20px 0; padding: 16px; border: 1px solid var(--line, #ddd); border-radius: 8px; }
+.naming-setup h3, .naming-setup .platform-form p { grid-column: 1 / -1; margin: 0; }
+.naming-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 760px) { .client-strip { margin: 0; padding: 10px; align-items: flex-start; } .client-strip > div { flex-direction: column; gap: 4px; } .naming-setup { padding: 12px; } .naming-setup .platform-form { grid-template-columns: minmax(0, 1fr); } .naming-setup input, .naming-setup select { width: 100%; min-width: 0; } }
+
+/* Client identity and current flight share the operational context band. */
+.operating-context { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; position: sticky; top: var(--bar-height); z-index: 9; background: white; border-bottom: 1px solid var(--border); }
+.operating-context > .client-strip { margin: 0; padding: 4px 20px; border: 0; gap: 12px; }
+.operating-context > .client-strip > div { gap: 4px 10px; overflow-wrap: anywhere; }
+.operating-context > .client-strip button { flex-shrink: 0; }
+.operating-context > .compact-context { position: static; border: 0; padding-left: 12px; }
+.client-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.mobile-flight-clock, .flight-label-compact { display: none; }
+@media (min-width: 781px) { .operating-context:has(> .mobile-run-details) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1050px) { .operating-context { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 780px) {
+  .operating-context > .client-strip { padding: 4px 12px; }
+  .operating-context > .client-strip > div { gap: 1px; }
+  .operating-context > .client-strip button { min-height: 44px; }
+  .client-identity { gap: 4px; }
+  .client-strip code { font-size: 12px; }
+  .client-strip span { font-size: 11px; }
+  .operating-context > .compact-context { padding-top: 4px; padding-bottom: 4px; }
+  .operating-context .mobile-run-details { padding: 0; border: 0; background: transparent; font-size: 11px; }
+  .operating-context .mobile-run-details > summary { padding: 4px 0; }
+  .operating-context .mobile-run-details > div { z-index: 11; }
+  .operating-context .compact-context .gate-context, .operating-context .flight-details { flex: 0 1 auto; }
+  .operating-context .flight-details summary { font-size: 11px; }
+  .mobile-flight-clock, .flight-label-compact { display: inline; }
+  .flight-label-wide { display: none; }
+  .gate-main { padding-top: 4px; }
+  .gate-main > .task-tabs { margin-bottom: 4px; }
+}
+@media (max-width: 359px) {
+  .compact-metrics strong { font-size: 16px; white-space: nowrap; }
+  .operating-context .compact-context { gap: 4px 8px; }
+}

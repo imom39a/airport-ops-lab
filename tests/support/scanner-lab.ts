@@ -3,9 +3,9 @@ import { ScannerPeer } from './scanner-peer.ts';
 import type { LabClient } from '../api/helpers.ts';
 
 export const SCANNER_FLIGHT = 'leg-102-20261004';
-export async function armReader(client: LabClient, gateContextId: string, pairingId: string) {
+export async function armReader(client: LabClient, gateContextId: string, pairingId: string, headers?: Record<string, string>) {
   const current = (await client.request(`/runs/${client.runId}/scanner/state?gateContextId=${gateContextId}`)).body;
-  return client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId, pairingId, armVersion: current.armVersion });
+  return client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId, pairingId, armVersion: current.armVersion }, { headers });
 }
 export async function pairedReader(client: LabClient) {
   await client.register('gate'); await client.ready(SCANNER_FLIGHT);

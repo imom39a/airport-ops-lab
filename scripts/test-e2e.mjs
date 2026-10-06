@@ -61,7 +61,7 @@ try {
       if (!interrupted) process.exitCode = code;
     }
   } else {
-    const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts'];
+    const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts'];
     const baseline = (await readdir('tests/browser'))
       .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
       .sort()
@@ -87,11 +87,11 @@ try {
       }
       const stories = collectSpecs(report.suites);
       if (!stories.length) throw new Error('Playwright discovered no isolated browser stories.');
-      const counts = { saas: 0, ux: 0, scanner: 0 };
+      const counts = { saas: 0, ux: 0, scanner: 0, naming: 0 };
       const cohorts = [
         ['baseline', baseline],
         ...stories.map(spec => {
-          const kind = spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
+          const kind = spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
           return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
         }),
       ];

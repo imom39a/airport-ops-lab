@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clientAttributionSchema } from "./operational-attribution.ts";
 import { flightSchema, receiptSchema } from "./index.ts";
 import { LAB_BCBP_PROFILE, parseLabBcbp } from "./boarding-pass.ts";
 
@@ -78,6 +79,7 @@ export const scannerAttemptSchema = z.strictObject({
   scanId: uuid, pairingId: uuid, armId: uuid, runId: id, tenantId: id,
   workspaceId: id, actorId: id, workstationId: id, readerId: id, flightLegId: id,
   readerBindingRevision: revision, rawPayload: scannerRawPayloadSchema,
+  clientAttribution: clientAttributionSchema.optional(),
   admittedAt: instant, status: z.enum(["received", "validating", "boarded", "rejected", "outcome-unknown"]),
   issuedPass: issuedPassSchema.nullable(), operationId: uuid.nullable(),
   receipt: z.lazy(() => receiptSchema).nullable(), error: scannerErrorSchema.nullable(),

@@ -1,0 +1,1723 @@
+{
+  "version": 2,
+  "name": "Fixed workstation names and portable NOMAD profiles",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/adr/0010-fixed-width-client-names.md",
+    "docs/adr/0001-isolated-demo-runs.md",
+    "docs/adr/0003-single-command-authority.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0007-scoped-online-gate-reader-pairing.md",
+    "docs/adr/0009-durable-scan-admission-and-recovery.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "production-build",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "build"
+      ]
+    },
+    {
+      "id": "plan-validity",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "acceptance:validate",
+        "--plan",
+        "docs/agents/acceptance/workstation-naming.json"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "env",
+        "OPS_E2E_PORT=14371",
+        "OPS_E2E_PROVIDER_PORT=14372",
+        "OPS_E2E_FIDELITY_PORT=14373",
+        "OPS_E2E_SECOND_PROVIDER_PORT=14374",
+        "OPS_E2E_SCHEMA_PROVIDER_PORT=14375",
+        "pnpm",
+        "test:e2e"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "naming.registry.01",
+      "behavior": "Fixed service-position codes resolve explicit scoped mappings, retain complete source labels, and keep the selected 3+3+5+3 format without implicit identity conversion.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming.test.ts",
+        "tests/browser/workstation-naming.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/01-naming-registry.md",
+        "checkboxText": "[naming.registry.01] Fixed codes use scoped explicit aliases, preserve raw labels, reject collisions and overflow, and remain exactly 14 characters."
+      },
+      "cases": [
+        {
+          "id": "naming.registry.01.accepted-format",
+          "setup": "A tenant administrator has a configured JFK airport, terminal 4 mapped to T04, Gate B12 mapped to B12XX, and position 1.",
+          "action": "Create the service position through the authorized registry API, then look it up through the API and employee setup.",
+          "expected": "The returned and displayed code is exactly JFKT04B12XXP01, has 14 uppercase ASCII letters/digits, resolves the configured airport record, and retains terminal 4 and gate B12 independently of its aliases.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts",
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            4,
+            5,
+            8,
+            9,
+            12,
+            13,
+            19,
+            68
+          ]
+        },
+        {
+          "id": "naming.registry.01.terminal-identity",
+          "setup": "Distinct canonical terminals 4 and 04 coexist at JFK; additional terminals have source labels 2E, A, and a named or longer label.",
+          "action": "Reserve explicit three-character T-prefixed aliases; attempt duplicate terminal aliases; create the same gate label in two distinct terminals.",
+          "expected": "Distinct terminals retain distinct IDs, raw labels and scoped aliases; collisions reject; 2E/A/named labels are not truncated; identical gate labels in different terminals remain distinct service positions.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            9,
+            10,
+            11,
+            16,
+            17
+          ]
+        },
+        {
+          "id": "naming.registry.01.raw-labels",
+          "setup": "Canonical locations include AB01, A334, 511, 1A, a leading-zero label, a label longer than five characters, punctuated labels, and case-distinct labels.",
+          "action": "Configure explicit five-character aliases and retrieve the locations and positions through the public registry.",
+          "expected": "All complete raw labels and canonical location kinds survive. No punctuation removal, case folding, leading-zero deletion, gate padding, or truncation merges source records. Raw operational gate fields retain their existing limits.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            10,
+            12,
+            15,
+            16,
+            69
+          ]
+        },
+        {
+          "id": "naming.registry.01.alias-collisions",
+          "setup": "B12 is already mapped to B12XX; separate Gate locations B12X and B12XX and a Lobby location propose conflicting aliases in the same terminal.",
+          "action": "Attempt conflicting reservations concurrently where applicable, choose explicit distinct aliases, repeat setup for the original canonical location, and create positions.",
+          "expected": "Conflicting distinct locations reject without overwriting the original mapping. Explicit alternatives succeed; repeated identical-location setup reuses the mapping. Gate/Lobby share the terminal alias namespace and complete position codes remain unique within the tenant.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            14,
+            17,
+            18
+          ]
+        },
+        {
+          "id": "naming.registry.01.position-bounds",
+          "setup": "A valid fixed location mapping exists; another terminal or station can reuse a locally identical alias under its own scope.",
+          "action": "Create positions 1 and 99; attempt position 0, 100, malformed ordinals, unknown airport assignment, and conflicting full codes.",
+          "expected": "P01 and P99 are accepted with 14-character codes. P00/P100, malformed or fabricated airport assignments, and conflicting complete codes reject; no wrapping, automatic widening, or invented location occurs.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            8,
+            19,
+            20,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.registry.02",
+      "behavior": "Portable profile allocation is server-owned, durable and idempotent; the selected alphabet and width hold independently of random candidate conflicts.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming.test.ts",
+        "tests/browser/workstation-naming.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/01-naming-registry.md",
+        "checkboxText": "[naming.registry.02] Portable registration allocates a unique immutable 14-character NOMAD code, reserves retired codes, and survives races and candidate conflicts."
+      },
+      "cases": [
+        {
+          "id": "naming.registry.02.suffix-format",
+          "setup": "An authorized portable-profile registration uses the normal cryptographic candidate source; test-only candidates also include the accepted example, all-letter and all-digit suffixes.",
+          "action": "Register profiles through the public API and inspect returned names and persisted profile IDs.",
+          "expected": "Codes have literal NOMAD plus exactly nine suffix symbols from 0123456789ABCDEFGHJKMNPQRSTVWXYZ. NOMAD7K3M9X2Q4 is 14 characters. All-letter/all-digit suffixes are valid; I/L/O/U exclusion applies only to the suffix. Names do not encode station, employee, hardware address, or sequential counters.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            6,
+            7,
+            23,
+            24,
+            25,
+            68
+          ]
+        },
+        {
+          "id": "naming.registry.02.candidate-retry",
+          "setup": "A test-harness candidate source first returns an active reserved alias and then a distinct allowed alias; production allocation has no public fault endpoint.",
+          "action": "Submit a new authorized portable registration and retrieve its original result.",
+          "expected": "The active collision retries atomically and returns one distinct 14-character code and one opaque profile ID. The existing reservation remains attached to its original profile.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            26,
+            27
+          ]
+        },
+        {
+          "id": "naming.registry.02.concurrent-originals",
+          "setup": "Two distinct registration identities encounter the same candidate, and duplicate deliveries of one registration identity arrive concurrently.",
+          "action": "Submit all requests through the public registry boundary behind a deterministic test-only allocation barrier.",
+          "expected": "Distinct original registrations receive different reserved aliases. Duplicate identical delivery recovers one original profile/result and does not allocate a second profile, even across allocation retries.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            26,
+            27,
+            33
+          ]
+        },
+        {
+          "id": "naming.registry.02.retired-reservation",
+          "setup": "A portable profile has been retired; the next candidate equals its reserved alias before a new distinct candidate.",
+          "action": "Register a replacement portable profile, retrieve permitted original profile history, and retry the old registration result.",
+          "expected": "The retired code remains reserved; a replacement receives a new opaque ID and distinct code. Original history retains the retired identity and duplicate original registration does not create a replacement.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            28,
+            61
+          ]
+        },
+        {
+          "id": "naming.registry.02.allocation-failure",
+          "setup": "Test-only candidates collide for the complete bounded allocation attempt or the durable save fails before a confirmed result.",
+          "action": "Attempt registration through the public API and recover the same original request where applicable.",
+          "expected": "The API and setup surface report the actual unavailable/unconfirmed outcome; no longer code, partial profile, local-only success, or duplicate allocation is claimed. A valid subsequent deliberate request can recover or allocate under documented ordering.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts",
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            27,
+            33,
+            66
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.registry.03",
+      "behavior": "Naming visibility and mutation enforce current tenant/workspace roles and association policy; a name or profile never grants operational access.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/01-naming-registry.md",
+        "checkboxText": "[naming.registry.03] Current tenant and role checks protect profile registration, association, administration, and retirement without granting airline commands."
+      },
+      "cases": [
+        {
+          "id": "naming.registry.03.roles",
+          "setup": "Within one tenant, use a tenant administrator, a workspace-only administrator, an airport agent and an observer with distinct operational grants.",
+          "action": "Attempt fixed-registry edits, portable registration/association, profile retirement and permitted reads through public endpoints.",
+          "expected": "Only authorized tenant naming administrators edit the fixed registry. Airport agents perform only permitted portable operations; observers cannot register or associate operating profiles. Workspace administration alone does not grant tenant-wide naming administration.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            43,
+            44,
+            45
+          ]
+        },
+        {
+          "id": "naming.registry.03.tenant-isolation",
+          "setup": "Two tenants and separate private visitors have known profile codes, opaque IDs, association references and retired history.",
+          "action": "Use one actor to list, look up, associate, edit, retire, recover mutations and export another tenant's or visitor's profiles.",
+          "expected": "All unauthorized paths deny without exposing registry records or secrets. Visitor registration remains limited to its authorized isolated demo scope; copied names and IDs do not authorize access.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            42,
+            45
+          ]
+        },
+        {
+          "id": "naming.registry.03.authority-separation",
+          "setup": "A tenant naming administrator lacks airline transaction grants; an airport agent has one station grant; a cached association references a retired or newly unauthorized profile.",
+          "action": "Provision a name, then attempt boarding and prohibited station assignment; attempt fresh association or input under the invalid profile.",
+          "expected": "Naming administration cannot board or broaden station capabilities. Current grants and profile lifecycle reject the prohibited assignment/association/input while authorized historical recovery remains separately governed.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            31,
+            43,
+            50,
+            61
+          ]
+        },
+        {
+          "id": "naming.registry.03.explicit-client-association",
+          "setup": "A permitted named browser association exists; another browser knows only the profile ID/code; signout or role changes remove current access.",
+          "action": "Attempt implicit attachment from the other browser, then perform explicit authorized association and revalidation after login.",
+          "expected": "The known ID/code alone cannot attach or mutate a profile. Explicit authorized association can share logical metadata without claiming physical-device matching; signout/cached references restore no authority.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            37,
+            38,
+            40,
+            45
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.registry.04",
+      "behavior": "Registry operations retain original identities and durable outcomes through uncertain replies, conflicting edits and service lifecycle changes.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming.test.ts",
+        "tests/system/workstation-naming-restart.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/01-naming-registry.md",
+        "checkboxText": "[naming.registry.04] Original registry mutations recover after lost replies; revisions reject conflicting edits; profiles, mappings, and associations survive reset and process restart."
+      },
+      "cases": [
+        {
+          "id": "naming.registry.04.lost-mutations",
+          "setup": "Create, associate, label-save, fixed-reassign and retire requests have original operation identities; the service can hold or lose responses deterministically.",
+          "action": "Commit a mutation, lose its reply, retry identically, then reuse its identity with altered content or an unauthorized actor.",
+          "expected": "The original permitted result recovers exactly without repeated allocation or mutation. Altered/unauthorized reuse rejects. Uncertain admission is reconciled before any replacement request is invented.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            33,
+            47,
+            61,
+            66
+          ]
+        },
+        {
+          "id": "naming.registry.04.revision-conflict",
+          "setup": "Two authorized administrative clients read the same current fixed-profile or alias revision.",
+          "action": "Save one change, then submit the competing stale edit and refresh current state.",
+          "expected": "The stale edit rejects with the current conflict; its save cannot overwrite newer assignment or reservation. The successful original result remains recoverable.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            47
+          ]
+        },
+        {
+          "id": "naming.registry.04.reset-restart",
+          "setup": "Named fixed and portable profiles, location mappings and valid client associations exist beside a synthetic run and admitted operations.",
+          "action": "Reset the run, terminate/restart the real service on the same persistent database, and retrieve naming and original receipts through public APIs.",
+          "expected": "Naming IDs, raw mappings, reservations and codes remain durable; reset/restart cannot retarget old work or revive expired readers. A current authorized browser can revalidate its association independently of replaced operating registrations.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            34,
+            35,
+            36,
+            38,
+            49
+          ]
+        },
+        {
+          "id": "naming.registry.04.visitor-lifecycle",
+          "setup": "A visitor has a profile limited to its own demo scope; a staff profile and another visitor's profile also exist.",
+          "action": "Reset/rejoin the visitor's authorized replacement run, sign out and establish a later permitted association; attempt access to unrelated profiles.",
+          "expected": "The visitor's legitimate retained naming reference remains governed independently of resettable runs, and current policy is reapplied. No retained reference grants another visitor's/tenant's registry or old operation access.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming.test.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            35,
+            37,
+            38,
+            41,
+            42
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.ui.01",
+      "behavior": "The real employee/admin browser flow configures and associates durable logical profiles, then renders their confirmed code separately from actual work context.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/browser/workstation.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/02-employee-naming.md",
+        "checkboxText": "[naming.ui.01] Authorized setup registers fixed and portable profiles and shows codes, actual locations, and unregistered state on Home, Lobby, and Gate."
+      },
+      "cases": [
+        {
+          "id": "naming.ui.01.fixed-journey",
+          "setup": "An authorized tenant administrator uses the existing administration surface and the JFK/T04/B12XX/P01 synthetic example.",
+          "action": "Configure the service position and fixed profile, associate an authorized employee browser, then navigate Home, Lobby and Gate.",
+          "expected": "All three views show confirmed JFKT04B12XXP01 plus actual airport/terminal/location labels and current tenant/workspace/work mode. The name, opaque profile ID and existing workstation ID are distinct.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            1,
+            2,
+            4,
+            5,
+            8,
+            9,
+            10,
+            12,
+            13,
+            32,
+            68
+          ]
+        },
+        {
+          "id": "naming.ui.01.portable-journey",
+          "setup": "An airport agent uses employee setup with current portable-registration permission.",
+          "action": "Register/associate a portable profile and open Home, Lobby and Gate; inspect actual public responses.",
+          "expected": "A durable 14-character NOMAD name is displayed across views independently of current station/gate. Friendly label and code are separate; the UI claims logical client identity only after confirmed server results.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            1,
+            2,
+            6,
+            7,
+            23,
+            24,
+            25,
+            32,
+            46,
+            66
+          ]
+        },
+        {
+          "id": "naming.ui.01.unregistered-journey",
+          "setup": "A fresh ordinary browser has no naming profile or authorized location association.",
+          "action": "Start the existing private demo and perform permitted Lobby/Gate work without completing naming setup.",
+          "expected": "The existing journey works and shows an honest unregistered/unconfigured state. No fake NOMAD code, terminal, service position or physical enrollment is invented; operational checks remain active.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/workstation.spec.ts"
+          ],
+          "storyIds": [
+            21,
+            41,
+            70
+          ]
+        },
+        {
+          "id": "naming.ui.01.setup-errors",
+          "setup": "Authorized setup encounters an alias conflict, unavailable allocation, forbidden association or uncertain save.",
+          "action": "Attempt the public setup action, inspect the visible outcome, then recover or correct the same original intent.",
+          "expected": "Actionable errors remain visible with honest confirmed/unconfirmed status and preserved setup intent. A failed/unconfirmed mutation cannot make the context strip claim durable registration.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            14,
+            33,
+            66
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.ui.02",
+      "behavior": "Names follow durable profiles while employee grants, current work assignment, page selection and reader lifecycles retain their separate scope.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/system/workstation-naming-restart.test.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/api/workstation-naming.test.ts",
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/02-employee-naming.md",
+        "checkboxText": "[naming.ui.02] Refresh, reset, signout/relogin, separate tabs, and authorized portable movement preserve names while operating contexts remain independent."
+      },
+      "cases": [
+        {
+          "id": "naming.ui.02.browser-lifecycle",
+          "setup": "A fixed browser and portable browser have authorized named profiles and active work; a Gate reader has been explicitly paired and armed.",
+          "action": "Refresh, reset/rejoin the synthetic run, sign out and sign in under current access, including a new private-demo actor; clear a local display hint, then explicitly forget or clear all site data including cookies.",
+          "expected": "The same permitted profile/name is restored through refresh/reset/revalidation without reviving actor/session or expired scanner access. An inaccessible old private-demo hint exposes no old name. Clearing a local hint alone retains the durable association; explicit forget or clearing all site data produces an unregistered client until authorized setup.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/system/workstation-naming-restart.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+          ],
+          "storyIds": [
+            34,
+            35,
+            36,
+            37,
+            38,
+            58
+          ]
+        },
+        {
+          "id": "naming.ui.02.portable-movement",
+          "setup": "One NOMAD profile has current grants for two synthetic stations and several gates, but not a third station.",
+          "action": "Change the current assignment across authorized stations/gates through the browser, inspect its allowed station choices, and attempt the forbidden assignment through the public API.",
+          "expected": "The NOMAD code/profile ID stay constant; the strip displays actual new station/location separately. Prohibited movement rejects without broadening access or changing the confirmed assignment.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            29,
+            30,
+            31,
+            32
+          ]
+        },
+        {
+          "id": "naming.ui.02.shared-tabs",
+          "setup": "Two tabs intentionally share a profile association and another participant uses a separate browser/profile.",
+          "action": "Inspect distinct tab operating registrations and captured pending requests; update shared profile metadata and explicitly associate another permitted browser. Use accepted scanner boundary tests for distinct reader ownership.",
+          "expected": "Shared profile metadata is consistent, while tab-specific flight/reader/pending contexts remain independent. One tab cannot silently retarget another or infer physical equality between browsers.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/scanner.test.ts"
+          ],
+          "storyIds": [
+            3,
+            39,
+            40,
+            52
+          ]
+        },
+        {
+          "id": "naming.ui.02.fixed-gate-change",
+          "setup": "A fixed profile displays the B12 position code while the departure is assigned to B12.",
+          "action": "Change the departure to B18 and inspect the fixed profile, actual flight gate and reader readiness.",
+          "expected": "The fixed B12 code/location remain intact; the flight shows B18; affected new scans require valid B18 binding/readiness/arming. Changing the flight cannot rename or move the fixed position.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/recovery.spec.ts"
+          ],
+          "storyIds": [
+            22,
+            32,
+            51
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.ui.03",
+      "behavior": "Explicit profile/setup edits preserve established identities and original attribution while revision conflicts and live refresh protect newer employee intent.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/api/workstation-naming-attribution.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/02-employee-naming.md",
+        "checkboxText": "[naming.ui.03] Fixed reassignment and friendly labels preserve identity and history; live refresh does not overwrite newer unsaved drafts; failures show durable outcomes."
+      },
+      "cases": [
+        {
+          "id": "naming.ui.03.reassignment-label",
+          "setup": "A fixed profile is associated with B12; a separate registered B18 position and historical named actions exist.",
+          "action": "Explicitly reassign the fixed profile to B18 with its current revision, then edit only its friendly label.",
+          "expected": "The profile and existing operating registration IDs remain unchanged. The displayed default becomes the B18 position code; B12 retains its reserved code and historical snapshots. Friendly-label edits do not alter generated codes or command authority.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            46,
+            47,
+            49,
+            50,
+            60
+          ]
+        },
+        {
+          "id": "naming.ui.03.draft-refresh",
+          "setup": "An employee has newer unsaved naming/assignment setup intent while another authorized participant saves a change or the service emits a current refresh.",
+          "action": "Hold the relevant request, deliver the newer authoritative refresh, then release the save and inspect the submitted intent and visible draft.",
+          "expected": "Current authority is refreshed without overwriting newer unsaved input. A stale save reports its actual conflict/result; an old response cannot replace the newer draft or association.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            47,
+            48,
+            66
+          ]
+        },
+        {
+          "id": "naming.ui.03.save-recovery",
+          "setup": "A label/association/save is admitted but its response is delayed or lost; newer setup intent exists.",
+          "action": "Resolve the original mutation, recover its durable outcome, and inspect both the confirmed context and unsaved newer draft.",
+          "expected": "The original result is reported without another mutation. Confirmed names are server-derived; newer draft intent survives recovery and failures retain focus/actionable messages.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            33,
+            46,
+            48,
+            66
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.ui.04",
+      "behavior": "Authorized naming administration and employee association remain accessible and honest at desktop/mobile widths and across role restrictions.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/api/workstation-naming.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/02-employee-naming.md",
+        "checkboxText": "[naming.ui.04] Keyboard and mobile layouts support naming setup and association with scoped admin and employee access."
+      },
+      "cases": [
+        {
+          "id": "naming.ui.04.keyboard-mobile",
+          "setup": "Desktop and narrow/mobile browser layouts show authorized fixed administration and portable employee setup.",
+          "action": "Complete naming setup and association using keyboard controls, inspect labels/context, and trigger a recoverable validation error.",
+          "expected": "Fields/actions are labeled, usable at both widths, and keyboard reachable. Codes and actual context are readable without overlap; validation/recovery retains useful focus and no inaccessible-only action is required.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            67
+          ]
+        },
+        {
+          "id": "naming.ui.04.role-surfaces",
+          "setup": "Use an authorized tenant administrator, scoped airport agent, observer and private visitor in the real browser.",
+          "action": "Open naming administration/association surfaces and try permitted and forbidden operations.",
+          "expected": "The UI exposes only permitted setup/control paths while public API enforcement still denies bypasses. Observer read access and workspace administration cannot become profile mutation or airline command authority.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            42,
+            43,
+            44,
+            45,
+            50
+          ]
+        },
+        {
+          "id": "naming.ui.04.failure-surface",
+          "setup": "Mobile/keyboard setup encounters allocation, authorization, association, revision and save failures.",
+          "action": "Inspect the public response and visible status; correct or recover the original request.",
+          "expected": "The UI accurately distinguishes unavailable, forbidden, conflicting and uncertain outcomes, retains readable current context/draft and supports recovery without fabricated durable names.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            66,
+            67
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.attribution.01",
+      "behavior": "Named fresh ingress carries validated captured context outside unchanged canonical v1 bodies, and replacement cannot substitute newer naming authority or attribution.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/api/provider-party-pending.test.ts",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/03-original-attribution.md",
+        "checkboxText": "[naming.attribution.01] Captured naming context fences stale fresh commands, party requests, and scans at admission without retargeting effects or changing v1 bodies."
+      },
+      "cases": [
+        {
+          "id": "naming.attribution.01.simulator-pre-admission",
+          "setup": "A named simulator command captures the original association/assignment reference; hold it before service admission.",
+          "action": "Independently replace association, station/assignment, profile lifecycle, actor, grants or run, then release the original captured request.",
+          "expected": "Stale fresh work is rejected/fenced under its captured context without effects or replacement attribution. The original v1 envelope remains byte-equivalent; existing actor/run/workstation checks still apply.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            31,
+            49,
+            50,
+            53
+          ]
+        },
+        {
+          "id": "naming.attribution.01.connected-pre-admission",
+          "setup": "A named connected party request captures original client context beside its strict v1 body and has resolved scoped source targets.",
+          "action": "Hold ingress, change association/assignment, actor/grants/workspace or source generation, then release it through the real public boundary.",
+          "expected": "The stale request cannot acquire current profile/source attribution or dispatch to a replacement provider. Current authorization and original captured context are validated without inserting new body fields or weakening provider preconditions.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/provider-party-pending.test.ts"
+          ],
+          "storyIds": [
+            43,
+            53,
+            56
+          ]
+        },
+        {
+          "id": "naming.attribution.01.named-omission",
+          "setup": "One authenticated client has a named association; a separate legacy client has no naming association.",
+          "action": "Submit named fresh commands/party requests with missing, stale or forged captured context and legacy requests with no naming metadata.",
+          "expected": "A named client cannot bypass fencing by omitting its context or becoming unnamed. Legacy no-attribution requests retain their existing authorized v1 behavior. Codes/UUIDs cannot forge captured authority.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            49,
+            50,
+            53,
+            63
+          ]
+        },
+        {
+          "id": "naming.attribution.01.shared-cookie-order",
+          "setup": "Two real tabs share cookies/profile metadata; one holds a named fresh request before admission.",
+          "action": "Replace the association in the other tab, then release the held request and inspect its captured transport context, canonical payload and actual receipt/effect.",
+          "expected": "The held request remains bound to its original capture and rejects/fences rather than using replacement cookies/association. One tab cannot redirect the other's request or reader.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            39,
+            52,
+            53
+          ]
+        },
+        {
+          "id": "naming.attribution.01.scanner-and-label",
+          "setup": "A reader has an explicitly paired/armed named Gate context; a friendly-label-only edit and a profile/assignment replacement are separately controlled.",
+          "action": "Present fresh scans before/after each edit through the public scanner boundary; attempt another context's reader takeover.",
+          "expected": "Label-only edits do not unnecessarily invalidate valid operational authority. Replacement fences stale new input; pairing, dated flight, readiness, arming and exclusivity still govern scans independently of shared names.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/scanner.test.ts"
+          ],
+          "storyIds": [
+            46,
+            50,
+            51,
+            52,
+            53,
+            58
+          ]
+        },
+        {
+          "id": "naming.attribution.01.first-bootstrap",
+          "setup": "An authenticated client starts unnamed command, connected-party or reader-arm work before its first stable browser reference exists; retain that original cookie and transport capture.",
+          "action": "Complete first naming setup under the same authenticated session before fresh work reaches admission, then release the original unnamed command/party/scan. Also exercise a genuinely unregistered legacy client.",
+          "expected": "Admission finds the existing session bootstrap binding without allocating a reference, and rejects missing original naming capture after the client becomes named. Command/provider/scanner effects remain absent. A genuinely unregistered client retains authorized v1 behavior.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            41,
+            50,
+            51,
+            53,
+            63
+          ]
+        },
+        {
+          "id": "naming.attribution.01.local-field-admission",
+          "setup": "An employee local customer-field save has a strict existing edit body and captures the named browser context before admission.",
+          "action": "Replace or retire the associated profile, or omit the original capture, before submitting the fresh local edit; also submit a genuinely unnamed authorized edit.",
+          "expected": "The named stale/missing/retired edit rejects before committing a local value. Valid unnamed edits retain existing behavior. Schema configuration, grants, previews and queries retain their separate current-access rules.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            49,
+            50,
+            53,
+            61,
+            63,
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.attribution.02",
+      "behavior": "Durably admitted work freezes its original client attribution and destination; later metadata/context changes affect new work without rewriting receipts or manufacturing recovery effects.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/system/workstation-naming-restart.test.ts",
+        "tests/api/provider-party-pending.test.ts",
+        "tests/api/saas-party-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/03-original-attribution.md",
+        "checkboxText": "[naming.attribution.02] Admitted simulator and connected work retain original actor, code/label, profile, assignment, provider item destinations, and exact recovery receipts across replacement and retirement."
+      },
+      "cases": [
+        {
+          "id": "naming.attribution.02.simulator-original",
+          "setup": "A named simulator operation is durably admitted with frozen actor/profile/assignment/code/label and its response is lost.",
+          "action": "Rename/reassign/retire the profile, replace the run context where applicable, and recover the original operation with current authorized access.",
+          "expected": "The original canonical envelope, operation ID, actor and captured naming snapshot remain unchanged. Recovery returns the exact original receipt and effect count, never a replacement command or newly named historical action.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            49,
+            54,
+            55,
+            60,
+            61
+          ]
+        },
+        {
+          "id": "naming.attribution.02.provider-groups",
+          "setup": "A connected request spans multiple controlled-provider item groups with original installation, configuration, mapping/policy interpretation and named attribution; hold admitted work or its reply.",
+          "action": "Change current profile label/association/assignment and source context, then let original permitted reconciliation finish and recover it.",
+          "expected": "Each item/group remains pinned to its original target/destination and interpretation. Independent provider inspection shows no blind replacement or repeated effects; original actor/code/label/profile/assignment and exact result correlation remain intact.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/provider-party-pending.test.ts",
+            "tests/api/saas-party-recovery.test.ts"
+          ],
+          "storyIds": [
+            54,
+            56,
+            60
+          ]
+        },
+        {
+          "id": "naming.attribution.02.recovery-access",
+          "setup": "Original admitted simulator/provider operations exist and are recoverable, while actor/workspace grants are revoked or a different actor attempts lookup/retry.",
+          "action": "Query and retry original results under revoked/different scope, then under current original permitted scope where still allowed.",
+          "expected": "Current access governs visibility and recovery; cached profile references cannot expose revoked records. Unauthorized/altered reuse rejects while original evidence is retained and cannot be reassigned to the newer actor/workspace.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/saas-party-recovery.test.ts"
+          ],
+          "storyIds": [
+            54,
+            57
+          ]
+        },
+        {
+          "id": "naming.attribution.02.retirement-original",
+          "setup": "A profile has committed and unresolved admitted work before retirement.",
+          "action": "Retire it, attempt new association/input, restart the service and recover admitted operations through their original scope.",
+          "expected": "Retirement stops fresh profile association/input, preserves original payloads/receipts and unresolved reconciliation, and cannot erase or retarget committed work. Current authorization still applies to recovery.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            54,
+            57,
+            61
+          ]
+        },
+        {
+          "id": "naming.attribution.02.local-field-original",
+          "setup": "A named employee local-field edit is durably admitted with original edit identity, actor, target and naming attribution.",
+          "action": "Change association/label or retire the profile, then recover and retry the original edit under current authorized access; attempt altered reuse or revoked access.",
+          "expected": "Original body and canonical receipt bytes remain unchanged, with one durable edit and frozen original code/label/identity in permitted additive diagnostics. Current naming cannot rewrite that edit or grant access to another original scope.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            54,
+            57,
+            60,
+            61,
+            63,
+            64,
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.attribution.03",
+      "behavior": "Optional naming attribution upgrades safely while established simulator/provider/scanner identity and recovery boundaries remain unchanged.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/system/workstation-naming-restart.test.ts",
+        "tests/api/saas-tenancy.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/api/scanner.test.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/03-original-attribution.md",
+        "checkboxText": "[naming.attribution.03] Legacy unnamed databases and requests stay valid; scanner pairing, restart, arming, exclusivity, and previous-pairing recovery retain original identity."
+      },
+      "cases": [
+        {
+          "id": "naming.attribution.03.retained-upgrade",
+          "setup": "A retained pre-naming database contains unnamed workstation registrations, original simulator/provider envelopes/receipts and scanner attempts.",
+          "action": "Start the upgraded real service repeatedly on the same database and recover original records through public endpoints.",
+          "expected": "Migration is repeatable; receipt bytes, canonical v1 inputs, IDs, actor ownership and reader identities remain unchanged. Historical unnamed attribution stays unavailable rather than backfilled from today's profile/location.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/system/workstation-naming-restart.test.ts",
+            "tests/api/saas-tenancy.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            49,
+            62,
+            63
+          ]
+        },
+        {
+          "id": "naming.attribution.03.legacy-current",
+          "setup": "An old client submits unchanged strict v1 simulator and connected party request bodies without naming context, alongside a newly named client.",
+          "action": "Exercise authorized legacy operations/retries and new optional-attribution records through the public API.",
+          "expected": "Legacy inputs remain valid under their original authority and retry equality; new attribution is additive beside canonical bodies. A readable code never replaces workstation identity or becomes mandatory in old bodies.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            41,
+            49,
+            62,
+            63
+          ]
+        },
+        {
+          "id": "naming.attribution.03.scanner-lifecycle",
+          "setup": "A named profile and reader have an original armed context and admitted scan; the profile survives browser refresh, signout/reset and service restart.",
+          "action": "Perform each lifecycle transition, try fresh input, then explicitly pair/arm as required and recover original attempts.",
+          "expected": "Persisted names cannot revive expired pairing/arming. New scanner input follows accepted lifecycle rules; original admission payload/context/result remain recoverable under current authorized original scope.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/system/scanner-restart.test.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts"
+          ],
+          "storyIds": [
+            51,
+            58,
+            59,
+            70
+          ]
+        },
+        {
+          "id": "naming.attribution.03.reader-exclusivity",
+          "setup": "Two Gate contexts intentionally share one naming profile but own separate readers/pairings; an earlier pairing has historical admitted attempts.",
+          "action": "Try implicit reader takeover, explicitly replace a pairing, and inspect current-reader and previous-pairing recovery.",
+          "expected": "Shared names cannot grant another reader/registration. Exclusive pairing and explicit replacement remain authoritative; previous outcomes retain their original reader/attempt identities and cannot be replayed as fresh scans.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/scanner.test.ts",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+          ],
+          "storyIds": [
+            39,
+            51,
+            52,
+            59,
+            70
+          ]
+        },
+        {
+          "id": "naming.attribution.03.run-fence",
+          "setup": "An uncertain or admitted original scan/command belongs to a run that is reset/replaced; retained profile names remain visible in the replacement.",
+          "action": "Resolve uncertain original ingress under its fence, recover admitted work, and try the old input against the replacement run.",
+          "expected": "Old ingress cannot enter the new run. Original work keeps exact identity and applicable recovery rights; naming persistence cannot attach old receipts/attempts to new operational records.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/system/workstation-naming-restart.test.ts",
+            "tests/system/scanner-restart.test.ts"
+          ],
+          "storyIds": [
+            35,
+            55,
+            58,
+            59
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.attribution.04",
+      "behavior": "Diagnostic/history/export views retain admission-time names and immutable references without exposing private credentials or recasting product aliases as provider identifiers.",
+      "checkIds": [
+        "checks",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/api/workstation-naming.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/03-original-attribution.md",
+        "checkboxText": "[naming.attribution.04] Permitted diagnostics and exports expose frozen naming references while excluding association secrets and unauthorized tenant records."
+      },
+      "cases": [
+        {
+          "id": "naming.attribution.04.history-export",
+          "setup": "Authorized named actions and legacy unnamed actions exist; later label/position edits have occurred.",
+          "action": "Read permitted history/diagnostics and export through public APIs and the employee UI.",
+          "expected": "Outputs distinguish profile ID, readable code/label snapshot, original assignment, actor/workstation and provider identity. Later edits do not rewrite history; unnamed records remain explicitly unavailable.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/browser/workstation-naming.spec.ts"
+          ],
+          "storyIds": [
+            60,
+            62,
+            64
+          ]
+        },
+        {
+          "id": "naming.attribution.04.secret-scope",
+          "setup": "Association credentials, session/CSRF material and provider credentials coexist with two tenant registries and retired profiles.",
+          "action": "Inspect permitted exports/diagnostics and attempt cross-tenant or revoked-scope queries including retired history.",
+          "expected": "Permitted naming references are present but private association/session/provider secrets and unauthorized records are absent. Knowing a code or cached reference cannot expand export or recovery visibility.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/workstation-naming.test.ts"
+          ],
+          "storyIds": [
+            45,
+            57,
+            64,
+            65
+          ]
+        },
+        {
+          "id": "naming.attribution.04.provider-separation",
+          "setup": "A controlled source has raw provider workstation/terminal identifiers distinct from product position and NOMAD aliases.",
+          "action": "Perform named connected operations and inspect diagnostic/export provenance.",
+          "expected": "Product aliases are not substituted for external IDs, actor identity or certification claims. Original scoped source/installation identifiers and resolved targets retain their separate meaning.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            56,
+            64,
+            69
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.acceptance.01",
+      "behavior": "The integrated primary browser/service seam proves the full authorized naming journey and affected operations, with independent checks of submitted intent and actual outcomes.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/system/workstation-naming-restart.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/api/provider-party-pending.test.ts",
+        "tests/browser/workstation.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/saas-workspaces.spec.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/04-independent-acceptance.md",
+        "checkboxText": "[naming.acceptance.01] Real browser/service evidence proves setup, naming, movement, persistence, held-request fencing, draft preservation, and fixed reassignment."
+      },
+      "cases": [
+        {
+          "id": "naming.acceptance.01.integrated-browser",
+          "setup": "Use a fresh built browser fixture with an authorized tenant administrator, a scoped employee, a fixed profile, a NOMAD profile, desktop/mobile layouts and two clients.",
+          "action": "Configure/associate, navigate Home/Lobby/Gate, move permitted assignments, reassign the fixed profile, refresh/reset/relogin, and inspect current public responses and persistent context.",
+          "expected": "Visible codes and actual assignments match confirmed service records, widths/aliases/IDs remain correct, and current grants/readers continue to govern operational work. The original-position reservation and historical evidence are preserved.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            21,
+            22,
+            29,
+            30,
+            31,
+            32,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            46,
+            47,
+            67,
+            68
+          ]
+        },
+        {
+          "id": "naming.acceptance.01.integrated-transitions",
+          "setup": "A real named browser has a held fresh request and a separate newer setup draft; controlled provider work is also pending.",
+          "action": "Replace association/location in another tab, deliver authoritative refresh, recover the original save/work, and inspect captured transport context, canonical requests and provider effects.",
+          "expected": "Fresh stale requests are fenced without replacement attribution, newer unsaved intent is retained, and admitted work recovers its original outcome without repeated provider effects. UI evidence and public-boundary evidence agree.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/provider-party-pending.test.ts"
+          ],
+          "storyIds": [
+            33,
+            39,
+            48,
+            49,
+            53,
+            54,
+            55,
+            56,
+            57,
+            60,
+            66
+          ]
+        },
+        {
+          "id": "naming.acceptance.01.operational-regression",
+          "setup": "Named and unregistered clients run affected established Normal departure, core recovery, output, delayed/lost requests, shared desks, tenant/source and scanner stories.",
+          "action": "Run the focused existing browser suites and existing automated authority/recovery suites against the integrated application.",
+          "expected": "Check-in, output, boarding, gate changes, original-request recovery and exclusivity retain their established verified meaning; a new name never becomes an authority shortcut.",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/workstation.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/saas-workspaces.spec.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            41,
+            43,
+            49,
+            50,
+            51,
+            52,
+            55,
+            56,
+            58,
+            59,
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.acceptance.02",
+      "behavior": "Current pinned checks and production/browser evidence are bound to this version-2 plan, then independently reviewed before acceptance or ticket closure.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "production-build",
+        "plan-validity",
+        "browser"
+      ],
+      "proofPaths": [
+        "scripts/agent-env.sh",
+        "scripts/check.mjs",
+        "scripts/test.mjs",
+        "scripts/test-e2e.mjs",
+        "scripts/browser-build.mjs",
+        "docs/agents/acceptance/workstation-naming.json",
+        "scripts/acceptance.mjs",
+        "scripts/lib/acceptance-store.mjs",
+        "scripts/lib/acceptance-report.mjs",
+        "tests/system/acceptance.test.ts",
+        "docs/agents/execution-workflow.md",
+        "tests/system/acceptance-report.test.ts",
+        "playwright.config.ts",
+        "tests/browser/saas-story-audit.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/04-independent-acceptance.md",
+        "checkboxText": "[naming.acceptance.02] Types, production build, generated contracts, automated and affected browser regression checks pass with a verified acceptance manifest and separate resolved review axes."
+      },
+      "cases": [
+        {
+          "id": "naming.acceptance.02.pinned-checks",
+          "setup": "Implementation and all planned proof files are present on the fixed integration tree with pinned Node/pnpm and installed dependencies.",
+          "action": "Run the environment doctor, pnpm check, production build, plan validation and the single combined naming/affected-browser check through the wrapper.",
+          "expected": "Actual command logs record success for types, all discovered automated tests, generated-contract consistency, production assets and affected browser stories. No passing count is claimed before those commands complete.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "production-build",
+            "plan-validity",
+            "browser"
+          ],
+          "proofPaths": [
+            "scripts/agent-env.sh",
+            "scripts/check.mjs",
+            "scripts/test.mjs",
+            "scripts/test-e2e.mjs",
+            "scripts/browser-build.mjs",
+            "docs/agents/acceptance/workstation-naming.json",
+            "playwright.config.ts",
+            "tests/browser/saas-story-audit.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
+          ],
+          "storyIds": [
+            68,
+            70
+          ]
+        },
+        {
+          "id": "naming.acceptance.02.current-manifest",
+          "setup": "The selected source, requirements and planned proof files are fixed and all required checks have actual successful output.",
+          "action": "Run acceptance into a fresh effort output directory, compare source/requirement/plan/proof digests, and inspect status without closing tickets.",
+          "expected": "The manifest binds current criteria/cases to intact logs and proof; missing, failed, stale, interrupted or changed evidence cannot establish acceptance. This preliminary plan itself is not a passing manifest.",
+          "checkIds": [
+            "plan-validity",
+            "checks"
+          ],
+          "proofPaths": [
+            "docs/agents/acceptance/workstation-naming.json",
+            "scripts/acceptance.mjs",
+            "scripts/lib/acceptance-store.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance.test.ts"
+          ],
+          "storyIds": [
+            70
+          ]
+        },
+        {
+          "id": "naming.acceptance.02.independent-review",
+          "setup": "A complete check manifest exists; separate Standards and Spec reviewers assess every current criterion and case on that fixed source and requirement tree.",
+          "action": "Resolve findings, rerun affected checks after edits, produce matching independent attestations, and verify the manifest/ticket bindings using the repository verifier.",
+          "expected": "Closure remains ineligible until both distinct axes accept all current criterion/case IDs and fingerprints. Exact ticket checkbox text and all 15 criteria match; no stale report or reused reviewer establishes completion.",
+          "checkIds": [
+            "checks",
+            "plan-validity"
+          ],
+          "proofPaths": [
+            "docs/agents/acceptance/workstation-naming.json",
+            "docs/agents/execution-workflow.md",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ],
+          "storyIds": [
+            70
+          ]
+        }
+      ]
+    },
+    {
+      "id": "naming.acceptance.03",
+      "behavior": "The operating guide and verification ledger describe the delivered public behavior and map all 70 stories to current criterion/case evidence without claiming external or physical compatibility.",
+      "checkIds": [
+        "browser",
+        "checks",
+        "plan-validity"
+      ],
+      "proofPaths": [
+        "docs/development/workstation-naming.md",
+        "tests/browser/workstation-naming.spec.ts",
+        "tests/api/workstation-naming.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "docs/development/workstation-naming-verification.md",
+        "docs/agents/acceptance/workstation-naming.json",
+        "tests/system/workstation-naming-restart.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workstation-naming/issues/04-independent-acceptance.md",
+        "checkboxText": "[naming.acceptance.03] The guide explains both formats, alias scopes, collision behavior, logical profile identity, mobility, setup roles, and delivery limits; every story has public evidence."
+      },
+      "cases": [
+        {
+          "id": "naming.acceptance.03.operating-guide",
+          "setup": "The integrated naming feature has actual verified browser/API outcomes and accepted requirements.",
+          "action": "Review the guide against public setup/association/movement/retirement/recovery flows and the accepted examples.",
+          "expected": "The guide explains both 14-character formats, scoped aliases/collisions/P01-P99, logical rather than physical identity, actor/registration separation, roles, mobility, persistence, errors and explicit delivery limits. It makes no live airport, fleet or standards-certification claim.",
+          "checkIds": [
+            "browser",
+            "checks",
+            "plan-validity"
+          ],
+          "proofPaths": [
+            "docs/development/workstation-naming.md",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            49,
+            50,
+            51,
+            52,
+            57,
+            58,
+            61,
+            62,
+            63,
+            65,
+            66,
+            67,
+            68,
+            69
+          ]
+        },
+        {
+          "id": "naming.acceptance.03.story-evidence",
+          "setup": "The completed acceptance result has current independent review and a durable verification ledger.",
+          "action": "Map every numbered story 1-70 to the relevant current criterion/case, actual public proof path, command log and review outcome; inspect frozen historical and provider evidence where applicable.",
+          "expected": "All 70 stories have explicit public evidence rather than only implementation helper assertions or this preliminary plan. The ledger links the verified manifest/reviews, preserves limitations, and records current browser/service/provider results without invented completion claims.",
+          "checkIds": [
+            "checks",
+            "browser",
+            "plan-validity"
+          ],
+          "proofPaths": [
+            "docs/development/workstation-naming-verification.md",
+            "docs/agents/acceptance/workstation-naming.json",
+            "docs/development/workstation-naming.md",
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/system/workstation-naming-restart.test.ts"
+          ],
+          "storyIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            22,
+            23,
+            24,
+            25,
+            26,
+            27,
+            28,
+            29,
+            30,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40,
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50,
+            51,
+            52,
+            53,
+            54,
+            55,
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65,
+            66,
+            67,
+            68,
+            69,
+            70
+          ]
+        }
+      ]
+    }
+  ]
+}

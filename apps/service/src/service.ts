@@ -13,12 +13,14 @@ import {
   type OperationalState,
   type Receipt,
   type Role,
+  associationInputSchema,
 } from "@airline/contracts";
 import { createFlightPreview, commitFlightPreview } from "@airline/domain";
 import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
+import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
 import {
   seedTraining,
@@ -33,6 +35,8 @@ import {
   type IntegrationContext,
 } from "./integrations/runtime.js";
 import { operationalHistory } from "./history.js";
+import { OperationalAttribution } from "./operational-attribution.js";
+import { operationClientAttributionSchema, type ClientAttribution } from "../../../packages/contracts/src/operational-attribution.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
 import { syntheticSource } from "./synthetic-source.js";
 import { ScannerRuntime } from "./scanner.js";
@@ -65,6 +69,8 @@ export interface ServiceConfig {
   log?: (entry: Record<string, unknown>) => void;
   integrationProfiles?: IntegrationProfile[];
   deployment?: DeploymentConfig;
+  /** RNG boundary for controlled service tests. Never configured by an HTTP request. */
+  clientCodeCandidate?: () => string;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -138,11 +144,14 @@ export async function createService(config: ServiceConfig = {}) {
   let tenancy: Tenancy;
   let integrations: IntegrationRuntime;
   let customerSchemas: CustomerSchemaRuntime;
+  let clientNaming: ClientNamingRuntime;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
+  const operationalAttribution = new OperationalAttribution(store);
   try {
     tenancy = new Tenancy(store, now, config.deployment);
+    clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
     integrations = new IntegrationRuntime(store, {
@@ -270,6 +279,17 @@ export async function createService(config: ServiceConfig = {}) {
             : integrations.getSourceContext(w.id).generation,
       })),
     };
+  }
+  function namingContext(s: Session, workspaceId: string): NamingContext {
+    const current = () => {
+      const live = store.get<Session>("SELECT * FROM sessions WHERE token_hash=?", s.token_hash);
+      if (!live || live.expires <= now()) throw new HttpError(401, "SESSION_REQUIRED", "Sign in before using client naming.");
+      const tenantId = tenancy.workspace(workspaceId).tenant_id;
+      const canNamingAdmin = tenancy.tenantAdmin(tenantId, live.actor_id);
+      return { ...tenancy.access(workspaceId, live, "read"), canNamingAdmin,
+        ...(canNamingAdmin ? { administrationStations: tenancy.access(workspaceId, live, "admin").stations } : {}) };
+    };
+    return { access: current(), authorize: current, browserBootstrapKey: digest(`${s.token_hash}:${workspaceId}`) };
   }
   function integrationContext(
     s: Session,
@@ -634,11 +654,53 @@ export async function createService(config: ServiceConfig = {}) {
       });
     });
   };
+  interface CapturedNamingContext { associationId?: string; captureReference?: string; browserReferenceId?: string; requiredAssociationId?: string }
+  function captureNaming(req: IncomingMessage, workspaceId: string): CapturedNamingContext {
+    return { associationId: req.headers["x-client-association"]?.toString(),
+      captureReference: req.headers["x-client-context"]?.toString(), browserReferenceId: namingBrowserCookie(req, workspaceId), requiredAssociationId: namingAssociationCookie(req, workspaceId) };
+  }
+  function admitNaming(s: Session, workspaceId: string, captured: CapturedNamingContext): ClientAttribution | null {
+    const { associationId, captureReference, browserReferenceId } = captured;
+    const requiredAssociationId = browserReferenceId
+      ? clientNaming.browserAssociation(namingContext(s, workspaceId), browserReferenceId)
+      : clientNaming.browserAssociation(namingContext(s, workspaceId)) ?? captured.requiredAssociationId;
+    if (!associationId && !captureReference && !requiredAssociationId) return null;
+    if (!associationId || !captureReference)
+      throw new HttpError(409, "CLIENT_CONTEXT_REQUIRED", "Refresh and submit this named client's captured context.");
+    if (requiredAssociationId !== associationId)
+      throw new HttpError(409, "NAMING_ASSOCIATION_CHANGED", "Submit the association explicitly attached to this browser.");
+    return clientNaming.admit(namingContext(s, workspaceId), associationId, captureReference);
+  }
+  function namingInput(req: IncomingMessage, s: Session, workspaceId: string) {
+    const captured = captureNaming(req, workspaceId);
+    return () => admitNaming(s, workspaceId, captured);
+  }
+  function namedIntegrationContext(req: IncomingMessage, s: Session, workspaceId: string, administrative = false): IntegrationContext {
+    const ctx = integrationContext(s, workspaceId, administrative), naming = namingInput(req, s, workspaceId);
+    return { ...ctx, admitClient: (operationId, destinations) => {
+      const clientAttribution = naming();
+      if (clientAttribution) operationalAttribution.save("connected", ctx.tenantId, { contractVersion: 1, operationId,
+        tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, actorId: ctx.actorId, clientAttribution, destinations });
+    } };
+  }
+  function saveSimulatorNaming(runId: string, s: Session, envelope: CommandEnvelope, clientAttribution: ClientAttribution | null) {
+    if (!clientAttribution) return;
+    const access = tenancy.runAccess(runId, s, true);
+    if (clientAttribution.tenantId !== access.tenantId)
+      throw new HttpError(403, "TENANT_SCOPE_REQUIRED", "The original client naming belongs to another tenant.");
+    if (!store.get("SELECT id FROM workstations WHERE id=? AND run_id=? AND actor_id=?", envelope.workstationId, runId, s.actor_id))
+      throw new HttpError(403, "WORKSTATION_REQUIRED", "Register this workstation before acting.");
+    if (clientAttribution.station !== authority.snapshot(runId).state.workstations.find(item => item.id === envelope.workstationId)?.station)
+      throw new HttpError(409, "CLIENT_STATION_CHANGED", "Register an operating context at this client's current station.");
+    operationalAttribution.save("simulator", runId, { contractVersion: 1, operationId: envelope.operationId,
+      tenantId: access.tenantId, workspaceId: access.id, runId, actorId: s.actor_id, workstationId: envelope.workstationId, clientAttribution });
+  }
   async function command(
     runId: string,
     s: Session,
     role: Role,
     e: CommandEnvelope,
+    naming: () => ClientAttribution | null = () => null,
   ): Promise<any> {
     return authority.queue(runId, async () => {
       role = currentAccess(s, runId);
@@ -708,8 +770,9 @@ export async function createService(config: ServiceConfig = {}) {
       // Settlement yields to IO. A still-valid session may now hold a weaker grant.
       role = currentAccess(s, runId, true);
       authorize(role);
+      const admit = () => saveSimulatorNaming(runId, s, e, naming());
       if (controls.includes(e.command) && e.command !== "reset")
-        return authority.clockControl(runId, s.actor_id, role, e);
+        return authority.clockControl(runId, s.actor_id, role, e, admit);
       if (e.command === "reset") {
         const preset = (e.payload as any).preset ?? r.preset;
         if (preset === "empty-lab" && role !== "facilitator")
@@ -785,7 +848,7 @@ export async function createService(config: ServiceConfig = {}) {
               ...value.outcome,
               details: { replacementRunId: next.runId },
             },
-            { actorId: s.actor_id, envelope: e, value },
+            { actorId: s.actor_id, envelope: e, value, admit },
           );
           return value;
         });
@@ -850,7 +913,7 @@ export async function createService(config: ServiceConfig = {}) {
             e.operationId,
             blankChanges(),
             receipt.outcome,
-            { actorId: s.actor_id, envelope: e, value: receipt },
+            { actorId: s.actor_id, envelope: e, value: receipt, admit },
           );
           return receipt;
         });
@@ -955,12 +1018,12 @@ export async function createService(config: ServiceConfig = {}) {
           e.operationId,
           result.changes,
           result.outcome,
-          { actorId: s.actor_id, envelope: e, value: receipt },
+          { actorId: s.actor_id, envelope: e, value: receipt, admit },
         );
         authority.onCommit(runId);
         return receipt;
       }
-      const result = authority.operational(runId, s.actor_id, role, e);
+      const result = authority.operational(runId, s.actor_id, role, e, "employee", undefined, admit);
       await authority.settle(
         runId,
         Date.parse(authority.clock(runId).simulationTime),
@@ -972,7 +1035,8 @@ export async function createService(config: ServiceConfig = {}) {
   const scanner = new ScannerRuntime(store, {
     now,
     snapshot: (runId) => authority.snapshot(runId),
-    execute: (runId, s, envelope) => command(runId, s, currentAccess(s, runId), envelope),
+    execute: (runId, s, envelope, clientAttribution) => command(runId, s, currentAccess(s, runId), envelope, () => clientAttribution),
+    admitClient: (runId, s, captured) => admitNaming(s, tenancy.runAccess(runId, s, true).id, captured),
     lookup: (runId, actorId, operationId) => authority.lookup(runId, actorId, operationId),
     phase: scannerPhaseBarrier(),
     authorize: (runId, s, operate) => {
@@ -1238,6 +1302,47 @@ export async function createService(config: ServiceConfig = {}) {
           s,
           administrative ? "admin" : "read",
         );
+        if (route === "client-naming" || route.startsWith("client-naming/")) {
+          const namingRoute = route.slice("client-naming".length).replace(/^\//, "");
+          if (namingRoute === "" && req.method === "GET") { json(res, 200, clientNaming.registry(namingContext(s, workspaceId))); return; }
+          if (namingRoute === "browser-reference" && req.method === "GET") {
+            const reference = namingBrowserCookie(req, workspaceId);
+            const view = clientNaming.browserReference(namingContext(s, workspaceId), reference, reference ? undefined : namingAssociationCookie(req, workspaceId));
+            if (!reference) res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId)}=${view.browserReferenceId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+            json(res, 200, view); return;
+          }
+          if (namingRoute === "associations/forget" && req.method === "POST") {
+            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId), reference = namingBrowserCookie(req, workspaceId);
+            if (!reference) throw new HttpError(409, "NAMING_BROWSER_REFERENCE_REQUIRED", "Initialize this browser reference before forgetting an association.");
+            const receipt = clientNaming.forget(ctx, input, reference);
+            json(res, 201, receipt); return;
+          }
+          if (namingRoute === "positions" && req.method === "POST") {
+            const input = await body(req); const live = auth(req);
+            json(res, 201, clientNaming.createPosition(namingContext(live, workspaceId), input)); return;
+          }
+          if (namingRoute === "profiles" && req.method === "POST") { const input = await body(req); const live = auth(req); json(res, 201, clientNaming.createProfile(namingContext(live, workspaceId), input)); return; }
+          if (namingRoute === "associations" && req.method === "POST") {
+            const input = associationInputSchema.parse(await body(req)); const live = auth(req), ctx = namingContext(live, workspaceId);
+            if (!ctx.access.canOperate) throw new HttpError(403, "NAMING_OPERATE_REQUIRED", "A current airport agent role is required for client setup.");
+            const reference = namingBrowserCookie(req, workspaceId);
+            if (!reference) throw new HttpError(409, "NAMING_BROWSER_REFERENCE_REQUIRED", "Initialize this browser reference before setup.");
+            const receipt = clientNaming.associate(ctx, input, reference);
+            json(res, 201, receipt); return;
+          }
+          const namingAction = namingRoute.match(/^(profiles|positions)\/([^/]+)\/(update|retire)$/);
+          if (namingAction && req.method === "POST") {
+            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId), id = decodeURIComponent(namingAction[2]!);
+            const receipt = namingAction[1] === "positions" && namingAction[3] === "retire" ? clientNaming.retirePosition(ctx, id, input)
+              : namingAction[1] === "profiles" && namingAction[3] === "retire" ? clientNaming.retireProfile(ctx, id, input)
+              : namingAction[1] === "profiles" && namingAction[3] === "update" ? clientNaming.updateProfile(ctx, id, input) : undefined;
+            if (!receipt) throw new HttpError(404, "NOT_FOUND", "This naming mutation was not found.");
+            json(res, 201, receipt); return;
+          }
+          if (namingRoute.startsWith("associations/") && req.method === "GET") { json(res, 200, clientNaming.context(namingContext(s, workspaceId), decodeURIComponent(namingRoute.slice(13)))); return; }
+          if (namingRoute.startsWith("operations/") && req.method === "GET") { json(res, 200, clientNaming.receipt(namingContext(s, workspaceId), decodeURIComponent(namingRoute.slice(11)))); return; }
+          throw new HttpError(404, "NOT_FOUND", "This naming route was not found.");
+        }
         if (route === "" && req.method === "GET") {
           json(res, 200, {
             ...access,
@@ -1318,14 +1423,44 @@ export async function createService(config: ServiceConfig = {}) {
           if (schemaRoute === "export" && req.method === "GET") { json(res, 200, customerSchemas.export(ctx, readInput())); return; }
           if (schemaRoute === "export" && req.method === "POST") { json(res, 200, customerSchemas.export(ctx, await body(req))); return; }
           if (schemaRoute === "tool" && req.method === "POST") { json(res, 200, customerSchemas.tool(ctx, await body(req))); return; }
-          if (schemaRoute === "edits" && req.method === "POST") { json(res, 201, customerSchemas.edit(ctx, await body(req))); return; }
+          if (schemaRoute === "edits" && req.method === "POST") {
+            const naming = namingInput(req, s, workspaceId), input = await body(req);
+            json(res, 201, customerSchemas.edit(ctx, input, request => {
+              const clientAttribution = naming();
+              if (clientAttribution) operationalAttribution.save("customer-edit", ctx.readContext.tenantId, {
+                contractVersion: 1, operationId: request.operationId, tenantId: ctx.readContext.tenantId,
+                workspaceId, actorId: ctx.readContext.actorId, ...(request.scope.runId ? { runId: request.scope.runId } : {}), clientAttribution,
+              });
+            })); return;
+          }
+          const editAttribution = schemaRoute.match(/^receipts\/([^/]+)\/client-attribution$/);
+          if (editAttribution && req.method === "GET") {
+            const operationId = editAttribution[1]!, receipt = customerSchemas.receipt(ctx, operationId);
+            json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("customer-edit", ctx.readContext.tenantId, ctx.readContext.actorId, operationId) ?? {
+              contractVersion: 1, operationId, tenantId: ctx.readContext.tenantId, workspaceId, actorId: ctx.readContext.actorId,
+              ...(receipt.scope.runId ? { runId: receipt.scope.runId } : {}), clientAttribution: null,
+            })); return;
+          }
           if (schemaRoute.startsWith("receipts/") && req.method === "GET") { json(res, 200, customerSchemas.receipt(ctx, decodeURIComponent(schemaRoute.slice(9)))); return; }
           if (schemaRoute === "events" && req.method === "GET") { customerSchemas.stream(req, res, ctx, readInput()); return; }
           throw new HttpError(404, "NOT_FOUND", "This customer schema route was not found.");
         }
+        const connectedAttribution = route.match(/^(operations|party-operations)\/([^/]+)\/client-attribution$/);
+        if (connectedAttribution && req.method === "GET" && access.mode === "connected") {
+          const ctx = integrationContext(s, workspaceId), operationId = connectedAttribution[2]!;
+          if (connectedAttribution[1] === "operations") await integrations.lookup(ctx, operationId);
+          else await integrations.partyGet(ctx, operationId);
+          const table = connectedAttribution[1] === "operations" ? "external_operations" : "party_operations";
+          const original = store.get(`SELECT actor_id FROM ${table} WHERE tenant_id=? AND workspace_id=? AND operation_id=?`, ctx.tenantId, workspaceId, operationId)!;
+          if (!ctx.authorize()) throw new HttpError(403, "FORBIDDEN", "Current workspace authorization is required.");
+          json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("connected", ctx.tenantId, original.actor_id, operationId) ?? {
+            contractVersion: 1, operationId, tenantId: ctx.tenantId, workspaceId, actorId: original.actor_id, clientAttribution: null,
+          }));
+          return;
+        }
         if (route === "party-operations" && req.method === "POST" && access.mode === "connected") {
           const input = await body(req); auth(req);
-          json(res, 202, integrations.partySubmit(integrationContext(s, workspaceId), input)); return;
+          json(res, 202, integrations.partySubmit(namedIntegrationContext(req, s, workspaceId), input)); return;
         }
         if (route === "party-operations" && req.method === "GET" && access.mode === "connected") {
           const url = new URL(req.url!, "http://localhost");
@@ -1359,7 +1494,7 @@ export async function createService(config: ServiceConfig = {}) {
             await integrations.handle(
               req,
               res,
-              integrationContext(s, workspaceId, administrative),
+              namedIntegrationContext(req, s, workspaceId, administrative),
               route,
               () => body(req),
             )
@@ -1530,7 +1665,7 @@ export async function createService(config: ServiceConfig = {}) {
       if (route !== "events") activity(runId);
       if (route.startsWith("scanner/")) {
         const input = req.method === "GET" ? undefined : await body(req);
-        const result = await scanner.http(runId, s, route.slice(8), req.method ?? "GET", url, input);
+        const result = await scanner.http(runId, s, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, s).id));
         currentAccess(s, runId);
         tenancy.runAccess(runId, s);
         json(res, result.status, result.body);
@@ -1588,16 +1723,15 @@ export async function createService(config: ServiceConfig = {}) {
             authority.snapshot(runId).state,
           );
           envelope = parseCommand({ ...input, ...change });
-          store.run(
-            "INSERT INTO training_apply_requests VALUES(?,?,?,?,?)",
-            runId,
-            s.actor_id,
-            envelope.operationId,
-            request,
-            JSON.stringify(envelope),
-          );
+          store.transaction(() => {
+            if (authority.lookup(runId, s.actor_id, envelope.operationId))
+              throw new HttpError(409, "OPERATION_ID_REUSED", "This operation already names an original command.");
+            saveSimulatorNaming(runId, s, envelope, namingInput(req, s, access.id)());
+            store.run("INSERT INTO training_apply_requests VALUES(?,?,?,?,?)", runId, s.actor_id, envelope.operationId, request, JSON.stringify(envelope));
+          });
         }
-        const receipt = await command(runId, s, role, envelope);
+        const pinned = operationalAttribution.read("simulator", runId, s.actor_id, envelope.operationId)?.clientAttribution ?? null;
+        const receipt = await command(runId, s, role, envelope, () => pinned);
         json(
           res,
           receipt.outcome.status === "pending"
@@ -1631,7 +1765,7 @@ export async function createService(config: ServiceConfig = {}) {
             reservationId: url.searchParams.get("reservationId") ?? undefined,
             flightLegId: url.searchParams.get("flightLegId") ?? undefined,
             before: before === null ? undefined : Number(before),
-          }),
+          }, (actorId, operationId) => operationalAttribution.read("simulator", runId, actorId, operationId)?.clientAttribution),
         );
         return;
       }
@@ -1872,7 +2006,7 @@ export async function createService(config: ServiceConfig = {}) {
             "The command fields do not match the supported contract.",
           );
         }
-        const result = await command(runId, s, role, envelope);
+        const result = await command(runId, s, role, envelope, namingInput(req, s, tenancy.runAccess(runId, s).id));
         const lost = store.get(
           "SELECT lose_reply FROM workstations WHERE id=?",
           envelope.workstationId,
@@ -1918,6 +2052,20 @@ export async function createService(config: ServiceConfig = {}) {
                 : 422,
           result,
         );
+        return;
+      }
+      const attributionRoute = route.match(/^operations\/([^/]+)\/client-attribution$/);
+      if (attributionRoute && req.method === "GET") {
+        const operationId = attributionRoute[1]!;
+        if (!authority.lookup(runId, s.actor_id, operationId))
+          throw new HttpError(404, "OPERATION_NOT_FOUND", "This operation has no recorded outcome.");
+        const original = store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId)
+          ?? store.get("SELECT envelope FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId);
+        const access = tenancy.runAccess(runId, s);
+        json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("simulator", runId, s.actor_id, operationId) ?? {
+          contractVersion: 1, operationId, runId, tenantId: access.tenantId, workspaceId: access.id,
+          actorId: s.actor_id, workstationId: JSON.parse(original!.envelope).workstationId, clientAttribution: null,
+        }));
         return;
       }
       if (
@@ -2092,18 +2240,22 @@ export async function createService(config: ServiceConfig = {}) {
           initialState: JSON.parse(r.initial_state),
           commands: store
             .all(
-              "SELECT envelope,receipt FROM receipts WHERE run_id=? ORDER BY created,rowid",
+              "SELECT actor_id,operation_id,envelope,receipt FROM receipts WHERE run_id=? ORDER BY created,rowid",
               runId,
             )
             .map((row) => ({
               input: JSON.parse(row.envelope),
               outcome: JSON.parse(row.receipt),
+              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
+                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
             })),
           clockControls: store
-            .all("SELECT envelope,target FROM intents WHERE run_id=?", runId)
+            .all("SELECT actor_id,operation_id,envelope,target FROM intents WHERE run_id=?", runId)
             .map((row) => ({
               input: JSON.parse(row.envelope),
               target: row.target,
+              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
+                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
             })),
           pendingWork: authority.pending(runId),
           finalSnapshot: authority.snapshot(runId),

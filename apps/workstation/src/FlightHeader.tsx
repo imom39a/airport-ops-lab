@@ -1,21 +1,25 @@
 import type { Flight, OperationalState, Reservation } from "@airline/contracts";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { time, relative, badge } from "./presentation";
 
-export function FlightHeader({ flight, pnr, state }: {
+export function FlightHeader({ flight, pnr, state, auxiliary, clockLabel, modeLabel }: {
   flight: Flight | undefined;
   pnr: Reservation | undefined;
   state: OperationalState;
+  auxiliary?: ReactNode;
+  clockLabel?: string;
+  modeLabel?: string;
 }) {
   const context = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const element = context.current;
     const app = element?.closest<HTMLElement>(".app");
     if (!element || !app) return;
-    const measure = () => app.style.setProperty("--flight-context-height", `${element.getBoundingClientRect().height}px`);
+    const band = element.closest<HTMLElement>(".operating-context") ?? element;
+    const measure = () => app.style.setProperty("--flight-context-height", `${band.getBoundingClientRect().height}px`);
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    observer.observe(band);
     return () => { observer.disconnect(); app.style.removeProperty("--flight-context-height"); };
   }, []);
   const zone = state.stations.find(s => s.code === flight?.departureStation)?.timeZone;
@@ -27,10 +31,10 @@ export function FlightHeader({ flight, pnr, state }: {
         <span>{time(flight.estimatedDeparture, zone)} departure</span></div>
       <div className="gate-context"><strong>Gate {flight.gate}</strong>{badge(flight.mode)}</div>
       {pnr && <div className="pnr-context"><strong>{pnr.locator}</strong><span>{pnr.passengerIds.length} travellers</span></div>}
-      <details className="flight-details"><summary>Flight details</summary>
+      <details className="flight-details"><summary aria-label={["Flight details", modeLabel, clockLabel].filter(Boolean).join(" · ")}><span className="flight-label-wide">Flight details</span><span className="flight-label-compact">{modeLabel === "Simulation" ? "SIM" : modeLabel ?? "Details"}</span>{clockLabel && <span className="mobile-flight-clock"> · {clockLabel}</span>}</summary>
         <div><strong>Aircraft {flight.aircraftId}</strong><span>{state.layouts.find(l => l.id === flight.layoutId)?.capacity} seats</span>
           <span>Check-in / bags close {time(relative(flight, 30), zone)}</span>
-          <span>Boarding {time(relative(flight, 30), zone)}–{time(relative(flight, 5), zone)}</span></div>
+          <span>Boarding {time(relative(flight, 30), zone)}–{time(relative(flight, 5), zone)}</span>{auxiliary}</div>
       </details>
     </> : <div><strong>No dated flights</strong><span>Add a synthetic departure with staff run controls.</span></div>}
   </section>;

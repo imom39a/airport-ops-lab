@@ -6,8 +6,10 @@ Date: 2026-10-05. Status: ready-for-agent; naming formats and test boundaries co
 
 Airport agents need recognizable client names in Lobby and Gate work. The
 current operating registration has an opaque identifier but no lasting readable
-name. Refreshing or changing a demo run creates a new registration. That makes
-desks harder to distinguish during shared work and troubleshooting.
+name. A browser may restore its actor-owned registration after refresh, while a
+new demo run creates a new registration. Neither provides lasting readable client
+identity. That makes desks harder to distinguish during shared work and
+troubleshooting.
 
 A fixed workstation can use its service position as a default name. A portable
 client moves between stations and gates, so its name must stay independent of
@@ -148,8 +150,11 @@ Revalidate access and establish fresh operating and reader contexts as required.
   A separate tab may reuse that profile association while retaining its own
   page and operating context. Signout clears active actor/session authority and
   scanner access. A later login revalidates the profile association; cached
-  names do not restore grants. Clearing storage leaves an unregistered client
-  until an explicit authorized association or new profile registration.
+  names do not restore grants. Clearing site data, including cookies, or explicitly
+  forgetting the browser association leaves an unregistered client until an
+  explicit authorized association or new profile registration. Clearing a local
+  display hint alone does not remove the durable browser association or permit
+  named input to fall back to unnamed admission.
 - Fixed codes are exactly 14 uppercase ASCII letters/digits: assigned station
   code 3, terminal alias 3, location alias 5, position 3. The accepted example
   is `JFKT04B12XXP01`. Resolve station codes to configured airport records.
@@ -308,8 +313,8 @@ Revalidate access and establish fresh operating and reader contexts as required.
 - Persist a named profile through restart and prove new scanner input still
   follows accepted fresh pairing/arming rules. Verify previous-pairing recovery
   and old admitted scan payloads, identities, and receipts remain unchanged.
-  Where the complete scanner UI is unavailable, use its established public
-  HTTP/WebSocket seam; do not count this specification as scanner UI delivery.
+  Use the established browser and public HTTP/WebSocket scanner seams; naming
+  must preserve the scanner delivery already accepted on the integration baseline.
 - Prove old unnamed databases upgrade repeatedly without changing saved receipt
   bytes or operational IDs. Exercise a new optional-attribution record and a
   legacy no-attribution request. Preserve strict v1 retry equality for both
@@ -383,8 +388,9 @@ Terms used here:
 The repository currently has per-run actor-owned workstation registration,
 strict original-request equality, persistent simulator/provider receipts, and
 server-side scanner Gate/pairing/attempt records. It has no durable naming
-registry or managed asset identity. Scanner browser delivery remains separate
-ongoing work; this specification preserves its accepted requirements.
+registry or managed asset identity. Scanner browser delivery was accepted and
+merged before implementation began on 2026-10-06. This specification preserves
+its accepted requirements and the current refresh/restoration behavior.
 
 Relevant authority and source references:
 

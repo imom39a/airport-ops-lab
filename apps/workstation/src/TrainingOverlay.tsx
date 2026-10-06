@@ -1,3 +1,4 @@
+import type { NamingCapture } from "./client-naming";
 import { useEffect, useState } from "react";
 import type { Flight, Receipt } from "@airline/contracts";
 import { RequestError, type TrainingFacts } from "./api";
@@ -8,7 +9,7 @@ type ImportRequest = {
   workstationId: string;
   expected: { flightRevision: number };
 };
-type PendingImport = { request: ImportRequest; receipt?: Receipt };
+type PendingImport = { request: ImportRequest; receipt?: Receipt; namingContext?: NamingCapture | null };
 export function TrainingOverlay({
   desk,
   flight,
@@ -53,14 +54,16 @@ export function TrainingOverlay({
     };
     setBusy(true);
     setError("");
-    setPending({ request });
-    sessionStorage.setItem(key, JSON.stringify({ request }));
+    const namingContext = desk.captureNaming();
+    setPending({ request, namingContext });
+    sessionStorage.setItem(key, JSON.stringify({ request, namingContext }));
     try {
       const receipt = await desk.request<Receipt>(
         `/runs/${runId}/imported-flight/apply`,
         request,
+        namingContext,
       );
-      setPending({ request, receipt });
+      setPending({ request, receipt, namingContext });
       await desk.refresh(runId);
     } catch (e) {
       if (e instanceof RequestError && e.status < 500) {
@@ -79,9 +82,13 @@ export function TrainingOverlay({
     setBusy(true);
     setError("");
     try {
-      const receipt = await desk.request<Receipt>(
-        `/runs/${desk.snapshot.runId}/operations/${pending.request.operationId}`,
-      );
+      let receipt: Receipt;
+      try {
+        receipt = await desk.request<Receipt>(`/runs/${desk.snapshot.runId}/operations/${pending.request.operationId}`);
+      } catch (failure) {
+        if (!(failure instanceof RequestError && failure.status === 404)) throw failure;
+        receipt = await desk.request<Receipt>(`/runs/${desk.snapshot.runId}/imported-flight/apply`, pending.request, pending.namingContext ?? null);
+      }
       setPending({ ...pending, receipt });
       await desk.refresh(desk.snapshot.runId);
     } catch (e) {
