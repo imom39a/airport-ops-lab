@@ -58,6 +58,15 @@
         "pnpm",
         "ui:catalog:build"
       ]
+    },
+    {
+      "id": "controls-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ui-controls.spec.ts"
+      ]
     }
   ],
   "criteria": [
@@ -66,10 +75,12 @@
       "behavior": "Owned Radix controls and semantic tokens provide keyboard-accessible compact controls and documented loading/error/disabled/theme states in a real Storybook catalog.",
       "checkIds": [
         "ui-api",
-        "catalog"
+        "catalog",
+        "controls-browser"
       ],
       "proofPaths": [
-        "tests/system/platform-ui-build.test.ts"
+        "tests/system/platform-ui-build.test.ts",
+        "tests/browser/ui-controls.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/02-parallel-ui-and-controls.md",
@@ -83,10 +94,12 @@
           "expected": "Shared tokens and accessible controls render compact/loading/error/disabled/theme variants.",
           "checkIds": [
             "ui-api",
-            "catalog"
+            "catalog",
+            "controls-browser"
           ],
           "proofPaths": [
-            "tests/system/platform-ui-build.test.ts"
+            "tests/system/platform-ui-build.test.ts",
+            "tests/browser/ui-controls.spec.ts"
           ]
         }
       ]
