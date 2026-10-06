@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { harness, LabClient } from "./helpers.ts";
 import { sourceLab, sourceProvider, sourceProfile, provisionSource, gateRequest, eventually } from "../support/source-lab.ts";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { startProcess } from "../system/process.ts";
 import { pairedReader, openBoarding, availablePass } from "../support/scanner-lab.ts";
 import { ScannerPeer } from "../support/scanner-peer.ts";
+import { request as httpRequest } from 'node:http';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { once } from 'node:events';
+import { createControlledProvider } from '../../apps/controlled-provider/src/provider.ts';
 
 const demoRoot = "/platform/workspaces/demo-workspace/client-naming";
 async function associate(client: LabClient, root: string, input: Record<string, unknown>) {
@@ -39,6 +43,118 @@ async function seatRequest(client: LabClient) {
   return { operationId: randomUUID(), command: "assignSeat", workstationId: client.workstationId,
     expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: "20A" } };
 }
+
+async function localFieldLab() {
+  const source = await sourceLab();
+  const { snapshot } = await source.create();
+  const schemaRoot = source.root + '/customer-schema';
+  for (const id of ['customer.memo.read', 'customer.memo.write'])
+    assert.equal((await source.c.request(schemaRoot + '/registry', { id, label: id })).status, 201);
+  assert.equal((await source.c.request(schemaRoot + '/grants', { actorId: source.actorId, permissions: ['schema.preview', 'customer.memo.read', 'customer.memo.write'], airlines: ['LAB'], stations: ['JFK'] })).status, 201);
+  const context = (await source.c.request(schemaRoot + '/context')).body;
+  const namespace = `custom.${source.tenant.id}`, fieldId = namespace + '.memo';
+  const published = await source.c.request(schemaRoot + '/publish', { expectedActiveRevision: 0, bundle: {
+    contractVersion: 1, bundleId: 'naming-local-memo', tenantId: source.tenant.id, revision: 1,
+    fields: [{ fieldId, namespace, tenantId: source.tenant.id, entityKind: 'flightLeg', definitionRevision: 1,
+      label: 'Local memo', meaning: 'Synthetic local handoff', owner: 'local', localScope: 'tenant',
+      type: { kind: 'text', minLength: 0, maxLength: 80 }, nullable: true,
+      applicability: { airlines: ['LAB'], stations: ['JFK'], workspaceIds: [] },
+      permissions: { read: ['customer.memo.read'], write: ['customer.memo.write'], search: [], export: [], ai: [] }, dependencies: [], lifecycle: 'active' }],
+    forms: [], layouts: [], packs: [], mappings: [],
+  } });
+  assert.equal(published.status, 201, JSON.stringify(published.body));
+  const record = snapshot.records.find((item: any) => item.kind === 'flightLeg');
+  const edit = (value: string, revision = 0) => ({ operationId: randomUUID(),
+    entity: { tenantId: source.tenant.id, namespace: record.provenance.namespace, kind: 'flightLeg', id: record.id },
+    scope: { tenantId: source.tenant.id, installationId: context.installation.id, environment: context.installation.environment },
+    schemaRevision: 1, expectedContributionRevision: revision,
+    changes: [{ fieldId, definitionRevision: 1, op: 'set', value: { state: 'known', value: { type: 'text', value } } }],
+  });
+  return { ...source, snapshot, schemaRoot, edit, fieldId };
+}
+
+test('a retired named profile cannot admit a fresh employee local-field save', async t => {
+  const source = await localFieldLab(); t.after(() => source.dispose());
+  const namingRoot = source.root + '/client-naming';
+  const named = await namedClient(source.c, namingRoot);
+  assert.equal((await source.c.request(namingRoot + `/profiles/${named.profile.id}/retire`, { operationId: randomUUID(), expectedRevision: named.profile.revision })).status, 201);
+  const request = source.edit('Forbidden after profile retirement');
+  const refused = await source.c.request(source.schemaRoot + '/edits', request, { headers: named.headers });
+  assert.equal(refused.status, 409, JSON.stringify(refused.body));
+  assert.equal((await source.c.request(source.schemaRoot + `/receipts/${request.operationId}`)).status, 404);
+  const projection = (await source.c.request(source.schemaRoot + '/snapshot')).body;
+  assert.equal(projection.records[0].contributionRevisions?.tenant ?? 0, 0);
+  assert.equal((await source.control()).effects.length, 0);
+});
+
+test('fresh employee local-field saves fence missing and replaced naming while permitted current capture commits once', async t => {
+  const source = await localFieldLab(); t.after(() => source.dispose());
+  const namingRoot = source.root + '/client-naming', capturedCookie = source.c.cookie;
+  const named = await namedClient(source.c, namingRoot), request = source.edit('Permitted current local intent');
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', request)).status, 409);
+  assert.equal((await submitCaptured(source.c, source.schemaRoot + '/edits', request, capturedCookie)).status, 409);
+  const profile = (await source.c.request(namingRoot + '/profiles', { operationId: randomUUID(), kind: 'portable', friendlyLabel: 'Current local field client' })).body.value;
+  const changed = await associate(source.c, namingRoot, { operationId: randomUUID(), profileId: profile.id, station: 'JFK', associationId: named.association.associationId, expectedRevision: named.association.revision });
+  assert.equal(changed.status, 201);
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', request, { headers: named.headers })).status, 409);
+  assert.equal((await source.c.request(source.schemaRoot + `/receipts/${request.operationId}`)).status, 404);
+  const headers = { 'X-Client-Association': changed.body.value.associationId, 'X-Client-Context': changed.body.value.captureReference };
+  const admitted = await source.c.request(source.schemaRoot + '/edits', request, { headers });
+  assert.equal(admitted.status, 201, JSON.stringify(admitted.body));
+  assert.equal(admitted.body.contributionRevision, 1);
+  assert.equal('clientAttribution' in admitted.body, false);
+  const evidence = await source.c.request(source.schemaRoot + `/receipts/${request.operationId}/client-attribution`);
+  assert.equal(evidence.status, 200, JSON.stringify(evidence.body));
+  assert.equal(evidence.body.clientAttribution.profileId, profile.id);
+  assert.equal(evidence.body.clientAttribution.friendlyLabel, 'Current local field client');
+  assert.deepEqual((await source.c.request(source.schemaRoot + '/edits', request, { headers: named.headers })).body, admitted.body);
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', { ...request, clientAttribution: { code: profile.code } }, { headers })).status, 400);
+  assert.equal((await source.control()).effects.length, 0);
+});
+
+test('lost local-field reply retains original attribution through replacement retirement and current access independently of a connected UUID', async t => {
+  const source = await localFieldLab(); t.after(() => source.dispose());
+  const namingRoot = source.root + '/client-naming', named = await namedClient(source.c, namingRoot, 'Local label at admission');
+  const request = source.edit('Original contribution after lost reply');
+  await new Promise<void>((resolve, reject) => {
+    const post = httpRequest(source.c.base + '/api/v1' + source.schemaRoot + '/edits', { method: 'POST', headers: {
+      Cookie: source.c.cookie, Origin: source.c.origin, 'Content-Type': 'application/json', 'X-CSRF-Token': source.c.csrf, ...named.headers,
+    } }, response => { assert.equal(response.statusCode, 201); response.destroy(); resolve(); });
+    post.on('error', reject); post.end(JSON.stringify(request));
+  });
+  const originalResponse = await fetch(source.c.base + '/api/v1' + source.schemaRoot + `/receipts/${request.operationId}`, { headers: { Cookie: source.c.cookie } });
+  assert.equal(originalResponse.status, 200); const originalBytes = await originalResponse.text();
+  const renamed = await source.c.request(namingRoot + `/profiles/${named.profile.id}/update`, { operationId: randomUUID(), expectedRevision: named.profile.revision, friendlyLabel: 'Later local profile label' });
+  assert.equal(renamed.status, 201);
+  const profile = (await source.c.request(namingRoot + '/profiles', { operationId: randomUUID(), kind: 'portable', friendlyLabel: 'Connected producer client' })).body.value;
+  const changed = await associate(source.c, namingRoot, { operationId: randomUUID(), profileId: profile.id, station: 'JFK', associationId: named.association.associationId, expectedRevision: named.association.revision });
+  assert.equal(changed.status, 201);
+  const headers = { 'X-Client-Association': changed.body.value.associationId, 'X-Client-Context': changed.body.value.captureReference };
+  const connected = { ...gateRequest(source.snapshot, 'B21'), operationId: request.operationId };
+  assert.equal((await source.c.request(source.root + '/commands', connected, { headers })).status, 202);
+  await eventually(() => source.c.request(source.root + `/operations/${connected.operationId}`), reply => reply.body.status === 'confirmed');
+  assert.equal((await source.c.request(namingRoot + `/profiles/${named.profile.id}/retire`, { operationId: randomUUID(), expectedRevision: renamed.body.value.revision })).status, 201);
+  assert.equal((await source.c.request(namingRoot + `/profiles/${profile.id}/retire`, { operationId: randomUUID(), expectedRevision: profile.revision })).status, 201);
+  const recovered = await source.c.request(source.schemaRoot + '/edits', request);
+  assert.equal(recovered.status, 201, JSON.stringify(recovered.body));
+  assert.equal(JSON.stringify(recovered.body), originalBytes);
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', { ...request, changes: [{ ...request.changes[0], value: { state: 'known', value: { type: 'text', value: 'Altered original intent' } } }] })).status, 409);
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', source.edit('Fresh input after retirement', 1), { headers })).status, 409);
+  const local = await source.c.request(source.schemaRoot + `/receipts/${request.operationId}/client-attribution`);
+  const external = await source.c.request(source.root + `/operations/${request.operationId}/client-attribution`);
+  assert.equal(local.body.clientAttribution.profileId, named.profile.id);
+  assert.equal(local.body.clientAttribution.friendlyLabel, 'Local label at admission');
+  assert.equal(external.body.clientAttribution.profileId, profile.id);
+  assert.equal(external.body.clientAttribution.friendlyLabel, 'Connected producer client');
+  assert.equal(local.body.actorId, source.actorId);
+  assert.equal(JSON.stringify(local.body).includes(named.association.captureReference), false);
+  assert.equal((await source.c.request(source.schemaRoot + '/snapshot')).body.records[0].contributionRevisions.tenant, 1);
+  assert.equal((await source.control()).effects.length, 1);
+  assert.equal((await source.c.request(source.schemaRoot + '/grants', { actorId: source.actorId, permissions: [], airlines: ['LAB'], stations: ['JFK'] })).status, 201);
+  assert.equal((await source.c.request(source.schemaRoot + `/receipts/${request.operationId}`)).status, 403);
+  assert.equal((await source.c.request(source.schemaRoot + `/receipts/${request.operationId}/client-attribution`)).status, 403);
+  assert.equal((await source.c.request(source.schemaRoot + '/edits', request)).status, 403);
+});
 
 test("an unnamed original receipt has an honest null attribution view without changing its bytes", async t => {
   const lab = await harness(); t.after(() => lab.dispose());
@@ -153,6 +269,31 @@ test("an unnamed arm established before first setup cannot admit scans after its
   const freshId = randomUUID(); reader.emulator.send({ type: "scan", scanId: freshId, armId: freshArm.body.armId, rawPayload: pass.rawPayload });
   const boarded = (await reader.emulator.waitFor(m => m.type === "scan" && m.scan.scanId === freshId && m.scan.status === "boarded")).scan;
   assert.equal(boarded.clientAttribution.profileId, named.profile.id);
+});
+
+test('a friendly-label-only edit preserves an already named arm and captures the edited label on a fresh scan', async t => {
+  const lab = await harness(); t.after(() => lab.dispose());
+  const client = await lab.client(); await client.createRun();
+  const reader = await pairedReader(client); t.after(() => reader.close()); await openBoarding(client);
+  const named = await namedClient(client), pass = await availablePass(client, reader.launch.pairing.id);
+  const armed = await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: reader.grant.gateContextId, pairingId: reader.launch.pairing.id }, { headers: named.headers });
+  assert.equal(armed.status, 200);
+  assert.equal((await client.request(demoRoot + `/profiles/${named.profile.id}/update`, { operationId: randomUUID(), expectedRevision: named.profile.revision, friendlyLabel: 'Label at fresh scanner admission' })).status, 201);
+  const scanId = randomUUID(), frame = { type: 'scan', scanId, armId: armed.body.armId, rawPayload: pass.rawPayload };
+  reader.emulator.send(frame);
+  const message = await reader.emulator.waitFor(m => m.type === 'scan' && m.scan.scanId === scanId && m.scan.status === 'boarded' || m.type === 'error' && m.scanId === scanId);
+  assert.equal(message.type, 'scan', JSON.stringify(message));
+  assert.equal(message.scan.armId, armed.body.armId);
+  assert.equal(message.scan.clientAttribution.profileId, named.profile.id);
+  assert.equal(message.scan.clientAttribution.friendlyLabel, 'Label at fresh scanner admission');
+  assert.equal((await client.request(demoRoot + `/profiles/${named.profile.id}/update`, { operationId: randomUUID(), expectedRevision: 2, friendlyLabel: 'Later scanner label' })).status, 201);
+  const recovered = await client.request(`/runs/${client.runId}/scanner/recover`, { pairingId: reader.launch.pairing.id, scanId, armId: frame.armId, rawPayload: frame.rawPayload });
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(recovered.body.scan.receipt, message.scan.receipt);
+  assert.equal(recovered.body.scan.clientAttribution.friendlyLabel, 'Label at fresh scanner admission');
+  const snapshot = await client.snapshot();
+  assert.equal(snapshot.state.audit.filter(item => item.operationId === message.scan.operationId).length, 1);
+  assert.equal(snapshot.state.passengerLegs.find(item => item.id === pass.passengerLegId)?.boarded, true);
 });
 
 test("explicit browser forget fences held named input and permits fresh unnamed work without relabeling originals", async t => {
@@ -367,42 +508,77 @@ test("station reassignment and retirement fence new scans without erasing previo
   assert.equal((await client.request(`/runs/${client.runId}/scanner/pairings/${reader.launch.pairing.id}/history`)).body.current.length, 0);
 });
 
-test("a pre-naming database upgrades twice without rewriting old receipts or assigning current names to history", async t => {
-  const { Store } = await import("../../apps/service/src/store.ts"), { Authority } = await import("../../apps/service/src/authority.ts");
-  const { opaque, digest } = await import("../../apps/service/src/auth.ts");
-  const directory = await mkdtemp(join(tmpdir(), "legacy-client-naming-")), database = join(directory, "operations.sqlite");
-  const store = new Store(database), authority = new Authority(store), token = opaque(), csrf = opaque(), actorId = "legacy-naming-actor";
-  store.run("INSERT INTO sessions VALUES(?,?,?,?,?,?)", digest(token), actorId, csrf, 1, Date.now(), Date.now() + 86400000);
-  const original = authority.create("normal", "staff", actorId);
-  const workstationId = randomUUID(), ws = { id: workstationId, mode: "lobby" as const, station: "JFK", deviceIds: original.state.devices.filter(d => d.type !== "reader").map(d => d.id) };
-  original.state.workstations.push(ws);
-  store.transaction(() => {
-    store.run("INSERT INTO workstations(id,run_id,actor_id,mode,reader_id) VALUES(?,?,?,?,NULL)", workstationId, original.runId, actorId, "lobby");
-    authority.save(original.runId, original.state, original.clock, authority.pending(original.runId), "workstation.registered", randomUUID(), { updates: [{ collection: "workstations", entity: ws }], tombstones: [] });
-  });
-  const leg = original.state.passengerLegs.find(p => p.id === "pax-001-leg-102")!, seat = original.state.seats.find(s => s.flightLegId === leg.flightLegId && s.label === "20A")!;
-  const { parseCommand } = await import("@airline/contracts");
-  const request = parseCommand({ operationId: randomUUID(), command: "assignSeat", workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: "20A" } });
-  const oldBytes = JSON.stringify(authority.operational(original.runId, actorId, "facilitator", request)); store.close();
-  let service: Awaited<ReturnType<typeof startProcess>> | undefined, cookie = `ops_session=${token}`, namedOperation: string | undefined, namedProfile: string | undefined;
-  t.after(async () => { await service?.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
+test('genuine pre-naming simulator provider and scanner records upgrade twice with exact original bytes and no historical naming', async t => {
+  const fixture = JSON.parse(await readFile(new URL('../fixtures/pre-naming-retained.json', import.meta.url), 'utf8'));
+  assert.equal(fixture.sourceRevision, '8085aacbf539abffad2ebefd211f57b275b62498');
+  assert.equal(fixture.operations.tables.some((table: { name: string }) => /client_naming|client_profiles|operational_client_attribution|scanner_client_contexts/.test(table.name)), false);
+  const directory = await mkdtemp(join(tmpdir(), 'genuine-naming-upgrade-')), database = join(directory, 'operations.sqlite'), providerPath = join(directory, 'provider.sqlite');
+  const restore = (path: string, dump: { tables: { name: string; sql: string; rows: Record<string, SQLInputValue>[] }[]; indexes: string[] }) => {
+    const db = new DatabaseSync(path);
+    db.exec('PRAGMA foreign_keys=OFF');
+    for (const table of dump.tables) db.exec(table.sql);
+    for (const table of dump.tables) for (const row of table.rows) {
+      const names = Object.keys(row);
+      db.prepare(`INSERT INTO "${table.name}" (${names.map(name => `"${name}"`).join(',')}) VALUES(${names.map(() => '?').join(',')})`).run(...Object.values(row));
+    }
+    for (const sql of dump.indexes) db.exec(sql);
+    db.close();
+  };
+  const sessionToken = randomUUID(), csrf = randomUUID();
+  const retainedSession = fixture.operations.tables.find((table: { name: string }) => table.name === 'sessions').rows[0];
+  retainedSession.token_hash = createHash('sha256').update(sessionToken).digest('hex'); retainedSession.csrf = csrf;
+  restore(database, fixture.operations); restore(providerPath, fixture.provider);
+  const provider = await createControlledProvider({ databasePath: providerPath, token: 'source-secret', controlToken: 'source-control', callbackSecret: 'source-callback-secret' });
+  provider.server.listen(0, '127.0.0.1'); await once(provider.server, 'listening');
+  const address = provider.server.address(); assert.ok(address && typeof address !== 'string');
+  const providerBase = `http://127.0.0.1:${address.port}`;
+  let lab: Awaited<ReturnType<typeof harness>> | undefined, cookie = `ops_session=${sessionToken}`, namedOperation: string | undefined, namedProfile: string | undefined;
+  t.after(async () => { await lab?.dispose(); await provider.close(); await rm(directory, { recursive: true, force: true }); });
   for (let upgrade = 0; upgrade < 2; upgrade++) {
-    service = await startProcess(database);
-    const client = await LabClient.create(service.base); client.cookie = cookie; client.csrf = csrf; client.runId = original.runId; client.workstationId = workstationId;
-    const response = await fetch(service.base + `/api/v1/runs/${original.runId}/operations/${request.operationId}`, { headers: { Cookie: client.cookie } });
-    assert.equal(response.status, 200); assert.equal(await response.text(), oldBytes);
-    assert.equal((await client.request(`/runs/${original.runId}/operations/${request.operationId}/client-attribution`)).body.clientAttribution, null);
-    assert.deepEqual((await client.request(`/runs/${original.runId}/commands`, request)).body, JSON.parse(oldBytes));
-    assert.deepEqual((await client.snapshot()).state.workstations.find(w => w.id === workstationId), ws);
+    lab = await harness({ databasePath: database, now: () => fixture.now, integrationProfiles: [sourceProfile(providerBase)] });
+    const client = await LabClient.create(lab.base); client.cookie = cookie; client.csrf = csrf; client.runId = fixture.runId; client.workstationId = fixture.scanner.workstationId;
+    for (const original of [fixture.simulator, fixture.scanner]) {
+      const path = `/runs/${fixture.runId}/operations/${original.request.operationId}`;
+      const response = await fetch(client.base + '/api/v1' + path, { headers: { Cookie: client.cookie } });
+      assert.equal(response.status, 200); assert.equal(await response.text(), original.receiptBytes);
+      assert.deepEqual((await client.request(`/runs/${fixture.runId}/commands`, original.request)).body, JSON.parse(original.receiptBytes));
+      assert.equal((await client.request(path + '/client-attribution')).body.clientAttribution, null);
+      assert.equal((await client.request(`/runs/${fixture.runId}/commands`, { ...original.request, expected: { ...original.request.expected, passengerLegRevision: original.request.expected.passengerLegRevision + 1 } })).status, 409);
+    }
+    const scan = await client.request(`/runs/${fixture.runId}/scanner/recover`, fixture.scanner.recovery);
+    assert.equal(scan.status, 200, JSON.stringify(scan.body));
+    assert.equal(JSON.stringify(scan.body.scan), fixture.scanner.attemptBytes);
+    assert.equal(JSON.stringify(scan.body.scan.receipt), fixture.scanner.receiptBytes);
+    assert.equal('clientAttribution' in scan.body.scan, false);
+    const history = (await client.request(`/runs/${fixture.runId}/scanner/pairings/${fixture.scanner.recovery.pairingId}/history`)).body;
+    assert.equal(JSON.stringify([...history.current, ...history.previousPairings].find((item: any) => item.scanId === fixture.scanner.frame.scanId)), fixture.scanner.attemptBytes);
+    const externalPath = fixture.connected.root + `/operations/${fixture.connected.request.operationId}`;
+    const externalResponse = await fetch(client.base + '/api/v1' + externalPath, { headers: { Cookie: client.cookie } });
+    assert.equal(externalResponse.status, 200); assert.equal(await externalResponse.text(), fixture.connected.receiptBytes);
+    assert.deepEqual((await client.request(fixture.connected.root + '/commands', fixture.connected.request)).body, JSON.parse(fixture.connected.commandReceiptBytes));
+    assert.equal((await client.request(externalPath + '/client-attribution')).body.clientAttribution, null);
+    assert.equal((await client.request(fixture.connected.root + '/commands', { ...fixture.connected.request, payload: { gate: 'B28' } })).status, 409);
+    const providerOriginal = await fetch(providerBase + `/operations/${fixture.connected.providerOperationId}`, { headers: { Authorization: 'Bearer source-secret' } });
+    assert.equal(providerOriginal.status, 200); assert.equal(await providerOriginal.text(), fixture.connected.providerResultBytes);
+    const providerRetry = await fetch(providerBase + '/commands', { method: 'POST', headers: { Authorization: 'Bearer source-secret', 'Content-Type': 'application/json' }, body: fixture.connected.providerRequestBytes });
+    assert.equal(providerRetry.status, 200); assert.equal(await providerRetry.text(), fixture.connected.providerResultBytes);
+    const inspection = await (await fetch(providerBase + '/inspection', { headers: { Authorization: 'Bearer source-control' } })).json();
+    assert.deepEqual(inspection.effects, [fixture.connected.providerEffect]);
+    const exported = (await client.request(`/runs/${fixture.runId}/export`)).body;
+    for (const original of [fixture.simulator, fixture.scanner]) {
+      const saved = exported.commands.find((item: any) => item.input.operationId === original.request.operationId);
+      assert.deepEqual(saved.input, original.request); assert.equal(JSON.stringify(saved.outcome), original.receiptBytes);
+      assert.equal('clientAttribution' in saved, false);
+    }
     if (upgrade === 0) {
       const named = await namedClient(client); namedProfile = named.profile.id; namedOperation = randomUUID();
-      const clock = await client.request(`/runs/${original.runId}/commands`, { operationId: namedOperation, command: "pause", workstationId, expected: {}, payload: {} }, { headers: named.headers });
-      assert.equal(clock.status, 200);
+      assert.equal((await client.request(`/runs/${fixture.runId}/commands`, { operationId: namedOperation, command: 'pause', workstationId: client.workstationId, expected: {}, payload: {} }, { headers: named.headers })).status, 200);
+      await namedClient(client, fixture.connected.root + '/client-naming', 'Current connected name');
     } else {
-      assert.equal((await client.request(`/runs/${original.runId}/operations/${namedOperation}/client-attribution`)).body.clientAttribution.profileId, namedProfile);
-      const history = (await client.request(`/runs/${original.runId}/history`)).body;
-      assert.equal(history.entries.find((e: any) => e.operationId === request.operationId).facts.some((fact: any) => fact.label === "Client code"), false);
+      assert.equal((await client.request(`/runs/${fixture.runId}/operations/${namedOperation}/client-attribution`)).body.clientAttribution.profileId, namedProfile);
+      const operationalHistory = (await client.request(`/runs/${fixture.runId}/history`)).body;
+      for (const original of [fixture.simulator, fixture.scanner]) assert.equal(operationalHistory.entries.find((entry: any) => entry.operationId === original.request.operationId).facts.some((fact: any) => fact.label === 'Client code'), false);
     }
-    cookie = client.cookie; await service.stop("SIGKILL"); service = undefined;
+    cookie = client.cookie; await lab.dispose(); lab = undefined;
   }
 });
