@@ -9,6 +9,8 @@ import {
   type ConnectedRecord,
   type ConnectedReceipt,
 } from "../../../../packages/contracts/src/integrations.js";
+import { OperationalAttribution } from "../operational-attribution.js";
+import type { ClientDestination } from "../../../../packages/contracts/src/operational-attribution.js";
 import { HttpError, canonical } from "../auth.js";
 import type { Store } from "../store.js";
 import { SourceLifecycle, type SourceRetention, type DispatchState } from "./lifecycle.js";
@@ -50,6 +52,7 @@ export interface IntegrationContext {
   stations: string[];
   capabilities?: string[];
   authorize: () => boolean;
+  admitClient?: (operationId: string, destinations: ClientDestination[]) => void;
 }
 interface Connection {
   id: string;
@@ -112,6 +115,7 @@ export const CONTROLLED_LAB_SOURCE_LIMITS = Object.freeze({
 const hash = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 32);
 export class IntegrationRuntime {
+  private clientAttribution: OperationalAttribution;
   private profiles: Map<string, IntegrationProfile>;
   private now: () => number;
   private busy = new Set<string>();
@@ -133,6 +137,7 @@ export class IntegrationRuntime {
     config: { profiles?: IntegrationProfile[]; now?: () => number } = {},
   ) {
     this.now = config.now ?? Date.now;
+    this.clientAttribution = new OperationalAttribution(store);
     const environments = new Map<string, string>();
     for (const profile of config.profiles ?? []) {
       const environment = profile.environment ?? "controlled";
@@ -1028,6 +1033,7 @@ export class IntegrationRuntime {
         retention: this.lifecycle.retention(ctx.workspaceId),
         storage: { views: this.store.get("SELECT COUNT(*) AS count FROM source_views WHERE workspace_id=?", ctx.workspaceId)!.count, operationIdentities: this.store.get("SELECT COUNT(*) AS count FROM external_operations WHERE workspace_id=?", ctx.workspaceId)!.count, detailedTerminalOperations: this.store.get("SELECT COUNT(*) AS count FROM external_operations WHERE workspace_id=? AND json_extract(receipt,'$.status') IN ('confirmed','rejected') AND envelope NOT LIKE 'archived:%'", ctx.workspaceId)!.count },
         operations: this.unresolvedOperations(ctx),
+        clientAttributions: this.originalClientEvidence(ctx),
         source: this.getSourceContext(ctx.workspaceId),
         connections: this.store
           .all(
@@ -1867,6 +1873,14 @@ export class IntegrationRuntime {
   private operationCursorScope(ctx: IntegrationContext) {
     return hash(canonical({ tenant: ctx.tenantId, workspace: ctx.workspaceId, actor: ctx.actorId, visibilityVersion: ctx.visibilityVersion, airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, administrator: ctx.canAdmin }));
   }
+  private originalClientEvidence(ctx: IntegrationContext) {
+    const commands = this.operationsFor(ctx).map(receipt => ({ operationId: receipt.operationId, actorId: ctx.actorId }));
+    const parties = this.parties.list(ctx).operations.map(receipt => {
+      const row = this.store.get("SELECT actor_id FROM party_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, receipt.operationId)!;
+      return { operationId: receipt.operationId, actorId: row.actor_id as string };
+    });
+    return [...commands, ...parties].map(original => this.clientAttribution.read("connected", ctx.tenantId, original.actorId, original.operationId)).filter(value => value !== undefined);
+  }
   private operationsFor(ctx: IntegrationContext) {
     return this.store
       .all(
@@ -1993,6 +2007,9 @@ export class IntegrationRuntime {
       relationshipNamespaces: this.profiles.get(c.profileId)?.relationshipNamespaces ?? {},
     };
     this.store.transaction(() => {
+      ctx.admitClient?.(b.operationId, [{ connectionId: c.id, namespace: c.namespace, externalId: destination.externalId,
+        operatingSubjectId: destination.operatingSubjectId, airline: record.airline, station: record.station,
+        mappingVersion: c.mappingVersion, policyVersion: c.policyVersion }]);
       this.store.run(
         "INSERT INTO external_operations VALUES(?,?,?,?,?,?,?,?)",
         ctx.tenantId,
@@ -2181,7 +2198,7 @@ export class IntegrationRuntime {
             : "The provider accepted the request. Confirmation remains pending.";
     this.setReceipt(row, r, actorId, { providerOperationId: requestKey, providerStatus: result.status, sourceRevision: result.record?.revision });
   }
-  private async lookup(ctx: IntegrationContext, id: string) {
+  async lookup(ctx: IntegrationContext, id: string) {
     this.check(ctx);
     const row = this.store.get(
       "SELECT * FROM external_operations WHERE tenant_id=? AND operation_id=? AND workspace_id=?",

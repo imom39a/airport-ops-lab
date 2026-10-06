@@ -10,12 +10,14 @@ import type {
 } from "@airline/contracts";
 import { HttpError } from "./auth.js";
 import { Authority } from "./authority.js";
+import type { ClientAttribution } from "../../../packages/contracts/src/operational-attribution.js";
 
 /** Project retained receipts into public facts. Never serialize receipt envelopes or contexts. */
 export function operationalHistory(
   authority: Authority,
   runId: string,
   scope: { reservationId?: string; flightLegId?: string; before?: number },
+  clientEvidence?: (actorId: string, operationId: string) => ClientAttribution | null | undefined,
 ): OperationalHistory {
   const state = authority.snapshot(runId).state;
   const initial = JSON.parse(
@@ -312,6 +314,13 @@ export function operationalHistory(
     if (envelope.command === "failNextOutput") {
       fact("Printer", payload.deviceId);
       fact("Fault", "Fail next virtual output");
+    }
+    const client = clientEvidence?.(row.actor_id, receipt.operationId);
+    if (client) {
+      fact("Client code", client.code); fact("Client label", client.friendlyLabel);
+      fact("Client profile", client.profileId); fact("Client station", client.station);
+      fact("Service position", client.servicePositionId);
+      fact("Client association", client.associationId); fact("Client association revision", client.associationRevision);
     }
     const projection = {
       entry: {

@@ -96,6 +96,10 @@ export class PartyOperations {
     };
     const saved: SavedParty = { request, receipt, groups, authorization: { visibilityVersion: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations } };
     this.store.transaction(() => {
+      ctx.admitClient?.(request.operationId, targets.map(target => ({ itemId: target.itemId, passengerLegId: target.passengerLegId,
+        connectionId: target.connectionId, namespace: target.namespace, externalId: target.externalId,
+        operatingLegId: target.operatingLegId, operatingSubjectId: target.operatingSubjectId, airline: target.airline, station: target.station,
+        mappingVersion: target.mappingVersion, policyVersion: target.policyVersion, schemaRevision: target.schemaRevision })));
       this.store.run("INSERT INTO party_operations VALUES(?,?,?,?,?,?)", ctx.tenantId, request.operationId, ctx.workspaceId, ctx.actorId, canonical(request), JSON.stringify(saved));
       this.save(ctx.tenantId, request.operationId, saved);
       this.hooks.emit(ctx, request.operationId, undefined, { status: "localaccepted", itemCount: request.items.length });
