@@ -9,6 +9,10 @@
     "flightDate": "2020-08-13",
     "rawPayload": "M1DESMARAIS/LUC       EABC123 YULFRAAC 0834 226F001A0025 106>60000"
   },
+  "external": {
+    "description": "Synthetic full-form fixture without a lab issuance reference; trailing airline-use spaces are deliberate.",
+    "rawPayload": "M1DEMOPAX/BETA        EDEMO04 JFKLAXLAB0071 060Y001A0001 14A>60B   4059BLAB2A                                         NUNREGISTERED   "
+  },
   "lab": [
     {
       "id": "leap-day",
@@ -43,6 +47,23 @@
         "issuanceReference": "B00102030405060708090A0B0C0D0E0F"
       },
       "rawPayload": "M1DEMOPAX/ALPHA       EDEMO02 LAXJFKLAB0007 001J012C0025 160>60B   4366BLAB2A                                         NLAB1:B00102030405060708090A0B0C0D0E0F"
+    },
+    {
+      "id": "leap-last-day",
+      "input": {
+        "passengerName": "DEMOPAX/ALPHA",
+        "reservationLocator": "DEMO03",
+        "departureAirport": "JFK",
+        "arrivalAirport": "LAX",
+        "flightNumber": "0071",
+        "flightDate": "2024-12-31",
+        "compartmentCode": "Y",
+        "seatNumber": "1A",
+        "checkInSequenceNumber": "0001",
+        "issuanceDate": "2024-12-30",
+        "issuanceReference": "C00102030405060708090A0B0C0D0E0F"
+      },
+      "rawPayload": "M1DEMOPAX/ALPHA       EDEMO03 JFKLAXLAB0071 366Y001A0001 160>60B   4365BLAB2A                                         NLAB1:C00102030405060708090A0B0C0D0E0F"
     }
   ]
 }

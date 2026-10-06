@@ -12,3 +12,12 @@ test("the displayed PDF417 PNG independently decodes every original payload byte
   const decoded = await decodePdf417(png);
   assert.deepEqual(Buffer.from(decoded), Buffer.from(payload, "ascii"));
 });
+
+test("independent decoding preserves trailing external fixture spaces", async () => {
+  assert.deepEqual(Buffer.from(await decodePdf417(await renderLabPdf417(golden.external.rawPayload))), Buffer.from(golden.external.rawPayload, "ascii"));
+});
+
+test("an unsupported or malformed payload fails rendering instead of producing a placeholder", async () => {
+  await assert.rejects(renderLabPdf417("malformed"));
+  await assert.rejects(decodePdf417(Uint8Array.from([0, 0, 0, 0])));
+});

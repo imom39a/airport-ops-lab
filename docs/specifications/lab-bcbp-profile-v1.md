@@ -108,6 +108,7 @@ Service PNG rendering uses
 [bwip-js 4.11.4](https://github.com/metafloor/bwip-js/tree/4dcf6129ba4bcd7de760e7bd4e400bca11473ccf).
 Independent image decoding uses the reader from
 [zxing-wasm 3.1.4](https://github.com/Sec-ant/zxing-wasm), which wraps ZXing-C++.
-The measured PNG and payload checks, commands and exact decoder source commit
-are recorded in the verification guide after they pass. Rendering failure
-fails barcode acceptance. Runtime input remains decoded payload.
+The [profile verification guide](../development/scanner-profile-verification.md)
+records passing PNG and payload checks, commands and the exact decoder source
+commit. Rendering failure fails barcode acceptance. Runtime input remains
+decoded payload.
