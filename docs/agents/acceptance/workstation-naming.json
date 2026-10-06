@@ -924,6 +924,25 @@
             53,
             58
           ]
+        },
+        {
+          "id": "naming.attribution.01.first-bootstrap",
+          "setup": "An authenticated client starts unnamed command, connected-party or reader-arm work before its first stable browser reference exists; retain that original cookie and transport capture.",
+          "action": "Complete first naming setup under the same authenticated session before fresh work reaches admission, then release the original unnamed command/party/scan. Also exercise a genuinely unregistered legacy client.",
+          "expected": "Admission finds the existing session bootstrap binding without allocating a reference, and rejects missing original naming capture after the client becomes named. Command/provider/scanner effects remain absent. A genuinely unregistered client retains authorized v1 behavior.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            41,
+            50,
+            51,
+            53,
+            63
+          ]
         }
       ]
     },

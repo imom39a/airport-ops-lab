@@ -83,7 +83,7 @@ these mappings before the local current result can claim acceptance.
 | 38 | `naming.registry.03.explicit-client-association`, `naming.registry.04.reset-restart`, `naming.registry.04.visitor-lifecycle`, `naming.ui.02.browser-lifecycle` |
 | 39 | `naming.ui.02.shared-tabs`, `naming.attribution.01.shared-cookie-order`, `naming.attribution.03.reader-exclusivity` |
 | 40 | `naming.registry.03.explicit-client-association`, `naming.ui.02.shared-tabs` |
-| 41 | `naming.registry.04.visitor-lifecycle`, `naming.ui.01.unregistered-journey`, `naming.attribution.03.legacy-current` |
+| 41 | `naming.registry.04.visitor-lifecycle`, `naming.ui.01.unregistered-journey`, `naming.attribution.01.first-bootstrap`, `naming.attribution.03.legacy-current` |
 | 42 | `naming.registry.03.tenant-isolation`, `naming.registry.04.visitor-lifecycle`, `naming.ui.04.role-surfaces` |
 | 43 | `naming.registry.03.roles`, `naming.registry.03.authority-separation`, `naming.ui.04.role-surfaces`, `naming.attribution.01.connected-pre-admission` |
 | 44 | `naming.registry.03.roles`, `naming.ui.04.role-surfaces` |
@@ -92,10 +92,10 @@ these mappings before the local current result can claim acceptance.
 | 47 | `naming.registry.04.lost-mutations`, `naming.registry.04.revision-conflict`, `naming.ui.03.reassignment-label`, `naming.ui.03.draft-refresh` |
 | 48 | `naming.ui.03.draft-refresh`, `naming.ui.03.save-recovery` |
 | 49 | `naming.registry.04.reset-restart`, `naming.ui.03.reassignment-label`, `naming.attribution.01.simulator-pre-admission`, `naming.attribution.01.named-omission`, `naming.attribution.02.simulator-original`, `naming.attribution.03.retained-upgrade`, `naming.attribution.03.legacy-current` |
-| 50 | `naming.registry.03.authority-separation`, `naming.ui.03.reassignment-label`, `naming.ui.04.role-surfaces`, `naming.attribution.01.simulator-pre-admission`, `naming.attribution.01.named-omission`, `naming.attribution.01.scanner-and-label` |
-| 51 | `naming.ui.02.fixed-gate-change`, `naming.attribution.01.scanner-and-label`, `naming.attribution.03.scanner-lifecycle`, `naming.attribution.03.reader-exclusivity` |
+| 50 | `naming.registry.03.authority-separation`, `naming.ui.03.reassignment-label`, `naming.ui.04.role-surfaces`, `naming.attribution.01.simulator-pre-admission`, `naming.attribution.01.named-omission`, `naming.attribution.01.scanner-and-label`, `naming.attribution.01.first-bootstrap` |
+| 51 | `naming.ui.02.fixed-gate-change`, `naming.attribution.01.scanner-and-label`, `naming.attribution.01.first-bootstrap`, `naming.attribution.03.scanner-lifecycle`, `naming.attribution.03.reader-exclusivity` |
 | 52 | `naming.ui.02.shared-tabs`, `naming.attribution.01.shared-cookie-order`, `naming.attribution.01.scanner-and-label`, `naming.attribution.03.reader-exclusivity` |
-| 53 | `naming.attribution.01.simulator-pre-admission`, `naming.attribution.01.connected-pre-admission`, `naming.attribution.01.named-omission`, `naming.attribution.01.shared-cookie-order`, `naming.attribution.01.scanner-and-label` |
+| 53 | `naming.attribution.01.simulator-pre-admission`, `naming.attribution.01.connected-pre-admission`, `naming.attribution.01.named-omission`, `naming.attribution.01.shared-cookie-order`, `naming.attribution.01.scanner-and-label`, `naming.attribution.01.first-bootstrap` |
 | 54 | `naming.attribution.02.simulator-original`, `naming.attribution.02.provider-groups`, `naming.attribution.02.recovery-access`, `naming.attribution.02.retirement-original` |
 | 55 | `naming.attribution.02.simulator-original`, `naming.attribution.03.run-fence` |
 | 56 | `naming.attribution.01.connected-pre-admission`, `naming.attribution.02.provider-groups`, `naming.attribution.04.provider-separation` |
@@ -105,7 +105,7 @@ these mappings before the local current result can claim acceptance.
 | 60 | `naming.ui.03.reassignment-label`, `naming.attribution.02.simulator-original`, `naming.attribution.02.provider-groups`, `naming.attribution.04.history-export` |
 | 61 | `naming.registry.02.retired-reservation`, `naming.registry.03.authority-separation`, `naming.registry.04.lost-mutations`, `naming.attribution.02.simulator-original`, `naming.attribution.02.retirement-original` |
 | 62 | `naming.attribution.03.retained-upgrade`, `naming.attribution.03.legacy-current`, `naming.attribution.04.history-export` |
-| 63 | `naming.attribution.01.named-omission`, `naming.attribution.03.retained-upgrade`, `naming.attribution.03.legacy-current` |
+| 63 | `naming.attribution.01.named-omission`, `naming.attribution.01.first-bootstrap`, `naming.attribution.03.retained-upgrade`, `naming.attribution.03.legacy-current` |
 | 64 | `naming.attribution.04.history-export`, `naming.attribution.04.secret-scope`, `naming.attribution.04.provider-separation` |
 | 65 | `naming.attribution.04.secret-scope` |
 | 66 | `naming.registry.02.allocation-failure`, `naming.registry.04.lost-mutations`, `naming.ui.01.portable-journey`, `naming.ui.01.setup-errors`, `naming.ui.03.draft-refresh`, `naming.ui.03.save-recovery`, `naming.ui.04.failure-surface` |
