@@ -321,3 +321,33 @@ test('an unresolved SIM presentation pauses the paired reader and facilitator re
   await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText('M1MALFORMED');
   await info.attach('original-sim-and-scanner-rejections', { contentType: 'application/json', body: JSON.stringify({ original, receipt, history }) });
 });
+
+test('an undelivered pause keeps the employee in Boarding until the reader confirms the lifecycle fence', async ({ page: gate }) => {
+  await start(gate); await control(gate, 'boarding-open'); await openGate(gate); await ready(gate);
+  const popup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const emulator = await popup;
+  await expect(emulator.getByText('Connected', { exact: true })).toBeVisible();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+  await gate.route('**/scanner/pause', route => route.abort('connectionreset'));
+  const failed = gate.waitForEvent('requestfailed', request => request.url().endsWith('/scanner/pause'));
+  await gate.getByRole('tab', { name: 'Manifest', exact: true }).click();
+  await failed;
+  await expect(gate.getByRole('alert')).toBeVisible();
+  await expect(gate.getByRole('tab', { name: 'Boarding', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(gate.getByRole('tab', { name: 'Manifest', exact: true })).toHaveAttribute('aria-selected', 'false');
+  await expect(gate.getByRole('button', { name: 'Pause reader', exact: true })).toBeEnabled();
+  const runId = (await snapshot(gate)).runId, pairingId = new URL(emulator.url()).searchParams.get('pairingId')!;
+  const originalState = await (await gate.request.get(`/api/v1/runs/${runId}/scanner/state?pairingId=${pairingId}`)).json();
+  expect(originalState.armed).toBe(true);
+  await gate.unroute('**/scanner/pause');
+  await gate.getByRole('tab', { name: 'Manifest', exact: true }).click();
+  await expect(gate.getByRole('tab', { name: 'Manifest', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('tab', { name: 'Boarding', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+});
