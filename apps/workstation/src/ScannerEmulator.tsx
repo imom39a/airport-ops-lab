@@ -19,6 +19,7 @@ export function ScannerEmulator() {
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const generation = useRef(0), stateVersion = useRef(0), mounted = useRef(true), authorized = useRef(true), pairingActive = useRef<boolean | null>(null);
   const actor = useRef<string | null>(null);
+  const hideNextReply = useRef(false), manualRecoveryScan = useRef<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const pendingKey = `airline-reader-pending-v1:${runId}:${pairingId}`;
   const pointerKey = `airline-reader-recovery-v1:${runId}:${pairingId}`;
@@ -51,7 +52,7 @@ export function ScannerEmulator() {
     if (next) {
       sessionStorage.setItem(pendingKey, JSON.stringify(next));
       sessionStorage.setItem(pointerKey, JSON.stringify({ pairingId: next.pairingId, scanId: next.scanId, armId: next.armId }));
-    } else { sessionStorage.removeItem(pendingKey); sessionStorage.removeItem(pointerKey); }
+    } else { sessionStorage.removeItem(pendingKey); sessionStorage.removeItem(pointerKey); manualRecoveryScan.current = null; }
   };
   const refreshHistory = useCallback(async () => {
     const lifetime = generation.current;
@@ -168,7 +169,7 @@ export function ScannerEmulator() {
     }
   }, () => {
     void refreshRoster(); void refreshHistory();
-    if (reconnectSeen.current && pendingRef.current) void recover(pendingRef.current);
+    if (reconnectSeen.current && pendingRef.current && pendingRef.current.scanId !== manualRecoveryScan.current) void recover(pendingRef.current);
     reconnectSeen.current = true;
   }, code => { if (code === 1008) clearAccess(); else void verifyAccess(); });
   useEffect(() => {
@@ -190,11 +191,14 @@ export function ScannerEmulator() {
   const scan = () => {
     if (!loaded || !state?.armId || !state.canScan || connection !== "Connected" || pendingRef.current) return;
     const presentation = { scanId: crypto.randomUUID(), pairingId, armId: state.armId, rawPayload: loaded.rawPayload };
+    const manual = hideNextReply.current;
+    if (manual) { manualRecoveryScan.current = presentation.scanId; hideNextReply.current = false; }
     remember(presentation);
     setResult({ status: "sending", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
       message: "Sending the loaded document's exact decoded payload. Boarding is not yet confirmed." });
     if (!send(presentation)) {
       remember(null);
+      if (manual) hideNextReply.current = true;
       setResult({ status: "not-received", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
         message: "The reader was disconnected before sending. Reconnect and make a new deliberate Scan." });
     }
@@ -207,7 +211,7 @@ export function ScannerEmulator() {
         { fault: kind, ...(selectedId ? { passengerLegId: selectedId } : {}) }));
       if (!accepts(lifetime, true)) return;
       if ("rawPayload" in reply) setLoaded({ issuedPass: reply.issuedPass, rawPayload: reply.rawPayload, fault: kind });
-      else setError("The next committed result will be hidden. Recover that original scan to confirm boarding.");
+      else { hideNextReply.current = true; setError("The next committed result will be hidden. Recover that original scan to confirm boarding."); }
     } catch (e) { failed(e, lifetime); }
     finally { if (accepts(lifetime)) setBusy(false); }
   };
