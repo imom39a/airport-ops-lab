@@ -663,7 +663,7 @@ export async function createService(config: ServiceConfig = {}) {
     const { associationId, captureReference, browserReferenceId } = captured;
     const requiredAssociationId = browserReferenceId
       ? clientNaming.browserAssociation(namingContext(s, workspaceId), browserReferenceId)
-      : captured.requiredAssociationId;
+      : clientNaming.browserAssociation(namingContext(s, workspaceId)) ?? captured.requiredAssociationId;
     if (!associationId && !captureReference && !requiredAssociationId) return null;
     if (!associationId || !captureReference)
       throw new HttpError(409, "CLIENT_CONTEXT_REQUIRED", "Refresh and submit this named client's captured context.");

@@ -16,6 +16,12 @@ async function associate(client: LabClient, root: string, input: Record<string, 
   assert.equal(reference.status, 200, JSON.stringify(reference.body));
   return client.request(root + "/associations", { ...input, expectedBrowserRevision: reference.body.bindingRevision });
 }
+async function submitCaptured(client: LabClient, path: string, input: unknown, cookie: string) {
+  const response = await fetch(client.base + "/api/v1" + path, { method: "POST",
+    headers: { Cookie: cookie, Origin: client.origin, "Content-Type": "application/json", "X-CSRF-Token": client.csrf },
+    body: JSON.stringify(input) });
+  return { status: response.status, body: await response.json(), setCookie: response.headers.get("Set-Cookie") };
+}
 async function namedClient(client: LabClient, root = demoRoot, friendlyLabel = "Original portable desk") {
   const created = await client.request(root + "/profiles", { operationId: randomUUID(), kind: "portable", friendlyLabel });
   assert.equal(created.status, 201, JSON.stringify(created.body));
@@ -38,8 +44,9 @@ test("an unnamed original receipt has an honest null attribution view without ch
   const lab = await harness(); t.after(() => lab.dispose());
   const client = await lab.client(); await client.createRun(); await client.register();
   const request = await seatRequest(client);
-  const admitted = await client.request(`/runs/${client.runId}/commands`, request);
+  const admitted = await submitCaptured(client, `/runs/${client.runId}/commands`, request, client.cookie);
   assert.equal(admitted.status, 200);
+  assert.equal(admitted.setCookie, null);
   const evidence = await client.request(`/runs/${client.runId}/operations/${request.operationId}/client-attribution`);
   assert.equal(evidence.status, 200, JSON.stringify(evidence.body));
   assert.equal(evidence.body.clientAttribution, null);
@@ -114,6 +121,40 @@ test("named fresh commands reject missing and replaced assignment context and al
   assert.equal((await client.request(`/runs/${client.runId}/commands`, { ...held, operationId: randomUUID(), clientAttribution: { code: "NOMAD7K3M9X2Q4" } }, { headers })).status, 400);
 });
 
+test("a request captured before first browser setup rejects after that authenticated browser becomes named", async t => {
+  const lab = await harness(); t.after(() => lab.dispose());
+  const client = await lab.client(); await client.createRun(); await client.register();
+  const held = { body: await seatRequest(client), cookie: client.cookie };
+  const named = await namedClient(client);
+  const released = await submitCaptured(client, `/runs/${client.runId}/commands`, held.body, held.cookie);
+  assert.equal(released.status, 409, JSON.stringify(released.body));
+  assert.equal(released.body.error.code, "CLIENT_CONTEXT_REQUIRED");
+  assert.equal(released.setCookie, null);
+  assert.equal((await client.request(`/runs/${client.runId}/operations/${held.body.operationId}`)).status, 404);
+  assert.equal((await client.snapshot()).state.passengerLegs.find(p => p.id === "pax-001-leg-102")!.seat, null);
+  const fresh = await client.request(`/runs/${client.runId}/commands`, held.body, { headers: named.headers });
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+  assert.equal((await client.request(`/runs/${client.runId}/operations/${held.body.operationId}/client-attribution`)).body.clientAttribution.profileId, named.profile.id);
+});
+
+test("an unnamed arm established before first setup cannot admit scans after its browser becomes named", async t => {
+  const lab = await harness(); t.after(() => lab.dispose());
+  const client = await lab.client(); await client.createRun();
+  const reader = await pairedReader(client); t.after(() => reader.close()); await openBoarding(client);
+  const pass = await availablePass(client, reader.launch.pairing.id);
+  const oldArmId = reader.state.armId, named = await namedClient(client), scanId = randomUUID();
+  reader.emulator.send({ type: "scan", scanId, armId: oldArmId, rawPayload: pass.rawPayload });
+  const result = await reader.emulator.waitFor(m => m.type === "error" && m.scanId === scanId || m.type === "scan" && m.scan.scanId === scanId);
+  assert.equal(result.type, "error", JSON.stringify(result));
+  assert.equal(result.error.code, "CLIENT_CONTEXT_REQUIRED");
+  assert.equal((await client.request(`/runs/${client.runId}/scanner/pairings/${reader.launch.pairing.id}/history`)).body.current.length, 0);
+  const freshArm = await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: reader.grant.gateContextId, pairingId: reader.launch.pairing.id }, { headers: named.headers });
+  assert.equal(freshArm.status, 200, JSON.stringify(freshArm.body));
+  const freshId = randomUUID(); reader.emulator.send({ type: "scan", scanId: freshId, armId: freshArm.body.armId, rawPayload: pass.rawPayload });
+  const boarded = (await reader.emulator.waitFor(m => m.type === "scan" && m.scan.scanId === freshId && m.scan.status === "boarded")).scan;
+  assert.equal(boarded.clientAttribution.profileId, named.profile.id);
+});
+
 test("explicit browser forget fences held named input and permits fresh unnamed work without relabeling originals", async t => {
   const lab = await harness(); t.after(() => lab.dispose());
   const client = await lab.client(); await client.createRun(); await client.register();
@@ -143,9 +184,14 @@ test("explicit browser forget fences held named input and permits fresh unnamed 
 test("connected gate work retains named original destination and recovery after retirement", async t => {
   const source = await sourceLab(); t.after(() => source.dispose());
   const { connection, snapshot } = await source.create();
-  const root = source.root + "/client-naming", named = await namedClient(source.c, root);
+  const root = source.root + "/client-naming", capturedCookie = source.c.cookie;
+  const request = gateRequest(snapshot), named = await namedClient(source.c, root);
+  const beforeBootstrap = await submitCaptured(source.c, source.root + "/commands", request, capturedCookie);
+  assert.equal(beforeBootstrap.status, 409, JSON.stringify(beforeBootstrap.body));
+  assert.equal(beforeBootstrap.body.error.code, "CLIENT_CONTEXT_REQUIRED");
+  assert.equal(beforeBootstrap.setCookie, null);
+  assert.equal((await source.control()).effects.length, 0);
   await source.control({ holdOperationLookup: true });
-  const request = gateRequest(snapshot);
   const refreshed = await associate(source.c, root, { operationId: randomUUID(), profileId: named.profile.id, station: "JFK", associationId: named.association.associationId, expectedRevision: named.association.revision });
   assert.equal(refreshed.status, 201);
   assert.equal((await source.c.request(source.root + "/commands", request, { headers: named.headers })).status, 409);
@@ -227,12 +273,18 @@ test("a named party retains each independent provider destination after retireme
     assert.equal(approved.status, 201, JSON.stringify(approved.body));
   }
   const snapshot = (await client.request(root + "/snapshot")).body;
-  const named = await namedClient(client, root + "/client-naming");
+  const capturedCookie = client.cookie;
   const request = { contractVersion: 1, operationId: randomUUID(), action: "checkIn", items: ["LAB", "ALT"].map((airline, n) => {
     const record = snapshot.records.find((r: any) => r.kind === "passengerLeg" && r.airline === airline);
     assert.ok(record, JSON.stringify(snapshot));
     return { itemId: n ? "second-item" : "first-item", passengerLegId: record.id, expectedRevision: record.provenance.sourceRevision, input: {} };
   }) };
+  const named = await namedClient(client, root + "/client-naming");
+  const beforeBootstrap = await submitCaptured(client, root + "/party-operations", request, capturedCookie);
+  assert.equal(beforeBootstrap.status, 409, JSON.stringify(beforeBootstrap.body));
+  assert.equal(beforeBootstrap.body.error.code, "CLIENT_CONTEXT_REQUIRED");
+  assert.equal(beforeBootstrap.setCookie, null);
+  assert.equal((await first.control()).partyEffects.length, 0); assert.equal((await second.control()).partyEffects.length, 0);
   assert.equal((await client.request(root + "/party-operations", request)).status, 409);
   const replacementProfile = (await client.request(root + "/client-naming/profiles", { operationId: randomUUID(), kind: "portable", friendlyLabel: "Original two-provider desk" })).body.value;
   const replacement = await associate(client, root + "/client-naming", { operationId: randomUUID(), profileId: replacementProfile.id, station: "JFK", associationId: named.association.associationId, expectedRevision: named.association.revision });
