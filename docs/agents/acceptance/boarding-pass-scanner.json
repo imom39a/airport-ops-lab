@@ -1,0 +1,645 @@
+{
+  "version": 1,
+  "name": "Paired boarding pass scanner",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "README.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0006-barcode-presentations-and-boarding-authority.md",
+    "docs/adr/0007-scoped-online-gate-reader-pairing.md",
+    "docs/adr/0008-preserve-barcode-issuance-identity.md",
+    "docs/adr/0009-durable-scan-admission-and-recovery.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "production-build",
+      "argv": [
+        "pnpm",
+        "build"
+      ]
+    },
+    {
+      "id": "automated",
+      "argv": [
+        "pnpm",
+        "test"
+      ]
+    },
+    {
+      "id": "generated-contracts",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/generate-customer-contracts.ts",
+        "--check"
+      ]
+    },
+    {
+      "id": "profile-independent",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-scanner-profile.ts",
+        "--output",
+        ".scratch/boarding-pass-scanner/profile-artifacts"
+      ]
+    },
+    {
+      "id": "browser-discovery",
+      "argv": [
+        "pnpm",
+        "test:e2e",
+        "--list",
+        "--reporter=line"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "pnpm",
+        "test:e2e"
+      ]
+    },
+    {
+      "id": "container-build",
+      "argv": [
+        "docker",
+        "build",
+        "-t",
+        "airline-ops-lab:scanner",
+        "."
+      ]
+    },
+    {
+      "id": "container-baseline",
+      "argv": [
+        "env",
+        "OPS_CONTAINER_IMAGE=airline-ops-lab:scanner",
+        "OPS_EVIDENCE_DIR=.scratch/boarding-pass-scanner/container-baseline",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-container.ts"
+      ]
+    },
+    {
+      "id": "container-scanner",
+      "argv": [
+        "env",
+        "OPS_CONTAINER_IMAGE=airline-ops-lab:scanner",
+        "OPS_EVIDENCE_DIR=.scratch/boarding-pass-scanner/container-scanner",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-scanner-container.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "scanner.profile.01",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "docs/specifications/lab-bcbp-profile-v1.md",
+        "tests/api/scanner-profile.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.01] One declared profile with explicit version, field lengths/padding, conditional framing, date/year handling, and unsupported form errors."
+      }
+    },
+    {
+      "id": "scanner.profile.02",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-profile.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.02] Exact raw bytes preserved; no general trim, truncation, or name-only authority."
+      }
+    },
+    {
+      "id": "scanner.profile.03",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-profile.test.ts",
+        "tests/fixtures/scanner/bcbp-golden.json"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.03] Independently sourced fixtures and separately maintained parser verify profile."
+      }
+    },
+    {
+      "id": "scanner.profile.04",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-pdf417.test.ts",
+        "scripts/verify-scanner-profile.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.04] PDF417 rendering is independently decoded byte for byte."
+      }
+    },
+    {
+      "id": "scanner.profile.05",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-contracts.test.ts",
+        "packages/contracts/src/scanner.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.05] Shared typed contracts cover pairing/arming, scan/result/recovery/history."
+      }
+    },
+    {
+      "id": "scanner.profile.06",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "docs/specifications/lab-bcbp-profile-v1.md",
+        "docs/development/scanner-profile-verification.md"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.06] Supported input does not claim real carrier, hardware, signatures, or broad normative compatibility."
+      }
+    },
+    {
+      "id": "scanner.profile.07",
+      "checkIds": [
+        "automated",
+        "profile-independent",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-profile.test.ts",
+        "tests/api/scanner-contracts.test.ts",
+        "tests/api/scanner-pdf417.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/01-profile-and-contracts.md",
+        "checkboxText": "[scanner.profile.07] Public-boundary tests record red before green and pass under Node 24.18.1."
+      }
+    },
+    {
+      "id": "scanner.service.01",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.01] Same-browser exclusive enrollment and explicit replacement; Gate owns arm and presence. Origin/session/current tenant-workspace-run-actor grants checked."
+      }
+    },
+    {
+      "id": "scanner.service.02",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.02] Background Gate remains active; leaving/closing/signout pauses desk admission."
+      }
+    },
+    {
+      "id": "scanner.service.03",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.03] New scans require active armed context; ordinary valid reconnect versus refresh/restart fresh pairing handled explicitly."
+      }
+    },
+    {
+      "id": "scanner.service.04",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.04] Durable original issuance mapping, attempt/payload/context, and one unresolved reader slot precede recoverable acknowledgement/boarding effects."
+      }
+    },
+    {
+      "id": "scanner.service.05",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.05] Atomic admission/fence ordering; same scan retry exact, altered reuse rejects."
+      }
+    },
+    {
+      "id": "scanner.service.06",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.06] Resolve issuance to original synthetic credential and call existing authority without changing policy/revision checks or operation identity on recovery."
+      }
+    },
+    {
+      "id": "scanner.service.07",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.07] Malformed/unknown pass attempts have durable scanner history, no fake receipts."
+      }
+    },
+    {
+      "id": "scanner.service.08",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.08] Crash gaps, lost admission ACK, lost committed reply and original recovery proven through accepted API/process seam and narrow phase barriers."
+      }
+    },
+    {
+      "id": "scanner.service.09",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.09] Reset/no-retarget/current original-run authorization; retention cascades."
+      }
+    },
+    {
+      "id": "scanner.service.10",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
+        "checkboxText": "[scanner.service.10] APIs expose roster/current issued pass, current reader history, previous pairing recovery, definite errors and scanner state. Four scoped facilitator faults."
+      }
+    },
+    {
+      "id": "scanner.ui.01",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.01] Gate Open emulator, exclusive pairing, explicit arm/pause/replacement."
+      }
+    },
+    {
+      "id": "scanner.ui.02",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.02] Separate tab shows full paired-flight roster/live status, context and connection."
+      }
+    },
+    {
+      "id": "scanner.ui.03",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.03] Existing pass selection only; No pass issued, frozen loaded issuance/PDF417, Newer pass available and explicit Load latest."
+      }
+    },
+    {
+      "id": "scanner.ui.04",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.04] Sending/Received/Validating/Boarded/Rejected/Outcome unknown feedback; original recovery and one unresolved reader slot, with management still available."
+      }
+    },
+    {
+      "id": "scanner.ui.05",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.05] Actual WebSocket uses exact payload; no offline queue/current-token substitution."
+      }
+    },
+    {
+      "id": "scanner.ui.06",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.06] Gate feedback and shared updates retain existing SIM workflows."
+      }
+    },
+    {
+      "id": "scanner.ui.07",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.07] Boarding view lifecycle effects, background tab, refresh/close/signout/reset boundaries, explicit replacement-run join and cleared loaded pass."
+      }
+    },
+    {
+      "id": "scanner.ui.08",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.08] Separate facilitator Faults, durable current history, Previous pairing recovery."
+      }
+    },
+    {
+      "id": "scanner.ui.09",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
+        "checkboxText": "[scanner.ui.09] Meaningful paired-browser tests follow the accepted seam and TDD."
+      }
+    },
+    {
+      "id": "scanner.acceptance.01",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.01] Paired tabs normal flow and other desk observation; no-pass/frozen/load-latest, existing checks and duplicates; four fault controls and original outcomes."
+      }
+    },
+    {
+      "id": "scanner.acceptance.02",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.02] Presence/exclusive replacement/rearm/refresh/restart/reconnect/reset and previous pairing recovery; one unresolved per run-scoped reader under races."
+      }
+    },
+    {
+      "id": "scanner.acceptance.03",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "tests/api/scanner.test.ts",
+        "tests/system/scanner-restart.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.03] Lost admission ACK fencing, lost committed reply, both process crash gaps, cross-run and grant loss fail closed, one exact original effect."
+      }
+    },
+    {
+      "id": "scanner.acceptance.04",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/api/scanner.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.04] Same-seat supersession uses a controlled issuance fixture, not new command."
+      }
+    },
+    {
+      "id": "scanner.acceptance.05",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "tests/api/scanner-profile.test.ts",
+        "tests/api/scanner-pdf417.test.ts",
+        "scripts/verify-scanner-profile.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.05] Independent profile fixtures and PDF417 decode remain runnable/reproducible."
+      }
+    },
+    {
+      "id": "scanner.acceptance.06",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "scripts/verify-scanner-container.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.06] Production single origin UI/API/WebSocket and persistent-volume recovery."
+      }
+    },
+    {
+      "id": "scanner.acceptance.07",
+      "checkIds": [
+        "automated",
+        "browser",
+        "profile-independent",
+        "container-scanner",
+        "container-baseline",
+        "production-build",
+        "generated-contracts"
+      ],
+      "proofPaths": [
+        "docs/development/boarding-pass-scanner-verification.md",
+        "docs/development/boarding-pass-scanner-guide.md"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
+        "checkboxText": "[scanner.acceptance.07] Appropriate existing regression, typecheck, build, browser and packaging checks pass; record evidence per story/criterion and measured claim limits."
+      }
+    }
+  ]
+}
