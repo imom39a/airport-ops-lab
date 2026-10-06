@@ -1,3 +1,4 @@
+import { ClientNamingSetup, useClientNaming } from "./ClientNaming";
 import { useEffect, useState } from "react";
 import { Plane, ArrowLeft } from "lucide-react";
 import type { Desk } from "./presentation";
@@ -23,6 +24,7 @@ export function WorkspaceAdmin({
   onStarted: () => void;
 }) {
   const { context, workspace } = platform;
+  const naming = useClientNaming(desk, workspace?.id ?? "", JSON.stringify([workspace?.role, workspace?.airlines, workspace?.stations, workspace?.capabilities]));
   const [view, setView] = useState("Overview");
   const [feedbackScope, setFeedbackScope] = useState("context");
   const [inviteRole, setInviteRole] = useState("observer");
@@ -90,7 +92,7 @@ export function WorkspaceAdmin({
     "Overview",
     ...(workspaceAdmin && workspace.mode !== "demo" ? ["Sources"] : []),
     ...(workspace && (workspace.mode === "connected" || (workspaceAdmin && workspace.mode === "training")) ? ["Requests"] : []),
-    ...(workspace ? ["Fields"] : []),
+    ...(workspace ? ["Fields", "Client names"] : []),
     "Access",
     ...(workspaceAdmin && workspace.mode !== "demo" ? ["Audit"] : []),
     ...(context?.operator || admin ? ["Setup"] : []),
@@ -554,6 +556,7 @@ export function WorkspaceAdmin({
         )}
         {!workspace && activeView !== "Access" && activeView !== "Setup" && <div className="sheet empty">Select a workspace above, or use Setup to create one.</div>}
         </TaskPanel>
+        {activeView === "Client names" && workspace && <ClientNamingSetup key={workspace.id} naming={naming} />}
       </main>
     </div>
   );

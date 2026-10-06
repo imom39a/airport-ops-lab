@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import fixture from "../../../docs/specifications/fixtures/domestic-departure-v1.json";
+import fixture from "../../../docs/specifications/fixtures/domestic-departure-v1.json" with { type: "json" };
 import { fixedPositionInputSchema, profileInputSchema, profileUpdateInputSchema, namingRetireInputSchema, associationInputSchema, forgetAssociationInputSchema, type BrowserNamingReference, type ClientProfile, type ClientAssociation, type ClientAttribution, type NamingRegistry, type NamingMutationReceipt, type ServicePosition } from "../../../packages/contracts/src/client-naming.ts";
 import { Store } from "./store.ts";
 import { canonical, digest, opaque, HttpError } from "./auth.ts";

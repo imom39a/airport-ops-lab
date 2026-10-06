@@ -1,0 +1,503 @@
+import { test, expect, type Page } from '@playwright/test';
+import { start, openPnr, openGate, password, workspaceTask, snapshot, invite, holdNextRequest } from './helpers';
+
+test('portable client setup confirms a durable name across Home, Lobby, Gate and refresh', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByLabel('Portable profile label').fill('Roaming demo');
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  const name = await page.getByLabel('Current client', { exact: true }).locator('code').innerText();
+  expect(name).toMatch(/^NOMAD[0-9A-HJKMNP-TV-Z]{9}$/);
+  expect(name).toHaveLength(14);
+  await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+  await openPnr(page, 'LAB100');
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
+  await openGate(page);
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
+  await page.reload();
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Roaming demo');
+  await page.getByLabel('Client friendly label', { exact: true }).fill('Unsent newer label');
+  await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+  await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Unsent newer label');
+});
+
+test('two tabs share the profile label without replacing a newer unsaved draft', async ({ page, context }) => {
+  const firstRegistration = page.waitForResponse(response => response.url().endsWith('/workstations') && response.request().method() === 'POST');
+  await start(page);
+  const firstWorkstation = (await (await firstRegistration).json()).workstationId;
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByLabel('Portable profile label').fill('Shared original label');
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  const code = await page.getByLabel('Current client', { exact: true }).locator('code').innerText();
+  await page.getByLabel('Client friendly label', { exact: true }).fill('Newer unsaved draft');
+  const sibling = await context.newPage();
+  const siblingRegistration = sibling.waitForResponse(response => response.url().endsWith('/workstations') && response.request().method() === 'POST');
+  await sibling.goto('/');
+  await expect(sibling.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(code);
+  const siblingWorkstation = (await (await siblingRegistration).json()).workstationId;
+  expect(siblingWorkstation).not.toBe(firstWorkstation);
+  const authorizedRegistrations = (await (await page.request.get('/api/v1/session')).json()).workstations;
+  expect(authorizedRegistrations.map((registration: { workstationId: string }) => registration.workstationId)).toEqual(expect.arrayContaining([firstWorkstation, siblingWorkstation]));
+  await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await sibling.getByLabel('Client friendly label', { exact: true }).fill('Confirmed shared label');
+  await sibling.getByRole('button', { name: 'Save client profile', exact: true }).click();
+  await expect(sibling.getByText('Client profile saved.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Confirmed shared label');
+  await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer unsaved draft');
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(code);
+  await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('This profile changed');
+  await expect(sibling.getByLabel('Current client', { exact: true })).toContainText('Confirmed shared label');
+  await sibling.close();
+});
+
+async function namingWorkspace(page: Page, mode = 'training') {
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Staff lab', exact: true }).click();
+  await page.getByLabel('Staff password').fill(password);
+  await page.getByRole('button', { name: 'Sign in to staff lab', exact: true }).click();
+  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await workspaceTask(page, 'Setup');
+  await page.getByLabel('New tenant name').fill('Naming browser airline');
+  await page.getByRole('button', { name: 'Create tenant', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Tenant', exact: true })).not.toHaveValue('demo-tenant');
+  await page.getByLabel('New workspace name').fill('Naming station desk');
+  await page.getByRole('combobox', { name: 'Operating mode', exact: true }).selectOption(mode);
+  await page.getByLabel('Workspace stations').fill('JFK,BOS');
+  await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
+  await expect(page.locator('.context-detail strong')).toHaveText('Naming station desk');
+  await workspaceTask(page, 'Access');
+  await page.getByRole('button', { name: 'Save workspace grant', exact: true }).click();
+  await expect(page.getByText('Workspace grant saved.', { exact: true })).toBeVisible();
+  await workspaceTask(page, 'Client names');
+  await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+}
+
+test('tenant admin maps fixed positions, reassigns a profile and moves a NOMAD across authorized stations', async ({ page }) => {
+  await namingWorkspace(page, 'demo');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Service positions' })).toContainText('JFKT04B12XXP01');
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('JFK podium');
+  await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+  await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Client work station', exact: true })).toHaveValue('JFK');
+  await expect(page.getByRole('combobox', { name: 'Client work station', exact: true })).toBeDisabled();
+  const fixedProfileId = await page.getByRole('combobox', { name: 'Client profile', exact: true }).inputValue();
+  await workspaceTask(page, 'Overview');
+  await page.getByRole('button', { name: 'Start workspace simulation', exact: true }).click();
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Terminal 4 · Gate B12');
+  await openPnr(page, 'LAB100');
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
+  await openGate(page);
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
+  await page.getByRole('button', { name: 'Run controls', exact: true }).click();
+  await page.getByLabel('New gate').fill('B14');
+  await page.getByRole('button', { name: 'Change gate and delay', exact: true }).click();
+  await expect.poll(async () => (await snapshot(page)).state.flights[0].gate).toBe('B14');
+  await page.getByRole('button', { name: 'Close run controls', exact: true }).click();
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Current work: JFK · Gate B14');
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Terminal 4 · Gate B12');
+  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await workspaceTask(page, 'Client names');
+  await page.getByLabel('Location label', { exact: true }).fill('B12X');
+  await page.getByRole('button', { name: 'Suggest location alias', exact: true }).click();
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('alias');
+  await page.getByLabel('Location label', { exact: true }).fill('101A');
+  await page.getByLabel('Location alias', { exact: true }).fill('101AX');
+  await page.getByLabel('Position number').fill('99');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Reassign service position', exact: true }).selectOption({ label: 'JFKT04101AXP99 · 101A' });
+  await page.getByLabel('Client friendly label', { exact: true }).fill('Reassigned podium');
+  await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+  await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('JFKT04101AXP99');
+  await expect(page.getByRole('combobox', { name: 'Client profile', exact: true })).toHaveValue(fixedProfileId);
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  await page.getByLabel('Portable profile label').fill('Roving agent');
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  const selected = await page.getByRole('combobox', { name: 'Client profile', exact: true }).inputValue();
+  const code = (await page.getByRole('combobox', { name: 'Client profile', exact: true }).locator('option:checked').innerText()).split(' · ')[0];
+  await page.getByRole('combobox', { name: 'Client work station', exact: true }).selectOption('BOS');
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  await expect(page.getByText(`${code} · BOS`, { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await workspaceTask(page, 'Client names');
+  await expect(page.getByRole('combobox', { name: 'Client profile', exact: true })).toHaveValue(selected);
+  await expect(page.getByRole('combobox', { name: 'Client work station', exact: true })).toHaveValue('BOS');
+  await expect(page.getByText(`${code} · BOS`, { exact: true })).toBeVisible();
+});
+
+test('a lost registration reply recovers one durable profile after reload', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByLabel('Portable profile label').fill('Recovered portable');
+  await page.route('**/client-naming/profiles', async route => {
+    const committed = await route.fetch();
+    expect(committed.ok()).toBeTruthy();
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
+  await page.reload();
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Recover original naming request', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Permitted client profiles' }).locator('tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Recovered portable');
+});
+
+test('mobile keyboard setup works and an observer cannot allocate a name', async ({ page, browser }, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await start(page, true);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  const label = page.getByLabel('Portable profile label');
+  await label.focus();
+  await page.keyboard.type('Mobile keyboard agent');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Register portable profile', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath('mobile-client-setup.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+  const observer = await invite(page, browser, 'observer');
+  try {
+    await observer.page.getByRole('button', { name: 'Client setup', exact: true }).click();
+    await expect(observer.page.getByRole('button', { name: 'Register portable profile', exact: true })).toHaveCount(0);
+    await expect(observer.page.getByRole('button', { name: 'Associate profile', exact: true })).toHaveCount(0);
+    await expect(observer.page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
+  } finally { await observer.context.close(); }
+});
+
+test('reset retains the client name and signout retains only a harmless reference', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  const name = await page.getByLabel('Current client', { exact: true }).locator('code').innerText();
+  const reference = await page.evaluate(() => localStorage.getItem('airline-client-association-v1:demo-workspace'));
+  const oldRun = (await snapshot(page)).runId;
+  await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Run controls', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset this demo', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm reset', exact: true }).click();
+  await expect.poll(async () => (await snapshot(page)).runId).not.toBe(oldRun);
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Start private demo', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('airline-client-association-v1:demo-workspace'))).toBe(reference);
+});
+
+test('an explicit forget detaches only this browser and leaves the profile reserved', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await page.getByLabel('Portable profile label').fill('Reserved after forget');
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+  const name = await page.getByLabel('Current client', { exact: true }).locator('code').innerText();
+  await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
+  await expect(page.getByText('Browser association forgotten.', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
+  await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText(name);
+  await page.reload();
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
+  await openPnr(page, 'LAB100');
+  await expect(page.getByRole('heading', { name: 'Lobby', exact: true })).toBeVisible();
+});
+
+async function registerPortable(page: Page, label: string) {
+  await page.getByLabel('Portable profile label').fill(label);
+  await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+  await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+  return (await page.getByRole('combobox', { name: 'Client profile', exact: true }).locator('option:checked').innerText()).split(' · ')[0];
+}
+
+async function associatePortable(page: Page) {
+  await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+  await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+}
+
+async function holdNamingReply(page: Page, routeUrl: string) {
+  let release!: () => void, reached!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  const committed = new Promise<void>(resolve => { reached = resolve; });
+  await page.route(routeUrl, async route => {
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    reached();
+    await released;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  return { committed, release };
+}
+
+test('held association and forget replies cannot replace newer setup from another tab', async ({ page, context }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await registerPortable(page, 'Initial binding');
+  await associatePortable(page);
+  const sibling = await context.newPage();
+  let oldAssociation: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
+  let oldForget: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
+  try {
+    await sibling.goto('/');
+    await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
+    await registerPortable(page, 'Held association');
+    oldAssociation = await holdNamingReply(page, '**/client-naming/associations');
+    await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+    await oldAssociation.committed;
+    await sibling.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    const newerCode = await registerPortable(sibling, 'Newer association');
+    await associatePortable(sibling);
+    oldAssociation.release();
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newerCode);
+    await expect(page.getByRole('button', { name: 'Associate profile', exact: true })).toBeEnabled();
+    oldForget = await holdNamingReply(page, '**/client-naming/associations/forget');
+    await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
+    await oldForget.committed;
+    await sibling.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await expect(sibling.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
+    const newestCode = await registerPortable(sibling, 'After held forget');
+    await associatePortable(sibling);
+    oldForget.release();
+    await expect(page.getByText('Browser association forgotten.', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newestCode);
+    await page.reload();
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newestCode);
+    await expect(sibling.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newestCode);
+  } finally { oldAssociation?.release(); oldForget?.release(); await sibling.close(); }
+});
+
+test('a held fresh command retains its submitted capture and is fenced after another tab replaces the profile', async ({ page, context }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await registerPortable(page, 'Original command client');
+  await associatePortable(page);
+  await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+  await openPnr(page, 'LAB100');
+  await page.getByRole('button', { name: 'Maya Rios', exact: true }).click();
+  await page.getByRole('tab', { name: 'Seats', exact: true }).click();
+  await page.getByRole('button', { name: 'Seat 20A, free', exact: true }).click();
+  const original = page.waitForRequest(request => request.url().endsWith('/commands') && request.postDataJSON()?.command === 'assignSeat');
+  const hold = await holdNextRequest(page, '**/commands');
+  const sibling = await context.newPage();
+  try {
+    await page.getByRole('button', { name: 'Assign 20A', exact: true }).click();
+    await hold.started;
+    const submitted = await original;
+    const envelope = submitted.postDataJSON();
+    const capture = submitted.headers()['x-client-context'];
+    expect(capture).toBeTruthy();
+    expect(Object.keys(envelope).sort()).toEqual(['command', 'expected', 'operationId', 'payload', 'workstationId']);
+    await sibling.goto('/');
+    await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
+    const replacementCode = await registerPortable(sibling, 'Replacement command client');
+    await associatePortable(sibling);
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(replacementCode);
+    const response = page.waitForResponse(reply => reply.url().endsWith('/commands') && reply.request().postDataJSON()?.operationId === envelope.operationId);
+    hold.release();
+    const refused = await response;
+    expect(refused.status()).toBe(409);
+    expect((await refused.json()).error.code).toBe('NAMING_CONTEXT_CHANGED');
+    expect(refused.request().postDataJSON()).toEqual(envelope);
+    expect(refused.request().headers()['x-client-context']).toBe(capture);
+    expect((await snapshot(page)).state.passengerLegs.find(row => row.id === 'pax-001-leg-102')?.seat).toBeNull();
+    await expect(page.getByRole('alert').filter({ hasText: /client|association|context/i }).first()).toBeVisible();
+  } finally { hold.release(); await sibling.close(); }
+});
+
+test('an imported-flight request lost before admission resends its original body and capture', async ({ page }) => {
+  await namingWorkspace(page);
+  await registerPortable(page, 'Training capture');
+  await associatePortable(page);
+  await workspaceTask(page, 'Sources');
+  await page.getByRole('button', { name: 'Create source connection', exact: true }).click();
+  await page.getByRole('button', { name: 'Synchronize source', exact: true }).click();
+  await page.getByRole('button', { name: 'Activate source', exact: true }).click();
+  await workspaceTask(page, 'Overview');
+  await page.getByRole('button', { name: 'Import snapshot and start training', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  const provider = `http://127.0.0.1:${process.env.OPS_E2E_PROVIDER_PORT ?? 4372}`;
+  const headers = { Authorization: 'Bearer Synthetic-browser-control-only-2026' };
+  const inspection = await (await page.request.get(`${provider}/inspection`, { headers })).json();
+  const source = inspection.records.find((record: { kind: string }) => record.kind === 'flightLeg');
+  const changed = await page.request.post(`${provider}/control`, { headers, data: { record: { ...source, revision: source.revision + 1, data: { ...source.data, gate: 'B16' } } } });
+  expect(changed.ok()).toBeTruthy();
+  await page.getByRole('button', { name: 'Workspaces', exact: true }).click();
+  await workspaceTask(page, 'Sources');
+  await page.getByRole('button', { name: 'Synchronize source', exact: true }).click();
+  await page.getByRole('button', { name: 'Return to current desk', exact: true }).click();
+  const submitted: { body: unknown; capture: string | undefined }[] = [];
+  page.on('request', request => { if (request.url().endsWith('/imported-flight/apply')) submitted.push({ body: request.postDataJSON(), capture: request.headers()['x-client-context'] }); });
+  await page.route('**/imported-flight/apply', route => route.abort('failed'), { times: 1 });
+  await page.getByRole('button', { name: 'Apply supported imported flight change', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Resolve original imported-flight request', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Resolve original imported-flight request', exact: true }).click();
+  await expect(page.getByText('Imported change confirmed', { exact: true })).toBeVisible();
+  expect(submitted).toHaveLength(2);
+  expect(submitted[0].capture).toBeTruthy();
+  expect(submitted[1]).toEqual(submitted[0]);
+  expect((await snapshot(page)).state.flights[0].gate).toBe('B16');
+  const after = await (await page.request.get(`${provider}/inspection`, { headers })).json();
+  expect(after.effects).toEqual([]);
+});
+
+test('fixed setup reuses canonical mappings and distinguishes identical Gate and Lobby labels', async ({ page }) => {
+  await namingWorkspace(page, 'demo');
+  const workspaceId = await page.getByRole('combobox', { name: 'Workspace', exact: true }).inputValue();
+  const registryPath = `/api/v1/platform/workspaces/${workspaceId}/client-naming`;
+  const registry = async () => (await page.request.get(registryPath)).json();
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  const first = await registry();
+  await page.getByLabel('Position number').fill('2');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  const reused = await registry();
+  expect(reused.terminals).toEqual(first.terminals);
+  expect(reused.locations).toEqual(first.locations);
+  expect(reused.positions.map((position: { code: string }) => position.code)).toEqual(expect.arrayContaining(['JFKT04B12XXP01', 'JFKT04B12XXP02']));
+  await page.getByRole('combobox', { name: 'Location kind', exact: true }).selectOption('lobby');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(/alias|location/i);
+  await page.getByLabel('Location alias', { exact: true }).fill('LB12X');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  const separate = await registry();
+  expect(separate.locations).toHaveLength(2);
+  expect(separate.locations.map((location: { label: string }) => location.label)).toEqual(['B12', 'B12']);
+  expect(new Set(separate.locations.map((location: { id: string }) => location.id)).size).toBe(2);
+  expect(separate.positions.map((position: { code: string }) => position.code)).toContain('JFKT04LB12XP02');
+  const upstream = await page.evaluate(async ({ path }) => {
+    const session = await (await fetch('/api/v1/session')).json();
+    const response = await fetch(`${path}/positions`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify({ operationId: crypto.randomUUID(), station: 'JFK', terminalId: 'upstream-terminal-04', terminalLabel: '04', terminalAlias: 'T44', locationId: 'upstream-gate-b12', locationLabel: 'B12', locationKind: 'gate', locationAlias: 'B12XX', position: 1 }) });
+    if (!response.ok) throw Error(await response.text());
+    return response.json();
+  }, { path: registryPath });
+  await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+  await page.getByLabel('Terminal label', { exact: true }).fill('04');
+  await page.getByLabel('Terminal alias', { exact: true }).fill('T44');
+  await page.getByRole('combobox', { name: 'Location kind', exact: true }).selectOption('gate');
+  await page.getByLabel('Location alias', { exact: true }).fill('B12XX');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  const external = (await registry()).positions.find((position: { code: string }) => position.code === 'JFKT44B12XXP02');
+  expect(external.terminalId).toBe(upstream.value.terminalId);
+  expect(external.locationId).toBe(upstream.value.locationId);
+  await page.getByLabel('Terminal label', { exact: true }).fill('N'.repeat(200));
+  await page.getByLabel('Terminal alias', { exact: true }).fill('TZZ');
+  await page.getByLabel('Location label', { exact: true }).fill('L'.repeat(200));
+  await page.getByLabel('Location alias', { exact: true }).fill('L200X');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  const long = (await registry()).positions.find((position: { code: string }) => position.code === 'JFKTZZL200XP02');
+  expect(long.terminalLabel).toHaveLength(200);
+  expect(long.locationLabel).toHaveLength(200);
+  expect(long.terminalId.length).toBeLessThanOrEqual(200);
+  expect(long.locationId.length).toBeLessThanOrEqual(200);
+});
+
+test('lost simulator reply recovers original attribution after profile replacement and keeps history and export immutable', async ({ page, context }) => {
+  await start(page, true);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  const originalCode = await registerPortable(page, 'Original history client');
+  await associatePortable(page);
+  await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+  await openPnr(page, 'LAB100');
+  await page.getByRole('button', { name: 'Maya Rios', exact: true }).click();
+  await page.getByRole('tab', { name: 'Seats', exact: true }).click();
+  await page.getByRole('button', { name: 'Seat 20A, free', exact: true }).click();
+  let loseReply = true;
+  await page.route('**/api/v1/runs/*/commands', async route => {
+    if (loseReply && route.request().postDataJSON()?.command === 'assignSeat') {
+      loseReply = false;
+      expect((await route.fetch()).ok()).toBeTruthy();
+      await route.abort('failed');
+    } else await route.continue();
+  });
+  await page.getByRole('button', { name: 'Assign 20A', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Resolve original request', exact: true })).toBeVisible();
+  const original = await page.evaluate(() => JSON.parse(Object.entries(sessionStorage).find(([key]) => key.startsWith('airline-pending-v1:') && !key.endsWith(':naming'))![1]));
+  const sibling = await context.newPage();
+  try {
+    await sibling.goto('/');
+    await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
+    const replacement = await registerPortable(sibling, 'Current history client');
+    await associatePortable(sibling);
+    await page.reload();
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(replacement);
+    await page.getByRole('button', { name: 'Resolve original request', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Resolve original request', exact: true })).toHaveCount(0);
+    const current = await snapshot(page);
+    expect(current.state.passengerLegs.find(row => row.id === 'pax-001-leg-102')?.seat).toBe('20A');
+    expect(current.state.audit.filter(row => row.operationId === original.operationId)).toHaveLength(1);
+    const sidecar = await (await page.request.get(`/api/v1/runs/${current.runId}/operations/${original.operationId}/client-attribution`)).json();
+    expect(sidecar.clientAttribution.code).toBe(originalCode);
+    expect(sidecar.clientAttribution.friendlyLabel).toBe('Original history client');
+    const receipt = await (await page.request.get(`/api/v1/runs/${current.runId}/operations/${original.operationId}`)).json();
+    expect(receipt).not.toHaveProperty('clientAttribution');
+    await openPnr(page, 'LAB100');
+    await page.getByRole('tab', { name: 'History', exact: true }).click();
+    const history = page.getByRole('row').filter({ hasText: 'assign Seat' });
+    await expect(history).toContainText(originalCode);
+    await expect(history).toContainText('Original history client');
+    await expect(history).not.toContainText('Current history client');
+    const exportResponse = await page.request.get(`/api/v1/runs/${current.runId}/export`);
+    expect(exportResponse.ok()).toBeTruthy();
+    const exported = await exportResponse.json();
+    const record = exported.commands.find((command: { input: { operationId: string } }) => command.input.operationId === original.operationId);
+    expect(record.input).toEqual(original);
+    expect(record.outcome).toEqual(receipt);
+    expect(record.clientAttribution).toEqual(sidecar.clientAttribution);
+    expect(JSON.stringify(exported)).not.toContain('captureReference');
+    expect(JSON.stringify(exported)).not.toContain('browserReferenceId');
+    expect(JSON.stringify(exported)).not.toContain('csrfToken');
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toHaveCount(0);
+    await start(page, true);
+    await expect(page.getByLabel('Current client', { exact: true })).toContainText('Client association unavailable');
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+    await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
+    await expect(page.getByText('Browser association forgotten.', { exact: true })).toBeVisible();
+    const newActorCode = await registerPortable(page, 'New actor client');
+    expect(newActorCode).not.toBe(replacement);
+    await associatePortable(page);
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newActorCode);
+  } finally { await sibling.close(); }
+});

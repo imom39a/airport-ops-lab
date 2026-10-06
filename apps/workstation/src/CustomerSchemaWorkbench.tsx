@@ -3,6 +3,7 @@ import type { CanonicalKind, CustomerFieldCatalog, CustomerProjection, FieldDefi
 import type { Desk } from "./presentation";
 import type { Workspace, SourceSnapshot } from "./platform-api";
 import { RequestError } from "./api";
+import { namingCaptureKey } from "./client-naming";
 
 type SchemaAccess = { installation: { id: string; namespace: string; environment: string }; installations?: { id: string; namespace: string; environment: string }[]; synthetic?: { runId: string; resetGeneration: number }; permissions: string[]; canAdmin: boolean; canOperate: boolean; activeRevision: number };
 type Registry = { permissions: { id: string; label: string }[]; activeRevision: number; bundle: SchemaBundle | null };
@@ -79,7 +80,7 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
   });
   const retainEdit = (request: LocalEditRequest | null) => {
     if (request) sessionStorage.setItem(editKey, JSON.stringify(request));
-    else sessionStorage.removeItem(editKey);
+    else { sessionStorage.removeItem(editKey); sessionStorage.removeItem(namingCaptureKey(editKey)); }
     setPendingEdit(request);
   };
   const [busy, setBusy] = useState(false);
@@ -224,8 +225,10 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       expectedContributionRevision: row.contributionRevisions?.[definition.localScope ?? "tenant"] ?? row.contributionRevision,
       changes: [editPresence === "unset" ? { op: "unset", fieldId: definition.fieldId, definitionRevision: definition.definitionRevision } : { op: "set", fieldId: definition.fieldId, definitionRevision: definition.definitionRevision, value: editPresence === "null" ? { state: "null" } : { state: "known", value: toValue(definition, editValue) } }], ...(formId ? { formId } : {}),
     };
+    const namingContext = desk.captureNaming(workspace.id);
+    sessionStorage.setItem(namingCaptureKey(editKey), JSON.stringify(namingContext));
     retainEdit(request);
-    try { await desk.request(endpoint("edits"), request); }
+    try { await desk.request(endpoint("edits"), request, namingContext); }
     catch (failure) { if (failure instanceof RequestError && failure.status >= 400 && failure.status < 500) retainEdit(null); throw failure; }
     retainEdit(null); setMessage(formId ? "Local capture completed." : "Field saved. Operational status is unchanged.");
   };
@@ -238,9 +241,11 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
       if (!target) throw new Error("This passenger leg has no confirmed operating flight relationship.");
       return { itemId: record.id, passengerLegId: record.id, expectedRevision: record.revision, input: { operatingLegId: target.id } };
     }) };
+    const namingContext = desk.captureNaming(workspace.id);
+    sessionStorage.setItem(namingCaptureKey(partyKey), JSON.stringify(namingContext));
     sessionStorage.setItem(partyKey, JSON.stringify(request)); setOriginalParty(request);
     let receipt: PartyReceipt;
-    try { receipt = await desk.request<PartyReceipt>(`${path}/party-operations`, request); }
+    try { receipt = await desk.request<PartyReceipt>(`${path}/party-operations`, request, namingContext); }
     catch (failure) { if (failure instanceof RequestError && failure.status >= 400 && failure.status < 500) { setOriginalParty(null); sessionStorage.removeItem(partyKey); } throw failure; }
     setParty(receipt); setMessage("Request recorded. Review each passenger outcome.");
   };
@@ -288,11 +293,11 @@ export function CustomerSchemaWorkbench({ desk, workspace, runId }: { desk: Desk
     {row && <section className="sheet"><h3>{recordTitle(row.record)}</h3><p>Fields provide information and local capture. Operational facts retain their source meaning.</p>{projection?.unavailableForms?.filter((form) => form.entityKind === row.record.kind).map((form) => <p key={form.formId} className="task-feedback warning" role="status">{form.label} is unavailable with your current field access.</p>)}<dl>{projection?.layouts.filter((layout) => layout.placement === "details" && layout.entityKind === row.record.kind).flatMap((layout) => layout.fieldIds).map((fieldId) => { const field = projection.fields.find((field) => field.fieldId === fieldId); const entry = row.fields.find((entry) => entry.fieldId === fieldId); return field && <div key={fieldId}><dt>{field.label}</dt><dd>{entry ? valueText(entry.value, entry.targetLabel) : "Unavailable"}</dd></div>; })}</dl><div className="schema-toolbar"><label>Editable field<select value={editField} onChange={(event) => { setEditField(event.target.value); setEditValue(""); setEditPresence("set"); }}><option value="">Choose a local field</option>{projection?.fields.filter((field) => field.entityKind === row.record.kind && field.owner === "local" && row.fields.some((entry) => entry.fieldId === field.fieldId)).map((field) => <option key={field.fieldId} value={field.fieldId}>{field.label}</option>)}</select></label>
       {definition && <><label>Capture state<select value={editPresence} onChange={(event) => setEditPresence(event.target.value)}><option value="set">Set value</option>{definition.nullable && <option value="null">Set none</option>}<option value="unset">Unset contribution</option></select></label>{editPresence === "set" && <label>{definition.label}{definition.type.kind === "reference" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose approved staff</option>{staff.map((target) => <option key={target.id} value={target.id}>{target.label ?? target.id}</option>)}</select> : definition.type.kind === "boolean" ? <select value={editValue || "false"} onChange={(event) => setEditValue(event.target.value)}><option value="false">False</option><option value="true">True</option></select> : definition.type.kind === "enum" ? <select value={editValue} onChange={(event) => setEditValue(event.target.value)}><option value="">Choose a code</option>{definition.type.values.map((code) => <option key={code}>{code}</option>)}</select> : <input type={definition.type.kind === "date" ? "date" : definition.type.kind === "instant" ? "datetime-local" : "text"} value={editValue} onChange={(event) => setEditValue(event.target.value)} />}</label>}<button disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal())}>Save field</button>{projection?.forms.filter((form) => form.entityKind === row.record.kind && form.fieldIds.includes(definition.fieldId)).map((form) => <button key={form.formId} disabled={busy || !canEdit || !!pendingEdit} onClick={() => void action(() => saveLocal(form.formId))}>Complete {form.label}</button>)}</>}
       </div></section>}
-    {pendingEdit && access?.permissions.includes("schema.preview") && <section className="sheet"><h3>Local save recovery</h3><p>The original save may have completed. Recover it before submitting another edit.</p><button disabled={busy} onClick={() => void action(async () => { const originalParams = new URLSearchParams({ namespace: pendingEdit.entity.namespace, ...(pendingEdit.scope.runId ? { runId: pendingEdit.scope.runId } : {}) }); await desk.request(`${path}/customer-schema/edits?${originalParams}`, pendingEdit); retainEdit(null); setMessage("Original local save recovered."); })}>Recover original save</button></section>}
+    {pendingEdit && access?.permissions.includes("schema.preview") && <section className="sheet"><h3>Local save recovery</h3><p>The original save may have completed. Recover it before submitting another edit.</p><button disabled={busy} onClick={() => void action(async () => { const originalParams = new URLSearchParams({ namespace: pendingEdit.entity.namespace, ...(pendingEdit.scope.runId ? { runId: pendingEdit.scope.runId } : {}) }); await desk.request(`${path}/customer-schema/edits?${originalParams}`, pendingEdit, JSON.parse(sessionStorage.getItem(namingCaptureKey(editKey)) ?? "null")); retainEdit(null); setMessage("Original local save recovered."); })}>Recover original save</button></section>}
     {(party || originalParty) && <section className="sheet"><div className="section-heading"><div><h3>Passenger request</h3><p>{(party?.action ?? originalParty?.action) === "checkIn" ? "Check-in" : "Boarding"} · {party?.progress ?? "Reply unavailable"} · {party?.outcome ?? "Recovery needed"}</p></div><button disabled={busy} onClick={() => void action(async () => {
       const id = party?.operationId ?? originalParty!.operationId;
       try { setParty(await desk.request<PartyReceipt>(`${path}/party-operations/${id}`)); }
-      catch (failure) { if (!(failure instanceof RequestError && failure.status === 404 && originalParty)) throw failure; setParty(await desk.request<PartyReceipt>(`${path}/party-operations`, originalParty)); }
+      catch (failure) { if (!(failure instanceof RequestError && failure.status === 404 && originalParty)) throw failure; setParty(await desk.request<PartyReceipt>(`${path}/party-operations`, originalParty, JSON.parse(sessionStorage.getItem(namingCaptureKey(partyKey)) ?? "null"))); }
     })}>Recover request</button></div><ul>{party?.items.map((item) => <li key={item.itemId}>{item.passengerLegId.slice(0, 8)} · {item.status}{item.code ? ` · ${item.code}` : ""}</li>)}</ul></section>}
     {access?.canAdmin && registry && <section className="sheet"><div className="eyebrow">Schema administration</div><h3>Add a customer field</h3><form className="schema-form" onSubmit={(event) => { event.preventDefault(); void action(publishField); }}>
       <label>Stable field key<input required pattern="[a-z][a-z0-9-]{0,39}" value={fieldKey} onChange={(event) => setFieldKey(event.target.value)} /></label><label>Label<input required maxLength={160} value={label} onChange={(event) => setLabel(event.target.value)} /></label><label>Meaning<textarea required maxLength={4096} value={meaning} onChange={(event) => setMeaning(event.target.value)} /></label>

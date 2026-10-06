@@ -1,3 +1,4 @@
+import { captureNaming, namingCaptureKey, namingHeaders, type NamingCapture } from "./client-naming";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   commandEnvelopeSchema,
@@ -83,6 +84,7 @@ export function useDesk() {
     [uncertain, setUncertain] = useState<{
       runId: string;
       envelope: Envelope;
+      namingContext?: NamingCapture | null;
     } | null>(null);
   const [completedOperation, setCompletedOperation] =
     useState<CompletedOperation | null>(null);
@@ -95,7 +97,7 @@ export function useDesk() {
   const registering = useRef<
     Partial<Record<string, Promise<RegisteredWorkstation>>>
   >({});
-  const pendingOperation = useRef<{ runId: string; envelope: Envelope } | null>(
+  const pendingOperation = useRef<{ runId: string; envelope: Envelope; namingContext?: NamingCapture | null } | null>(
     null,
   );
   const catchup = useRef(0);
@@ -105,14 +107,19 @@ export function useDesk() {
   const csrf = useRef("");
   const source = useRef<EventSource | null>(null);
   const reconnect = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const namingWorkspace = useRef("");
+  namingWorkspace.current = runContext?.workspaceId ?? runContext?.id ?? "";
+  const captureClient = useCallback((workspaceId?: string) => captureNaming(workspaceId ?? namingWorkspace.current), []);
   const request = useCallback(
-    async <T = unknown>(path: string, body?: unknown): Promise<T> => {
+    async <T = unknown>(path: string, body?: unknown, captured?: NamingCapture | null): Promise<T> => {
+      const workspace = path.match(/^\/platform\/workspaces\/([^/?]+)/)?.[1];
+      const naming = captured === undefined ? captureClient(workspace) : captured;
       const r = await fetch("/api/v1" + path, {
         credentials: "include",
         method: body === undefined ? "GET" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(body === undefined ? {} : { "X-CSRF-Token": csrf.current }),
+          ...(body === undefined ? {} : { "X-CSRF-Token": csrf.current, ...namingHeaders(naming) }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -127,7 +134,7 @@ export function useDesk() {
         );
       return data as T;
     },
-    [],
+    [captureClient],
   );
   const install = useCallback((s: Snapshot) => {
     const v = installSnapshot(s);
@@ -229,8 +236,9 @@ export function useDesk() {
       const envelope = commandEnvelopeSchema.parse(
         JSON.parse(saved),
       ) as Envelope;
-      pendingOperation.current = { runId, envelope };
-      setUncertain({ runId, envelope });
+      const namingContext = JSON.parse(sessionStorage.getItem(namingCaptureKey(`airline-pending-v1:${session.actorId}:${runId}`)) ?? "null") as NamingCapture | null;
+      pendingOperation.current = { runId, envelope, namingContext };
+      setUncertain({ runId, envelope, namingContext });
       setError(
         "Result not confirmed. Resolve the original request before trying a new action.",
       );
@@ -429,8 +437,8 @@ export function useDesk() {
     return r;
   }, []);
   const settle = useCallback(
-    async (run: string, envelope: Envelope) => {
-      let r = await request<Receipt>(`/runs/${run}/commands`, envelope);
+    async (run: string, envelope: Envelope, namingContext: NamingCapture | null = null) => {
+      let r = await request<Receipt>(`/runs/${run}/commands`, envelope, namingContext);
       if (r.outcome?.status === "pending") {
         for (let n = 0; n < 120 && r.outcome.status === "pending"; n++) {
           await new Promise((resolve) => setTimeout(resolve, 250));
@@ -471,25 +479,29 @@ export function useDesk() {
         payload,
         expected,
       );
-      pendingOperation.current = { runId: run, envelope };
+      const namingContext = captureClient();
+      pendingOperation.current = { runId: run, envelope, namingContext };
       feedback?.started?.(envelope);
       setBusy(true);
       setError("");
       sessionStorage.setItem(pendingKey(run), JSON.stringify(envelope));
+      sessionStorage.setItem(namingCaptureKey(pendingKey(run)), JSON.stringify(namingContext));
       try {
-        const r = await settle(run, envelope);
+        const r = await settle(run, envelope, namingContext);
         sessionStorage.removeItem(pendingKey(run));
+        sessionStorage.removeItem(namingCaptureKey(pendingKey(run)));
         pendingOperation.current = null;
         return r;
       } catch (e) {
         if (e instanceof RequestError) {
           sessionStorage.removeItem(pendingKey(run));
+          sessionStorage.removeItem(namingCaptureKey(pendingKey(run)));
           pendingOperation.current = null;
           setError((e as Error).message);
           feedback?.failed?.((e as Error).message);
           return null;
         }
-        setUncertain({ runId: run, envelope });
+        setUncertain({ runId: run, envelope, namingContext });
         feedback?.unconfirmed?.();
         setError(
           "Result not confirmed. Resolve the original request before trying a new action.",
@@ -499,7 +511,7 @@ export function useDesk() {
         setBusy(false);
       }
     },
-    [workstation, settle, session?.actorId],
+    [workstation, settle, session?.actorId, captureClient],
   );
   const resolve = useCallback(async () => {
     if (!uncertain) return;
@@ -514,12 +526,13 @@ export function useDesk() {
         r = null;
       }
       if (!r?.outcome || r.outcome.status === "pending")
-        r = await settle(uncertain.runId, uncertain.envelope);
+        r = await settle(uncertain.runId, uncertain.envelope, uncertain.namingContext ?? null);
       else {
         absorb(r);
         setCompletedOperation({ envelope: uncertain.envelope, receipt: r });
       }
       sessionStorage.removeItem(pendingKey(uncertain.runId));
+      sessionStorage.removeItem(namingCaptureKey(pendingKey(uncertain.runId)));
       pendingOperation.current = null;
       setUncertain(null);
     } catch (e) {
@@ -573,6 +586,7 @@ export function useDesk() {
     uncertain,
     resolve,
     request,
+    captureNaming: captureClient,
     start,
     register,
     workstation,

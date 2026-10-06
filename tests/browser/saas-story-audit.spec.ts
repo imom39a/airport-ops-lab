@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { password, workspaceTask } from "./helpers";
 
-const providerOrigin = "http://127.0.0.1:4372";
+const providerOrigin = `http://127.0.0.1:${process.env.OPS_E2E_PROVIDER_PORT ?? 4372}`;
 const controlHeaders = { Authorization: "Bearer Synthetic-browser-control-only-2026" };
 async function staff(page: Page) {
   await page.goto("/");
