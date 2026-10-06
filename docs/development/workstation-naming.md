@@ -71,6 +71,8 @@ Use **Save client profile** to change a friendly label. Tenant administrators ca
 also select another registered service position for a fixed profile. Check the
 displayed code and actual location after saving. A conflict requires refreshing
 the current context and reviewing the draft; a refresh preserves unsaved input.
+Choose **Discard draft and use saved profile** to restart from the current saved
+version before making a fresh edit.
 
 If a reply is lost, use **Recover original naming request**. This recovers the
 original allocation or save rather than creating a replacement profile. Use
