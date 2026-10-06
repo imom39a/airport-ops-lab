@@ -259,11 +259,23 @@ test("a known-unsent legacy destination without a pinned subject cannot resume e
     const queued = await eventually(() => x.c.request(`${x.root}/operations/${request.operationId}`), response => response.body.code === "SOURCE_USAGE_LIMIT");
     assert.equal(queued.body.dispatchAdmission, "not-sent");
     await x.c.request(`${x.root}/connections/${original.connection.id}/pause`, { dispatchPaused: true });
-    removePinnedSubject(x, request.operationId); now += 61000;
-    assert.equal((await x.c.request(`${x.root}/connections/${original.connection.id}/sync`, {})).status, 200);
+    removePinnedSubject(x, request.operationId);
+    // Dispatch pause leaves automatic ingestion eligible after the clock advances.
+    await x.control({ holdChanges: true }); now += 61000;
+    await eventually(() => x.control(), inspection => inspection.heldChanges === 1);
+    const busy = await x.c.request(`${x.root}/connections/${original.connection.id}/sync`, {});
+    assert.equal(busy.status, 429); assert.equal(busy.body.error.code, "SOURCE_BUSY");
+    await x.control({ releaseChanges: true });
+    const sync = await eventually(() => x.c.request(`${x.root}/connections/${original.connection.id}/sync`, {}), response => {
+      if (response.status === 200) return true;
+      assert.equal(response.status, 429, JSON.stringify(response.body));
+      assert.equal(response.body.error.code, "SOURCE_BUSY");
+      return false;
+    });
+    assert.equal(sync.status, 200);
     assert.equal((await x.c.request(`${x.root}/connections/${original.connection.id}/pause`, { dispatchPaused: false })).status, 200);
     const fenced = await eventually(() => x.c.request(`${x.root}/operations/${request.operationId}`), response => response.body.status === "rejected");
     assert.equal(fenced.body.code, "DISPATCH_FENCED"); assert.equal(fenced.body.dispatchAdmission, "not-sent"); assert.equal(fenced.body.attempts, 0);
     assert.equal((await x.control()).effects.length, 0); assert.equal((await x.control()).operations.length, 0);
-  } finally { await x.dispose(); }
+  } finally { await x.control({ releaseChanges: true }); await x.dispose(); }
 });
