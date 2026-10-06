@@ -13,6 +13,7 @@ export function ScannerEmulator() {
   const [session, setSession] = useState<Session | null>(null);
   const csrf = useRef("");
   const [state, setState] = useState<ScannerState | null>(null), [roster, setRoster] = useState<ReaderRoster | null>(null);
+  const stateRef = useRef(state);
   const [history, setHistory] = useState<ReaderHistory>({ current: [], previousPairings: [] });
   const [loaded, setLoaded] = useState<Loaded | null>(null), [selectedId, setSelected] = useState("");
   const [result, setResult] = useState<ReaderResult | null>(null), [pending, setPending] = useState<Presentation | null>(null);
@@ -30,6 +31,7 @@ export function ScannerEmulator() {
     if (original) sessionStorage.setItem(pointerKey, JSON.stringify({ pairingId: original.pairingId, scanId: original.scanId, armId: original.armId }));
     sessionStorage.removeItem(pendingKey);
     pendingRef.current = null;
+    stateRef.current = null;
     setPending(null); setSession(null); setState(null); setLoaded(null); setSelected(""); setRoster(null);
     setHistory({ current: [], previousPairings: [] }); setResult(null); setBusy(false);
     setError("Reader access expired. Return to an authorized Gate context. Original recovery references remain available there.");
@@ -53,6 +55,19 @@ export function ScannerEmulator() {
       sessionStorage.setItem(pendingKey, JSON.stringify(next));
       sessionStorage.setItem(pointerKey, JSON.stringify({ pairingId: next.pairingId, scanId: next.scanId, armId: next.armId }));
     } else { sessionStorage.removeItem(pendingKey); sessionStorage.removeItem(pointerKey); manualRecoveryScan.current = null; }
+  };
+  const matchesPending = (presentation: Presentation) => {
+    const original = pendingRef.current;
+    return !!original && original.scanId === presentation.scanId && original.pairingId === presentation.pairingId
+      && original.armId === presentation.armId && original.rawPayload === presentation.rawPayload;
+  };
+  const feedbackIsCurrent = (scanId: string) => (!pendingRef.current || pendingRef.current.scanId === scanId)
+    && (!stateRef.current?.unresolvedScanId || stateRef.current.unresolvedScanId === scanId);
+  const applyAttempt = (attempt: ScannerAttempt) => {
+    if (!feedbackIsCurrent(attempt.scanId) || pendingRef.current && !matchesPending(attempt)) return;
+    setResult(attempt);
+    if (attempt.status === "boarded" && attempt.scanId === manualRecoveryScan.current) hideNextReply.current = false;
+    if (["boarded", "rejected"].includes(attempt.status) && matchesPending(attempt)) remember(null);
   };
   const refreshHistory = useCallback(async () => {
     const lifetime = generation.current;
@@ -78,6 +93,7 @@ export function ScannerEmulator() {
     if (!active && pairingActive.current !== false) { generation.current++; setBusy(false); }
     stateVersion.current++;
     pairingActive.current = active;
+    stateRef.current = next;
     setState(next);
     if (!active) { setLoaded(null); setSelected(""); setRoster(null); }
   };
@@ -124,12 +140,11 @@ export function ScannerEmulator() {
       const reply = scannerRecoveryReplySchema.parse(await request(scannerPath(runId, "/recover"), presentation));
       if (!accepts(lifetime)) return;
       if (reply.admission === "admitted") {
-        setResult(reply.scan);
-        if (["boarded", "rejected"].includes(reply.scan.status)) remember(null);
-      } else {
+        applyAttempt(reply.scan);
+      } else if (feedbackIsCurrent(presentation.scanId) && (!pendingRef.current || matchesPending(presentation))) {
         setResult({ status: "not-received", scanId: reply.scanId, rawPayload: presentation.rawPayload, issuedPass: null,
           message: "The service fenced the original context. This presentation cannot arrive later. Pair and arm again for a new Scan." });
-        remember(null);
+        if (matchesPending(presentation)) remember(null);
       }
       const version = stateVersion.current;
       const nextState = scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`)));
@@ -158,8 +173,7 @@ export function ScannerEmulator() {
     if (frame.type === "state") { updateState(frame.state); void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "roster-changed") { void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "scan") {
-      setResult(frame.scan);
-      if (["boarded", "rejected"].includes(frame.scan.status) && pendingRef.current?.scanId === frame.scan.scanId) remember(null);
+      applyAttempt(frame.scan);
       void refreshHistory();
     } else if (frame.type === "error") {
       if (frame.scanId && frame.scanId === pendingRef.current?.scanId) {
@@ -192,14 +206,12 @@ export function ScannerEmulator() {
   const scan = () => {
     if (!loaded || !state?.armId || !state.canScan || connection !== "Connected" || pendingRef.current) return;
     const presentation = { scanId: crypto.randomUUID(), pairingId, armId: state.armId, rawPayload: loaded.rawPayload };
-    const manual = hideNextReply.current;
-    if (manual) { manualRecoveryScan.current = presentation.scanId; hideNextReply.current = false; }
+    if (hideNextReply.current) manualRecoveryScan.current = presentation.scanId;
     remember(presentation);
     setResult({ status: "sending", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
       message: "Sending the loaded document's exact decoded payload. Boarding is not yet confirmed." });
     if (!send(presentation)) {
       remember(null);
-      if (manual) hideNextReply.current = true;
       setResult({ status: "not-received", scanId: presentation.scanId, rawPayload: presentation.rawPayload, issuedPass: loaded.issuedPass,
         message: "The reader was disconnected before sending. Reconnect and make a new deliberate Scan." });
     }

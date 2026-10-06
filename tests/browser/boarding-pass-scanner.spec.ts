@@ -153,6 +153,13 @@ test('a hidden committed reply preserves uncertainty and reader management until
   await gate.getByRole('textbox', { name: 'Scan virtual boarding token' }).fill(simToken);
   await emulator.getByText('Faults · facilitator controls', { exact: true }).click();
   await emulator.getByRole('button', { name: 'Hide next boarding reply', exact: true }).click();
+  // Rejection does not consume a fault that targets the next committed boarding.
+  await emulator.getByRole('button', { name: 'Load wrong-flight pass', exact: true }).click();
+  await expect(emulator.getByText('Facilitator sample · wrong flight', { exact: true })).toBeVisible();
+  await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+  await expect(emulator.getByRole('status', { name: 'Scanner result' })).toContainText('WRONG_FLIGHT');
+  await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  await expect(emulator.getByLabel('Loaded issuance', { exact: true })).toHaveText(issuedReference!);
   // An unrequested automatic recovery cannot hide the fault's uncertainty.
   const unrequestedRecovery = await holdNextRequest(emulator, '**/scanner/recover');
   await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
@@ -163,13 +170,43 @@ test('a hidden committed reply preserves uncertainty and reader management until
   await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
   await expect(gate.getByRole('button', { name: 'Board', exact: true })).toBeDisabled();
   const pairingId = new URL(emulator.url()).searchParams.get('pairingId')!;
-  const unknown = scannerHistorySchema.parse(await (await gate.request.get(`/api/v1/runs/${before.runId}/scanner/pairings/${pairingId}/history`)).json()).current[0]!;
+  const savedHistory = scannerHistorySchema.parse(await (await gate.request.get(`/api/v1/runs/${before.runId}/scanner/pairings/${pairingId}/history`)).json());
+  const unknown = savedHistory.current[0]!;
+  const olderRejected = savedHistory.current.find(scan => scan.error?.code === 'WRONG_FLIGHT')!;
   expect(unknown.status).toBe('outcome-unknown'); expect(unknown.receipt).toBeNull();
   expect(unknown.rawPayload).toBe(payload); expect(unknown.issuedPass?.issuedReference).toBe(issuedReference);
   const originalReceipt = await (await gate.request.get(`/api/v1/runs/${before.runId}/operations/${unknown.operationId}`)).json();
   expect(originalReceipt.outcome.status).toBe('committed');
   const committedCount = (await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded).length;
   expect(committedCount).toBe(before.state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded).length + 1);
+  // Inspecting another original result must not replace the current unresolved presentation.
+  const gateFeedback = gate.getByRole('status', { name: 'Scanner result' });
+  await expect(gateFeedback).toContainText('Outcome unknown');
+  const olderName = `${olderRejected.issuedPass!.passenger.givenName} ${olderRejected.issuedPass!.passenger.familyName}`;
+  await gate.getByText('Current reader history · 2', { exact: true }).click();
+  await gate.locator('summary').filter({ has: gate.getByText(olderName, { exact: true }) }).click();
+  const gateHistoricalResponse = gate.waitForResponse(r => r.url().endsWith('/scanner/recover') && r.request().method() === 'POST');
+  await gate.getByRole('button', { name: `Recover original scan ${olderRejected.scanId.slice(0, 8)}`, exact: true }).click();
+  const gateHistorical = await gateHistoricalResponse;
+  expect(gateHistorical.request().postDataJSON()).toEqual({ pairingId, scanId: olderRejected.scanId, armId: olderRejected.armId, rawPayload: olderRejected.rawPayload });
+  expect((await gateHistorical.json()).scan.scanId).toBe(olderRejected.scanId);
+  await expect(gateFeedback).toHaveAttribute('data-scan-id', unknown.scanId);
+  await expect(gateFeedback).toContainText('Outcome unknown');
+  await expect(feedback).toHaveAttribute('data-scan-id', unknown.scanId);
+  unrequestedRecovery.release();
+  await emulator.getByText('Current reader history · 2', { exact: true }).click();
+  await emulator.locator('summary').filter({ has: emulator.getByText(olderName, { exact: true }) }).click();
+  const emulatorHistoricalResponse = emulator.waitForResponse(r => r.url().endsWith('/scanner/recover') && r.request().method() === 'POST');
+  await emulator.getByRole('button', { name: `Recover original scan ${olderRejected.scanId.slice(0, 8)}`, exact: true }).click();
+  const emulatorHistorical = await emulatorHistoricalResponse;
+  expect(emulatorHistorical.request().postDataJSON()).toEqual({ pairingId, scanId: olderRejected.scanId, armId: olderRejected.armId, rawPayload: olderRejected.rawPayload });
+  expect((await emulatorHistorical.json()).scan.scanId).toBe(olderRejected.scanId);
+  await expect(feedback).toHaveAttribute('data-scan-id', unknown.scanId);
+  await expect(feedback).toContainText('Outcome unknown');
+  await expect(feedback.getByRole('button', { name: 'Recover original scan', exact: true })).toBeEnabled();
+  await expect(gateFeedback).toHaveAttribute('data-scan-id', unknown.scanId);
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(committedCount);
   await gate.getByRole('button', { name: 'Pause reader', exact: true }).click();
   await emulator.getByText('Loaded decoded payload', { exact: true }).click();
   await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText(payload!);
@@ -179,7 +216,7 @@ test('a hidden committed reply preserves uncertainty and reader management until
   await expect(replacement.getByText('Connected', { exact: true })).toBeVisible();
   await expect(replacement.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
   await expect(gate.getByRole('button', { name: 'Board', exact: true })).toBeDisabled();
-  await replacement.getByText('Previous pairing · 1', { exact: true }).click();
+  await replacement.getByText('Previous pairing · 2', { exact: true }).click();
   await replacement.getByText('Avery Chen', { exact: true }).last().click();
   const recoveryResponse = replacement.waitForResponse(r => r.url().endsWith('/scanner/recover') && r.request().method() === 'POST');
   await replacement.getByRole('button', { name: `Recover original scan ${unknown.scanId.slice(0, 8)}`, exact: true }).click();
@@ -189,8 +226,8 @@ test('a hidden committed reply preserves uncertainty and reader management until
   await expect(replacement.getByRole('status', { name: 'Scanner result' })).toHaveAttribute('data-operation-id', unknown.operationId!);
   await expect(gate.getByRole('status', { name: 'Scanner result' })).toContainText('Boarded');
   expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(committedCount);
-  await info.attach('original-hidden-and-recovered', { contentType: 'application/json', body: JSON.stringify({ unknown, originalReceipt, recovered: await recovered.json() }) });
-  unrequestedRecovery.release();
+  await info.attach('original-hidden-and-recovered', { contentType: 'application/json', body: JSON.stringify({ unknown, originalReceipt,
+    historicalGate: await gateHistorical.json(), historicalEmulator: await emulatorHistorical.json(), recovered: await recovered.json() }) });
 });
 
 test('background Gate stays armed, leaving Boarding pauses, and reconnect and reload keep their distinct lifecycles', async ({ page: gate }) => {

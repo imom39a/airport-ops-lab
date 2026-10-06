@@ -80,6 +80,7 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   const runId = desk.snapshot?.runId;
   const [context, setContext] = useState<GateContext | null>(null);
   const [state, setState] = useState<ScannerState | null>(null);
+  const stateRef = useRef(state);
   const [history, setHistory] = useState<ReaderHistory>({ current: [], previousPairings: [] });
   const [result, setResult] = useState<ReaderResult | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -93,10 +94,15 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   const pairingRef = useRef(state?.pairing?.id); pairingRef.current = state?.pairing?.id;
   const previousPairKey = `airline-reader-pairing-v1:${desk.session?.actorId}:${runId}:${context?.workstationId ?? desk.workstation?.workstationId}`;
   const request = desk.request;
+  const updateState = (next: ScannerState | null) => { stateRef.current = next; setState(next); };
+  const applyAttempt = (attempt: ScannerAttempt) => {
+    const unresolved = stateRef.current?.unresolvedScanId;
+    if (!unresolved || unresolved === attempt.scanId) setResult(attempt);
+  };
   const clearAccess = () => {
     generation.current++; authorized.current = false;
     contextRef.current = null; pairingRef.current = undefined;
-    setContext(null); setState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setBusy(false);
+    setContext(null); updateState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setBusy(false);
     setError("Reader access expired. Return to an authorized Gate context.");
   };
   const failed = (e: unknown) => {
@@ -123,7 +129,7 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
       const next = scannerStateSchema.parse(await request(scannerPath(runId, `/state?gateContextId=${originalContext.gateContextId}`)));
       if (runRef.current !== runId || contextRef.current?.gateContextId !== originalContext.gateContextId || lifetime !== generation.current || version !== stateVersion.current || !authorized.current) return;
       stateVersion.current++;
-      setState(next);
+      updateState(next);
       pairingRef.current = next.pairing?.id;
       if (next.pairing) sessionStorage.setItem(previousPairKey, next.pairing.id);
       await refreshHistory(next.pairing?.id);
@@ -136,11 +142,11 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
     const version = ++stateVersion.current;
     setBusy(true); setError("");
     // Stop the local arm indication immediately while the service fences admission.
-    setState(s => s ? { ...s, armed: false, canScan: false, armId: null } : s);
+    if (stateRef.current) updateState({ ...stateRef.current, armed: false, canScan: false, armId: null });
     try {
       const next = scannerStateSchema.parse(await request(scannerPath(runId, "/pause"), { gateContextId: current.gateContextId }));
       if (runRef.current !== runId || contextRef.current?.gateContextId !== current.gateContextId || lifetime !== generation.current || !authorized.current) return false;
-      if (version === stateVersion.current) { stateVersion.current++; setState(next); }
+      if (version === stateVersion.current) { stateVersion.current++; updateState(next); }
       return true;
     }
     catch (e) {
@@ -155,7 +161,7 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   useEffect(() => {
     generation.current++; authorized.current = true;
     contextRef.current = null; pairingRef.current = undefined;
-    setContext(null); setState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setBusy(false); setError("");
+    setContext(null); updateState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setBusy(false); setError("");
     enrollment.current = false;
     return () => {
       generation.current++;
@@ -197,12 +203,12 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
     if (frame.type === "state") {
       if (frame.state.gateContextId !== contextRef.current?.gateContextId) return;
       stateVersion.current++;
-      setState(frame.state);
+      updateState(frame.state);
       pairingRef.current = frame.state.pairing?.id;
       if (frame.state.pairing) sessionStorage.setItem(previousPairKey, frame.state.pairing.id);
       void refreshHistory(frame.state.pairing?.id);
       if (frame.state.armed && !activeRef.current) void pause();
-    } else if (frame.type === "scan" && frame.scan.runId === runRef.current) { setResult(frame.scan); void refreshHistory(frame.scan.pairingId); }
+    } else if (frame.type === "scan" && frame.scan.runId === runRef.current) { applyAttempt(frame.scan); void refreshHistory(frame.scan.pairingId); }
     else if (frame.type === "error") setError(frame.error.message);
   }, () => void refresh(), code => { if (code === 1008) clearAccess(); else void refresh(); });
   useEffect(() => {
@@ -239,15 +245,15 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
     if (!runId || !context || !state?.pairing) return;
     const version = stateVersion.current, pairingId = state.pairing.id;
     const next = scannerStateSchema.parse(await request(scannerPath(runId, "/arm"), { gateContextId: context.gateContextId, pairingId }));
-    if (isCurrent() && activeRef.current && version === stateVersion.current && pairingRef.current === pairingId) { stateVersion.current++; setState(next); }
+    if (isCurrent() && activeRef.current && version === stateVersion.current && pairingRef.current === pairingId) { stateVersion.current++; updateState(next); }
   });
   const recover = (scan: ScannerAttempt) => void manage(async isCurrent => {
     const reply = scannerRecoveryReplySchema.parse(await request(scannerPath(scan.runId, "/recover"), { pairingId: scan.pairingId, scanId: scan.scanId, armId: scan.armId, rawPayload: scan.rawPayload }));
     if (!isCurrent()) return;
-    if (reply.admission === "admitted") setResult(reply.scan);
+    if (reply.admission === "admitted") applyAttempt(reply.scan);
     await refreshHistory();
   });
-  const reconnect = () => { generation.current++; authorized.current = true; contextRef.current = null; pairingRef.current = undefined; instance.current = crypto.randomUUID(); setContext(null); setState(null); setBusy(false); setEnrollmentEpoch(value => value + 1); };
+  const reconnect = () => { generation.current++; authorized.current = true; contextRef.current = null; pairingRef.current = undefined; instance.current = crypto.randomUUID(); setContext(null); updateState(null); setBusy(false); setEnrollmentEpoch(value => value + 1); };
   return { state, context, history, result, connection, busy, error, launch, arm, pause, recover, reconnect };
 }
 export type GateReader = ReturnType<typeof useGateReader>;
