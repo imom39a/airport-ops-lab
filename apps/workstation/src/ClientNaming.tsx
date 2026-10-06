@@ -6,6 +6,7 @@ import { namingReferenceKey, rememberNaming, rememberReference } from "./client-
 
 type OriginalMutation = { path: string; body: { operationId: string; [key: string]: unknown }; message: string };
 type MutationContext = { scope: string; generation: number; catalogEpoch: number; authorization: string };
+type RegistryCache = { value: NamingRegistry; scope: string; authorization: string };
 const changeKey = (workspaceId: string) => `airline-client-naming-change-v1:${workspaceId}`;
 const changedEvent = "airline-client-naming-changed";
 
@@ -17,7 +18,7 @@ function publishChange(workspaceId: string) {
 export function useClientNaming(desk: Desk, workspaceId: string, authorization = "") {
   const path = `/platform/workspaces/${workspaceId}/client-naming`;
   const key = `airline-naming-mutation-v1:${desk.session?.actorId}:${workspaceId}`;
-  const [registry, setRegistry] = useState<NamingRegistry | null>(null);
+  const [registryCache, setRegistryCache] = useState<RegistryCache | null>(null);
   const [association, setAssociation] = useState<ClientAssociation | null>(null);
   const [browserReference, setBrowserReference] = useState<BrowserNamingReference | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,6 +33,8 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
   currentAuthorization.current = authorization;
   const scope = useRef("");
   scope.current = `${desk.session?.actorId}:${workspaceId}`;
+  const registry = registryCache?.scope === scope.current ? registryCache.value : null;
+  const currentRegistryAuthority = registryCache?.authorization === authorization;
   const previousAuthorization = useRef({ scope: scope.current, authorization });
   const load = useCallback(async () => {
     if (!workspaceId || !desk.session) return;
@@ -42,7 +45,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
       desk.request<BrowserNamingReference>(`${path}/browser-reference`),
     ]);
     if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
-    registryEpoch.current++; setRegistry(next); setBrowserReference(browser);
+    registryEpoch.current++; setRegistryCache({ value: next, scope: capturedScope, authorization: capturedAuthorization }); setBrowserReference(browser);
     const reference = browser.associationId;
     rememberReference(workspaceId, reference);
     if (!reference) { setAssociation(null); rememberNaming(workspaceId, null); setError(""); return; }
@@ -59,14 +62,14 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     } catch (failure) {
       if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
       if (failure instanceof RequestError && [401, 403].includes(failure.status)) {
-        setRegistry(null); setAssociation(null); setBrowserReference(null); setMessage("");
+        setRegistryCache(null); setAssociation(null); setBrowserReference(null); setMessage("");
         rememberNaming(workspaceId, null);
       }
       throw failure;
     }
   }, [desk.request, desk.session?.actorId, workspaceId, path]);
   useEffect(() => {
-    sequence.current++; setRegistry(null); setAssociation(null); setBrowserReference(null); setBusy(false); setError(""); setMessage("");
+    sequence.current++; setRegistryCache(null); setAssociation(null); setBrowserReference(null); setBusy(false); setError(""); setMessage("");
     rememberNaming(workspaceId, null); setLoading(true);
     try { setOriginal(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { setOriginal(null); }
     let alive = true;
@@ -89,17 +92,17 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     sessionStorage.removeItem(key); setOriginal(null); setMessage(pending.message);
     const value = receipt.value;
     const canMerge = context.catalogEpoch === registryEpoch.current && context.authorization === currentAuthorization.current;
-    if (canMerge && "kind" in value) setRegistry(current => {
-      if (!current) return current;
-      const previous = current.profiles.find(profile => profile.id === value.id);
+    if (canMerge && "kind" in value) setRegistryCache(current => {
+      if (!current || current.scope !== context.scope || current.authorization !== context.authorization) return current;
+      const previous = current.value.profiles.find(profile => profile.id === value.id);
       if (previous && previous.revision >= value.revision) return current;
-      return { ...current, profiles: [...current.profiles.filter(profile => profile.id !== value.id), value] };
+      return { ...current, value: { ...current.value, profiles: [...current.value.profiles.filter(profile => profile.id !== value.id), value] } };
     });
-    if (canMerge && "terminalAlias" in value) setRegistry(current => {
-      if (!current) return current;
-      const previous = current.positions.find(position => position.id === value.id);
+    if (canMerge && "terminalAlias" in value) setRegistryCache(current => {
+      if (!current || current.scope !== context.scope || current.authorization !== context.authorization) return current;
+      const previous = current.value.positions.find(position => position.id === value.id);
       if (previous && previous.revision >= value.revision) return current;
-      return { ...current, positions: [...current.positions.filter(position => position.id !== value.id), value] };
+      return { ...current, value: { ...current.value, positions: [...current.value.positions.filter(position => position.id !== value.id), value] } };
     });
     publishChange(workspaceId);
     void load().then(failure => { if (failure) throw failure; }).catch(failure => {
@@ -138,7 +141,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
   };
   const blocked = !!workspaceId && !!localStorage.getItem(namingReferenceKey(workspaceId)) && !association;
   const refresh = async () => { try { await load(); } catch (failure) { setError((failure as Error).message); } };
-  return { registry, association, browserReference, busy, loading, blocked, error, message, original, mutate, recover, refresh };
+  return { registry: registry && { ...registry, canAdmin: currentRegistryAuthority && registry.canAdmin, canRegister: currentRegistryAuthority && registry.canRegister }, association, browserReference, busy, loading, blocked, error, message, original, mutate, recover, refresh };
 }
 export type ClientNaming = ReturnType<typeof useClientNaming>;
 
@@ -183,6 +186,9 @@ export function ClientNamingSetup({ naming, onClose, readOnly = false }: { namin
   const disabled = busy || !!original || naming.loading;
   const canRegister = registry?.canRegister && !readOnly;
   const canAdmin = registry?.canAdmin && !readOnly;
+  const referencedAssociationRevision = naming.browserReference?.revision;
+  const forgetRevision = referencedAssociationRevision != null && association && association.associationId === naming.browserReference?.associationId
+    ? Math.max(referencedAssociationRevision, association.revision) : referencedAssociationRevision;
   const chooseProfile = (profile: ClientProfile | undefined) => {
     setProfileId(profile?.id ?? ""); setProfileDraft(null);
   };
@@ -228,7 +234,7 @@ export function ClientNamingSetup({ naming, onClose, readOnly = false }: { namin
       <label>Client work station<select required value={associationStation} disabled={selectedProfile?.kind === "fixed"} onChange={event => setStation(event.target.value)}>{registry.airports.map(airport => <option key={airport.code} value={airport.code}>{airport.code} · {airport.name}</option>)}</select></label>
       <button disabled={disabled || !selectedId || !naming.browserReference}>Associate profile</button>
     </form>}
-    {!readOnly && naming.browserReference?.associationId && <div className="naming-actions"><p>Forget this browser's association to continue as an unregistered client. The profile and its code stay reserved.</p><button disabled={disabled} onClick={() => void naming.mutate("/associations/forget", { expectedBrowserRevision: naming.browserReference!.bindingRevision, expectedAssociationId: naming.browserReference!.associationId, ...(naming.browserReference!.revision !== null ? { expectedRevision: naming.browserReference!.revision } : {}) }, "Browser association forgotten.")}>Forget this browser association</button></div>}
+    {!readOnly && naming.browserReference?.associationId && <div className="naming-actions"><p>Forget this browser's association to continue as an unregistered client. The profile and its code stay reserved.</p><button disabled={disabled} onClick={() => void naming.mutate("/associations/forget", { expectedBrowserRevision: naming.browserReference!.bindingRevision, expectedAssociationId: naming.browserReference!.associationId, ...(forgetRevision != null ? { expectedRevision: forgetRevision } : {}) }, "Browser association forgotten.")}>Forget this browser association</button></div>}
     {selectedProfile && (canAdmin || canRegister && selectedProfile.kind === "portable") && <form className="platform-form" onSubmit={event => { event.preventDefault(); void saveProfile(); }}>
       <h3>Edit selected profile</h3><p><code>{selectedProfile.code}</code> · {selectedProfile.kind}</p>
       <label>Client friendly label<input value={friendlyLabel} onChange={event => setProfileDraft({ profileId: selectedId, label: event.target.value, positionId: reassignPositionId, revision: draftRevision })} maxLength={200} /></label>
