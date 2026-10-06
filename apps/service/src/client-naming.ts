@@ -222,8 +222,14 @@ export class ClientNamingRuntime {
     if (!row) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This browser reference is unavailable in your current workspace.");
     return JSON.parse(row!.value);
   }
-  browserAssociation(ctx: NamingContext, browserReferenceId: string): string | null {
-    return this.browserBinding(ctx.authorize(), browserReferenceId).associationId;
+  browserAssociation(ctx: NamingContext, browserReferenceId?: string): string | null {
+    const a = ctx.authorize();
+    if (browserReferenceId) return this.browserBinding(a, browserReferenceId).associationId;
+    if (!ctx.browserBootstrapKey) return null;
+    // Old transport may predate the first cookie. Read its current server binding
+    // at admission; only explicit browser-reference initialization allocates one.
+    const existing = this.store.get("SELECT value FROM naming_browser_bindings WHERE tenant_id=? AND workspace_id=? AND bootstrap_key=?", a.tenantId, a.id, ctx.browserBootstrapKey);
+    return existing ? (JSON.parse(existing.value) as BrowserBinding).associationId : null;
   }
   browserReference(ctx: NamingContext, id?: string, legacyAssociationId?: string): BrowserNamingReference {
     const a = ctx.authorize();
