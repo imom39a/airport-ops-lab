@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { start, openPnr, openGate, password, workspaceTask, snapshot, invite, holdNextRequest } from './helpers';
+import { start, openPnr, openGate, password, workspaceTask, snapshot, invite, holdNextRequest, control, ready, scan } from './helpers';
 
 test('portable client setup confirms a durable name across Home, Lobby, Gate and refresh', async ({ page }) => {
   await start(page);
@@ -285,6 +285,101 @@ test('tenant admin maps fixed positions, reassigns a profile and moves a NOMAD a
   await expect(page.getByText(`${code} · BOS`, { exact: true })).toBeVisible();
 });
 
+test('a held fixed-profile receipt cannot reintroduce records omitted by newer same-workspace access', async ({ page, context, request }) => {
+  await namingWorkspace(page, 'demo');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('Original JFK fixed intent');
+  const hold = await holdNamingReply(page, '**/client-naming/profiles');
+  const sibling = await context.newPage();
+  try {
+    await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+    await hold.committed;
+    await sibling.goto('/');
+    await sibling.getByRole('tab', { name: 'Staff lab', exact: true }).click();
+    await sibling.getByRole('button', { name: 'Workspaces', exact: true }).click();
+    await workspaceTask(sibling, 'Access');
+    const currentSession = await (await page.request.get('/api/v1/session')).json();
+    const otherSession = await (await request.get('/api/v1/session')).json();
+    const otherStaff = await request.post('/api/v1/session/staff', { data: { password }, headers: { Origin: otherSession.expectedOrigin, 'X-CSRF-Token': otherSession.csrfToken } });
+    expect(otherStaff.ok()).toBeTruthy();
+    await sibling.getByLabel('Actor identifier', { exact: true }).fill((await otherStaff.json()).actorId);
+    await sibling.getByLabel('Tenant membership role').selectOption('tenant-admin');
+    await sibling.getByRole('button', { name: 'Save tenant membership', exact: true }).click();
+    await expect(sibling.getByText('Tenant membership saved.', { exact: true })).toBeVisible();
+    await sibling.getByLabel('Actor identifier', { exact: true }).fill(currentSession.actorId);
+    await sibling.getByLabel('Grant stations').fill('BOS');
+    await sibling.getByRole('button', { name: 'Save workspace grant', exact: true }).click();
+    await expect(sibling.getByText('Workspace grant saved.', { exact: true })).toBeVisible();
+    await sibling.getByLabel('Tenant membership role').selectOption('member');
+    const removal = sibling.waitForResponse(response => /\/memberships$/.test(response.url()) && response.request().method() === 'POST');
+    await sibling.getByRole('button', { name: 'Save tenant membership', exact: true }).click();
+    expect((await removal).ok()).toBeTruthy();
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Register fixed profile', exact: true })).toHaveCount(0);
+    const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+    const permitted = await (await page.request.get(`/api/v1/platform/workspaces/${workspaceId}/client-naming`)).json();
+    expect(permitted.canAdmin).toBe(false); expect(permitted.profiles).toEqual([]); expect(permitted.positions).toEqual([]);
+    hold.release();
+    await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).not.toContainText('JFKT04B12XXP01');
+    await expect(page.getByRole('combobox', { name: 'Client profile', exact: true }).locator('option').filter({ hasText: 'JFKT04B12XXP01' })).toHaveCount(0);
+  } finally { hold.release(); await sibling.close(); }
+});
+
+test('named portable and fixed Gate contexts retain critical controls and feedback at every target viewport', async ({ page }, info) => {
+  await namingWorkspace(page, 'demo');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('JFK podium');
+  await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+  await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+  const fixedId = await page.getByRole('combobox', { name: 'Client profile', exact: true }).inputValue();
+  const portableCode = await registerPortable(page, 'Roaming desk');
+  await associatePortable(page);
+  await workspaceTask(page, 'Overview');
+  await page.getByRole('button', { name: 'Start workspace simulation', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await control(page, 'boarding-open'); await openGate(page); await ready(page);
+  const token = (await snapshot(page)).state.boardingDocuments.find(document => document.passengerLegId === 'pax-005-leg-102')!.token;
+  await scan(page, token); await scan(page, token);
+  for (const kind of ['portable', 'fixed']) {
+    if (kind === 'fixed') {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Client profile', exact: true }).selectOption(fixedId);
+      await associatePortable(page);
+      await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
+    }
+    const code = kind === 'portable' ? portableCode : 'JFKT04B12XXP01';
+    for (const [width, height] of [[1280, 800], [1024, 800], [390, 844], [320, 700]]) {
+      await page.setViewportSize({ width: width!, height: height! });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const client = page.getByLabel('Current client', { exact: true });
+      await expect(client.locator('code')).toHaveText(code);
+      await expect(client.locator('code')).toBeInViewport();
+      await expect(client).toContainText(kind === 'portable' ? 'Assigned station: JFK' : 'Assigned position: JFK · Terminal 4 · Gate B12');
+      await expect(client).toContainText('Current work: JFK · Gate B12');
+      if (width! <= 780) {
+        await expect(page.getByText('SIM', { exact: true })).toBeVisible();
+        await expect(page.getByLabel('Flight details · Simulation · Paused · 4×', { exact: true })).toBeVisible();
+      }
+      const boxes = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth,
+        inputBottom: document.querySelector('#boarding-scanner')!.getBoundingClientRect().bottom,
+        stopBottom: [...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Stop boarding')!.getBoundingClientRect().bottom,
+        resultBottom: document.querySelector('.scan-result')!.getBoundingClientRect().bottom,
+        limit: innerHeight - (innerWidth <= 780 ? 60 : 0) }));
+      expect(boxes.overflow).toBe(false);
+      expect(boxes.inputBottom).toBeLessThanOrEqual(boxes.limit);
+      expect(boxes.stopBottom).toBeLessThanOrEqual(boxes.limit);
+      expect(boxes.resultBottom).toBeLessThanOrEqual(boxes.limit);
+      await page.getByRole('button', { name: 'Focus scanner', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: 'Scan virtual boarding token' })).toBeFocused();
+      await page.screenshot({ path: info.outputPath(`named-${kind}-gate-${width}.png`), fullPage: true });
+    }
+  }
+});
+
 test('a lost registration reply recovers one durable profile after reload', async ({ page }) => {
   await start(page);
   await page.getByRole('button', { name: 'Client setup', exact: true }).click();
@@ -410,6 +505,8 @@ test('held association and forget replies cannot replace newer setup from anothe
   const sibling = await context.newPage();
   let oldAssociation: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
   let oldForget: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
+  let releaseRefresh: (() => void) | undefined;
+  let nextRegistration: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
   try {
     await sibling.goto('/');
     await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
@@ -420,8 +517,28 @@ test('held association and forget replies cannot replace newer setup from anothe
     await sibling.getByRole('button', { name: 'Refresh client context', exact: true }).click();
     const newerCode = await registerPortable(sibling, 'Newer association');
     await associatePortable(sibling);
+    let holdRefresh = true;
+    const refreshReleased = new Promise<void>(resolve => { releaseRefresh = () => { holdRefresh = false; resolve(); }; });
+    let firstRefresh!: () => void;
+    const refreshPending = new Promise<void>(resolve => { firstRefresh = resolve; });
+    await page.route('**/client-naming', async route => { if (holdRefresh) { firstRefresh(); await refreshReleased; await route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'Older refresh delayed until next intent.' } } }); } else await route.continue(); });
     oldAssociation.release();
     await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newerCode);
+    await refreshPending;
+    await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Associate profile', exact: true })).toBeEnabled();
+    nextRegistration = await holdNamingReply(page, '**/client-naming/profiles');
+    await page.getByLabel('Portable profile label').fill('New intent during older refresh');
+    await page.getByRole('button', { name: 'Register portable profile', exact: true }).click();
+    await nextRegistration.committed;
+    releaseRefresh?.();
+    await expect(page.getByText('An original naming request needs resolution.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeDisabled();
+    await expect(page.getByText('Client profile associated.', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    nextRegistration.release();
+    await expect(page.getByText('Portable profile registered.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Associate profile', exact: true })).toBeEnabled();
     oldForget = await holdNamingReply(page, '**/client-naming/associations/forget');
     await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
@@ -436,7 +553,7 @@ test('held association and forget replies cannot replace newer setup from anothe
     await page.reload();
     await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newestCode);
     await expect(sibling.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(newestCode);
-  } finally { oldAssociation?.release(); oldForget?.release(); await sibling.close(); }
+  } finally { releaseRefresh?.(); nextRegistration?.release(); oldAssociation?.release(); oldForget?.release(); await sibling.close(); }
 });
 
 test('a held fresh command retains its submitted capture and is fenced after another tab replaces the profile', async ({ page, context }) => {

@@ -5,6 +5,7 @@ import { RequestError } from "./api";
 import { namingReferenceKey, rememberNaming, rememberReference } from "./client-naming";
 
 type OriginalMutation = { path: string; body: { operationId: string; [key: string]: unknown }; message: string };
+type MutationContext = { scope: string; generation: number; catalogEpoch: number; authorization: string };
 const changeKey = (workspaceId: string) => `airline-client-naming-change-v1:${workspaceId}`;
 const changedEvent = "airline-client-naming-changed";
 
@@ -25,34 +26,38 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
   const [message, setMessage] = useState("");
   const [original, setOriginal] = useState<OriginalMutation | null>(null);
   const sequence = useRef(0);
+  const mutationGeneration = useRef(0);
+  const registryEpoch = useRef(0);
+  const currentAuthorization = useRef(authorization);
+  currentAuthorization.current = authorization;
   const scope = useRef("");
   scope.current = `${desk.session?.actorId}:${workspaceId}`;
   const previousAuthorization = useRef({ scope: scope.current, authorization });
   const load = useCallback(async () => {
     if (!workspaceId || !desk.session) return;
-    const requested = ++sequence.current, capturedScope = scope.current;
+    const requested = ++sequence.current, capturedScope = scope.current, capturedGeneration = mutationGeneration.current, capturedAuthorization = currentAuthorization.current;
     try {
     const [next, browser] = await Promise.all([
       desk.request<NamingRegistry>(path),
       desk.request<BrowserNamingReference>(`${path}/browser-reference`),
     ]);
-    if (requested !== sequence.current || capturedScope !== scope.current) return;
-    setRegistry(next); setBrowserReference(browser);
+    if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
+    registryEpoch.current++; setRegistry(next); setBrowserReference(browser);
     const reference = browser.associationId;
     rememberReference(workspaceId, reference);
     if (!reference) { setAssociation(null); rememberNaming(workspaceId, null); setError(""); return; }
     try {
       const current = await desk.request<ClientAssociation>(`${path}/associations/${encodeURIComponent(reference)}`);
-      if (requested !== sequence.current || capturedScope !== scope.current) return;
+      if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
       setAssociation(current); rememberNaming(workspaceId, current); setError("");
     } catch (failure) {
-      if (requested !== sequence.current || capturedScope !== scope.current) return;
+      if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
       setAssociation(null); rememberNaming(workspaceId, null);
       setError((failure as Error).message);
       return failure as Error;
     }
     } catch (failure) {
-      if (requested !== sequence.current || capturedScope !== scope.current) return;
+      if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
       if (failure instanceof RequestError && [401, 403].includes(failure.status)) {
         setRegistry(null); setAssociation(null); setBrowserReference(null); setMessage("");
         rememberNaming(workspaceId, null);
@@ -77,37 +82,49 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     previousAuthorization.current = { scope: scope.current, authorization };
     if (previous.scope === scope.current && previous.authorization !== authorization) void load().catch(failure => setError(failure.message));
   }, [authorization, load]);
-  const complete = async (pending: OriginalMutation, receipt: NamingMutationReceipt, capturedScope: string) => {
-    if (capturedScope !== scope.current) return;
-    sessionStorage.removeItem(key); setOriginal(null); setMessage(pending.message); publishChange(workspaceId);
-    try {
-      const failure = await load();
-      if (failure) throw failure;
-    } catch (failure) {
-      if (capturedScope === scope.current) setError(`Change confirmed. Refresh client context to load the saved result. ${(failure as Error).message}`);
-    }
-    if (capturedScope !== scope.current) return;
-    setMessage(pending.message);
+  const captureMutation = (): MutationContext => ({ scope: scope.current, generation: ++mutationGeneration.current, catalogEpoch: registryEpoch.current, authorization: currentAuthorization.current });
+  const isCurrentMutation = (context: MutationContext) => context.scope === scope.current && context.generation === mutationGeneration.current;
+  const complete = (pending: OriginalMutation, receipt: NamingMutationReceipt, context: MutationContext) => {
+    if (!isCurrentMutation(context)) return;
+    sessionStorage.removeItem(key); setOriginal(null); setMessage(pending.message);
+    const value = receipt.value;
+    const canMerge = context.catalogEpoch === registryEpoch.current && context.authorization === currentAuthorization.current;
+    if (canMerge && "kind" in value) setRegistry(current => {
+      if (!current) return current;
+      const previous = current.profiles.find(profile => profile.id === value.id);
+      if (previous && previous.revision >= value.revision) return current;
+      return { ...current, profiles: [...current.profiles.filter(profile => profile.id !== value.id), value] };
+    });
+    if (canMerge && "terminalAlias" in value) setRegistry(current => {
+      if (!current) return current;
+      const previous = current.positions.find(position => position.id === value.id);
+      if (previous && previous.revision >= value.revision) return current;
+      return { ...current, positions: [...current.positions.filter(position => position.id !== value.id), value] };
+    });
+    publishChange(workspaceId);
+    void load().then(failure => { if (failure) throw failure; }).catch(failure => {
+      if (isCurrentMutation(context)) setError(`Change confirmed. Refresh client context to load the saved result. ${(failure as Error).message}`);
+    });
     return receipt;
   };
   const mutate = async (route: string, input: Record<string, unknown>, success: string) => {
     if (busy || original) return;
     const pending: OriginalMutation = { path: path + route, body: { ...input, operationId: crypto.randomUUID() }, message: success };
-    const capturedScope = scope.current;
+    const context = captureMutation();
     sessionStorage.setItem(key, JSON.stringify(pending)); setOriginal(pending); setBusy(true); setError(""); setMessage("");
     try {
       const receipt = await desk.request<NamingMutationReceipt>(pending.path, pending.body);
-      return await complete(pending, receipt, capturedScope);
+      return complete(pending, receipt, context);
     } catch (failure) {
-      if (capturedScope !== scope.current) return;
+      if (!isCurrentMutation(context)) return;
       if (failure instanceof RequestError && failure.status < 500) { sessionStorage.removeItem(key); setOriginal(null); setError(failure.message); }
       else setError("Naming result not confirmed. Recover the original naming request before another change.");
-    } finally { if (capturedScope === scope.current) setBusy(false); }
+    } finally { if (isCurrentMutation(context)) setBusy(false); }
   };
   const recover = async () => {
     if (!original || busy) return;
     setBusy(true); setError("");
-    const capturedScope = scope.current;
+    const context = captureMutation();
     try {
       let receipt: NamingMutationReceipt;
       try { receipt = await desk.request<NamingMutationReceipt>(`${path}/operations/${original.body.operationId}`); }
@@ -115,9 +132,9 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
         if (!(failure instanceof RequestError && failure.status === 404)) throw failure;
         receipt = await desk.request<NamingMutationReceipt>(original.path, original.body);
       }
-      await complete(original, receipt, capturedScope);
-    } catch (failure) { if (capturedScope === scope.current) setError((failure as Error).message); }
-    finally { if (capturedScope === scope.current) setBusy(false); }
+      complete(original, receipt, context);
+    } catch (failure) { if (isCurrentMutation(context)) setError((failure as Error).message); }
+    finally { if (isCurrentMutation(context)) setBusy(false); }
   };
   const blocked = !!workspaceId && !!localStorage.getItem(namingReferenceKey(workspaceId)) && !association;
   const refresh = async () => { try { await load(); } catch (failure) { setError((failure as Error).message); } };
@@ -128,9 +145,9 @@ export type ClientNaming = ReturnType<typeof useClientNaming>;
 export function ClientNamingStrip({ naming, onSetup, workLocation }: { naming: ClientNaming; onSetup: () => void; workLocation?: string }) {
   const current = naming.association;
   return <section className="client-strip" aria-label="Current client">
-    <div><strong>{current ? <code>{current.profile.code}</code> : naming.blocked ? "Client association unavailable" : "Unregistered client"}</strong>
-      {current?.profile.friendlyLabel && <span>{current.profile.friendlyLabel}</span>}
-      <span>{current?.position ? `Assigned position: ${current.station} · Terminal ${current.position.terminalLabel} · ${current.position.locationKind === "gate" ? "Gate" : "Lobby"} ${current.position.locationLabel}` : current ? `Assigned station: ${current.station}` : naming.blocked ? "Open client setup to validate the remembered association" : "No client profile associated"}</span>
+    <div><div className="client-identity"><strong>{current ? <code>{current.profile.code}</code> : naming.blocked ? "Client association unavailable" : "Unregistered client"}</strong>
+      {current?.profile.friendlyLabel && <span>{current.profile.friendlyLabel}</span>}</div>
+      <span>{current?.position ? `Assigned position: ${current.station} · Terminal ${current.position.terminalLabel} · ${current.position.locationKind === "gate" ? "Gate" : "Lobby"} ${current.position.locationLabel}` : current ? `Assigned station: ${current.station}` : naming.blocked ? "Open client setup to validate the remembered association" : ""}</span>
       {workLocation && <span>Current work: {workLocation}</span>}
     </div>
     <button onClick={onSetup}>Client setup</button>
