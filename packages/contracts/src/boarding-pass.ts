@@ -113,6 +113,7 @@ export function parseLabBcbp(rawPayload: string): LabBcbpPass {
   const uniqueConditional = rawPayload.slice(64, repeatedPosition);
   const repeatedConditional = rawPayload.slice(repeatedPosition + 2, repeatedPosition + 2 + repeatedLength);
   const airlineUse = rawPayload.slice(repeatedPosition + 2 + repeatedLength, end);
+  if (!((uniqueLength === 0 && repeatedLength === 0 && airlineUse.length === 0) || (uniqueLength === 11 && repeatedLength === 42))) throw new LabBcbpError("BCBP_UNSUPPORTED_CONDITIONAL", "Only the measured minimal or full 11/42 conditional forms are supported.");
   let issuanceReference: string | null = null;
   if (airlineUse.startsWith("LAB1:")) {
     if (!/^LAB1:[A-F0-9]{32}$/.test(airlineUse)) malformed("The lab issuance reference must retain all 32 uppercase hexadecimal bytes.");

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { flightSchema, receiptSchema } from "./index.ts";
-import { LAB_BCBP_PROFILE } from "./boarding-pass.ts";
+import { LAB_BCBP_PROFILE, parseLabBcbp } from "./boarding-pass.ts";
 
 const uuid = z.uuid();
 const id = z.string().min(1).max(200);
@@ -10,7 +10,7 @@ const opaqueReference = z.string().regex(/^[A-F0-9]{32}$/);
 export const scannerErrorSchema = z.strictObject({ code: id, message: z.string().min(1).max(4096) });
 // Parsing follows durable admission. Keep malformed data recordable and never
 // trim it here. The profile codec separately enforces printable ASCII/layout.
-export const scannerRawPayloadSchema = z.string().min(1).max(4096).refine(value => new TextEncoder().encode(value).length <= 4096, "Payload exceeds 4096 bytes.");
+export const scannerRawPayloadSchema = z.string().max(4096).refine(value => new TextEncoder().encode(value).length <= 4096, "Payload exceeds 4096 bytes.");
 export const scannerScanFrameSchema = z.strictObject({
   type: z.literal("scan"), scanId: uuid, armId: uuid, rawPayload: scannerRawPayloadSchema,
 });
@@ -57,6 +57,12 @@ export const issuedPassSchema = z.strictObject({
   reservationLocator: id, flight: z.lazy(() => flightSchema), seat: id,
   issuedAt: instant, rawPayload: scannerRawPayloadSchema,
   barcode: scannerBarcodeSchema.optional(),
+}).superRefine((value, ctx) => {
+  try {
+    if (parseLabBcbp(value.rawPayload).issuanceReference !== value.issuedReference) ctx.addIssue({ code: "custom", path: ["issuedReference"], message: "Issuance view must retain the reference encoded in its exact payload." });
+  } catch {
+    ctx.addIssue({ code: "custom", path: ["rawPayload"], message: "Issued pass must contain the declared lab profile." });
+  }
 });
 export type IssuedPass = z.infer<typeof issuedPassSchema>;
 
@@ -78,7 +84,7 @@ export const scannerAttemptSchema = z.strictObject({
 }).superRefine((value, ctx) => {
   if (value.issuedPass && value.issuedPass.runId !== value.runId) ctx.addIssue({ code: "custom", path: ["issuedPass"], message: "Presented issuance belongs to another original run." });
   if (value.receipt && (value.receipt.operationId !== value.operationId || value.receipt.runId !== value.runId || value.receipt.command !== "boardPassenger")) ctx.addIssue({ code: "custom", path: ["receipt"], message: "Receipt must identify this scan's original boarding operation and run." });
-  if (value.status === "boarded" && (!value.receipt || value.receipt.outcome.status !== "committed" || !value.issuedPass || value.error !== null)) ctx.addIssue({ code: "custom", path: ["status"], message: "Boarded requires the original committed operation receipt and issuance." });
+  if (value.status === "boarded" && (!value.receipt || value.receipt.outcome.status !== "committed" || !value.issuedPass || value.issuedPass.rawPayload !== value.rawPayload || value.issuedPass.flight.id !== value.flightLegId || value.error !== null)) ctx.addIssue({ code: "custom", path: ["status"], message: "Boarded requires the original committed operation receipt, exact payload and dated issuance." });
   if (value.status === "rejected" && value.error === null) ctx.addIssue({ code: "custom", path: ["error"], message: "Definite rejection must retain its reason." });
 });
 export type ScannerAttempt = z.infer<typeof scannerAttemptSchema>;
