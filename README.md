@@ -214,3 +214,15 @@ Regenerate the JSON Schema, OpenAPI and validated examples with
 `node --import tsx scripts/generate-customer-contracts.ts`. Add `--check` to verify
 that the checked-in artifacts match the runtime codecs. Real airline transaction
 enablement retains provider-specific acceptance gates.
+
+## Paired boarding pass reader
+
+Gate can open a separate reader emulator tab, pair its own reader, and explicitly
+arm the dated flight. Load an existing synthetic pass with PDF417 and present its
+decoded BCBP bytes over WebSocket. The service preserves the original issuance,
+scan and boarding receipt for history and recovery.
+
+- [Reader demo guide](docs/development/boarding-pass-scanner-guide.md)
+- [Scanner requirements](docs/specifications/boarding-pass-scanner-requirements.md)
+- [Declared lab profile](docs/specifications/lab-bcbp-profile-v1.md)
+- [Scanner verification](docs/development/boarding-pass-scanner-verification.md)
