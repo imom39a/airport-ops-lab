@@ -19,6 +19,7 @@ import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
+import { ClientNamingRuntime, namingCookieName, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
 import {
   seedTraining,
@@ -65,6 +66,8 @@ export interface ServiceConfig {
   log?: (entry: Record<string, unknown>) => void;
   integrationProfiles?: IntegrationProfile[];
   deployment?: DeploymentConfig;
+  /** RNG boundary for controlled service tests. Never configured by an HTTP request. */
+  clientCodeCandidate?: () => string;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -138,11 +141,13 @@ export async function createService(config: ServiceConfig = {}) {
   let tenancy: Tenancy;
   let integrations: IntegrationRuntime;
   let customerSchemas: CustomerSchemaRuntime;
+  let clientNaming: ClientNamingRuntime;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
   try {
     tenancy = new Tenancy(store, now, config.deployment);
+    clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
     integrations = new IntegrationRuntime(store, {
@@ -270,6 +275,16 @@ export async function createService(config: ServiceConfig = {}) {
             : integrations.getSourceContext(w.id).generation,
       })),
     };
+  }
+  function namingContext(s: Session, workspaceId: string): NamingContext {
+    const current = () => {
+      const live = store.get<Session>("SELECT * FROM sessions WHERE token_hash=?", s.token_hash);
+      if (!live || live.expires <= now()) throw new HttpError(401, "SESSION_REQUIRED", "Sign in before using client naming.");
+      const tenantId = tenancy.workspace(workspaceId).tenant_id;
+      const canNamingAdmin = tenancy.tenantAdmin(tenantId, live.actor_id);
+      return { ...tenancy.access(workspaceId, live, canNamingAdmin ? "admin" : "read"), canNamingAdmin };
+    };
+    return { access: current(), authorize: current };
   }
   function integrationContext(
     s: Session,
@@ -1238,6 +1253,36 @@ export async function createService(config: ServiceConfig = {}) {
           s,
           administrative ? "admin" : "read",
         );
+        if (route === "client-naming" || route.startsWith("client-naming/")) {
+          const namingRoute = route.slice("client-naming".length).replace(/^\//, "");
+          if (namingRoute === "" && req.method === "GET") { json(res, 200, clientNaming.registry(namingContext(s, workspaceId))); return; }
+          if (namingRoute === "positions" && req.method === "POST") {
+            const input = await body(req); const live = auth(req);
+            json(res, 201, clientNaming.createPosition(namingContext(live, workspaceId), input)); return;
+          }
+          if (namingRoute === "profiles" && req.method === "POST") { const input = await body(req); const live = auth(req); json(res, 201, clientNaming.createProfile(namingContext(live, workspaceId), input)); return; }
+          if (namingRoute === "associations" && req.method === "POST") {
+            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId);
+            const existing = namingAssociationCookie(req, workspaceId);
+            if (!clientNaming.originalAssociation(ctx, input.operationId) && ((existing && input.associationId !== existing) || (!existing && input.associationId))) throw new HttpError(409, "NAMING_ASSOCIATION_CHANGED", "Use this browser's current association and revision before replacing it.");
+            const receipt = clientNaming.associate(ctx, input);
+            const association = receipt.value as import("../../../packages/contracts/src/client-naming.ts").ClientAssociation;
+            res.setHeader("Set-Cookie", `${namingCookieName(workspaceId)}=${association.associationId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+            json(res, 201, receipt); return;
+          }
+          const namingAction = namingRoute.match(/^(profiles|positions)\/([^/]+)\/(update|retire)$/);
+          if (namingAction && req.method === "POST") {
+            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId), id = decodeURIComponent(namingAction[2]!);
+            const receipt = namingAction[1] === "positions" && namingAction[3] === "retire" ? clientNaming.retirePosition(ctx, id, input)
+              : namingAction[1] === "profiles" && namingAction[3] === "retire" ? clientNaming.retireProfile(ctx, id, input)
+              : namingAction[1] === "profiles" && namingAction[3] === "update" ? clientNaming.updateProfile(ctx, id, input) : undefined;
+            if (!receipt) throw new HttpError(404, "NOT_FOUND", "This naming mutation was not found.");
+            json(res, 201, receipt); return;
+          }
+          if (namingRoute.startsWith("associations/") && req.method === "GET") { json(res, 200, clientNaming.context(namingContext(s, workspaceId), decodeURIComponent(namingRoute.slice(13)))); return; }
+          if (namingRoute.startsWith("operations/") && req.method === "GET") { json(res, 200, clientNaming.receipt(namingContext(s, workspaceId), decodeURIComponent(namingRoute.slice(11)))); return; }
+          throw new HttpError(404, "NOT_FOUND", "This naming route was not found.");
+        }
         if (route === "" && req.method === "GET") {
           json(res, 200, {
             ...access,
