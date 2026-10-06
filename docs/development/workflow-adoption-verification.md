@@ -32,10 +32,17 @@ confirms closure eligibility for every mapped ticket. Current execution paths:
 - `.scratch/workflow-adoption/hook-verification.json`
 - `.scratch/workflow-adoption/issues/`
 
-The executable changes are committed in `1b910b3` and `0a97c1c`. Final independent
+The executable changes are committed in `1b910b3` and `0a97c1c`. Original independent
 reports are `reviews/standards-0a97c1c.md` and `reviews/spec-0a97c1c.md` within that
 effort. The installed hook checked the real commits. It also blocked the rejected
 fixture attempt, demonstrating failure enforcement in the primary checkout.
+
+After integration into local `main`, a fresh acceptance run passed on the merged
+UI. Current independent reports are `reviews/standards-e6140e1-workflow.md` and
+`reviews/spec-e6140e1-workflow.md`. They verify the workflow criteria, retained
+probes and current Gate-to-Lobby pilot. Current review bindings establish
+acceptance and exact ticket closure eligibility. The earlier accepted execution
+remains in `history/pre-scanner-ui-merge-acceptance/` within the effort.
 
 The manifest owns counts, command outcomes and fingerprints. Review records
 bind separate reports and case coverage to those same inputs. Full output and
