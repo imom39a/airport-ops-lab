@@ -57,6 +57,11 @@ test('a paired emulator presents an issued pass and both tabs show its original 
   expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded).length).toBe(boarded);
   await emulator.screenshot({ path: testInfo.outputPath('reader-emulator.png'), fullPage: true });
   await gate.screenshot({ path: testInfo.outputPath('paired-gate.png'), fullPage: true });
+  await emulator.setViewportSize({ width: 390, height: 844 });
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeVisible();
+  await expect(emulator.getByRole('img', { name: 'PDF417 for loaded boarding pass', exact: true })).toBeVisible();
+  expect(await emulator.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await emulator.screenshot({ path: testInfo.outputPath('reader-emulator-mobile.png'), fullPage: true });
 });
 
 test('a pass load released after replacement cannot restore the previous emulator credential', async ({ page: gate }) => {
@@ -186,4 +191,133 @@ test('a hidden committed reply preserves uncertainty and reader management until
   expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(committedCount);
   await info.attach('original-hidden-and-recovered', { contentType: 'application/json', body: JSON.stringify({ unknown, originalReceipt, recovered: await recovered.json() }) });
   unrequestedRecovery.release();
+});
+
+test('background Gate stays armed, leaving Boarding pauses, and reconnect and reload keep their distinct lifecycles', async ({ page: gate }) => {
+  await start(gate); await control(gate, 'boarding-open'); await openGate(gate); await ready(gate);
+  const connectionUrls: string[] = [];
+  let disconnect!: () => Promise<void>;
+  await gate.context().routeWebSocket(url => url.pathname.endsWith('/scanner/socket') && url.searchParams.get('role') === 'emulator', ws => {
+    const server = ws.connectToServer();
+    connectionUrls.push(ws.url());
+    disconnect = async () => { await server.close({ code: 4000, reason: 'Controlled transport interruption' }); await ws.close({ code: 4000 }); };
+  });
+  const popup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const emulator = await popup;
+  await expect(emulator.getByText('Connected', { exact: true })).toBeVisible();
+  const originalPairing = new URL(emulator.url()).searchParams.get('pairingId')!;
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  const loadedPayload = await emulator.getByLabel('Loaded decoded payload', { exact: true }).textContent();
+  const lifecycle = await gate.context().newCDPSession(gate);
+  await emulator.bringToFront();
+  // Freeze Gate's page scheduling as a background browser can. Native socket presence remains live.
+  await lifecycle.send('Page.setWebLifecycleState', { state: 'frozen' });
+  try {
+    await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+    await expect(emulator.getByRole('status', { name: 'Scanner result' })).toContainText('Boarded');
+  } finally { await lifecycle.send('Page.setWebLifecycleState', { state: 'active' }); }
+  await expect(gate.getByRole('status', { name: 'Scanner result' })).toContainText('Boarded');
+  const rejectedPopup = gate.waitForEvent('popup');
+  const duplicatePairing = gate.waitForResponse(r => r.url().endsWith('/scanner/pairings') && r.request().method() === 'POST');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const rejectedTab = await rejectedPopup;
+  if (!rejectedTab.isClosed()) await rejectedTab.waitForEvent('close');
+  expect((await duplicatePairing).status()).toBe(409);
+  expect((await (await duplicatePairing).json()).error.code).toBe('PAIRING_EXISTS');
+  await expect(gate.getByRole('alert')).toContainText('Replace emulator');
+  expect(new URL(emulator.url()).searchParams.get('pairingId')).toBe(originalPairing);
+  await gate.getByRole('tab', { name: 'Manifest', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('tab', { name: 'Boarding', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+  await disconnect();
+  await expect.poll(() => connectionUrls.length).toBeGreaterThanOrEqual(2);
+  await expect(emulator.getByText('Connected', { exact: true })).toBeVisible();
+  expect(new Set(connectionUrls).size).toBe(1);
+  expect(new URL(emulator.url()).searchParams.get('pairingId')).toBe(originalPairing);
+  await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText(loadedPayload!);
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+  await gate.reload(); await openGate(gate);
+  await expect(emulator.getByRole('status').filter({ hasText: /This Gate context expired|This pairing expired/ })).toBeVisible();
+  await expect(emulator.getByRole('img', { name: 'PDF417 for loaded boarding pass', exact: true })).toHaveCount(0);
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await expect(gate.getByText('Previous pairing · 1', { exact: true })).toBeVisible();
+  const refreshedPopup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const refreshed = await refreshedPopup;
+  await expect(refreshed.getByText('Connected', { exact: true })).toBeVisible();
+  expect(new URL(refreshed.url()).searchParams.get('pairingId')).not.toBe(originalPairing);
+  await refreshed.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  await expect(refreshed.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await expect(refreshed.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+});
+
+test('an unresolved SIM presentation pauses the paired reader and facilitator rejection samples retain original history', async ({ page: gate }, info) => {
+  await start(gate, true); await control(gate, 'boarding-open'); await openGate(gate); await ready(gate);
+  const popup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const emulator = await popup;
+  await expect(emulator.getByText('Connected', { exact: true })).toBeVisible();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  const frozenPayload = await emulator.getByLabel('Loaded decoded payload', { exact: true }).textContent();
+  const before = await snapshot(gate), pairingId = new URL(emulator.url()).searchParams.get('pairingId')!;
+  const token = before.state.boardingDocuments.find(d => d.passengerLegId === 'pax-005-leg-102')!.token;
+  await gate.getByRole('button', { name: 'Run controls', exact: true }).click();
+  const faultResponse = gate.waitForResponse(r => r.url().endsWith('/commands') && r.request().postDataJSON()?.command === 'loseNextReply');
+  await gate.getByRole('button', { name: 'Lose next successful reply', exact: true }).click();
+  expect((await faultResponse).ok()).toBe(true);
+  await gate.getByRole('button', { name: 'Close run controls' }).click();
+  await gate.getByRole('textbox', { name: 'Scan virtual boarding token' }).fill(token);
+  const originalRequest = gate.waitForRequest(r => r.url().endsWith('/commands') && r.postDataJSON()?.command === 'boardPassenger');
+  await gate.getByRole('button', { name: 'Board', exact: true }).click();
+  const original = (await originalRequest).postDataJSON();
+  await expect(gate.getByRole('button', { name: 'Resolve original request', exact: true })).toBeVisible();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await expect(gate.getByRole('button', { name: 'Arm reader', exact: true })).toBeDisabled();
+  await expect(gate.getByRole('button', { name: 'Pause reader', exact: true })).toBeEnabled();
+  await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText(frozenPayload!);
+  const recoveryResponse = gate.waitForResponse(r => r.url().endsWith(`/operations/${original.operationId}`));
+  await gate.getByRole('button', { name: 'Resolve original request', exact: true }).click();
+  const receipt = await (await recoveryResponse).json();
+  expect(receipt.operationId).toBe(original.operationId); expect(receipt.outcome.status).toBe('committed');
+  await expect(gate.getByRole('button', { name: 'Resolve original request', exact: true })).toHaveCount(0);
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeEnabled();
+  const committed = await snapshot(gate), boarded = committed.state.passengerLegs.filter(p => p.boarded).length;
+  expect(committed.state.audit.filter(row => row.operationId === original.operationId)).toHaveLength(1);
+  await emulator.getByText('Faults · facilitator controls', { exact: true }).click();
+  for (const name of ['Load wrong-flight pass', 'Load outdated pass', 'Load malformed payload', 'Hide next boarding reply']) {
+    await expect(emulator.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await emulator.getByRole('button', { name: 'Load wrong-flight pass', exact: true }).click();
+  await expect(emulator.getByText('Facilitator sample · wrong flight', { exact: true })).toBeVisible();
+  const wrongPayload = await emulator.getByLabel('Loaded decoded payload', { exact: true }).textContent();
+  await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+  await expect(emulator.getByRole('status', { name: 'Scanner result' })).toContainText('WRONG_FLIGHT');
+  await expect(gate.getByRole('status', { name: 'Scanner result' })).toContainText('WRONG_FLIGHT');
+  await emulator.getByRole('button', { name: 'Load malformed payload', exact: true }).click();
+  await expect(emulator.getByRole('img', { name: 'PDF417 for loaded boarding pass', exact: true })).toHaveCount(0);
+  await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText('M1MALFORMED');
+  await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+  await expect(emulator.getByRole('status', { name: 'Scanner result' })).toContainText('BCBP_MALFORMED');
+  await expect(gate.getByRole('status', { name: 'Scanner result' })).toContainText('BCBP_MALFORMED');
+  const history = scannerHistorySchema.parse(await (await gate.request.get(`/api/v1/runs/${before.runId}/scanner/pairings/${pairingId}/history`)).json());
+  expect(history.current).toHaveLength(2);
+  const malformed = history.current.find(scan => scan.error?.code === 'BCBP_MALFORMED')!;
+  expect(malformed.rawPayload).toBe('M1MALFORMED'); expect(malformed.operationId).toBeNull(); expect(malformed.receipt).toBeNull(); expect(malformed.issuedPass).toBeNull();
+  expect(history.current.find(scan => scan.error?.code === 'WRONG_FLIGHT')!.rawPayload).toBe(wrongPayload);
+  expect((await snapshot(gate)).state.passengerLegs.filter(p => p.boarded)).toHaveLength(boarded);
+  const unavailable = emulator.waitForResponse(r => r.url().endsWith('/faults') && r.request().postDataJSON()?.fault === 'outdated-pass');
+  await emulator.getByRole('button', { name: 'Load outdated pass', exact: true }).click();
+  expect((await unavailable).status()).toBe(422);
+  expect((await (await unavailable).json()).error.code).toBe('FAULT_PASS_UNAVAILABLE');
+  await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText('M1MALFORMED');
+  await info.attach('original-sim-and-scanner-rejections', { contentType: 'application/json', body: JSON.stringify({ original, receipt, history }) });
 });
