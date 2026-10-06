@@ -413,8 +413,7 @@ function WorkstationApp() {
           }}>Sign out</button>
         </div>
       </header>
-      <ClientNamingStrip naming={naming} onSetup={() => setShowNaming(true)} workLocation={`${station} · ${screen === "gate" && flight ? `Gate ${flight.gate}` : screen === "lobby" ? "Lobby" : "Home"}`} />
-      {showNaming && <ClientNamingSetup key={desk.runContext?.workspaceId ?? desk.runContext?.id ?? platform.workspaceId} naming={naming} readOnly={readonly} onClose={() => setShowNaming(false)} />}
+
       <nav className="rail" aria-label="Workspaces" inert={showControls}>
         {[
           { id: "home", label: "Home", Icon: Home },
@@ -455,10 +454,6 @@ function WorkstationApp() {
           {snapshot.clock.state === "paused" ? "Paused" : "Running"} ·{" "}
           {snapshot.clock.speed}×
         </div>
-        <details className="mobile-run-details">
-          <summary>{desk.runContext?.mode === "training" ? "Training" : "Simulation"} · {snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}×</summary>
-          <div>{runContext ?? <span>{station} · {role.replaceAll("-", " ")}</span>}</div>
-        </details>
         {desk.runContext?.training && (
           <TrainingOverlay
             key={snapshot.runId}
@@ -467,7 +462,17 @@ function WorkstationApp() {
             onPending={setImportedPending}
           />
         )}
-        {screen !== "home" && <FlightHeader flight={flight} pnr={screen === "lobby" ? pnr : undefined} state={state!} />}
+        <div className="operating-context">
+          <ClientNamingStrip naming={naming} onSetup={() => setShowNaming(true)} workLocation={`${station} · ${screen === "gate" && flight ? `Gate ${flight.gate}` : screen === "lobby" ? "Lobby" : "Home"}`} />
+          {screen !== "home" ? <FlightHeader flight={flight} pnr={screen === "lobby" ? pnr : undefined} state={state!}
+            clockLabel={`${snapshot.clock.state === "paused" ? "Paused" : "Running"} · ${snapshot.clock.speed}×`}
+            auxiliary={<><span>{desk.runContext?.mode === "training" ? "Training" : "Simulation"} · {snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}×</span>{runContext ?? <span>{station} · {role.replaceAll("-", " ")}</span>}</>}
+          /> : <details className="mobile-run-details">
+            <summary>{desk.runContext?.mode === "training" ? "Training" : "Simulation"} · {snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}×</summary>
+            <div>{runContext ?? <span>{station} · {role.replaceAll("-", " ")}</span>}</div>
+          </details>}
+        </div>
+        {showNaming && <ClientNamingSetup key={desk.runContext?.workspaceId ?? desk.runContext?.id ?? platform.workspaceId} naming={naming} readOnly={readonly} onClose={() => setShowNaming(false)} />}
         {(localError ||
           (desk.uncertain && !localRecovery) ||
           desk.freshness !== "Current" ||
