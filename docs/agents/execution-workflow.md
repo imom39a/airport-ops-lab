@@ -62,7 +62,9 @@ and effects independently of the application's validation code.
 
 Review a fixed source tree. Keep the Standards and Spec reports separate.
 Resolve actionable findings and rerun affected checks after changes. Each review
-attestation identifies its reviewer, report and the source fingerprint it examined.
+attestation identifies its reviewer, report, source fingerprint, requirement
+fingerprint and plan digest. Changed criteria or requirements require fresh review
+even when the code remains the same.
 
 ## Run acceptance
 
@@ -72,6 +74,7 @@ Use the plan for the current scope:
 scripts/agent-env.sh pnpm acceptance:run --plan docs/agents/acceptance/workflow-improvements.json --out .scratch/agent-workflow-improvements/acceptance
 ```
 
+Use a fresh output directory for each attempt so earlier evidence remains intact.
 The runner records actual command results and hashes the plan, requirements,
 source inputs and logs. The checked-in example covers these workflow changes.
 Create the next plan from that effort's agreed criteria and checks.

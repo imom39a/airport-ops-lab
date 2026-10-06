@@ -3,18 +3,20 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { terminateProcessTree } from './process-tree.mjs';
 
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
 const args = process.argv.slice(2);
 let child;
 let interrupted = false;
+let cancellation = Promise.resolve();
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
     interrupted = true;
     process.exitCode = signal === 'SIGINT' ? 130 : 143;
-    child?.kill(signal);
+    if (child) cancellation = Promise.all([cancellation, terminateProcessTree(child, signal)]).then(() => {});
   });
 }
 
@@ -116,5 +118,6 @@ try {
     }
   }
 } finally {
+  await cancellation;
   if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true });
 }

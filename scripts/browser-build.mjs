@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { terminateProcessTree } from './process-tree.mjs';
 
 const sourceDirectories = ['apps', 'packages', 'scripts', 'tests'];
 const rootInputs = new Set(['package.json', 'tsconfig.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.nvmrc', '.node-version']);
@@ -85,12 +86,10 @@ export async function prepareBuildReceipt(receiptPath, root = process.cwd()) {
   const processGroup = process.platform !== 'win32';
   const build = spawn('pnpm', ['build'], { cwd: root, stdio: 'inherit', detached: processGroup });
   let interrupted;
+  let cancellation = Promise.resolve();
   const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => {
     interrupted = signal;
-    if (processGroup && build.pid) {
-      try { process.kill(-build.pid, signal); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
-    } else build.kill(signal);
+    cancellation = Promise.all([cancellation, terminateProcessTree(build, signal)]).then(() => {});
   }]));
   for (const [signal, handler] of handlers) process.on(signal, handler);
   try {
@@ -103,6 +102,7 @@ export async function prepareBuildReceipt(receiptPath, root = process.cwd()) {
     await mkdir(dirname(receiptPath), { recursive: true });
     await writeFile(receiptPath, JSON.stringify(receipt) + '\n');
   } finally {
+    await cancellation;
     for (const [signal, handler] of handlers) process.off(signal, handler);
     if (interrupted) process.exitCode = interrupted === 'SIGINT' ? 130 : 143;
   }
