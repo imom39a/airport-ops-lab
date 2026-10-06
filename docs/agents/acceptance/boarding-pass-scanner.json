@@ -539,7 +539,8 @@
       ],
       "proofPaths": [
         "tests/browser/boarding-pass-scanner.spec.ts",
-        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/api/scanner-acceptance.test.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
