@@ -83,3 +83,26 @@ test('a crash after boarding commit recovers its receipt before scanner feedback
   assert.equal(recovered.body.scan.operationId, saved.operationId); assert.deepEqual(recovered.body.scan.receipt, receipt);
   assert.equal(recovered.body.scan.status, 'boarded'); assert.equal(counts(await client.snapshot()).boarded, before + 1);
 });
+
+test('the controlled same-seat setup retains an old issuance that cannot revive despite matching printed fields', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'airline-scanner-same-seat-'));
+  const database = join(directory, 'operations.sqlite');
+  const service = await startProcess(database, undefined, undefined, { NODE_ENV: 'test', OPS_SCANNER_TEST_FIXTURE: 'same-seat-supersession' });
+  t.after(async () => { await service.stop('SIGKILL'); await rm(directory, { recursive: true, force: true }); });
+  const client = await LabClient.create(service.base); await client.staff(); await client.createRun('normal', 'staff');
+  const reader = await pairedReader(client); t.after(() => reader.close());
+  const current = await client.request(`/runs/${client.runId}/scanner/pairings/${reader.launch.pairing.id}/passes/pax-005-leg-102`);
+  assert.equal(current.status, 200); assert.equal(current.body.documentRevision, 2);
+  const old = await client.request(`/runs/${client.runId}/scanner/pairings/${reader.launch.pairing.id}/faults`, { fault: 'outdated-pass', passengerLegId: 'pax-005-leg-102' });
+  assert.equal(old.status, 200); assert.equal(old.body.issuedPass.documentRevision, 1);
+  assert.equal(old.body.issuedPass.seat, current.body.seat); assert.equal(old.body.issuedPass.documentId, current.body.documentId);
+  assert.notEqual(old.body.issuedPass.issuedReference, current.body.issuedReference); assert.notEqual(old.body.rawPayload, current.body.rawPayload);
+  await openBoarding(client); const before = counts(await client.snapshot()).boarded;
+  const scanId = randomUUID(); reader.emulator.send({ type: 'scan', scanId, armId: reader.state.armId, rawPayload: old.body.rawPayload });
+  const stale = (await reader.emulator.waitFor(m => m.type === 'scan' && m.scan.scanId === scanId && m.scan.status === 'rejected')).scan;
+  assert.equal(stale.error.code, 'DOCUMENT_OUTDATED'); assert.equal(stale.issuedPass.documentRevision, 1);
+  assert.equal(counts(await client.snapshot()).boarded, before);
+  const newId = randomUUID(); reader.emulator.send({ type: 'scan', scanId: newId, armId: reader.state.armId, rawPayload: current.body.rawPayload });
+  const boarded = (await reader.emulator.waitFor(m => m.type === 'scan' && m.scan.scanId === newId && m.scan.status === 'boarded')).scan;
+  assert.equal(boarded.issuedPass.documentRevision, 2); assert.equal(counts(await client.snapshot()).boarded, before + 1);
+});

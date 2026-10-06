@@ -261,7 +261,7 @@ export class Authority {
     actorId: string,
     initialise?: (state: OperationalState) => {
       state: OperationalState;
-      simulationTime: string;
+      simulationTime?: string;
     },
   ): Snapshot {
     const id = randomUUID();
