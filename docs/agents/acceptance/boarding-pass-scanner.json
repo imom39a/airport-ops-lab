@@ -496,7 +496,8 @@
       ],
       "proofPaths": [
         "tests/browser/boarding-pass-scanner.spec.ts",
-        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        ".scratch/boarding-pass-scanner/tdd/pause-delivery-red.log"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
