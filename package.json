@@ -23,7 +23,11 @@
     "test:saas-production": "node --import tsx scripts/verify-saas-production.ts",
     "agent:doctor": "bash scripts/agent-env.sh --doctor",
     "acceptance:run": "node scripts/acceptance.mjs run",
-    "acceptance:verify": "node scripts/acceptance.mjs verify"
+    "acceptance:verify": "node scripts/acceptance.mjs verify",
+    "acceptance:status": "node scripts/acceptance.mjs status",
+    "acceptance:validate": "node scripts/acceptance.mjs validate",
+    "check": "node scripts/check.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@airline/contracts": "workspace:*",
