@@ -24,7 +24,10 @@ export function WorkspaceAdmin({
   onStarted: () => void;
 }) {
   const { context, workspace } = platform;
-  const naming = useClientNaming(desk, workspace?.id ?? "", JSON.stringify([workspace?.role, workspace?.airlines, workspace?.stations, workspace?.capabilities]));
+  const naming = useClientNaming(desk, workspace?.id ?? "", JSON.stringify([
+    context?.tenants.find(tenant => tenant.id === workspace?.tenantId)?.role,
+    workspace?.role, workspace?.airlines, workspace?.stations, workspace?.capabilities,
+  ]));
   const [view, setView] = useState("Overview");
   const [feedbackScope, setFeedbackScope] = useState("context");
   const [inviteRole, setInviteRole] = useState("observer");
