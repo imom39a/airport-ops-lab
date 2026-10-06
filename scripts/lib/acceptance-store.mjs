@@ -9,7 +9,9 @@ export const nonempty = value => typeof value === 'string' && value.trim().lengt
 export function unique(values, label) {
   if (new Set(values).size !== values.length) throw new Error(`Duplicate ${label}.`);
 }
-const skipped = new Set(['node_modules', 'dist', '.git', '.scratch', 'data', 'test-results', 'playwright-report', 'coverage']);
+// Generated catalog assets are certified by the browser build receipt. Keep the
+// stories and .storybook configuration in the source fingerprint, like app code.
+const skipped = new Set(['node_modules', 'dist', 'storybook-static', '.git', '.scratch', 'data', 'test-results', 'playwright-report', 'coverage']);
 
 export function evidenceStore(directory) {
   const root = realpathSync(directory);

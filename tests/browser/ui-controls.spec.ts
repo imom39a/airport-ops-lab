@@ -3,6 +3,32 @@ import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { test, expect } from "@playwright/test";
 
+test("the built platform entry applies shared styles to its visible labeled controls", async ({ page }, testInfo) => {
+  await page.goto("/app/");
+  const button = page.getByRole("button", { name: /\S/ }).first();
+  await expect(button).toBeVisible();
+  const appearance = () => button.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { display: style.display, minHeight: parseFloat(style.minHeight), radius: parseFloat(style.borderTopLeftRadius), fontSize: parseFloat(style.fontSize) };
+  });
+  await expect.poll(async () => (await appearance()).display).toMatch(/^(inline-)?flex$/);
+  const style = await appearance();
+  expect(style.minHeight).toBeGreaterThanOrEqual(32);
+  expect(style.radius).toBeGreaterThanOrEqual(4);
+  expect(style.fontSize).toBeGreaterThanOrEqual(12);
+  const inputs = page.locator("input:visible");
+  for (const input of await inputs.all()) {
+    const inputStyle = await input.evaluate(node => {
+      const style = getComputedStyle(node);
+      return { minHeight: parseFloat(style.minHeight), radius: parseFloat(style.borderTopLeftRadius), padding: parseFloat(style.paddingLeft) };
+    });
+    expect(inputStyle.minHeight).toBeGreaterThanOrEqual(32);
+    expect(inputStyle.radius).toBeGreaterThanOrEqual(4);
+    expect(inputStyle.padding).toBeGreaterThanOrEqual(8);
+  }
+  await page.screenshot({ path: testInfo.outputPath("platform-shared-controls.png"), fullPage: true });
+});
+
 test("shared catalog controls support keyboard selection, trapped dialog focus and documented themes", async ({ page }, testInfo) => {
   const root = resolve("packages/ui/storybook-static");
   const server = createServer(async (req, res) => {

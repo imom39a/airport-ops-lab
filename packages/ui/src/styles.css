@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "./";
 @source "../../../apps/platform-ui/src";
 
 /* One document-level theme also reaches Radix portals attached to body. */

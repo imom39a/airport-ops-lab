@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, extname, relative, resolve, sep } from 'node:path';
 import { parse } from '@babel/parser';
 import postcss from 'postcss';
+import selectorParser from 'postcss-selector-parser';
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--root')) throw new Error('Use pnpm ui:boundaries [--root PATH].');
@@ -58,6 +59,60 @@ function checkImport(file, specifier) {
   if (!shared && /\.css(?:$|\?)/.test(specifier) && !/\.module\.css$/.test(specifier) && !hostEntry) fail(file, 'Features use scoped CSS Modules; the document entry alone owns global styles.');
   if (!shared && specifier === '@airline/ui/styles.css' && !hostEntry) fail(file, 'Only the platform document entry imports the shared global styles.');
 }
+
+const unscoped = { scoped: false, ancestorScoped: false };
+function selectorScope(selector, parent = unscoped, implicitParent = false) {
+  // A nested selector without & is a descendant of its local parent. With &,
+  // only the explicit nesting position carries the parent's scope.
+  let nesting = false;
+  selector.walkNesting(() => { nesting = true; });
+  let ancestorScoped = implicitParent && !nesting && parent.scoped;
+  let scoped = ancestorScoped;
+  for (const node of selector.nodes) {
+    if (node.type === 'class') scoped = true;
+    else if (node.type === 'nesting') {
+      scoped ||= parent.scoped;
+      ancestorScoped ||= parent.ancestorScoped;
+    } else if (node.type === 'combinator') {
+      // A descendant remains inside the local scope. A sibling only keeps a
+      // local ancestor; the previous sibling's own class cannot scope it.
+      if (!['+', '~', '||'].includes(node.value.trim())) ancestorScoped = scoped;
+      scoped = ancestorScoped;
+    } else if (node.type === 'pseudo' && [':is', ':where', ':local'].includes(node.value.toLowerCase()) && node.nodes?.length) {
+      const branches = node.nodes.map(branch => selectorScope(branch, parent));
+      scoped ||= branches.every(branch => branch.scoped);
+      ancestorScoped ||= branches.every(branch => branch.ancestorScoped);
+    }
+    // Classes in :not(), :has(), attributes and other conditions do not put
+    // the matched element inside that class's local scope.
+  }
+  return { scoped, ancestorScoped };
+}
+
+function checkStyles(file, source) {
+  const css = postcss.parse(source, { from: file });
+  const scopes = new Map();
+  css.walkAtRules(rule => {
+    if (['import', 'tailwind', 'theme', 'source', 'font-face'].includes(rule.name) || rule.name === 'layer' && rule.params === 'base') fail(file, 'Do not escape a CSS Module with a global feature rule.');
+  });
+  css.walkRules(rule => {
+    // CSS Modules also scope keyframe names; animation steps are not selectors.
+    if (rule.parent.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return;
+    let parent = rule.parent;
+    while (parent && parent.type !== 'rule') parent = parent.parent;
+    const parentScope = scopes.get(parent) ?? unscoped;
+    const selectors = selectorParser().astSync(rule.selector);
+    let global = false;
+    selectors.walkPseudos(pseudo => { if (pseudo.value.toLowerCase() === ':global') global = true; });
+    const branches = selectors.nodes.map(selector => selectorScope(selector, parentScope, Boolean(parent)));
+    const scope = {
+      scoped: !global && branches.every(branch => branch.scoped),
+      ancestorScoped: !global && branches.every(branch => branch.ancestorScoped),
+    };
+    scopes.set(rule, scope);
+    if (!scope.scoped) fail(file, 'A global feature rule must be scoped beneath a local class.');
+  });
+}
 try {
   let count = 0;
   for (const file of [...await files(platform), ...await files(ui)]) {
@@ -68,16 +123,7 @@ try {
     } else if (extname(file) === '.css' && inside(file, platform)) {
       count++;
       if (!file.endsWith('.module.css')) fail(file, 'Feature stylesheet files use scoped CSS Modules.');
-      const css = postcss.parse(source, { from: file });
-      css.walkAtRules(rule => {
-        if (['import', 'tailwind', 'theme', 'source', 'font-face'].includes(rule.name) || rule.name === 'layer' && rule.params === 'base') fail(file, 'Do not escape a CSS Module with a global feature rule.');
-      });
-      css.walkRules(rule => {
-        // CSS Modules also scope keyframe names; animation steps are not selectors.
-        if (rule.parent.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return;
-        const selectors = rule.selector.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
-        if (/:global\b/.test(selectors) || selectors.split(',').some(selector => !/\.[_a-zA-Z][_a-zA-Z0-9-]*|&/.test(selector))) fail(file, 'A global feature rule must be scoped beneath a local class.');
-      });
+      checkStyles(file, source);
     }
   }
   if (errors.length) { process.stderr.write(errors.join('\n') + '\n'); process.exitCode = 1; }

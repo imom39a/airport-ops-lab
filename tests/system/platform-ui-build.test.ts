@@ -133,6 +133,35 @@ test("the UI boundary CLI accepts public scoped code and rejects coupled imports
   const nestedGlobal = check();
   assert.equal(nestedGlobal.status, 1);
   assert.match(nestedGlobal.stderr, /global feature rule/);
+  const unscoped = [
+    "body:not(.board) { color: red; }",
+    ":root:has(.board) { --background: red; }",
+    ":is(.board, body) { color: red; }",
+    ".board + body { color: red; }",
+    ".board { & + body { color: red; } }",
+    "& { color: red; }",
+    '[data-label=".board"] { color: red; }',
+  ];
+  for (const source of unscoped) {
+    await writeFile(style, source);
+    const rejected = check();
+    assert.equal(rejected.status, 1, source);
+    assert.match(rejected.stderr, /global feature rule/, source);
+  }
+  const scoped = [
+    ":is(.board, .panel) > button { color: green; }",
+    ":where(.board, .panel) > button { color: green; }",
+    ".board:not(.hidden):has(.panel) { color: green; }",
+    ".board :is(button, a) { color: green; }",
+    ".board > button + button { color: green; }",
+    ".board { &:hover { color: green; } button + button { color: green; } }",
+    ".board { @media (max-width: 600px) { & > button { color: green; } } }",
+  ];
+  for (const source of scoped) {
+    await writeFile(style, source);
+    const allowed = check();
+    assert.equal(allowed.status, 0, `${source}\n${allowed.stderr}`);
+  }
   await writeFile(style, ".board { display: grid; }");
   await writeFile(join(root, "packages/ui/src/controls.tsx"), 'import { login } from "../../../apps/platform-ui/src/auth";');
   const uiClient = check();

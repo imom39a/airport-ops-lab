@@ -172,6 +172,37 @@ test('source changes during a check invalidate the resulting manifest', async (t
   assert.match(f.verify().stderr, /Source fingerprint/);
 });
 
+test('building a component catalog preserves acceptance source evidence while story and catalog configuration edits invalidate it', async t => {
+  const f = await fixture(t);
+  const stories = 'packages/ui/src/Foundation.stories.tsx';
+  const config = 'packages/ui/.storybook/main.ts';
+  const output = 'packages/ui/storybook-static/iframe.html';
+  await mkdir(join(f.cwd, 'packages/ui/src'), { recursive: true });
+  await mkdir(join(f.cwd, 'packages/ui/.storybook'), { recursive: true });
+  await writeFile(join(f.cwd, stories), 'export const Interactive = { name: "Shared controls" };\n');
+  await writeFile(join(f.cwd, config), 'export default { stories: ["../src/**/*.stories.tsx"] };\n');
+  f.plan.sourceInputs = ['packages'];
+  f.plan.criteria[0].proofPaths = [stories];
+  f.plan.checks[0].argv = [process.execPath, '-e', "const fs = require('node:fs'); fs.mkdirSync('packages/ui/storybook-static', { recursive: true }); fs.writeFileSync('packages/ui/storybook-static/iframe.html', '<title>Built control catalog</title>');"];
+  await f.savePlan();
+  const run = f.run();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal((await f.manifest()).sourceUnchanged, true);
+  await f.reviews();
+  await writeFile(join(f.cwd, output), '<title>Rebuilt catalog output</title>');
+  const current = f.verify('--tickets', 'tickets');
+  assert.equal(current.status, 0, current.stderr);
+  for (const path of [stories, config]) {
+    const original = await readFile(join(f.cwd, path));
+    await writeFile(join(f.cwd, path), '// Changed actual source\n');
+    const stale = f.verify();
+    assert.equal(stale.status, 1, path);
+    assert.match(stale.stderr, /Source fingerprint/, path);
+    await writeFile(join(f.cwd, path), original);
+    assert.equal(f.verify().status, 0);
+  }
+});
+
 test('ticket directory inventory rejects an extra unmapped ticket', async (t) => {
   const f = await fixture(t);
   assert.equal(f.run().status, 0);
