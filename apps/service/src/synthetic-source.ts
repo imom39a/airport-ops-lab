@@ -29,13 +29,19 @@ export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext, mov
       provenance: { connectionId: namespace, namespace, configurationVersion: 1, mappingVersion: 1, sourceRevision: revision, sourceEpoch: snapshot.runId, sourceObservedAt: observedAt, ingestedAt: observedAt },
     });
   };
-  for (const f of state.flights) add("flightLeg", f.id, {
+  for (const f of state.flights) {
+    const data: Record<string, unknown> = {
     operatingCarrier: f.displayFlight.replace(/[0-9].*$/, "").trim(), operatingFlightNumber: f.flightNumber,
     displayFlight: f.displayFlight, originDate: f.originDate, departureLocalDate: f.departureLocalDate,
     departureStation: f.departureStation, arrivalStation: f.arrivalStation, scheduledDeparture: f.scheduledDeparture,
     scheduledArrival: f.scheduledArrival, estimatedDeparture: f.estimatedDeparture, estimatedArrival: f.estimatedArrival,
-    gate: f.gate, aircraftId: f.aircraftId, layoutId: f.layoutId,
-  }, f.id, f.revision);
+    gate: f.gate, arrivalGate: f.arrivalGate, aircraftId: f.aircraftId, layoutId: f.layoutId,
+    actualDeparture: f.actualDeparture, actualTakeoff: f.actualTakeoff, actualLanding: f.actualLanding,
+    actualArrival: f.actualArrival, actualArrivalStation: f.actualArrivalStation, movementStatus: f.movementStatus,
+    };
+    for (const field of f.stationUnavailable ?? []) delete data[field];
+    add("flightLeg", f.id, data, f.id, f.revision);
+  }
   for (const p of state.passengers) {
     const leg = state.passengerLegs.find((l) => l.passengerId === p.id);
     add("passenger", p.id, { givenName: p.givenName, familyName: p.familyName, passengerType: p.type }, leg?.flightLegId);

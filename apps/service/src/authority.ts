@@ -3,6 +3,7 @@ import { setImmediate as yieldToIO } from "node:timers/promises";
 import { readFileSync } from "node:fs";
 import {
   createInitialState,
+  STATION_MOVEMENT_PROGRAM,
   transition,
   chooseBackgroundSeat,
   currentReadiness,
@@ -99,7 +100,7 @@ if (
   );
 interface Work {
   id: string;
-  kind: "check-in" | "boarding" | "gate-change" | "print" | "bag-load";
+  kind: "check-in" | "boarding" | "gate-change" | "flight-movement" | "print" | "bag-load";
   dueTime: string;
   timeBasis: "simulation" | "wall";
   order: number;
@@ -323,6 +324,7 @@ export class Authority {
         workstationId: "simulator",
       });
     for (const f of state.flights) {
+      if (f.mode === "closed" || f.actualDeparture || f.actualArrival || f.movementStatus === "canceled" || f.movementStatus === "diverted") continue;
       const legs = state.passengerLegs.filter(
         (p) =>
           p.flightLegId === f.id &&
@@ -365,6 +367,9 @@ export class Authority {
           },
         );
     }
+    if (preset === "station-operations")
+      for (const observation of STATION_MOVEMENT_PROGRAM)
+        add("flight-movement", Date.parse(observation.observedAt), { ...observation });
     return work;
   }
   occupancy(id: string, state: OperationalState) {
@@ -754,6 +759,7 @@ export class Authority {
         ),
       });
     }
+    if (w.kind === "flight-movement") return canonical({ flight });
     return "";
   }
   async settle(
@@ -976,6 +982,17 @@ export class Authority {
                   program.backgroundBoarding.cadenceSimulationSeconds * 1000,
               ),
             };
+        }
+      }
+    } else if (w.kind === "flight-movement") {
+      const f = s.state.flights.find((flight) => flight.id === w.payload.flightLegId);
+      const field = { "gate-departure": "actualDeparture", takeoff: "actualTakeoff", landing: "actualLanding", "gate-arrival": "actualArrival" }[w.payload.milestone as "gate-departure" | "takeoff" | "landing" | "gate-arrival"] as "actualDeparture" | "actualTakeoff" | "actualLanding" | "actualArrival";
+      if (f && !f[field] && f.movementStatus !== "canceled") {
+        if (w.payload.station && w.payload.station !== f.arrivalStation) status = "blocked";
+        else {
+          issued = true;
+          const receipt = this.internal(id, w, "observeFlightMovement", { flightRevision: f.revision }, w.payload) as Receipt;
+          if (receipt.outcome.status !== "committed") status = "blocked";
         }
       }
     } else if (w.kind === "gate-change") {

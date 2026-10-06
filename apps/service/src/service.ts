@@ -742,6 +742,7 @@ export async function createService(config: ServiceConfig = {}) {
         "changeGate",
         "delayFlight",
         "changeGateAndDelay",
+        "observeFlightMovement",
         "failNextOutput",
         "delayLiveDelivery",
         "loseNextReply",

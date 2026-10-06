@@ -12,7 +12,7 @@ export type Role =
   | "airport-agent"
   | "observer"
   | "facilitator";
-export type Preset = "normal" | "core-recovery" | "empty-lab";
+export type Preset = "normal" | "core-recovery" | "empty-lab" | "station-operations";
 export type ActorKind = "employee" | "simulator" | "device" | "ramp";
 export type Cabin = "Premium" | "Main";
 export type OutputState =
@@ -52,6 +52,23 @@ export interface Flight {
   estimatedDeparture: string;
   estimatedArrival: string;
   gate: string;
+  arrivalGate?: string;
+  actualDeparture?: string;
+  actualTakeoff?: string;
+  actualLanding?: string;
+  actualArrival?: string;
+  actualArrivalStation?: string;
+  movementStatus?: "scheduled" | "canceled" | "diverted";
+  stationUnavailable?: ("scheduledDeparture" | "estimatedDeparture" | "scheduledArrival" | "estimatedArrival" | "arrivalGate")[];
+  movementObservations?: {
+    operationId: string;
+    milestone: "gate-departure" | "takeoff" | "landing" | "gate-arrival";
+    observedAt: string;
+    recordedAt: string;
+    actorId: string;
+    station?: string;
+    gate?: string;
+  }[];
   layoutId: string;
   aircraftId: string;
   mode: "preparation" | "boarding" | "paused" | "closed";
@@ -472,6 +489,16 @@ const spec = {
     expected: expectedFlight,
     payload: z.strictObject({ flightLegId: id, gate: id }),
   },
+  observeFlightMovement: {
+    expected: expectedFlight,
+    payload: z.strictObject({
+      flightLegId: id,
+      milestone: z.enum(["gate-departure", "takeoff", "landing", "gate-arrival"]),
+      observedAt: z.iso.datetime(),
+      station: id.optional(),
+      gate: id.optional(),
+    }),
+  },
   delayFlight: {
     expected: expectedFlight,
     payload: z.strictObject({
@@ -515,7 +542,7 @@ const spec = {
   reset: {
     expected: empty,
     payload: z.strictObject({
-      preset: z.enum(["normal", "core-recovery", "empty-lab"]).optional(),
+      preset: z.enum(["normal", "core-recovery", "empty-lab", "station-operations"]).optional(),
     }),
   },
   addFlight: { expected: empty, payload: z.strictObject({ previewId: id }) },
@@ -572,7 +599,7 @@ export const roleSchema = z.enum([
   "observer",
   "facilitator",
 ]);
-export const presetSchema = z.enum(["normal", "core-recovery", "empty-lab"]);
+export const presetSchema = z.enum(["normal", "core-recovery", "empty-lab", "station-operations"]);
 
 const str = z.string();
 const bool = z.boolean();
@@ -598,6 +625,23 @@ export const flightSchema = z.strictObject({
   estimatedDeparture: instant,
   estimatedArrival: instant,
   gate: id,
+  arrivalGate: id.optional(),
+  actualDeparture: instant.optional(),
+  actualTakeoff: instant.optional(),
+  actualLanding: instant.optional(),
+  actualArrival: instant.optional(),
+  actualArrivalStation: id.optional(),
+  movementStatus: z.enum(["scheduled", "canceled", "diverted"]).optional(),
+  stationUnavailable: z.array(z.enum(["scheduledDeparture", "estimatedDeparture", "scheduledArrival", "estimatedArrival", "arrivalGate"])).max(5).optional(),
+  movementObservations: z.array(z.strictObject({
+    operationId: z.uuid(),
+    milestone: z.enum(["gate-departure", "takeoff", "landing", "gate-arrival"]),
+    observedAt: instant,
+    recordedAt: instant,
+    actorId: id,
+    station: id.optional(),
+    gate: id.optional(),
+  })).max(32).optional(),
   layoutId: id,
   aircraftId: id,
   mode: z.enum(["preparation", "boarding", "paused", "closed"]),

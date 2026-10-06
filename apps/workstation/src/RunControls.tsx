@@ -93,7 +93,7 @@ export function Controls({
             </button>
           </div>
           <div className="controls-feedback" role="region" aria-label="Run control feedback">
-            <ActionFeedback desk={desk} commands={["resume", "pause", "setSpeed", "step", "advance", "reset", "changeGateAndDelay", "failNextOutput", "delayLiveDelivery", "loseNextReply", "expireHistory", "addFlight", ...(desk.uncertain ? [desk.uncertain.envelope.command] : [])]} />
+            <ActionFeedback desk={desk} commands={["resume", "pause", "setSpeed", "step", "advance", "reset", "changeGateAndDelay", "observeFlightMovement", "failNextOutput", "delayLiveDelivery", "loseNextReply", "expireHistory", "addFlight", ...(desk.uncertain ? [desk.uncertain.envelope.command] : [])]} />
             {desk.error && !desk.uncertain && desk.error !== desk.receipt?.outcome.message && <div className="task-feedback warning" role="alert">{desk.error}</div>}
           </div>
         </div>

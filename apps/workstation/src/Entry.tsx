@@ -52,12 +52,14 @@ export function Entry({
               >
                 <option value="normal">Normal departure</option>
                 <option value="core-recovery">Core recovery</option>
+                <option value="station-operations">Station operations</option>
               </select>
             </label>
             <p className="subtle">
               Starts paused at 13:15 EDT. Normal includes seats, check-in, bags,
               boarding, and closeout. Core recovery adds a gate change, delay,
-              and output failure.
+              and output failure. Station operations adds inbound schedules,
+              explicit aircraft movements, overnight flights, and partial feeds.
             </p>
             <button
               className="primary"
@@ -108,6 +110,7 @@ export function Entry({
                   >
                     <option value="normal">Normal departure</option>
                     <option value="core-recovery">Core recovery</option>
+                    <option value="station-operations">Station operations</option>
                     <option value="empty-lab">Empty lab</option>
                   </select>
                 </label>

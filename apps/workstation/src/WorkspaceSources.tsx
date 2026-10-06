@@ -444,6 +444,7 @@ export function Sources({
                 >
                   <option value="normal">Normal departure</option>
                   <option value="core-recovery">Core recovery</option>
+                  <option value="station-operations">Station operations</option>
                   <option value="empty-lab">Empty lab</option>
                 </select>
               </label>

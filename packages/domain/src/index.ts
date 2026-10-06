@@ -19,6 +19,8 @@ import {
   type EntityUpdate,
   type PrintJob,
 } from "@airline/contracts";
+import { extendStationFixture, STATION_FIXTURE_ID, STATION_FLIGHT_LIMIT } from "./station-scenario.ts";
+export { STATION_MOVEMENT_PROGRAM } from "./station-scenario.ts";
 export interface TransitionContext {
   runId: string;
   actorId: string;
@@ -39,6 +41,7 @@ export function createInitialState(
   context: { runId: string; preset?: Preset },
 ): OperationalState {
   const f = structuredClone(fixture);
+  if (context.preset === "station-operations") extendStationFixture(f);
   const empty = context.preset === "empty-lab";
   const state: OperationalState = {
     runId: context.runId,
@@ -291,6 +294,7 @@ export function transition(
           "changeGate",
           "delayFlight",
           "changeGateAndDelay",
+          "observeFlightMovement",
         ].includes(command.command))
     )
       reject("FORBIDDEN", "The generated actor cannot perform this command.");
@@ -305,6 +309,7 @@ export function transition(
         "changeGate",
         "delayFlight",
         "changeGateAndDelay",
+        "observeFlightMovement",
         "observeBagLoaded",
       ].includes(command.command)
         ? {
@@ -339,6 +344,10 @@ export function transition(
       return d;
     };
     const writable = (f: Flight) => {
+      if (f.movementStatus === "canceled" || f.movementStatus === "diverted")
+        reject("MOVEMENT_UNAVAILABLE", "The source status prevents further passenger operations.", { flights: [f] });
+      if (f.actualDeparture || f.actualTakeoff || f.actualLanding || f.actualArrival)
+        reject("MOVEMENT_COMPLETE", "The aircraft movement prevents further passenger operations.", { flights: [f] });
       if (f.mode === "closed")
         reject("FLIGHT_CLOSED", "The passenger operation is closed.", {
           flights: [f],
@@ -1004,6 +1013,40 @@ export function transition(
         f.revision++;
         break;
       }
+      case "observeFlightMovement": {
+        if (ctx.role !== "facilitator" || !["employee", "simulator"].includes(ctx.actorKind))
+          reject("FORBIDDEN", "A staff facilitator records aircraft observations.");
+        const f = flight(command.payload.flightLegId);
+        if (ctx.actorKind === "employee" && workstation.station !== f.departureStation)
+          reject("WRONG_STATION", "Record aircraft observations from the authorized departure station.");
+        expected(f.revision, command.expected.flightRevision, { flights: [f] });
+        const payload = command.payload;
+        if (f.movementStatus === "canceled")
+          reject("MOVEMENT_UNAVAILABLE", "Correct the canceled source status before recording an aircraft movement.");
+        if (Date.parse(payload.observedAt) > Date.parse(ctx.simulationTime))
+          reject("MOVEMENT_NOT_OBSERVED", "An actual observation cannot occur after simulation time.");
+        if (payload.milestone === "gate-arrival") {
+          if (!payload.station || !state.stations.some((station) => station.code === payload.station))
+            reject("ARRIVAL_STATION_REQUIRED", "Record the actual arrival station.");
+        } else if (payload.station || payload.gate)
+          reject("MOVEMENT_CONTEXT_INVALID", "Station and gate context belong to gate arrival.");
+        const fields = ["actualDeparture", "actualTakeoff", "actualLanding", "actualArrival"] as const;
+        const milestones = ["gate-departure", "takeoff", "landing", "gate-arrival"] as const;
+        const field = fields[milestones.indexOf(payload.milestone)]!;
+        const instants = fields.map((name) => name === field ? payload.observedAt : f[name]).filter((value): value is string => !!value);
+        if (instants.some((value, index) => index > 0 && Date.parse(value) < Date.parse(instants[index - 1]!)))
+          reject("MOVEMENT_CHRONOLOGY_INVALID", "Gate and runway observations must follow their physical order.");
+        f[field] = payload.observedAt;
+        if (f.mode === "boarding") f.mode = "paused";
+        if (payload.milestone === "gate-arrival") {
+          f.actualArrivalStation = payload.station;
+          if (payload.station !== f.arrivalStation) delete f.arrivalGate;
+          else if (payload.gate) f.arrivalGate = payload.gate;
+        }
+        f.movementObservations = [...(f.movementObservations ?? []), { operationId: command.operationId, milestone: payload.milestone, observedAt: payload.observedAt, recordedAt: ctx.wallTime, actorId: ctx.actorId, ...(payload.station ? { station: payload.station } : {}), ...(payload.gate ? { gate: payload.gate } : {}) }].slice(-32);
+        f.revision++;
+        break;
+      }
       case "failNextOutput": {
         if (ctx.role !== "facilitator")
           reject("FORBIDDEN", "A staff facilitator controls output faults.");
@@ -1134,7 +1177,7 @@ export function assertInvariants(s: OperationalState): void {
     if (inventory.has(key)) throw new Error("Duplicate flight seat identity");
     inventory.add(key);
   }
-  if (s.flights.length > 3) throw new Error("Flight limit exceeded");
+  if (s.flights.length > (s.versions.fixtureId === STATION_FIXTURE_ID ? STATION_FLIGHT_LIMIT : 3)) throw new Error("Flight limit exceeded");
   for (const f of s.flights) {
     const layout = layouts.get(f.layoutId);
     if (

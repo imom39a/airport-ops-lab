@@ -189,6 +189,8 @@ The [station arrivals and departures design](docs/specifications/station-arrival
 defines one station board over emulator and client adapters, explicit gate
 movements, scoped inbound visibility, and connector replacement acceptance.
 Implementation was authorized through `implement-spec` on 2026-10-06.
+The [Station emulator guide](docs/development/station-emulator.md) describes its
+coherent preset, explicit aircraft observations and deterministic time examples.
 
 ## Customer fields and contracted operations
 
