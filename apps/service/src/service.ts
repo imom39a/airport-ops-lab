@@ -623,8 +623,11 @@ export async function createService(config: ServiceConfig = {}) {
     }
   }
   authority.onCommit = (runId) => {
-    queueMicrotask(() => {
-      for (const c of streams.get(runId) ?? []) drain(runId, c);
+    store.afterCommit(() => {
+      scanner.onRunCommit(runId);
+      queueMicrotask(() => {
+        for (const c of streams.get(runId) ?? []) drain(runId, c);
+      });
     });
   };
   async function command(
@@ -1085,6 +1088,16 @@ export async function createService(config: ServiceConfig = {}) {
       }
       const s = auth(req);
       if (req.method !== "GET") mutate(req, s);
+      if (path === "/api/v1/session/signout" && req.method === "POST") {
+        store.transaction(() => {
+          scanner.revokeSession(s.token_hash);
+          store.run("DELETE FROM sessions WHERE token_hash=?", s.token_hash);
+        });
+        scanner.revalidate();
+        res.setHeader("Set-Cookie", `ops_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+        json(res, 200, { status: "signed-out" });
+        return;
+      }
       if (path === "/api/v1/session/staff" && req.method === "POST") {
         const hash =
           config.staffPasswordHash ?? process.env.OPS_STAFF_PASSWORD_HASH;
