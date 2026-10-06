@@ -23,8 +23,13 @@ import { TaskTabs, TaskPanel, ActionFeedback } from "./TaskTabs";
 import { Roster, Seats, Documents, Bags, History, type RosterFilters } from "./PassengerWorkspace";
 import { Gate, Reconcile } from "./GateWorkspace";
 import { Controls } from "./RunControls";
+import { ScannerEmulator } from "./ScannerEmulator";
+import { useGateReader } from "./scanner-client";
 
 export function App() {
+  return window.location.pathname === "/scanner" ? <ScannerEmulator /> : <WorkstationApp />;
+}
+function WorkstationApp() {
   const desk = useDesk();
   const platform = usePlatform(desk);
   const [importedPending, setImportedPending] = useState(false);
@@ -51,16 +56,21 @@ export function App() {
   const lastDesk = useRef("home");
   const positions = useRef<Record<string, number>>({});
   const screenKey = `${screen}:${screen === "lobby" ? `${pnrId}:${tab}` : screen === "gate" ? `${flightId}:${gateTab}` : ""}`;
-  const navigate = (next: string) => {
+  const rememberNavigation = (next: string) => {
     positions.current[screenKey] = window.scrollY;
     if (["home", "lobby", "gate"].includes(screen)) lastDesk.current = screen;
     setScreen(next);
+  };
+  const navigate = async (next: string) => {
+    if (screen === "gate" && gateTab === "Boarding" && next !== "gate" && !await scanner.pause()) return;
+    rememberNavigation(next);
   };
   const changeTab = (next: string) => {
     positions.current[screenKey] = window.scrollY;
     setTab(next);
   };
-  const changeGateTab = (next: string) => {
+  const changeGateTab = async (next: string) => {
+    if (screen === "gate" && gateTab === "Boarding" && next !== "Boarding" && !await scanner.pause()) return;
     positions.current[screenKey] = window.scrollY;
     setGateTab(next);
   };
@@ -154,6 +164,11 @@ export function App() {
     session?.memberships.find((m) => m.runId === snapshot?.runId)?.role ??
     (snapshot?.run.kind === "visitor" ? "visitor-agent" : "");
   const readonly = role === "observer";
+  const originalSimScan = desk.uncertain?.envelope;
+  const readerHasUnconfirmedSimScan = desk.uncertain?.runId === snapshot?.runId &&
+    originalSimScan?.command === "boardPassenger" && originalSimScan.payload.readerId === desk.workstation?.readerId;
+  const scannerBoardingActive = screen === "gate" && gateTab === "Boarding" && !readerHasUnconfirmedSimScan;
+  const scanner = useGateReader(desk, scannerBoardingActive, flight?.id ?? "", readonly);
   const station =
     desk.workstation?.station ?? flight?.departureStation ?? "JFK";
   const stationZone = state?.stations.find((s) => s.code === station)?.timeZone;
@@ -195,8 +210,9 @@ export function App() {
     element.addEventListener("keydown", trap);
     return () => element.removeEventListener("keydown", trap);
   }, [holdDialog]);
-  const openPnr = (id: string) => {
+  const openPnr = async (id: string) => {
     if (!state) return;
+    if (screen === "gate" && gateTab === "Boarding" && !await scanner.pause()) return;
     const p = state.reservations.find((p) => p.id === id)!;
     const legs = state.passengerLegs.filter((l) =>
       p.passengerIds.includes(l.passengerId),
@@ -214,7 +230,7 @@ export function App() {
       setFlight(legs[0].flightLegId);
     }
     setRecent((ids) => [id, ...ids.filter((x) => x !== id)].slice(0, 5));
-    navigate("lobby");
+    rememberNavigation("lobby");
     if (id !== pnrId) setTab("Overview");
     setPartyResults((rows) =>
       rows.some((row) => legs.some((leg) => leg.id === row.passengerLegId))
@@ -230,8 +246,9 @@ export function App() {
         )
         .catch((e) => desk.setError(e.message));
   };
-  const openFlight = (id: string, mode: string) => {
+  const openFlight = async (id: string, mode: string) => {
     const changed = id !== flight?.id;
+    if (screen === "gate" && gateTab === "Boarding" && (changed || mode !== "gate") && !await scanner.pause()) return;
     if (changed) {
       setActive(""); setGateActive(""); setPnr(""); setSelected([]); setPartyResults([]);
       setTab("Overview"); setGateTab("Boarding");
@@ -239,7 +256,7 @@ export function App() {
       setGateActive(activeId);
     }
     setFlight(id);
-    navigate(mode);
+    rememberNavigation(mode);
     if (!readonly) desk.register(mode === "gate" ? "gate" : "lobby",
       state?.flights.find(f => f.id === id)?.departureStation ?? "JFK")
       .catch(e => desk.setError(e.message));
@@ -380,6 +397,10 @@ export function App() {
           <button onClick={() => setControls(!showControls)}>
             <SlidersHorizontal size={14} /> Run controls
           </button>
+          <button onClick={async () => {
+            try { await scanner.pause(); await desk.signout(); setScreen("access"); }
+            catch (e) { desk.setError((e as Error).message); }
+          }}>Sign out</button>
         </div>
       </header>
       <nav className="rail" aria-label="Workspaces" inert={showControls}>
@@ -529,7 +550,8 @@ export function App() {
               <TaskPanel id="gate-work" items={["Boarding", "Manifest", "Closeout"]} value={gateTab}>
                 <div className="desk-grid gate-layout" data-view={gateTab}>
                   <aside className="inspector gate-inspector" hidden={gateTab !== "Boarding"}>
-                    <Gate desk={desk} flight={flight!} active={active} disabled={criticalDisabled} observer={readonly} />
+                    <Gate desk={desk} flight={flight!} active={active} disabled={criticalDisabled} observer={readonly}
+                      scanner={scanner} boardingActive={scannerBoardingActive} />
                   </aside>
                   <section className="sheet gate-manifest" hidden={gateTab === "Closeout"}>
                     <div className="sheet-heading"><h2>Flight manifest</h2><span>{legs.length} synthetic travellers</span></div>

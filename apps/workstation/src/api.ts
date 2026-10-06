@@ -41,6 +41,7 @@ export type Session = {
   csrfToken: string;
   staff: boolean;
   memberships: { runId: string; role: Role }[];
+  workstations?: { workstationId: string; runId: string; mode: Workstation["mode"]; readerId?: string }[];
 };
 export type RegisteredWorkstation = {
   workstationId: string;
@@ -370,6 +371,14 @@ export function useDesk() {
         setWorkstation(registrations.current[key]!);
         return registrations.current[key]!;
       }
+      const savedKey = `airline-workstation-v1:${session?.actorId}:${key}`;
+      const savedId = sessionStorage.getItem(savedKey);
+      const owned = session?.workstations?.find(w => w.workstationId === savedId && w.runId === run && w.mode === mode);
+      const saved = current.current.snapshot.state.workstations.find(w => w.id === owned?.workstationId && w.mode === mode && w.station === station);
+      if (saved) {
+        const ws = { workstationId: saved.id, readerId: owned?.readerId, mode: saved.mode, station: saved.station };
+        registrations.current[key] = ws; setWorkstation(ws); return ws;
+      }
       if (registering.current[key]) return registering.current[key];
       const pending = request<WorkstationReply>(`/runs/${run}/workstations`, {
         mode,
@@ -378,6 +387,7 @@ export function useDesk() {
         .then((result) => {
           const ws = { ...result, mode, station: result.workstation.station };
           registrations.current[key] = ws;
+          sessionStorage.setItem(savedKey, ws.workstationId);
           if (current.current?.snapshot.runId !== run) return ws;
           setWorkstation(ws);
           if (result.snapshot) install(result.snapshot);
@@ -389,7 +399,7 @@ export function useDesk() {
       registering.current[key] = pending;
       return pending;
     },
-    [request, install],
+    [request, install, session?.actorId, session?.workstations],
   );
   useEffect(() => {
     if (
@@ -573,6 +583,18 @@ export function useDesk() {
       const s = await request<Session>("/session/staff", { password });
       csrf.current = s.csrfToken;
       setSession(s);
+    },
+    signout: async () => {
+      await request("/session/signout", {});
+      source.current?.close();
+      registrations.current = {};
+      current.current = null;
+      pendingOperation.current = null;
+      setView(null); setWorkstation(null); setReceipt(null); setCompletedOperation(null); setUncertain(null);
+      setError("");
+      localStorage.removeItem("airline-run");
+      const next = await request<Session>("/session");
+      csrf.current = next.csrfToken; setSession(next);
     },
     rejoin: async () => {
       if (!current.current) return;
