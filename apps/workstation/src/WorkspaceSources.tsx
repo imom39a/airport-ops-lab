@@ -966,15 +966,20 @@ function CandidateReview({ desk, path, connection, profiles, busy, onAction, fee
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const evidence = JSON.stringify([connection.id, connection.configurationVersion, connection.generation, connection.ready, connection.observationReady, connection.observationCoverage, connection.health.state, connection.health.code, connection.ingestionPaused, connection.localObservationRevision, connection.preparedObservationRevision, connection.checkpoint]);
-  const currentEvidence = useRef(evidence);
-  currentEvidence.current = evidence;
-  useEffect(() => { setComparison(null); }, [evidence]);
+  const reviewLifetime = useRef(0);
+  useEffect(() => {
+    // Restored source facts cannot revive a withdrawn local comparison request.
+    reviewLifetime.current++;
+    setComparison(null); setLoading(false); setError("");
+    return () => { reviewLifetime.current++; };
+  }, [evidence, path]);
   const review = async () => {
+    const requestedLifetime = ++reviewLifetime.current;
+    const current = () => alive.current && requestedLifetime === reviewLifetime.current;
     setLoading(true); setError("");
-    const requestedEvidence = currentEvidence.current;
-    try { const result = await desk.request<SourceComparison>(`${path}/connections/${connection.id}/comparison`); if (alive.current && requestedEvidence === currentEvidence.current) setComparison(result); }
-    catch (error) { if (alive.current) setError((error as Error).message); }
-    finally { if (alive.current) setLoading(false); }
+    try { const result = await desk.request<SourceComparison>(`${path}/connections/${connection.id}/comparison`); if (current()) setComparison(result); }
+    catch (error) { if (current()) setError((error as Error).message); }
+    finally { if (current()) setLoading(false); }
   };
   const declared = profiles.find((item) => item.id === profile)?.capabilities ?? connection.capabilities;
   const split = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);

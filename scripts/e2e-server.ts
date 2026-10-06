@@ -85,11 +85,7 @@ const service = await createService({
   staffPasswordHash: hashStaffPassword(password),
   staticDir: "apps/workstation/dist",
   integrationProfiles: [
-    { ...stationProfile, id: "browser-connector-controlled", label: "Client controlled station source", namespace: "client-controlled-account", baseUrl: `http://127.0.0.1:${connectorProviderPort}`, stations: ["JFK"], stationBoard: connectorStationBoard },
-    { ...stationProfile, id: "browser-connector-flat", label: "Client flat station observations", namespace: "client-flat-account", baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secrets: { primary: "independent-inventory-secret" }, stations: ["JFK"], stationBoard: connectorStationBoard, freshnessMs: 2000 },
-    { ...stationProfile, id: "browser-station", label: "Station browser observations", namespace: "station-browser" },
-    { ...stationProfile, id: "browser-station-next", label: "Station next source context", namespace: "station-next" },
-    { ...stationProfile, id: "browser-station-unknown-zone", label: "Station unavailable zone", namespace: "station-unknown-zone", stations: ["JFK"], stationBoard: { stations: { JFK: { departures: "unknown", arrivals: "unknown" } } } },
+    // Preserve the operational default; Station stories select their profiles explicitly.
     {
       id: "browser-source",
       label: "Controlled browser source",
@@ -105,6 +101,11 @@ const service = await createService({
     { id: "browser-mapping-two", label: "Controlled mapping two", namespace: "controlled-lab", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${providerPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "flight.setGate", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], mappingVersion: 2 },
     { id: "browser-passengers", label: "Independent passenger observations", namespace: "controlled-passengers", relationshipNamespaces: { operatingLegId: "controlled-lab" }, tenantIds: ["*"], baseUrl: `http://127.0.0.1:${secondProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["passenger.read"], airlines: ["LAB"], stations: ["JFK"] },
     { id: "browser-schema", label: "Customer field and party laboratory", namespace: "controlled-schema", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${schemaProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "passenger.read", "reservation.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], pollIntervalMs: 1000, maxRequestsPerMinute: 300 },
+    { ...stationProfile, id: "browser-station", label: "Station browser observations", namespace: "station-browser" },
+    { ...stationProfile, id: "browser-station-next", label: "Station next source context", namespace: "station-next" },
+    { ...stationProfile, id: "browser-station-unknown-zone", label: "Station unavailable zone", namespace: "station-unknown-zone", stations: ["JFK"], stationBoard: { stations: { JFK: { departures: "unknown", arrivals: "unknown" } } } },
+    { ...stationProfile, id: "browser-connector-controlled", label: "Client controlled station source", namespace: "client-controlled-account", baseUrl: `http://127.0.0.1:${connectorProviderPort}`, stations: ["JFK"], stationBoard: connectorStationBoard },
+    { ...stationProfile, id: "browser-connector-flat", label: "Client flat station observations", namespace: "client-flat-account", baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secrets: { primary: "independent-inventory-secret" }, stations: ["JFK"], stationBoard: connectorStationBoard, freshnessMs: 2000 },
   ],
 });
 service.server.listen(port, "127.0.0.1", () =>
