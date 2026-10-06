@@ -962,6 +962,26 @@
             53,
             63
           ]
+        },
+        {
+          "id": "naming.attribution.01.local-field-admission",
+          "setup": "An employee local customer-field save has a strict existing edit body and captures the named browser context before admission.",
+          "action": "Replace or retire the associated profile, or omit the original capture, before submitting the fresh local edit; also submit a genuinely unnamed authorized edit.",
+          "expected": "The named stale/missing/retired edit rejects before committing a local value. Valid unnamed edits retain existing behavior. Schema configuration, grants, previews and queries retain their separate current-access rules.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            49,
+            50,
+            53,
+            61,
+            63,
+            70
+          ]
         }
       ]
     },
@@ -1055,6 +1075,27 @@
             57,
             61
           ]
+        },
+        {
+          "id": "naming.attribution.02.local-field-original",
+          "setup": "A named employee local-field edit is durably admitted with original edit identity, actor, target and naming attribution.",
+          "action": "Change association/label or retire the profile, then recover and retry the original edit under current authorized access; attempt altered reuse or revoked access.",
+          "expected": "Original body and canonical receipt bytes remain unchanged, with one durable edit and frozen original code/label/identity in permitted additive diagnostics. Current naming cannot rewrite that edit or grant access to another original scope.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/workstation-naming-attribution.test.ts"
+          ],
+          "storyIds": [
+            54,
+            57,
+            60,
+            61,
+            63,
+            64,
+            70
+          ]
         }
       ]
     },
@@ -1090,7 +1131,8 @@
           ],
           "proofPaths": [
             "tests/system/workstation-naming-restart.test.ts",
-            "tests/api/saas-tenancy.test.ts"
+            "tests/api/saas-tenancy.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ],
           "storyIds": [
             49,
