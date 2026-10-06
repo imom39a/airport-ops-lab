@@ -72,7 +72,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/03-station-ui.md",
-        "checkboxText": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
+        "checkboxText": "[station.ui] One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
       },
       "cases": [
         {
@@ -126,7 +126,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/03-station-ui.md",
-        "checkboxText": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
+        "checkboxText": "[station.context] Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
       },
       "cases": [
         {

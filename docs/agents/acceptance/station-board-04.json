@@ -81,7 +81,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/04-connector-acceptance.md",
-        "checkboxText": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
+        "checkboxText": "[station.connector] An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
       },
       "cases": [
         {
@@ -144,7 +144,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/04-connector-acceptance.md",
-        "checkboxText": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
+        "checkboxText": "[station.regression] Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
       },
       "cases": [
         {

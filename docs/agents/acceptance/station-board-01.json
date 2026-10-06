@@ -63,7 +63,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
+        "checkboxText": "[station.contract] Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
       },
       "cases": [
         {
@@ -115,7 +115,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
+        "checkboxText": "[station.scope] Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
       },
       "cases": [
         {
@@ -167,7 +167,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
+        "checkboxText": "[station.partial] Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
       },
       "cases": [
         {

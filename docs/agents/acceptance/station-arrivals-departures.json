@@ -68,7 +68,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
+        "checkboxText": "[station.contract] Emulator and independent backend serve the same typed station contract with declared movement, station-zone, clock and unavailable-field semantics."
       },
       "cases": [
         {
@@ -120,7 +120,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
+        "checkboxText": "[station.scope] Destination-station movement visibility does not expose origin passenger records or authorize origin writes; revocation and source scopes remain enforced."
       },
       "cases": [
         {
@@ -172,7 +172,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/01-station-board.md",
-        "checkboxText": "Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
+        "checkboxText": "[station.partial] Partial, missing-date, missing-zone and stale feeds preserve unavailable facts and query-specific coverage without emulator substitution."
       },
       "cases": [
         {
@@ -224,7 +224,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/02-operational-emulator.md",
-        "checkboxText": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
+        "checkboxText": "[station.emulator] Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
       },
       "cases": [
         {
@@ -276,7 +276,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/02-operational-emulator.md",
-        "checkboxText": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
+        "checkboxText": "[station.time] Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
       },
       "cases": [
         {
@@ -340,7 +340,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/03-station-ui.md",
-        "checkboxText": "One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
+        "checkboxText": "[station.ui] One source-independent station screen provides both directions, filters, exact permitted flight drill-down, attribution and restored navigation at desktop and 320 px sizes with keyboard access."
       },
       "cases": [
         {
@@ -394,7 +394,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/03-station-ui.md",
-        "checkboxText": "Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
+        "checkboxText": "[station.context] Delayed requests, newer drafts, station changes, source cutover, run replacement, revocation and paginated context changes cannot leak obsolete data or overwrite newer intent."
       },
       "cases": [
         {
@@ -454,7 +454,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/04-connector-acceptance.md",
-        "checkboxText": "An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
+        "checkboxText": "[station.connector] An approved switch from emulator to an independent backend displays distinct source records and later updates through the same UI, with explicit partial data and limited drill-down."
       },
       "cases": [
         {
@@ -517,7 +517,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/04-connector-acceptance.md",
-        "checkboxText": "Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
+        "checkboxText": "[station.regression] Pinned checks and affected browser regressions pass; independent Standards and Spec reviewers verify every current criterion and case before manifest verification and ticket closure."
       },
       "cases": [
         {

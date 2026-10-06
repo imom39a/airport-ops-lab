@@ -63,7 +63,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/02-operational-emulator.md",
-        "checkboxText": "Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
+        "checkboxText": "[station.emulator] Station and passenger workflows share exact dated flight identities and related synthetic records; explicit gate movements and changes survive refresh and restart independently of closeout."
       },
       "cases": [
         {
@@ -115,7 +115,7 @@
       ],
       "ticket": {
         "path": ".scratch/station-board/issues/02-operational-emulator.md",
-        "checkboxText": "Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
+        "checkboxText": "[station.time] Overnight dates, midnight delays, daylight-saving changes, scheduled fallbacks, completed movements, overdue observations and paused clocks follow the station design."
       },
       "cases": [
         {
