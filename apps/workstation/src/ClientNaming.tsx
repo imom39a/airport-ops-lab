@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BrowserNamingReference, ClientAssociation, ClientProfile, NamingMutationReceipt, NamingRegistry } from "@airline/contracts";
 import type { Desk } from "./presentation";
 import { RequestError } from "./api";
@@ -6,7 +6,7 @@ import { namingReferenceKey, rememberNaming, rememberReference } from "./client-
 
 type OriginalMutation = { path: string; body: { operationId: string; [key: string]: unknown }; message: string };
 type MutationContext = { scope: string; generation: number; catalogEpoch: number; authorization: string };
-type RegistryCache = { value: NamingRegistry; scope: string; authorization: string };
+type NamingReadView = { value: NamingRegistry; association: ClientAssociation | null; browserReference: BrowserNamingReference; scope: string; authorization: string };
 const changeKey = (workspaceId: string) => `airline-client-naming-change-v1:${workspaceId}`;
 const changedEvent = "airline-client-naming-changed";
 
@@ -18,9 +18,7 @@ function publishChange(workspaceId: string) {
 export function useClientNaming(desk: Desk, workspaceId: string, authorization = "") {
   const path = `/platform/workspaces/${workspaceId}/client-naming`;
   const key = `airline-naming-mutation-v1:${desk.session?.actorId}:${workspaceId}`;
-  const [registryCache, setRegistryCache] = useState<RegistryCache | null>(null);
-  const [association, setAssociation] = useState<ClientAssociation | null>(null);
-  const [browserReference, setBrowserReference] = useState<BrowserNamingReference | null>(null);
+  const [readView, setReadView] = useState<NamingReadView | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,8 +31,10 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
   currentAuthorization.current = authorization;
   const scope = useRef("");
   scope.current = `${desk.session?.actorId}:${workspaceId}`;
-  const registry = registryCache?.scope === scope.current ? registryCache.value : null;
-  const currentRegistryAuthority = registryCache?.authorization === authorization;
+  const currentView = readView?.scope === scope.current && readView.authorization === authorization ? readView : null;
+  const registry = currentView?.value ?? null;
+  const association = currentView?.association ?? null;
+  const browserReference = currentView?.browserReference ?? null;
   const previousAuthorization = useRef({ scope: scope.current, authorization });
   const load = useCallback(async () => {
     if (!workspaceId || !desk.session) return;
@@ -45,31 +45,35 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
       desk.request<BrowserNamingReference>(`${path}/browser-reference`),
     ]);
     if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
-    registryEpoch.current++; setRegistryCache({ value: next, scope: capturedScope, authorization: capturedAuthorization }); setBrowserReference(browser);
+    const acceptView = (current: ClientAssociation | null) => {
+      registryEpoch.current++;
+      setReadView({ value: next, browserReference: browser, association: current, scope: capturedScope, authorization: capturedAuthorization });
+      rememberReference(workspaceId, browser.associationId); rememberNaming(workspaceId, current);
+    };
     const reference = browser.associationId;
-    rememberReference(workspaceId, reference);
-    if (!reference) { setAssociation(null); rememberNaming(workspaceId, null); setError(""); return; }
+    if (!reference) { acceptView(null); setError(""); return; }
     try {
       const current = await desk.request<ClientAssociation>(`${path}/associations/${encodeURIComponent(reference)}`);
       if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
-      setAssociation(current); rememberNaming(workspaceId, current); setError("");
+      acceptView(current); setError("");
     } catch (failure) {
       if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
-      setAssociation(null); rememberNaming(workspaceId, null);
+      if (failure instanceof RequestError && failure.status === 401) { setReadView(null); rememberNaming(workspaceId, null); }
+      else acceptView(null);
       setError((failure as Error).message);
       return failure as Error;
     }
     } catch (failure) {
       if (requested !== sequence.current || capturedScope !== scope.current || capturedGeneration !== mutationGeneration.current || capturedAuthorization !== currentAuthorization.current) return;
       if (failure instanceof RequestError && [401, 403].includes(failure.status)) {
-        setRegistryCache(null); setAssociation(null); setBrowserReference(null); setMessage("");
+        setReadView(null); setMessage("");
         rememberNaming(workspaceId, null);
       }
       throw failure;
     }
   }, [desk.request, desk.session?.actorId, workspaceId, path]);
   useEffect(() => {
-    sequence.current++; setRegistryCache(null); setAssociation(null); setBrowserReference(null); setBusy(false); setError(""); setMessage("");
+    sequence.current++; setReadView(null); setBusy(false); setError(""); setMessage("");
     rememberNaming(workspaceId, null); setLoading(true);
     try { setOriginal(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { setOriginal(null); }
     let alive = true;
@@ -80,11 +84,14 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     window.addEventListener(changedEvent, localChange);
     return () => { alive = false; sequence.current++; window.removeEventListener("storage", changed); window.removeEventListener(changedEvent, localChange); };
   }, [workspaceId, desk.session?.actorId, load, key]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = previousAuthorization.current;
     previousAuthorization.current = { scope: scope.current, authorization };
-    if (previous.scope === scope.current && previous.authorization !== authorization) void load().catch(failure => setError(failure.message));
-  }, [authorization, load]);
+    if (previous.scope !== scope.current || previous.authorization !== authorization) {
+      setReadView(null); rememberNaming(workspaceId, null);
+      if (previous.scope === scope.current) void load().catch(failure => setError(failure.message));
+    }
+  }, [authorization, load, workspaceId]);
   const captureMutation = (): MutationContext => ({ scope: scope.current, generation: ++mutationGeneration.current, catalogEpoch: registryEpoch.current, authorization: currentAuthorization.current });
   const isCurrentMutation = (context: MutationContext) => context.scope === scope.current && context.generation === mutationGeneration.current;
   const complete = (pending: OriginalMutation, receipt: NamingMutationReceipt, context: MutationContext) => {
@@ -92,13 +99,13 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     sessionStorage.removeItem(key); setOriginal(null); setMessage(pending.message);
     const value = receipt.value;
     const canMerge = context.catalogEpoch === registryEpoch.current && context.authorization === currentAuthorization.current;
-    if (canMerge && "kind" in value) setRegistryCache(current => {
+    if (canMerge && "kind" in value) setReadView(current => {
       if (!current || current.scope !== context.scope || current.authorization !== context.authorization) return current;
       const previous = current.value.profiles.find(profile => profile.id === value.id);
       if (previous && previous.revision >= value.revision) return current;
       return { ...current, value: { ...current.value, profiles: [...current.value.profiles.filter(profile => profile.id !== value.id), value] } };
     });
-    if (canMerge && "terminalAlias" in value) setRegistryCache(current => {
+    if (canMerge && "terminalAlias" in value) setReadView(current => {
       if (!current || current.scope !== context.scope || current.authorization !== context.authorization) return current;
       const previous = current.value.positions.find(position => position.id === value.id);
       if (previous && previous.revision >= value.revision) return current;
@@ -141,7 +148,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
   };
   const blocked = !!workspaceId && !!localStorage.getItem(namingReferenceKey(workspaceId)) && !association;
   const refresh = async () => { try { await load(); } catch (failure) { setError((failure as Error).message); } };
-  return { registry: registry && { ...registry, canAdmin: currentRegistryAuthority && registry.canAdmin, canRegister: currentRegistryAuthority && registry.canRegister }, association, browserReference, busy, loading, blocked, error, message, original, mutate, recover, refresh };
+  return { registry, association, browserReference, busy, loading, blocked, error, message, original, mutate, recover, refresh };
 }
 export type ClientNaming = ReturnType<typeof useClientNaming>;
 
@@ -216,7 +223,7 @@ export function ClientNamingSetup({ naming, onClose, readOnly = false }: { namin
       {onClose && <button onClick={onClose}>Close client setup</button>}
     </div>
     <div className="naming-actions"><button disabled={busy} onClick={() => void naming.refresh().catch(() => {})}>Refresh client context</button>
-      <span>{association ? `${association.profile.code} · ${association.station}` : "Unregistered client"}</span>
+      <span>{association ? `${association.profile.code} · ${association.station}` : naming.blocked ? "Client association unavailable" : "Unregistered client"}</span>
     </div>
     {naming.loading && <p role="status">Loading permitted client profiles…</p>}
     {naming.error && <div className="task-feedback warning" role="alert">{naming.error}</div>}
