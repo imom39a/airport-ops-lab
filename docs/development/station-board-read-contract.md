@@ -98,9 +98,14 @@ scope retains the original source identity.
 Within an ordered source epoch, the destination revision fence survives complete
 resynchronization and service restart. A valid correction first received inside
 a complete capture is fenced before that capture replaces the old collection.
-A new ordered epoch resets prior fences. Complete captures still remove ordinary
-omissions. An unordered capture can restore a current observation while its
-upstream revision, occurrence time and completion facts remain unavailable.
+Present ordered entities also retain their highest accepted revision during a
+complete resynchronization. Equal or older captured observations cannot roll back
+a route correction between authorized stations, other source facts, or private
+mapped attributes. This applies across record kinds in the common capture merge.
+A newer revision can replace those facts. A new ordered epoch resets prior
+observations and fences. Complete captures still remove ordinary omissions.
+An unordered capture can restore a current observation while its upstream
+revision, occurrence time and completion facts remain unavailable.
 
 The emulator uses the same source identity and movement projection. A separate
 movement membership check permits a destination-scoped employee to view the
@@ -126,3 +131,7 @@ checkout. The review repair probes and their log index live in
 `.scratch/station-board/red-01-review/`. Acceptance uses the
 [ticket 01 plan](../agents/acceptance/station-board-01.json).
 Round 02 repair red/green logs live in `.scratch/station-board/red-01-review-02/`.
+Round 03 probes cover accepted ordered routes, departures, passenger records and
+mapped private values through complete resynchronization, ordinary omissions
+and epoch reset. Their red/green logs live in
+`.scratch/station-board/red-01-review-03/`.

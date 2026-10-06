@@ -1364,18 +1364,22 @@ export class IntegrationRuntime {
             );
         }
         if (snapshot && snapshot.complete) {
+          const capturedIds = new Set(records.map((r) => sourceIdentity(c.tenantId, c.namespace, r.kind, r.externalId)));
           // Establish explicit corrections before inventory replacement removes their prior route.
           const localRevision = Math.max(c.localObservationRevision ?? 0, observationAtStart) + 1;
           for (const r of records) if (!this.allowed(c, r)) this.retireInboundMembership(c, snapshotOnly ? { ...r, revision: localRevision } : r, snapshotOnly ? undefined : snapshot.epoch);
-          this.store.run("DELETE FROM source_private_attributes WHERE connection_id=?", c.id);
           // Retired inbound membership keeps its last authorized route as a revision fence.
-          // Provider tombstones map empty data. A new ordered epoch resets older fences.
+          // Present ordered entities merge by revision; omissions and new epochs replace inventory.
           this.store.run(
-            "DELETE FROM source_records WHERE connection_id=? AND (deleted=0 OR COALESCE(json_extract(value,'$.kind'),'')<>'flightLeg' OR COALESCE(json_type(value,'$.data.arrivalStation'),'')<>'text' OR (?=0 AND COALESCE(json_extract(value,'$.provenance.sourceEpoch'),'')<>?))",
+            "DELETE FROM source_records WHERE connection_id=? AND (deleted=0 OR COALESCE(json_extract(value,'$.kind'),'')<>'flightLeg' OR COALESCE(json_type(value,'$.data.arrivalStation'),'')<>'text' OR (?=0 AND COALESCE(json_extract(value,'$.provenance.sourceEpoch'),'')<>?)) AND (?=1 OR COALESCE(json_extract(value,'$.provenance.sourceEpoch'),'')<>? OR id NOT IN (SELECT value FROM json_each(?)))",
             c.id,
             snapshotOnly ? 1 : 0,
             snapshot.epoch,
+            snapshotOnly ? 1 : 0,
+            snapshot.epoch,
+            JSON.stringify([...capturedIds]),
           );
+          this.store.run("DELETE FROM source_private_attributes WHERE connection_id=? AND id NOT IN (SELECT id FROM source_records WHERE connection_id=?)", c.id, c.id);
           if (c.active) {
             for (const row of this.store.all(
               "SELECT id,value FROM source_current WHERE tenant_id=? AND namespace=?",
@@ -1386,13 +1390,15 @@ export class IntegrationRuntime {
               if (
                 c.airlines.includes(record.airline) &&
                 c.stations.includes(record.station) && this.ownsKind(c, record.kind, record.airline, record.station)
-              )
+              ) {
+                if (!snapshotOnly && record.provenance.sourceEpoch === snapshot.epoch && capturedIds.has(row.id)) continue;
                 this.store.run(
                   "DELETE FROM source_current WHERE tenant_id=? AND namespace=? AND id=?",
                   c.tenantId,
                   c.namespace,
                   row.id,
                 );
+              }
             }
           }
         }
@@ -1405,6 +1411,12 @@ export class IntegrationRuntime {
         }
         if (!c.active) c.preparedAuthorityCheckpoint = namespaceAtStart ? { epoch: namespaceAtStart.epoch, cursor: namespaceAtStart.cursor } : null;
         for (const r of records) this.apply(c, snapshotOnly ? { ...r, revision: c.localObservationRevision!, observedAt: this.instant() } : r);
+        if (c.active && snapshot?.complete) {
+          for (const row of this.store.all("SELECT value,revision,deleted FROM source_records WHERE connection_id=?", c.id)) {
+            const record = JSON.parse(row.value) as ConnectedRecord;
+            if (this.ownsKind(c, record.kind, record.airline, record.station)) this.publish(c, record, row.revision, row.deleted);
+          }
+        }
         if (c.active && !snapshotOnly)
           this.store.run(
             "INSERT INTO source_namespaces VALUES(?,?,?,?) ON CONFLICT(tenant_id,namespace) DO UPDATE SET epoch=excluded.epoch,cursor=excluded.cursor",

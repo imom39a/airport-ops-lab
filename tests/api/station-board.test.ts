@@ -7,6 +7,7 @@ import { hashStaffPassword } from "../../apps/service/src/auth.js";
 import { snapshotProvider } from "../support/snapshot-provider.js";
 import { randomUUID } from "node:crypto";
 import { stationBoardEnvelopeSchema } from "../../packages/contracts/src/station-board.js";
+import { customerProjectionSchema } from "../../packages/contracts/src/customer-schema.js";
 
 async function resumeSession(client: LabClient, service: Awaited<ReturnType<typeof createService>>) {
   const address = service.server.address();
@@ -328,6 +329,122 @@ test("destination revision fences survive a complete gap resync and restart whil
     assert.equal(freshEpoch.body.rows[0].source.revision, 1);
     assert.deepEqual((await x.control()).effects, []);
   } finally { if (restarted) await restarted.close(); await x.dispose(); }
+});
+
+test("same-epoch complete captures preserve newer authorized corrections and other ordered facts, remove omissions and reset on a new epoch", async () => {
+  const x = await sourceLab({ stations: ["JFK", "ATL"], capabilities: ["flight.read", "passenger.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" }, ATL: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } } } }, { scope: { stations: ["JFK", "ATL"] } });
+  try {
+    const inbound = { externalId: "authorized-destination-correction", kind: "flightLeg", airline: "LAB", station: "BOS", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { operatingCarrier: "LAB", operatingFlightNumber: "747", originDate: "2026-10-04", departureStation: "BOS", arrivalStation: "JFK", scheduledArrival: "2026-10-04T17:00:00.000Z" } };
+    const outbound = { ...inbound, externalId: "retained-ordered-outbound", station: "JFK", data: { ...inbound.data, departureStation: "JFK", arrivalStation: "BOS", scheduledDeparture: "2026-10-04T16:00:00.000Z", gate: "A1" } };
+    const person = { externalId: "retained-ordered-person", kind: "passenger", airline: "LAB", station: "JFK", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { givenName: "Before" } };
+    for (const record of [inbound, outbound, person]) await x.control({ record });
+    const active = await x.create();
+    const jfk = `${x.root}/station-board?station=JFK&date=2026-10-04&direction=arrivals`;
+    const atl = `${x.root}/station-board?station=ATL&date=2026-10-04&direction=arrivals`;
+    const reference = (await x.c.request(jfk)).body.rows[0].reference;
+    const oldDetail = `${x.root}/station-board/flights/${reference.recordId}?station=JFK&namespace=${reference.namespace}&contextId=${reference.contextId}`;
+    const syncPath = `${x.root}/connections/${active.connection.id}/sync`;
+    const initialEpoch = (await x.c.request(`${x.root}/connections/${active.connection.id}`)).body.checkpoint.epoch;
+    await x.control({ record: { ...inbound, revision: 2, data: { ...inbound.data, arrivalStation: "ATL" } } });
+    await x.control({ record: { ...outbound, revision: 2, data: { ...outbound.data, gate: "CURRENT" } } });
+    await x.control({ record: { ...person, revision: 2, data: { givenName: "After" } } });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(jfk)).body.rows.length, 0);
+    assert.equal((await x.c.request(atl)).body.rows[0].source.revision, 2);
+    for (const record of [inbound, outbound, person]) await x.control({ record });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(jfk)).body.rows.length, 0);
+    const gapDriver = { ...outbound, externalId: "authorized-correction-gap-driver" };
+    await x.control({ record: gapDriver, delivery: "gap" });
+    assert.equal((await x.c.request(syncPath, {})).body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    const recovered = await x.c.request(syncPath, {});
+    assert.equal(recovered.status, 200);
+    assert.equal(recovered.body.connection.checkpoint.epoch, initialEpoch);
+    assert.equal((await x.c.request(jfk)).body.rows.length, 0);
+    const retainedArrival = await x.c.request(atl);
+    assert.equal(retainedArrival.body.rows[0].source.revision, 2);
+    assert.equal(retainedArrival.body.rows[0].reference.recordId, reference.recordId);
+    assert.equal((await x.c.request(oldDetail)).status, 404);
+    const current = await x.c.request(`${x.root}/snapshot`);
+    assert.equal(current.body.records.find((record: any) => record.externalId === outbound.externalId).data.gate, "CURRENT");
+    assert.equal(current.body.records.find((record: any) => record.externalId === person.externalId).data.givenName, "After");
+    assert.equal(current.body.records.find((record: any) => record.externalId === person.externalId).provenance.sourceRevision, 2);
+    const departing = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-04&direction=departures`);
+    assert.equal(departing.body.rows.find((row: any) => row.reference.externalId === outbound.externalId).movement.gate, "CURRENT");
+    await x.control({ omitRecordFromSnapshot: outbound.externalId, record: { ...gapDriver, revision: 2 }, delivery: "gap" });
+    assert.equal((await x.c.request(syncPath, {})).body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    const omitted = await x.c.request(`${x.root}/snapshot`);
+    assert.equal(omitted.body.records.some((record: any) => record.externalId === outbound.externalId), false);
+    assert.equal(omitted.body.records.find((record: any) => record.externalId === person.externalId).data.givenName, "After");
+    await x.control({ reset: true, record: inbound });
+    assert.equal((await x.c.request(syncPath, {})).body.error.code, "SOURCE_RESET");
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    const reset = await x.c.request(jfk);
+    assert.equal(reset.body.rows.length, 1);
+    assert.equal(reset.body.rows[0].source.revision, 1);
+    assert.equal((await x.c.request(atl)).body.rows.length, 0);
+    const resetPerson = (await x.c.request(`${x.root}/snapshot`)).body.records.find((record: any) => record.externalId === person.externalId);
+    assert.equal(resetPerson.provenance.sourceRevision, 1);
+    assert.equal(resetPerson.data.givenName, "Before");
+    const inspection = await x.control();
+    assert.equal(inspection.records.some((record: any) => record.externalId === outbound.externalId), false);
+    assert.deepEqual(inspection.effects, []);
+  } finally { await x.dispose(); }
+});
+
+test("same-epoch complete captures retain accepted mapped values on equal and older ordered observations without disclosing private attributes", async () => {
+  const x = await sourceLab({ capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } } } });
+  try {
+    const original = { externalId: "accepted-private-flight", kind: "flightLeg", airline: "LAB", station: "JFK", revision: 2, observedAt: "2026-10-04T10:00:00.000Z", data: { operatingCarrier: "LAB", operatingFlightNumber: "749", originDate: "2026-10-04", departureStation: "JFK", arrivalStation: "BOS", scheduledDeparture: "2026-10-04T16:00:00.000Z", gate: "INITIAL" }, attributes: { handlingContract: "INITIAL-PRIVATE" } };
+    await x.control({ record: original });
+    const active = await x.create();
+    const schemaRoot = `${x.root}/customer-schema`, permission = "customer.recovery.read", namespace = `custom.${x.tenant.id}`, fieldId = `${namespace}.handlingContract`;
+    assert.equal((await x.c.request(`${schemaRoot}/registry`, { id: permission, label: "Read synthetic handling agreement" })).status, 201);
+    assert.equal((await x.c.request(`${schemaRoot}/grants`, { actorId: x.actorId, permissions: ["schema.preview", "staff.reference.read", permission], airlines: ["LAB"], stations: ["JFK"] })).status, 201);
+    const publish = await x.c.request(`${schemaRoot}/publish`, { expectedActiveRevision: 0, bundle: { contractVersion: 1, bundleId: "ordered-recovery-private-value", tenantId: x.tenant.id, revision: 1, fields: [{ fieldId, namespace, tenantId: x.tenant.id, entityKind: "flightLeg", definitionRevision: 1, label: "Handling agreement", meaning: "Synthetic source handling agreement", owner: "provider", type: { kind: "text", minLength: 0, maxLength: 80 }, nullable: true, applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [permission], write: [], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" }], forms: [], layouts: [], packs: [], mappings: [{ fieldId, sourceKind: "flightLeg", namespace: x.profile.namespace, selector: ["handlingContract"], conversion: "identity", onInvalid: "quarantine" }] } });
+    assert.equal(publish.status, 201, JSON.stringify(publish.body));
+    const recordId = (await x.c.request(`${x.root}/snapshot`)).body.records.find((record: any) => record.externalId === original.externalId).id;
+    const mappedValue = async () => {
+      const response = await x.c.request(`${schemaRoot}/snapshot`);
+      assert.equal(response.status, 200, JSON.stringify(response.body));
+      return customerProjectionSchema.parse(response.body).records.find((entry) => entry.record.id === recordId)!.fields.find((field) => field.fieldId === fieldId)!.value;
+    };
+    assert.deepEqual(await mappedValue(), { state: "known", value: { type: "text", value: "INITIAL-PRIVATE" } });
+    const syncPath = `${x.root}/connections/${active.connection.id}/sync`;
+    const accepted = { ...original, revision: 3, data: { ...original.data, gate: "CURRENT" }, attributes: { handlingContract: "CURRENT-PRIVATE" } };
+    await x.control({ record: accepted });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.deepEqual(await mappedValue(), { state: "known", value: { type: "text", value: "CURRENT-PRIVATE" } });
+    await x.control({ record: { ...accepted, attributes: { handlingContract: "EQUAL-PRIVATE" } } });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.deepEqual(await mappedValue(), { state: "known", value: { type: "text", value: "CURRENT-PRIVATE" } });
+    const gapDriver = { ...original, externalId: "private-attribute-gap-driver" };
+    await x.control({ record: gapDriver, delivery: "gap" });
+    assert.equal((await x.c.request(syncPath, {})).body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.deepEqual(await mappedValue(), { state: "known", value: { type: "text", value: "CURRENT-PRIVATE" } });
+    await x.control({ record: original });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    await x.control({ record: { ...gapDriver, revision: 3 }, delivery: "gap" });
+    assert.equal((await x.c.request(syncPath, {})).body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.deepEqual(await mappedValue(), { state: "known", value: { type: "text", value: "CURRENT-PRIVATE" } });
+    const board = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-04&direction=departures`);
+    const row = board.body.rows.find((row: any) => row.reference.externalId === original.externalId);
+    assert.equal(row.source.revision, 3);
+    assert.equal(row.movement.gate, "CURRENT");
+    const detail = await x.c.request(`${x.root}/station-board/flights/${row.reference.recordId}?station=JFK&namespace=${row.reference.namespace}&contextId=${row.reference.contextId}`);
+    assert.equal(detail.status, 200);
+    for (const response of [board, detail, await x.c.request(`${x.root}/snapshot`)]) assert.equal(JSON.stringify(response.body).includes("-PRIVATE"), false);
+    const inspection = await x.control();
+    assert.equal(inspection.records.find((record: any) => record.externalId === original.externalId).revision, 2);
+    assert.deepEqual(inspection.effects, []);
+  } finally { await x.dispose(); }
 });
 
 test("partial inventory distinguishes omissions and invalid mappings from explicit destination corrections", async () => {

@@ -350,6 +350,7 @@ export async function createControlledProvider(config: {
         if (typeof b.complete === "boolean")
           put("complete", String(b.complete));
         if (b.record) update(b.record);
+        if (typeof b.omitRecordFromSnapshot === "string") db.prepare("DELETE FROM records WHERE id=?").run(b.omitRecordFromSnapshot);
         if (typeof b.forgetOperationId === "string")
           db.prepare("DELETE FROM operations WHERE id=?").run(
             b.forgetOperationId,
