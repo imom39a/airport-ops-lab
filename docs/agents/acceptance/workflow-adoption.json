@@ -1,0 +1,572 @@
+{
+  "version": 2,
+  "name": "Acceptance, commit checks and reporting",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/agents/workflow-adoption.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "production-build",
+      "argv": [
+        "pnpm",
+        "build"
+      ]
+    },
+    {
+      "id": "ux-pilot",
+      "argv": [
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ux-updates.spec.ts",
+        "-g",
+        "Home search and the active traveller, task, and manifest filters survive desk navigation"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "evidence.cases",
+      "behavior": "New plans capture expected behavior and map each applicable case to actual checks and proof.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/lib/acceptance-store.mjs",
+        "tests/system/acceptance-report.test.ts",
+        "tests/system/acceptance.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/01-acceptance-evidence.md",
+        "checkboxText": "New plans bind expected behavior and applicable setup/action/result cases to checks and proof."
+      },
+      "cases": [
+        {
+          "id": "evidence.cases.valid",
+          "setup": "A complete version-2 plan names public checks and proof.",
+          "action": "Validate and execute the plan.",
+          "expected": "The actual results retain every behavior and case.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-store.mjs",
+            "tests/system/acceptance-report.test.ts",
+            "tests/system/acceptance.test.ts"
+          ]
+        },
+        {
+          "id": "evidence.cases.missing",
+          "setup": "A new plan omits behavior, setup, expected result or a case mapping.",
+          "action": "Run the acceptance CLI.",
+          "expected": "Validation rejects it before any command runs.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-store.mjs",
+            "tests/system/acceptance-report.test.ts",
+            "tests/system/acceptance.test.ts"
+          ]
+        },
+        {
+          "id": "evidence.cases.legacy",
+          "setup": "An existing version-1 plan and reviews remain unchanged.",
+          "action": "Run and verify the plan.",
+          "expected": "Existing acceptance stays compatible with its original evidence contract.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/system/acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evidence.review",
+      "behavior": "Both independent reviewers account for every current criterion and all its cases before closure.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/lib/acceptance-report.mjs",
+        "tests/system/acceptance-report.test.ts",
+        "tests/system/acceptance.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/01-acceptance-evidence.md",
+        "checkboxText": "Separate current reviewers account for every criterion and case before closure."
+      },
+      "cases": [
+        {
+          "id": "evidence.review.complete",
+          "setup": "Checks passed; current Standards and Spec reviews verify all criterion and case IDs.",
+          "action": "Check status and verify closure.",
+          "expected": "Both report accepted for the same evidence.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts",
+            "tests/system/acceptance.test.ts"
+          ]
+        },
+        {
+          "id": "evidence.review.incomplete",
+          "setup": "A review omits a criterion or case, repeats a reviewer, or has unresolved findings.",
+          "action": "Check status and verify closure.",
+          "expected": "Status awaits review and closure fails.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts",
+            "tests/system/acceptance.test.ts"
+          ]
+        },
+        {
+          "id": "evidence.review.changed",
+          "setup": "Requirements or criterion definitions change after review.",
+          "action": "Rerun checks while retaining the old reviews.",
+          "expected": "The old review cannot establish acceptance.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts",
+            "tests/system/acceptance.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "evidence.target",
+      "behavior": "Gate-to-Lobby navigation restores the Lobby target and assigns the seat to that actual passenger.",
+      "checkIds": [
+        "ux-pilot"
+      ],
+      "proofPaths": [
+        "tests/browser/ux-updates.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/01-acceptance-evidence.md",
+        "checkboxText": "The Gate-to-Lobby pilot checks the visible target and actual seat assignment."
+      },
+      "cases": [
+        {
+          "id": "evidence.target.navigation",
+          "setup": "Lobby selects Noah; Gate selects Avery.",
+          "action": "Return to Lobby, select 20B and assign.",
+          "expected": "The UI names Noah, the snapshot assigns Noah 20B, and Avery retains the original seat and Gate selection.",
+          "checkIds": [
+            "ux-pilot"
+          ],
+          "proofPaths": [
+            "tests/browser/ux-updates.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commit.command",
+      "behavior": "One check command runs type checks, automated tests and generated-contract consistency with pinned tools.",
+      "checkIds": [
+        "environment",
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/check.mjs",
+        "package.json",
+        "scripts/agent-env.sh"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/02-commit-checks.md",
+        "checkboxText": "The check command runs type checks, automated tests and generated-contract consistency."
+      },
+      "cases": [
+        {
+          "id": "commit.command.runtime",
+          "setup": "The pinned tools are installed and dependencies are cached.",
+          "action": "Run the doctor and pnpm check through the wrapper.",
+          "expected": "The doctor selects the pins and all three checks pass.",
+          "checkIds": [
+            "environment",
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/check.mjs",
+            "package.json",
+            "scripts/agent-env.sh"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commit.snapshot",
+      "behavior": "The local hook checks the exact staged tree and retains working files and index.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        ".githooks/pre-commit",
+        "scripts/pre-commit.mjs",
+        "scripts/install-hooks.mjs",
+        "tests/system/pre-commit.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/02-commit-checks.md",
+        "checkboxText": "The installed local hook checks the exact staged tree without changing working files or index."
+      },
+      "cases": [
+        {
+          "id": "commit.snapshot.hidden",
+          "setup": "The index holds a broken source while the working file is fixed.",
+          "action": "Commit with the installed hook.",
+          "expected": "The staged error blocks the commit; the working file and user index remain intact.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            ".githooks/pre-commit",
+            "scripts/pre-commit.mjs",
+            "scripts/install-hooks.mjs",
+            "tests/system/pre-commit.test.ts"
+          ]
+        },
+        {
+          "id": "commit.snapshot.unstaged",
+          "setup": "The staged tree is valid while an unstaged draft is broken.",
+          "action": "Commit with the installed hook.",
+          "expected": "The staged tree commits; the unstaged draft stays intact.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            ".githooks/pre-commit",
+            "scripts/pre-commit.mjs",
+            "scripts/install-hooks.mjs",
+            "tests/system/pre-commit.test.ts"
+          ]
+        },
+        {
+          "id": "commit.snapshot.custom",
+          "setup": "A custom hook configuration or legacy pre-commit hook exists.",
+          "action": "Run hook installation without replacement.",
+          "expected": "Setup preserves the custom hook; explicit replacement installs the managed hook.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            ".githooks/pre-commit",
+            "scripts/pre-commit.mjs",
+            "scripts/install-hooks.mjs",
+            "tests/system/pre-commit.test.ts"
+          ]
+        },
+        {
+          "id": "commit.snapshot.attributes",
+          "setup": "A staged failing test has export-ignore; another staged source has export-subst.",
+          "action": "Attempt commits with the installed hook.",
+          "expected": "The failing test cannot be omitted; source bytes remain literal and executable modes are retained.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            ".githooks/pre-commit",
+            "scripts/pre-commit.mjs",
+            "scripts/install-hooks.mjs",
+            "tests/system/pre-commit.test.ts"
+          ]
+        },
+        {
+          "id": "commit.snapshot.pins",
+          "setup": "Staged runtime pins are valid while unstaged .nvmrc and package.json drafts are broken.",
+          "action": "Commit a valid staged source change.",
+          "expected": "Bootstrap and checks use the staged pins; the unstaged drafts remain intact.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            ".githooks/pre-commit",
+            "scripts/pre-commit.mjs",
+            "scripts/install-hooks.mjs",
+            "tests/system/pre-commit.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "commit.rejection",
+      "behavior": "Failed checks, unavailable dependencies and changed index prevent commits.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/pre-commit.mjs",
+        "tests/system/pre-commit.test.ts",
+        "scripts/lib/check-process.mjs"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/02-commit-checks.md",
+        "checkboxText": "Broken types, failing tests, missing dependencies and an index change stop commits."
+      },
+      "cases": [
+        {
+          "id": "commit.rejection.failures",
+          "setup": "A staged type error, failing assertion or unavailable offline dependency is present.",
+          "action": "Attempt the actual Git commit.",
+          "expected": "The commit stops and the existing commit remains unchanged.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/pre-commit.mjs",
+            "tests/system/pre-commit.test.ts",
+            "scripts/lib/check-process.mjs"
+          ]
+        },
+        {
+          "id": "commit.rejection.concurrent",
+          "setup": "A public fixture changes the original index while checks run.",
+          "action": "Finish checks and attempt commit.",
+          "expected": "The hook rejects the different staged tree.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/pre-commit.mjs",
+            "tests/system/pre-commit.test.ts",
+            "scripts/lib/check-process.mjs"
+          ]
+        },
+        {
+          "id": "commit.rejection.cancelled",
+          "setup": "A check has a live process tree.",
+          "action": "Interrupt the hook.",
+          "expected": "It stops the process tree, preserves the index and exits interrupted.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/pre-commit.mjs",
+            "tests/system/pre-commit.test.ts",
+            "scripts/lib/check-process.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report.freshness",
+      "behavior": "Status and closure share current evidence verification and report stale, missing and failed results.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/acceptance.mjs",
+        "scripts/lib/acceptance-report.mjs",
+        "tests/system/acceptance-report.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/03-compact-reporting.md",
+        "checkboxText": "Status and closure use the same verification and report failed, stale or missing evidence accurately."
+      },
+      "cases": [
+        {
+          "id": "report.freshness.source",
+          "setup": "A successful run has current evidence.",
+          "action": "Edit source or requirements afterward.",
+          "expected": "Status becomes stale and closure fails.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/acceptance.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.freshness.proof",
+          "setup": "A successful run records proof and full logs.",
+          "action": "Remove proof, tamper with a log or omit the manifest.",
+          "expected": "Status becomes incomplete and closure fails.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/acceptance.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.freshness.effect",
+          "setup": "A public check asserts the actual passenger effect.",
+          "action": "Make the actual effect check fail.",
+          "expected": "Status becomes failed and closure fails.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/acceptance.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.freshness.cancelled",
+          "setup": "A public check handles SIGTERM by exiting zero.",
+          "action": "Interrupt acceptance, then read status with matching review fixtures.",
+          "expected": "The interrupted check and criterion report failed; zero exit cannot establish acceptance.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/acceptance.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report.review",
+      "behavior": "Successful checks stay awaiting review until independent coverage is resolved.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/lib/acceptance-report.mjs",
+        "tests/system/acceptance-report.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/03-compact-reporting.md",
+        "checkboxText": "Missing or unresolved review reports awaiting review despite passing checks."
+      },
+      "cases": [
+        {
+          "id": "report.review.pending",
+          "setup": "Checks passed with missing or unresolved review evidence.",
+          "action": "Read status then run closure verification.",
+          "expected": "Status is awaiting-review and closure is ineligible.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.review.resolved",
+          "setup": "Both separate reviews verify every case on the current inputs.",
+          "action": "Read status then run closure verification.",
+          "expected": "Both use the same accepted evidence and return success.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.review.independent",
+          "setup": "Both otherwise complete review records identify the same reviewer.",
+          "action": "Read JSON status and verify closure.",
+          "expected": "Both review rows and criteria await review; closure fails.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/acceptance-report.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "report.output",
+      "behavior": "Compact summaries retain full logs and expose verbose output and machine-readable status.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "scripts/lib/check-process.mjs",
+        "scripts/lib/acceptance-report.mjs",
+        "scripts/acceptance.mjs",
+        "tests/system/acceptance-report.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/workflow-adoption/issues/03-compact-reporting.md",
+        "checkboxText": "Compact output retains full logs, bounds failure detail and supports verbose and JSON modes."
+      },
+      "cases": [
+        {
+          "id": "report.output.compact",
+          "setup": "A successful command emits output; a failing command emits hundreds of lines.",
+          "action": "Run acceptance with default output.",
+          "expected": "Successful detail remains in the log; failed detail is bounded with the complete log path.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/check-process.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "scripts/acceptance.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        },
+        {
+          "id": "report.output.verbose",
+          "setup": "A public check emits identifiable output.",
+          "action": "Run acceptance with --verbose and read status with --json.",
+          "expected": "Full output streams; JSON records the same state, checks, criteria, reviews and paths.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "scripts/lib/check-process.mjs",
+            "scripts/lib/acceptance-report.mjs",
+            "scripts/acceptance.mjs",
+            "tests/system/acceptance-report.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
