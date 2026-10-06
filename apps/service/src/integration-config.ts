@@ -3,6 +3,7 @@ import { z } from "zod";
 import { connectionNamespaceSchema } from "@airline/contracts";
 import type { IntegrationProfile } from "./integrations/runtime.js";
 import { createObservationAdapter, relationshipFields } from "./integrations/adapters/index.js";
+import { stationBoardProfileSchema } from "../../../packages/contracts/src/station-board.js";
 
 const identifier = z.string().min(1).max(160);
 const profileSchema = z
@@ -27,6 +28,7 @@ const profileSchema = z
     capabilities: z.array(identifier).min(1).max(20),
     airlines: z.array(identifier).min(1).max(50),
     stations: z.array(identifier).min(1).max(50),
+    stationBoard: stationBoardProfileSchema.optional(),
     timeoutMs: z.number().int().min(100).max(30000).optional(),
     pollIntervalMs: z.number().int().min(100).max(60000).optional(),
     maxRequestsPerMinute: z.number().int().min(1).max(10000).optional(),
@@ -49,6 +51,7 @@ const profileSchema = z
   })
   .refine((profile) => Object.hasOwn(profile.secrets, profile.secretRef))
   .refine((profile) => !profile.callbackSecretRef || Object.hasOwn(profile.secrets, profile.callbackSecretRef))
+  .refine((profile) => !profile.stationBoard || Object.keys(profile.stationBoard.stations).every((station) => profile.stations.includes(station)))
   .refine((profile) => {
     try {
       createObservationAdapter(profile, async () => {

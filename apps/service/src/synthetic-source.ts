@@ -4,7 +4,7 @@ import { manifestFor, operatingSubjectIdentity, relationshipIdentities, sourceId
 import type { IntegrationContext, IntegrationRuntime } from "./integrations/runtime.js";
 
 /** Project simulator facts through the same typed read surface as connected data. */
-export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext): ReturnType<IntegrationRuntime["snapshot"]> {
+export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext, movementOnly = false): ReturnType<IntegrationRuntime["snapshot"]> {
   ctx.authorize?.();
   const state = snapshot.state;
   const namespace = `synthetic:${snapshot.runId}`;
@@ -17,7 +17,9 @@ export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext): Re
     const flight = flightId ? flightFor(flightId) : first;
     if (!flight) return;
     const airline = flight.displayFlight.replace(/[0-9].*$/, "").trim();
-    if ((!ctx.airlines.includes("*") && !ctx.airlines.includes(airline)) || (!ctx.stations.includes("*") && !ctx.stations.includes(flight.departureStation))) return;
+    if (movementOnly && kind !== "flightLeg") return;
+    const visibleStation = ctx.stations.includes("*") || ctx.stations.includes(flight.departureStation) || movementOnly && ctx.stations.includes(flight.arrivalStation);
+    if ((!ctx.airlines.includes("*") && !ctx.airlines.includes(airline)) || !visibleStation) return;
     if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.some((capability) => manifest.reads[capability]?.includes(kind))) return;
     const source: SourceRecord = { kind, externalId, data, airline, station: flight.departureStation, revision, observedAt };
     records.push({

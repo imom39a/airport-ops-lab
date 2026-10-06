@@ -1,0 +1,101 @@
+# Station movement reads
+
+The [approved design](../specifications/station-arrivals-departures.md) uses one
+employee read contract for emulator and connected operations. The implementation
+starts at `GET /api/v1/platform/workspaces/:workspaceId/station-board`.
+The runtime codecs and exported types are in
+[`station-board.ts`](../../packages/contracts/src/station-board.ts).
+
+Supply `station`. Optional parameters are `direction` (`both`, `departures`,
+`arrivals`), `mode` (`calendar`, `upcoming`), `date`, `startTime`, `endTime`,
+`hours` (2, 4 or 8), `limit` (1–100), and `cursor`. Emulator reads also supply
+`runId`. Calendar defaults to the selected station's date at the returned clock.
+Rolling windows use elapsed UTC hours. They ignore a supplied calendar date.
+Calendar ranges use local clock values and include both repeated hours when
+both match. Starts are inclusive. Ends are exclusive.
+
+The envelope gives the selected station and verified zone, allowed stations,
+clock basis, source generation, exact references, and movement rows. Gate times
+remain distinct from runway times and passenger closeout. `movement.local`
+describes the scheduled station instant, including its UTC offset. Other
+instants retain their explicit UTC values. A diverted arrival requires a matching
+`actualArrivalStation` before an actual can establish arrival at that station.
+
+Rows use `dated`, `upcoming`, `overdue`, `date-unavailable`, or `time-unavailable`
+groups. Missing dates or times never become dated matches. The collection reports
+`matchedTotal` and `unavailableTotal` separately. `collection.complete` means
+that no further pages remain; the caller must finish the page chain before
+presenting a collected board as complete. Inventory coverage is a separate fact.
+Each coverage binding names its airline, station, direction, query interval,
+source account, mapping, freshness, health and pause limits.
+
+Page snapshots expire after one minute. They are bound to the actor, current
+grant, query, scoped facts, source configuration and generation. Changes require
+a fresh query. A board is bounded to ten thousand authorized flight observations.
+Stored page snapshots are bounded to one hundred across the service.
+
+Open details with
+`GET /api/v1/platform/workspaces/:workspaceId/station-board/flights/:recordId`.
+Supply the row's `namespace`, `contextId`, viewing `station`, and optional
+`runId`. URL-encode string parameters. The typed response contains the exact
+movement, separate runway observations and available Gate/Lobby flags. This
+route adds no writes. Connected sources currently provide movement details;
+their existence does not establish a complete passenger workstation workflow.
+
+## Approved collection declarations
+
+Connected reads use `flight.read` and current workspace access. They need no
+synthetic run or customer-schema administration grant. Approved protected source
+profiles can declare station collections:
+
+```json
+{
+  "stationBoard": {
+    "stations": {
+      "JFK": {
+        "timeZone": "America/New_York",
+        "departures": "complete",
+        "arrivals": "partial"
+      }
+    }
+  }
+}
+```
+
+These stations must be inside the profile's approved station scope. An explicit
+collection admits inbound flight observations at that destination. The original
+record still belongs to its origin. It does not admit origin passenger records
+or origin writes. Existing profiles without this declaration retain their origin
+collection. Missing or conflicting zone declarations remain unavailable.
+
+An optional `stationBoard.fields` list restricts canonical movement facts in this
+read surface. Verified collection placement remains separate from the disclosed
+fields. This list cannot expose private passenger attributes. The controlled
+adapter declares scheduled, estimated and actual departure/arrival as gate
+observations. `actualTakeoff` and `actualLanding` have runway meanings.
+`arrivalGate` or `arrivalStand` supplies the arrival position; the departure gate
+is never used as its fallback.
+
+An explicitly declared station profile containing only observation capabilities
+can synchronize and activate a partial inventory for viewing. It remains
+operationally unready. Partial captures do not erase records absent from that
+capture. Tombstones or a later complete capture establish removal. Stronger
+profiles retain their existing complete-snapshot requirement. Retained observations
+carry the source's limits and never receive emulator substitutes.
+
+The emulator uses the same source identity and movement projection. A separate
+movement membership check permits a destination-scoped employee to view the
+filtered board while the original passenger run routes retain their full origin
+scope check. Gate/Lobby flags require the actual servicing route, permissions and
+capabilities to be usable. Viewing the board changes no client registration.
+
+## Public evidence
+
+[`station-board.test.ts`](../../tests/api/station-board.test.ts) uses service HTTP
+responses, independently persisted controlled-provider observations, and the
+independent snapshot inventory protocol. It covers inbound scope, field limits,
+partial inventory, source ownership, tombstones, revocation, calendar and rolling
+queries, daylight-saving ranges, paused clocks, and source-bound pagination.
+Failed initial probes live in `.scratch/station-board/red-01/` in the parent
+checkout. Acceptance uses the
+[ticket 01 plan](../agents/acceptance/station-board-01.json).

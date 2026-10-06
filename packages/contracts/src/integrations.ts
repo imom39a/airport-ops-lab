@@ -49,9 +49,16 @@ const flightData = z.strictObject({
   flightNumber: optionalKey, displayFlight: optionalKey,
   originDate: date.optional(), departureLocalDate: date.optional(),
   departureStation: optionalKey, arrivalStation: optionalKey,
+  // Controlled mappings declare gate/off-block and gate/in-block times here.
+  // Runway observations use independently named fields below.
   scheduledDeparture: instant.optional(), scheduledArrival: instant.optional(),
   estimatedDeparture: instant.optional(), estimatedArrival: instant.optional(),
   actualDeparture: instant.optional(), actualArrival: instant.optional(),
+  actualTakeoff: instant.optional(), actualLanding: instant.optional(),
+  arrivalGate: z.string().min(1).max(12).optional(),
+  arrivalStand: z.string().min(1).max(12).optional(),
+  movementStatus: z.enum(["scheduled", "canceled", "diverted"]).optional(),
+  actualArrivalStation: optionalKey,
   gate: z.string().min(1).max(12).optional(), aircraftId: optionalKey, layoutId: optionalKey,
   bookedCount: count, acceptedCount: count, boardedCount: count,
 });

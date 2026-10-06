@@ -2,6 +2,7 @@ import { z } from "zod";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
 export * from "./client-naming.ts";
+export * from "./station-board.ts";
 
 export const SCHEMA_VERSION = 1 as const;
 export * from './platform.js';

@@ -18,6 +18,7 @@ import { createObservationAdapter, manifestFor, AdapterError, sourceIdentity, re
 import { SourceBindings } from "./bindings.js";
 import { PartyOperations, partyCapability, type PartyGroup, type PinnedPartyTarget } from "./party-operations.js";
 import { ControlledPartyAdapter } from "./adapters/controlled-party.js";
+import { stationBoardProfileSchema, type StationBoardProfile } from "../../../../packages/contracts/src/station-board.js";
 export interface IntegrationProfile {
   id: string;
   label: string;
@@ -40,6 +41,7 @@ export interface IntegrationProfile {
   freshnessMs?: number;
   retention?: SourceRetention;
   relationshipNamespaces?: Record<string, string>;
+  stationBoard?: StationBoardProfile;
 }
 export interface IntegrationContext {
   workspaceId: string;
@@ -73,6 +75,8 @@ interface Connection {
   ingestionPaused: boolean;
   dispatchPaused: boolean;
   ready: boolean;
+  observationReady?: boolean;
+  observationCoverage?: "complete" | "partial";
   checkpoint: { epoch: string; cursor: number } | null;
   observationPublicationId?: string;
   localObservationRevision?: number;
@@ -140,6 +144,10 @@ export class IntegrationRuntime {
     this.clientAttribution = new OperationalAttribution(store);
     const environments = new Map<string, string>();
     for (const profile of config.profiles ?? []) {
+      if (profile.stationBoard) {
+        stationBoardProfileSchema.parse(profile.stationBoard);
+        if (Object.keys(profile.stationBoard.stations).some((station) => !profile.stations.includes(station))) fail(500, "STATION_COLLECTION_SCOPE_INVALID", "Station collections must stay inside their approved profile scope.");
+      }
       const environment = profile.environment ?? "controlled";
       if (environments.has(profile.namespace) && environments.get(profile.namespace) !== environment) fail(500, "SOURCE_ENVIRONMENT_CONFLICT", "An approved source namespace cannot span different installation environments.");
       environments.set(profile.namespace, environment);
@@ -315,7 +323,7 @@ export class IntegrationRuntime {
     return new Date(this.now()).toISOString();
   }
   private profileFingerprint(p: IntegrationProfile) {
-    return hash(canonical({ profileId: p.id, namespace: p.namespace, environment: p.environment ?? "controlled", baseUrl: p.baseUrl, adapterId: p.adapterId ?? "controlled-http", mappingVersion: p.mappingVersion ?? 1, policyVersion: p.policyVersion ?? 1, capabilities: [...p.capabilities].sort(), airlines: [...p.airlines].sort(), stations: [...p.stations].sort(), relationshipNamespaces: p.relationshipNamespaces ?? {} }));
+    return hash(canonical({ profileId: p.id, namespace: p.namespace, environment: p.environment ?? "controlled", baseUrl: p.baseUrl, adapterId: p.adapterId ?? "controlled-http", mappingVersion: p.mappingVersion ?? 1, policyVersion: p.policyVersion ?? 1, capabilities: [...p.capabilities].sort(), airlines: [...p.airlines].sort(), stations: [...p.stations].sort(), relationshipNamespaces: p.relationshipNamespaces ?? {}, ...(p.stationBoard ? { stationBoard: p.stationBoard } : {}) }));
   }
   private configurationFingerprint(c: Connection) {
     return hash(canonical({ profileFingerprint: c.profileFingerprint, adapterId: c.adapterId, mappingVersion: c.mappingVersion, policyVersion: c.policyVersion, capabilities: [...c.capabilities].sort(), airlines: [...c.airlines].sort(), stations: [...c.stations].sort() }));
@@ -1100,7 +1108,11 @@ export class IntegrationRuntime {
     };
   }
   private allowed(c: Connection, r: SourceRecord) {
-    return c.airlines.includes(r.airline) && c.stations.includes(r.station) && this.readable(c, r.kind, c.capabilities);
+    const prior = r.deleted && r.kind === "flightLeg" ? this.store.get("SELECT value FROM source_records WHERE connection_id=? AND id=?", c.id, sourceIdentity(c.tenantId, c.namespace, r.kind, r.externalId)) : undefined;
+    const priorArrival = prior ? JSON.parse(prior.value).data.arrivalStation : undefined;
+    const arrival = r.kind === "flightLeg" ? typeof r.data.arrivalStation === "string" ? r.data.arrivalStation : typeof priorArrival === "string" ? priorArrival : undefined : undefined;
+    const inboundCollection = arrival && c.stations.includes(arrival) && this.profiles.get(c.profileId)?.stationBoard?.stations[arrival] !== undefined;
+    return c.airlines.includes(r.airline) && (c.stations.includes(r.station) || !!inboundCollection) && this.readable(c, r.kind, c.capabilities);
   }
   private quarantine(c: Connection, code: string) {
     this.store.run(
@@ -1243,7 +1255,8 @@ export class IntegrationRuntime {
       const bootstrap = snapshotOnly || !c.checkpoint || !c.ready;
       const adapter = this.adapter(c);
       const snapshot = bootstrap ? await adapter.snapshot() : undefined;
-      if (snapshot && !snapshot.complete)
+      const partialObservation = snapshot && !snapshot.complete && this.profiles.get(c.profileId)?.stationBoard && c.capabilities.every((capability) => manifestFor(c.adapterId).reads[capability]);
+      if (snapshot && !snapshot.complete && !partialObservation)
         fail(
           409,
           "SNAPSHOT_INCOMPLETE",
@@ -1336,7 +1349,7 @@ export class IntegrationRuntime {
               "Another workspace advanced this source. Synchronize a fresh snapshot.",
             );
         }
-        if (snapshot) {
+        if (snapshot && snapshot.complete) {
           this.store.run("DELETE FROM source_private_attributes WHERE connection_id=?", c.id);
           this.store.run(
             "DELETE FROM source_records WHERE connection_id=?",
@@ -1379,7 +1392,9 @@ export class IntegrationRuntime {
             changes.epoch,
             changes.cursor,
           );
-        c.ready = true;
+        c.observationCoverage = snapshot ? snapshot.complete ? "complete" : "partial" : c.observationCoverage ?? "complete";
+        c.observationReady = true;
+        c.ready = c.observationCoverage === "complete";
         c.health = {
           state: "healthy",
           failureStreak: 0,
@@ -1461,7 +1476,8 @@ export class IntegrationRuntime {
     this.admin(ctx);
     this.profile(c);
     this.adapter(c);
-    if (!c.ready || c.health.state !== "healthy" || c.ingestionPaused)
+    const readOnlyActivation = c.observationReady && this.profiles.get(c.profileId)?.stationBoard && (input.capabilities ?? c.capabilities).every((capability: string) => manifestFor(c.adapterId).reads[capability]);
+    if ((!c.ready && !readOnlyActivation) || c.health.state !== "healthy" || c.ingestionPaused)
       fail(409, "SOURCE_NOT_READY", "Synchronize a complete healthy replacement before activation.");
     if (manifestFor(c.adapterId).syncMode === "snapshot-only" && !c.active && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== (c.preparedObservationRevision ?? 0)) fail(409, "SOURCE_CHECKPOINT_STALE", "Repeat the candidate inventory snapshot after the active authority changes.");
     const selected = this.bindings.selection(c, input);
@@ -1674,6 +1690,42 @@ export class IntegrationRuntime {
       }
     }
     return [...visible.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+  /** Flight movement visibility is separate from origin passenger and action authority. */
+  stationSource(ctx: IntegrationContext) {
+    this.check(ctx);
+    if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.read")) fail(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
+    const owners = this.store.all("SELECT value FROM source_connections WHERE workspace_id=? AND tenant_id=?", ctx.workspaceId, ctx.tenantId).map((row) => JSON.parse(row.value) as Connection).filter((owner) => owner.active && owner.ownedCapabilities.includes("flight.read"));
+    const records = new Map<string, ConnectedRecord & { movementScope: { departures?: string; arrivals?: string } }>();
+    const zones = new Map<string, Set<string>>();
+    const bindings = [];
+    for (const owner of owners) {
+      const authorizedBindings = this.bindings.all(ctx.workspaceId).filter((binding) => binding.connectionId === owner.id && binding.capability === "flight.read" && (ctx.airlines.includes("*") || ctx.airlines.includes(binding.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(binding.station)));
+      if (!authorizedBindings.length) continue;
+      const profile = this.profile(owner);
+      for (const binding of authorizedBindings) {
+        const declaration = profile.stationBoard?.stations[binding.station];
+        const zone = zones.get(binding.station) ?? new Set<string>();
+        if (declaration?.timeZone) zone.add(declaration.timeZone);
+        zones.set(binding.station, zone);
+        bindings.push({ ...binding, namespace: owner.namespace, mappingVersion: owner.mappingVersion, configurationVersion: owner.configurationVersion, configurationFingerprint: owner.configurationFingerprint, declaration: declaration ?? null, health: owner.health, freshness: this.freshness(owner), ready: owner.ready, observationReady: owner.observationReady ?? owner.ready, observationCoverage: owner.observationCoverage ?? "complete", ingestionPaused: owner.ingestionPaused });
+      }
+      for (const row of this.store.all("SELECT value FROM source_records WHERE connection_id=? AND deleted=0 ORDER BY id", owner.id)) {
+        const record = JSON.parse(row.value) as ConnectedRecord;
+        if (record.kind !== "flightLeg" || !owner.airlines.includes(record.airline) || !(ctx.airlines.includes("*") || ctx.airlines.includes(record.airline))) continue;
+        const outbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.station && (record.data.departureStation === undefined || record.data.departureStation === record.station));
+        const inbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.data.arrivalStation && profile.stationBoard?.stations[binding.station] !== undefined);
+        if (outbound || inbound) {
+          const fields = profile.stationBoard?.fields;
+          const data = fields ? Object.fromEntries(Object.entries(record.data).filter(([field]) => fields.includes(field as (typeof fields)[number]))) : record.data;
+          const safe = this.safeData(owner, { ...record, data }) as ConnectedRecord;
+          records.set(record.id, { ...safe, movementScope: { ...(outbound ? { departures: record.station } : {}), ...(inbound ? { arrivals: String(record.data.arrivalStation) } : {}) } });
+        }
+      }
+    }
+    this.check(ctx);
+    const stationCodes = ctx.stations.includes("*") ? [...zones.keys()] : ctx.stations;
+    return { records: [...records.values()], generation: this.ensure(ctx.workspaceId).generation as number, bindings, stations: stationCodes.map((code) => ({ code, timeZone: zones.get(code)?.size === 1 ? [...zones.get(code)!][0]! : null })) };
   }
   snapshot(ctx: IntegrationContext) {
     this.check(ctx);

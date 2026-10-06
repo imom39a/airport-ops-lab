@@ -602,22 +602,8 @@ export class Tenancy {
     );
   }
   runAccess(runId: string, s: TenantSession, operate = false) {
-    const scope = this.store.get(
-      "SELECT workspace_id FROM run_scopes WHERE run_id=?",
-      runId,
-    );
-    if (!scope)
-      throw new HttpError(
-        403,
-        "RUN_SCOPE_REQUIRED",
-        "This run has no workspace scope.",
-      );
-    const access = this.access(
-      scope.workspace_id,
-      s,
-      operate ? "operate" : "read",
-    );
-    if (scope.workspace_id !== DEMO_WORKSPACE) {
+    const access = this.runMovementAccess(runId, s, operate);
+    if (access.id !== DEMO_WORKSPACE) {
       const row = this.store.get("SELECT state FROM runs WHERE id=?", runId);
       const state = row ? JSON.parse(row.state) : undefined;
       for (const flight of state?.flights ?? []) {
@@ -637,6 +623,25 @@ export class Tenancy {
           );
       }
     }
+    return access;
+  }
+  /** This permission permits only the separately filtered movement projection. */
+  runMovementAccess(runId: string, s: TenantSession, operate = false) {
+    const scope = this.store.get(
+      "SELECT workspace_id FROM run_scopes WHERE run_id=?",
+      runId,
+    );
+    if (!scope)
+      throw new HttpError(
+        403,
+        "RUN_SCOPE_REQUIRED",
+        "This run has no workspace scope.",
+      );
+    const access = this.access(
+      scope.workspace_id,
+      s,
+      operate ? "operate" : "read",
+    );
     return access;
   }
 }
