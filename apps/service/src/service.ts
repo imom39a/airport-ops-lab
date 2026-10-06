@@ -37,6 +37,7 @@ import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } fro
 import { syntheticSource } from "./synthetic-source.js";
 import { ScannerRuntime } from "./scanner.js";
 import { scannerPhaseBarrier } from "./scanner-phase.js";
+import { scannerFixtureSetup } from "./scanner-fixtures.js";
 import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
 import {
   canonical,
@@ -138,6 +139,7 @@ export async function createService(config: ServiceConfig = {}) {
   let integrations: IntegrationRuntime;
   let customerSchemas: CustomerSchemaRuntime;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
+  const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
   try {
     tenancy = new Tenancy(store, now, config.deployment);
@@ -416,7 +418,9 @@ export async function createService(config: ServiceConfig = {}) {
       s.actor_id,
       imported
         ? (state) => seedTraining(state, imported.importedFlight)
-        : undefined,
+        : scannerFixture.enabled && preset === "normal" && workspaceId === DEMO_WORKSPACE
+          ? (state) => ({ state: scannerFixture.prepare(state) })
+          : undefined,
     );
     tenancy.attachRun(snap.runId, workspaceId);
     if (imported)
@@ -979,7 +983,11 @@ export async function createService(config: ServiceConfig = {}) {
       return { role, tenantId: access.tenantId, workspaceId: access.id };
     },
   });
-  authority.onPersistedState = (runId, state, simulationTime) => scanner.captureIssuances(runId, state, simulationTime);
+  authority.onPersistedState = (runId, state, simulationTime) => {
+    const original = scannerFixture.takeOriginal(runId);
+    if (original) scanner.captureIssuances(runId, original, simulationTime);
+    scanner.captureIssuances(runId, state, simulationTime);
+  };
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", origin),
