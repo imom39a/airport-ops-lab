@@ -30,7 +30,7 @@ test("empty decoded input remains recordable as an admitted parsing rejection", 
 });
 
 test("scanner state and recovery cannot label unconfirmed receipt or absence as safe new admission", () => {
-  const state = { gateContextId: scanId, pairing: null, gateOnline: false, emulatorOnline: false, armed: false, armId: null, canScan: false, unresolvedScanId: null, reason: "Pair reader" };
+  const state = { gateContextId: scanId, pairing: null, armVersion: 0, gateOnline: false, emulatorOnline: false, armed: false, armId: null, canScan: false, unresolvedScanId: null, reason: "Pair reader" };
   assert.deepEqual(scannerStateSchema.parse(state), state);
   assert.equal(scannerStateSchema.safeParse({ ...state, canScan: true }).success, false);
   const recovery = { admission: "not-received", scanId, fenced: true };

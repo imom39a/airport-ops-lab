@@ -9,7 +9,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { startProcess } from './process.ts';
 import { LabClient, counts } from '../api/helpers.ts';
-import { pairedReader, openBoarding, availablePass } from '../support/scanner-lab.ts';
+import { pairedReader, openBoarding, availablePass, armReader } from '../support/scanner-lab.ts';
 import { ScannerPeer } from '../support/scanner-peer.ts';
 
 async function barrier(path: string, scanId: string) {
@@ -155,7 +155,7 @@ test('a half-open Gate loses admission permission while another connected Gate r
     peer.stdout!.on('data', value => { if (String(value).includes('READY')) { clearTimeout(timer); resolve(); } });
     peer.stderr!.on('data', value => { clearTimeout(timer); reject(new Error(String(value))); });
   });
-  const armed = (await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: reader.grant.gateContextId, pairingId: reader.launch.pairing.id })).body;
+  const armed = (await armReader(client, reader.grant.gateContextId, reader.launch.pairing.id)).body;
   assert.equal(armed.canScan, true); reader.emulator.messages.length = 0;
   assert.equal(peer.kill('SIGSTOP'), true);
   const disconnected = (await reader.emulator.waitFor(m => m.type === 'state' && m.state.reason === 'GATE_DISCONNECTED')).state;

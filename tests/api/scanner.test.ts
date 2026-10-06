@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { harness, counts } from './helpers.ts';
 import { ScannerPeer } from '../support/scanner-peer.ts';
-import { pairedReader, openBoarding, availablePass } from '../support/scanner-lab.ts';
+import { pairedReader, openBoarding, availablePass, armReader } from '../support/scanner-lab.ts';
 import { decodePdf417 } from '../support/pdf417-decoder.ts';
 
 test('a fresh Gate page enrolls its own reader and revokes its previous page context', async t => {
@@ -131,7 +131,7 @@ test('a lost committed reply retains its reader slot through replacement and rec
   assert.equal(counts(await client.snapshot()).boarded, before + 1);
   const replacement = (await client.request(`/runs/${client.runId}/scanner/pairings`, { gateContextId: reader.grant.gateContextId, flightLegId: 'leg-102-20261004', replace: true })).body;
   const newer = await ScannerPeer.connect(client, `role=emulator&pairingId=${replacement.pairing.id}&token=${replacement.emulatorToken}`); t.after(() => newer.close());
-  const armed = await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: reader.grant.gateContextId, pairingId: replacement.pairing.id });
+  const armed = await armReader(client, reader.grant.gateContextId, replacement.pairing.id);
   assert.equal(armed.body.unresolvedScanId, scanId); assert.equal(armed.body.canScan, false);
   const otherScanId = randomUUID(); newer.send({ type: 'scan', scanId: otherScanId, armId: armed.body.armId, rawPayload: pass.rawPayload });
   assert.equal((await newer.waitFor(m => m.type === 'error' && m.scanId === otherScanId)).error.code, 'READER_SCAN_UNRESOLVED');
@@ -223,7 +223,7 @@ test('only a paired emulator with a present armed Gate can use its reader', asyn
   await assert.rejects(ScannerPeer.connect(gate, `role=emulator&pairingId=${pair.pairing.id}&token=${grant.gateToken}`), /403/);
   await assert.rejects(ScannerPeer.connect(gate, gateQuery, 'http://elsewhere.invalid'), /403/);
   const emulator = await ScannerPeer.connect(gate, `role=emulator&pairingId=${pair.pairing.id}&token=${pair.emulatorToken}`); t.after(() => emulator.close());
-  const armed = await gate.request(`/runs/${gate.runId}/scanner/arm`, { gateContextId: grant.gateContextId, pairingId: pair.pairing.id });
+  const armed = await armReader(gate, grant.gateContextId, pair.pairing.id);
   assert.equal(armed.status, 200); assert.equal(armed.body.canScan, true);
   const armId = armed.body.armId;
   // The Gate role remains distinct from device input.

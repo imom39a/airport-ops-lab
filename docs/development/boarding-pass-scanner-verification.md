@@ -8,6 +8,14 @@ final counts, fingerprints and command outcomes. Existing green checks provide
 regression evidence. Preserved failed probes establish changed behavior before
 repair; they do not replace independent review of the finished tree.
 
+The subsequent [fidelity audit](boarding-pass-scanner-fidelity.md) maps all 67
+stories, every literal decision, each exclusion and all workflow transitions.
+Its [version-2 plan](../agents/acceptance/boarding-pass-scanner-fidelity.json)
+retains the original plan and accepted history. It adds service-fenced delayed
+Arm intent, precise admission/Pause/Replace races and a kept-open paired-browser
+service restart. The fidelity manifest and fresh reviews use their own
+[acceptance pointer](../../.scratch/boarding-pass-scanner-fidelity/acceptance/current.md).
+
 The [local acceptance result](../../.scratch/boarding-pass-scanner/acceptance/current.md)
 links the checked manifest and independent review reports after ticket closure.
 Final acceptance remains pending until that pointer records a current accepted
@@ -38,6 +46,10 @@ before each cohort. Every cohort uses fresh service and provider fixtures. The
 same-seat browser story automatically starts a separate real process on port
 4393 with `NODE_ENV=test` and the explicit `same-seat-supersession` fixture. It
 does not change normal browser cohorts or skip unless an environment flag exists.
+The kept-open-tab restart case owns a separate real child service on port 4493.
+It holds the existing post-commit test phase, kills only that child, restarts the
+same temporary SQLite database and recovers the exact Previous pairing receipt
+through both reader views before fresh explicit arming.
 
 The container probe defaults to image `airline-ops-lab:scanner` and port 4372.
 Override `OPS_CONTAINER_IMAGE`, `OPS_CONTAINER_PORT` and `OPS_EVIDENCE_DIR` as

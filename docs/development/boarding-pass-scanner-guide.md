@@ -114,4 +114,7 @@ encryption or signature authenticity. The measured subset does not claim broad
 Resolution 792 conformance or physical reader interoperability.
 
 See [scanner verification](boarding-pass-scanner-verification.md) for reproducible
-public probes, profile measurements and acceptance evidence.
+public probes, profile measurements and acceptance evidence. The
+[fidelity audit](boarding-pass-scanner-fidelity.md) maps every promised story,
+decision and exclusion to the current assertions and records the lifecycle
+repairs and added race and restart proofs.

@@ -1,0 +1,449 @@
+{
+  "version": 2,
+  "name": "Boarding pass scanner fidelity repairs",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    ".githooks",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "README.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0006-barcode-presentations-and-boarding-authority.md",
+    "docs/adr/0007-scoped-online-gate-reader-pairing.md",
+    "docs/adr/0008-preserve-barcode-issuance-identity.md",
+    "docs/adr/0009-durable-scan-admission-and-recovery.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "production-build",
+      "argv": [
+        "pnpm",
+        "build"
+      ]
+    },
+    {
+      "id": "automated",
+      "argv": [
+        "pnpm",
+        "test"
+      ]
+    },
+    {
+      "id": "generated-contracts",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/generate-customer-contracts.ts",
+        "--check"
+      ]
+    },
+    {
+      "id": "profile-fixtures",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/generate-scanner-fixtures.ts",
+        "--check"
+      ]
+    },
+    {
+      "id": "profile-independent",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-scanner-profile.ts",
+        "--output",
+        ".scratch/boarding-pass-scanner-fidelity/profile-artifacts"
+      ]
+    },
+    {
+      "id": "browser-discovery",
+      "argv": [
+        "pnpm",
+        "test:e2e",
+        "--list",
+        "--reporter=line"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "pnpm",
+        "test:e2e"
+      ]
+    },
+    {
+      "id": "container-build",
+      "argv": [
+        "docker",
+        "build",
+        "-t",
+        "airline-ops-lab:scanner-fidelity",
+        "."
+      ]
+    },
+    {
+      "id": "container-baseline",
+      "argv": [
+        "env",
+        "OPS_CONTAINER_IMAGE=airline-ops-lab:scanner-fidelity",
+        "OPS_EVIDENCE_DIR=.scratch/boarding-pass-scanner-fidelity/container-baseline",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-container.ts"
+      ]
+    },
+    {
+      "id": "container-scanner",
+      "argv": [
+        "env",
+        "OPS_CONTAINER_IMAGE=airline-ops-lab:scanner-fidelity",
+        "OPS_EVIDENCE_DIR=.scratch/boarding-pass-scanner-fidelity/container-scanner",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-scanner-container.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "scanner.fidelity.arm",
+      "behavior": "Confirmed pause invalidates older Arm intent at the service; returning without a fresh explicit Arm cannot admit input.",
+      "checkIds": [
+        "automated",
+        "production-build",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/system/scanner-lifecycle.test.ts",
+        ".scratch/boarding-pass-scanner-fidelity/probes/late-arm-red.log",
+        ".scratch/boarding-pass-scanner-fidelity/probes/late-arm-green-02.log",
+        ".scratch/boarding-pass-scanner-fidelity/probes/arm-protocol-green-02.log"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.arm.delayed-before-pause",
+          "setup": "An actual Arm request is held before service ingress in paired tabs.",
+          "action": "Leave Boarding, confirm a real pause, return without Arm, then release the older request.",
+          "expected": "Public reader authority remains paused, loaded Scan stays disabled and boarding count is unchanged.",
+          "checkIds": [
+            "browser",
+            "production-build"
+          ],
+          "proofPaths": [
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/late-arm-red.log",
+            ".scratch/boarding-pass-scanner-fidelity/probes/late-arm-green-02.log"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.arm.fresh-after-return",
+          "setup": "The old intent has expired after confirmed pause.",
+          "action": "Explicitly arm again and present the existing loaded issuance.",
+          "expected": "Only the fresh intent enables input; both tabs show its original receipt and exactly one effect.",
+          "checkIds": [
+            "browser",
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+            "tests/system/scanner-lifecycle.test.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/arm-protocol-green-02.log"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.arm] A delayed Arm request cannot reactivate a reader after a confirmed later pause and return to Boarding; only a fresh explicit Arm can enable new input."
+      }
+    },
+    {
+      "id": "scanner.fidelity.pause-race",
+      "behavior": "Pause and durable admission have an explicit order; admitted originals remain recoverable and paused new ingress has no effect.",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "tests/system/scanner-lifecycle.test.ts",
+        ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.pause-race.admission-first",
+          "setup": "A real WS presentation is durably admitted and held before acknowledgement/dispatch.",
+          "action": "Confirm Pause, inspect the original record/slot, attempt new input, then release and recover.",
+          "expected": "Pause blocks later ingress while retaining the exact original envelope, receipt and one effect.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.pause-race.pause-first",
+          "setup": "An armed original context is paused before ingress.",
+          "action": "Send its original frame, fence absence, then explicitly rearm and retry old versus new identities.",
+          "expected": "Old ingress cannot board or appear in admitted history; only a fresh deliberate presentation can produce one effect.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.pause-race] Public protocol probes order durable admission against pause and prove the original admitted attempt stays recoverable while later or paused input cannot board."
+      }
+    },
+    {
+      "id": "scanner.fidelity.replace-race",
+      "behavior": "Exclusive replacement orders against admission without clearing the reader slot, retargeting the original or duplicating its effect.",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "tests/system/scanner-lifecycle.test.ts",
+        ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.replace-race.admission-first",
+          "setup": "A real WS presentation is held immediately after durable admission.",
+          "action": "Replace the emulator, arm the replacement, attempt another scan while the old slot is retained, then release and recover the original.",
+          "expected": "New input is blocked by the retained slot; Previous pairing preserves original scope/envelope/receipt and exactly one effect.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.replace-race.replacement-first",
+          "setup": "Replacement commits before old-context new ingress.",
+          "action": "Attempt the revoked original socket grant after confirmed replacement (WS upgrade 403), then recover the never-admitted original envelope.",
+          "expected": "Revoked-grant ingress rejects at upgrade; no history/effect appears and absence is fenced. A fresh explicit pairing/arm can operate. This case does not deliver a queued frame over an already-open old socket.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.replace-race] Public protocol probes order durable admission against replacement and prove immutable original recovery, a retained unresolved reader slot and no duplicate effect or retargeting."
+      }
+    },
+    {
+      "id": "scanner.fidelity.browser-restart",
+      "behavior": "Actual kept-open paired tabs respect service restart revocation while retained SQLite preserves original Previous pairing recovery.",
+      "checkIds": [
+        "browser",
+        "production-build",
+        "automated"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/system/scanner-restart.test.ts",
+        ".scratch/boarding-pass-scanner-fidelity/probes/browser-kept-tabs-01.log"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.browser-restart.kept-tabs-crash",
+          "setup": "Gate and emulator tabs have an original presentation at a known post-commit/pre-feedback phase in a real child process.",
+          "action": "Kill only that service, restart the same database/port with both tabs open, and inspect public state/history.",
+          "expected": "Old input is paused/revoked, loaded credentials clear, and the exact original scan/operation/receipt survives with one effect.",
+          "checkIds": [
+            "browser",
+            "production-build",
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+            "tests/system/scanner-restart.test.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/browser-kept-tabs-01.log"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.browser-restart.fresh-and-original",
+          "setup": "Restart revoked the original live reader contexts.",
+          "action": "Explicitly reconnect/pair, recover the Previous pairing original in both tabs, load an existing pass and explicitly arm.",
+          "expected": "Original recovery does not repeat boarding or reopen old input; only fresh pair/arm enables a new deliberate scan.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.browser-restart] Paired Gate and emulator browser tabs remain open through a real service stop and restart with retained SQLite; new scans require fresh pairing and arming, and original history and receipt recover with one effect."
+      }
+    },
+    {
+      "id": "scanner.fidelity.immutable-guard",
+      "behavior": "Both public redelivery and recovery apply one service immutable-presentation comparison and preserve exact original semantics.",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "tests/system/scanner-lifecycle.test.ts",
+        "apps/service/src/scanner.ts",
+        ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.immutable-guard.exact-retry",
+          "setup": "A durable original scan has one saved pairing/arm/raw payload.",
+          "action": "Redeliver unchanged over WS and recover unchanged over HTTP.",
+          "expected": "Both return the same original result/operation receipt with no second effect.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts",
+            "apps/service/src/scanner.ts",
+            ".scratch/boarding-pass-scanner-fidelity/probes/lifecycle-public-final-03.log"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.immutable-guard.altered-reuse",
+          "setup": "The original is held unresolved and later retained in Previous pairing.",
+          "action": "Alter payload, arm or pairing at each applicable WS/HTTP entry point.",
+          "expected": "Each altered identity reuse rejects; the immutable original record and one effect remain unchanged.",
+          "checkIds": [
+            "automated"
+          ],
+          "proofPaths": [
+            "tests/system/scanner-lifecycle.test.ts"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.immutable-guard] Admission redelivery and HTTP recovery share one immutable-presentation comparison while exact retries and altered payload, arm or pairing behavior remain correct."
+      }
+    },
+    {
+      "id": "scanner.fidelity.complete",
+      "behavior": "Current source has literal scanner-promise coverage, bounded compatibility and inherited full acceptance, assessed by separate fresh review axes.",
+      "checkIds": [
+        "environment",
+        "production-build",
+        "automated",
+        "generated-contracts",
+        "profile-fixtures",
+        "profile-independent",
+        "browser-discovery",
+        "browser",
+        "container-build",
+        "container-baseline",
+        "container-scanner"
+      ],
+      "proofPaths": [
+        "docs/development/boarding-pass-scanner-fidelity.md",
+        "docs/specifications/boarding-pass-scanner-requirements.md",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/system/scanner-lifecycle.test.ts",
+        "tests/api/scanner-acceptance.test.ts",
+        "scripts/verify-scanner-container.ts",
+        "docs/specifications/lab-bcbp-profile-v1.md"
+      ],
+      "cases": [
+        {
+          "id": "scanner.fidelity.complete.literal-map",
+          "setup": "The canonical 67 stories, 26 Implementation Decisions, 13 Testing Decisions, six exclusions and seven transitions remain unchanged.",
+          "action": "Inspect current effect paths and public assertion bodies, record initial gaps and remedies, then review both axes.",
+          "expected": "Every literal promise maps to its actual proof or stated exclusion; no unsupported compatibility or terminal display policy is invented.",
+          "checkIds": [
+            "environment",
+            "automated",
+            "generated-contracts"
+          ],
+          "proofPaths": [
+            "docs/development/boarding-pass-scanner-fidelity.md",
+            "docs/specifications/boarding-pass-scanner-requirements.md",
+            "tests/system/scanner-lifecycle.test.ts",
+            "tests/api/scanner-acceptance.test.ts"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.complete.profile-and-transport",
+          "setup": "The existing declared single-passenger/leg LabBCBP/PDF417 profile and actual browser transport remain intact.",
+          "action": "Build, verify frozen independent fixtures/decoding, discover and run every inherited browser story.",
+          "expected": "Exact bytes/issuance/original receipts and normal SIM workflows remain correct across the required lifecycle paths.",
+          "checkIds": [
+            "production-build",
+            "profile-fixtures",
+            "profile-independent",
+            "browser-discovery",
+            "browser"
+          ],
+          "proofPaths": [
+            "docs/specifications/lab-bcbp-profile-v1.md",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.fidelity.complete.portable-retention",
+          "setup": "The same one-origin Node/SQLite deployment is built with a fidelity-specific image and evidence paths.",
+          "action": "Run both inherited baseline and scanner persistent-container proofs.",
+          "expected": "The packaged UI/API/WS, retained original history/receipt and explicit fresh reader authority pass without changing deployment scope.",
+          "checkIds": [
+            "container-build",
+            "container-baseline",
+            "container-scanner"
+          ],
+          "proofPaths": [
+            "scripts/verify-scanner-container.ts"
+          ]
+        }
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner-fidelity/issues/01-fidelity-repairs.md",
+        "checkboxText": "[scanner.fidelity.complete] A lasting audit maps all 67 stories, every Implementation Decision, every Testing Decision, all exclusions and applicable transitions to inspected runtime behavior and actual public assertions; full scanner and inherited acceptance pass and both current review axes resolve their findings."
+      }
+    }
+  ]
+}
