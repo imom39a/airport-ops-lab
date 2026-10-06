@@ -5,7 +5,7 @@ export const namingCaptureKey = (requestKey: string) => `airline-client-capture-
 
 export function rememberNaming(workspaceId: string, capture: NamingCapture | null) {
   if (capture) {
-    contexts.set(workspaceId, { ...capture });
+    contexts.set(workspaceId, { associationId: capture.associationId, captureReference: capture.captureReference });
     localStorage.setItem(namingReferenceKey(workspaceId), capture.associationId);
   } else contexts.delete(workspaceId);
 }

@@ -454,14 +454,14 @@ test('a failed first naming refresh after membership downgrade removes old admin
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
     await expect(page.getByRole('button', { name: /^Retire position / })).toHaveCount(0);
-    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Readable original fixed profile');
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeVisible();
     hold.release();
     await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toContainText('Change confirmed. Refresh client context');
     await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Register fixed profile', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Readable original fixed profile');
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toHaveCount(0);
     refreshUnavailable = false;
     await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
     await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Submitted fixed save');
@@ -469,6 +469,85 @@ test('a failed first naming refresh after membership downgrade removes old admin
     await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
     await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer unsaved fixed draft');
   } finally { hold.release(); }
+});
+
+test('station-only narrowing and a failed first naming read hide the former read view despite older read and original replies', async ({ page, request, context }) => {
+  await namingWorkspace(page, 'demo');
+  const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+  const platform = await (await page.request.get('/api/v1/platform/context')).json();
+  const workspace = platform.workspaces.find((item: { id: string }) => item.id === workspaceId);
+  const session = await (await page.request.get('/api/v1/session')).json();
+  const otherSession = await (await request.get('/api/v1/session')).json();
+  const otherStaff = await request.post('/api/v1/session/staff', { data: { password }, headers: { Origin: otherSession.expectedOrigin, 'X-CSRF-Token': otherSession.csrfToken } });
+  expect(otherStaff.ok()).toBeTruthy();
+  const other = await otherStaff.json();
+  expect((await page.request.post(`/api/v1/platform/tenants/${workspace.tenantId}/memberships`, { data: { actorId: other.actorId, role: 'tenant-admin' }, headers: { Origin: session.expectedOrigin, 'X-CSRF-Token': session.csrfToken } })).ok()).toBeTruthy();
+  const adminHeaders = { Origin: other.expectedOrigin, 'X-CSRF-Token': other.csrfToken };
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('JFK restricted fixed label');
+  await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+  await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+  await associatePortable(page);
+  const original = await holdNamingReply(page, '**/client-naming/profiles/*/update');
+  let releaseOlderRead!: () => void, olderStarted!: () => void, olderDelivered!: () => void;
+  const olderReadReleased = new Promise<void>(resolve => { releaseOlderRead = resolve; });
+  const olderReadStarted = new Promise<void>(resolve => { olderStarted = resolve; });
+  const olderReadDelivered = new Promise<void>(resolve => { olderDelivered = resolve; });
+  let outage = false;
+  const sibling = await context.newPage();
+  try {
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Original admitted JFK label');
+    await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+    await original.committed;
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Private newer JFK draft');
+    expect((await request.post(`/api/v1/platform/tenants/${workspace.tenantId}/memberships`, { data: { actorId: session.actorId, role: 'member' }, headers: adminHeaders })).ok()).toBeTruthy();
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Original admitted JFK label');
+    await expect(page.getByText('JFKT04B12XXP01 · JFK', { exact: true })).toBeVisible();
+    const before = await (await page.request.get('/api/v1/platform/context')).json();
+    await sibling.goto('/');
+    await sibling.getByRole('tab', { name: 'Staff lab', exact: true }).click();
+    await sibling.getByRole('button', { name: 'Workspaces', exact: true }).click();
+    await workspaceTask(sibling, 'Client names');
+    await page.route('**/client-naming', async route => {
+      if (!outage) { const response = await route.fetch(); olderStarted(); await olderReadReleased; await route.fulfill({ response }); olderDelivered(); }
+      else await route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'First narrowed naming read unavailable.' } } });
+    });
+    await associatePortable(sibling);
+    await olderReadStarted;
+    outage = true;
+    expect((await request.post(`/api/v1/platform/workspaces/${workspaceId}/grants`, { data: { actorId: session.actorId, role: 'facilitator', airlines: workspace.airlines, stations: ['BOS'], capabilities: workspace.capabilities }, headers: adminHeaders })).ok()).toBeTruthy();
+    const after = await (await page.request.get('/api/v1/platform/context')).json();
+    expect(after.tenants).toEqual(before.tenants);
+    const previousGrant = before.workspaces.find((item: { id: string }) => item.id === workspaceId);
+    const currentGrant = after.workspaces.find((item: { id: string }) => item.id === workspaceId);
+    expect(currentGrant).toMatchObject({ role: previousGrant.role, airlines: previousGrant.airlines, capabilities: previousGrant.capabilities, stations: ['BOS'] });
+    const permitted = await (await page.request.get(`/api/v1/platform/workspaces/${workspaceId}/client-naming`)).json();
+    for (const field of ['profiles', 'positions', 'terminals', 'locations']) expect(permitted[field]).toEqual([]);
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('First narrowed naming read unavailable.');
+    const setup = page.getByLabel('Client setup', { exact: true });
+    const hiddenFormerRead = async () => {
+      await expect(setup.getByRole('table', { name: 'Permitted client profiles' })).toHaveCount(0);
+      await expect(setup.getByRole('table', { name: 'Service positions' })).toHaveCount(0);
+      await expect(setup.getByRole('combobox', { name: 'Client profile', exact: true })).toHaveCount(0);
+      for (const text of ['JFKT04B12XXP01', 'JFK restricted fixed label', 'Original admitted JFK label', 'Private newer JFK draft', 'JFK']) await expect(setup).not.toContainText(text);
+    };
+    await hiddenFormerRead();
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeVisible();
+    releaseOlderRead(); await olderReadDelivered;
+    await hiddenFormerRead();
+    original.release();
+    await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Change confirmed. Refresh client context');
+    await hiddenFormerRead();
+    outage = false;
+    await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' }).locator('tbody tr')).toHaveCount(0);
+    await expect(setup).not.toContainText('JFKT04B12XXP01');
+    await expect(setup).not.toContainText('Original admitted JFK label');
+  } finally { releaseOlderRead(); original.release(); await sibling.close(); }
 });
 
 test('named portable and fixed Gate contexts retain critical controls and feedback at every target viewport', async ({ page }, info) => {
