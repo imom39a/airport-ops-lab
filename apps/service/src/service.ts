@@ -1423,7 +1423,24 @@ export async function createService(config: ServiceConfig = {}) {
           if (schemaRoute === "export" && req.method === "GET") { json(res, 200, customerSchemas.export(ctx, readInput())); return; }
           if (schemaRoute === "export" && req.method === "POST") { json(res, 200, customerSchemas.export(ctx, await body(req))); return; }
           if (schemaRoute === "tool" && req.method === "POST") { json(res, 200, customerSchemas.tool(ctx, await body(req))); return; }
-          if (schemaRoute === "edits" && req.method === "POST") { json(res, 201, customerSchemas.edit(ctx, await body(req))); return; }
+          if (schemaRoute === "edits" && req.method === "POST") {
+            const naming = namingInput(req, s, workspaceId), input = await body(req);
+            json(res, 201, customerSchemas.edit(ctx, input, request => {
+              const clientAttribution = naming();
+              if (clientAttribution) operationalAttribution.save("customer-edit", ctx.readContext.tenantId, {
+                contractVersion: 1, operationId: request.operationId, tenantId: ctx.readContext.tenantId,
+                workspaceId, actorId: ctx.readContext.actorId, ...(request.scope.runId ? { runId: request.scope.runId } : {}), clientAttribution,
+              });
+            })); return;
+          }
+          const editAttribution = schemaRoute.match(/^receipts\/([^/]+)\/client-attribution$/);
+          if (editAttribution && req.method === "GET") {
+            const operationId = editAttribution[1]!, receipt = customerSchemas.receipt(ctx, operationId);
+            json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("customer-edit", ctx.readContext.tenantId, ctx.readContext.actorId, operationId) ?? {
+              contractVersion: 1, operationId, tenantId: ctx.readContext.tenantId, workspaceId, actorId: ctx.readContext.actorId,
+              ...(receipt.scope.runId ? { runId: receipt.scope.runId } : {}), clientAttribution: null,
+            })); return;
+          }
           if (schemaRoute.startsWith("receipts/") && req.method === "GET") { json(res, 200, customerSchemas.receipt(ctx, decodeURIComponent(schemaRoute.slice(9)))); return; }
           if (schemaRoute === "events" && req.method === "GET") { customerSchemas.stream(req, res, ctx, readInput()); return; }
           throw new HttpError(404, "NOT_FOUND", "This customer schema route was not found.");

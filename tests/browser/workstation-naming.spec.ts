@@ -60,6 +60,111 @@ test('two tabs share the profile label without replacing a newer unsaved draft',
   await sibling.close();
 });
 
+test('a confirmed profile save remains confirmed when context refresh fails', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  await registerPortable(page, 'Before confirmed save');
+  await associatePortable(page);
+  let refreshFailure: 'network' | 'server' | null = null;
+  await page.route('**/client-naming', async route => {
+    if (refreshFailure === 'network') await route.abort('failed');
+    else if (refreshFailure === 'server') await route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'Registry refresh temporarily unavailable.' } } });
+    else await route.continue();
+  });
+  for (const failure of ['server', 'network'] as const) {
+    await page.route('**/client-naming/profiles/*/update', async route => {
+      const response = await route.fetch();
+      expect(response.ok()).toBeTruthy();
+      refreshFailure = failure;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await page.getByLabel('Client friendly label', { exact: true }).fill(`Confirmed ${failure} label`);
+    await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+    await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('confirmed');
+    await expect(page.getByRole('alert')).toContainText('Refresh client context');
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toHaveCount(0);
+    await expect(page.getByText(/Naming result not confirmed/)).toHaveCount(0);
+    refreshFailure = null;
+    await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await expect(page.getByLabel('Current client', { exact: true })).toContainText(`Confirmed ${failure} label`);
+  }
+});
+
+test('a held profile save and concurrent refresh preserve newer draft and original submitted intent', async ({ page, context }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  const code = await registerPortable(page, 'Initial held label');
+  await associatePortable(page);
+  const sibling = await context.newPage();
+  let hold: Awaited<ReturnType<typeof holdNamingReply>> | undefined;
+  try {
+    await sibling.goto('/');
+    await sibling.getByRole('button', { name: 'Client setup', exact: true }).click();
+    await expect(sibling.getByLabel('Client friendly label', { exact: true })).toHaveValue('Initial held label');
+    const submitted = page.waitForRequest(request => /\/client-naming\/profiles\/[^/]+\/update$/.test(request.url()));
+    hold = await holdNamingReply(page, '**/client-naming/profiles/*/update');
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Intent submitted before newer draft');
+    await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+    await hold.committed;
+    const original = (await submitted).postDataJSON();
+    expect(original.friendlyLabel).toBe('Intent submitted before newer draft');
+    expect(Object.keys(original).sort()).toEqual(['expectedRevision', 'friendlyLabel', 'operationId']);
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Newer draft while reply held');
+    await sibling.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await expect(sibling.getByLabel('Client friendly label', { exact: true })).toHaveValue(original.friendlyLabel);
+    await sibling.getByLabel('Client friendly label', { exact: true }).fill('Later confirmed remote label');
+    await sibling.getByRole('button', { name: 'Save client profile', exact: true }).click();
+    await expect(page.getByLabel('Current client', { exact: true })).toContainText('Later confirmed remote label');
+    await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer draft while reply held');
+    hold.release();
+    await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer draft while reply held');
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(code);
+    await expect(page.getByLabel('Current client', { exact: true })).toContainText('Later confirmed remote label');
+    const workspace = 'demo-workspace';
+    const receipt = await (await page.request.get(`/api/v1/platform/workspaces/${workspace}/client-naming/operations/${original.operationId}`)).json();
+    expect(receipt.value.friendlyLabel).toBe(original.friendlyLabel);
+    expect(receipt.value.code).toBe(code);
+  } finally { hold?.release(); await sibling.close(); }
+});
+
+test('a lost profile save reply recovers its original label without overwriting a newer draft', async ({ page }) => {
+  await start(page);
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  const code = await registerPortable(page, 'Before lost label save');
+  await associatePortable(page);
+  const submitted: unknown[] = [];
+  page.on('request', request => { if (/\/client-naming\/profiles\/[^/]+\/update$/.test(request.url())) submitted.push(request.postDataJSON()); });
+  await page.route('**/client-naming/profiles/*/update', async route => {
+    expect((await route.fetch()).ok()).toBeTruthy();
+    await route.abort('failed');
+  }, { times: 1 });
+  await page.getByLabel('Client friendly label', { exact: true }).fill('Original lost save intent');
+  await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeVisible();
+  await page.getByLabel('Client friendly label', { exact: true }).fill('Newer draft after lost reply');
+  let refreshUnavailable = true;
+  await page.route('**/client-naming', route => refreshUnavailable ? route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'Registry refresh temporarily unavailable.' } } }) : route.continue());
+  await page.getByRole('button', { name: 'Recover original naming request', exact: true }).click();
+  await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer draft after lost reply');
+  await expect(page.getByRole('alert')).toContainText('confirmed');
+  await expect(page.getByRole('alert')).toContainText('Refresh client context');
+  refreshUnavailable = false;
+  await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+  await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer draft after lost reply');
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Original lost save intent');
+  await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(code);
+  expect(submitted).toHaveLength(1);
+  expect(submitted[0]).toMatchObject({ friendlyLabel: 'Original lost save intent', expectedRevision: 1 });
+  const original = submitted[0] as { operationId: string };
+  const receipt = await (await page.request.get(`/api/v1/platform/workspaces/demo-workspace/client-naming/operations/${original.operationId}`)).json();
+  expect(receipt.value.friendlyLabel).toBe('Original lost save intent');
+  expect(receipt.value.revision).toBe(2);
+});
+
 async function namingWorkspace(page: Page, mode = 'training') {
   await page.goto('/');
   await page.getByRole('tab', { name: 'Staff lab', exact: true }).click();
@@ -81,6 +186,37 @@ async function namingWorkspace(page: Page, mode = 'training') {
   await workspaceTask(page, 'Client names');
   await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
 }
+
+test('a tenant admin observing the selected run has no naming mutation controls', async ({ page }) => {
+  await namingWorkspace(page, 'demo');
+  await workspaceTask(page, 'Access');
+  await page.getByLabel('Workspace grant role').selectOption('facilitator');
+  await page.getByRole('button', { name: 'Save workspace grant', exact: true }).click();
+  await expect(page.getByText('Workspace grant saved.', { exact: true })).toBeVisible();
+  await workspaceTask(page, 'Client names');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await workspaceTask(page, 'Overview');
+  await page.getByRole('button', { name: 'Start workspace simulation', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  const runId = await page.evaluate(() => localStorage.getItem('airline-run'));
+  const session = await (await page.request.get('/api/v1/session')).json();
+  const invitation = await page.request.post(`/api/v1/runs/${runId}/invitations`, { data: { role: 'observer' }, headers: { 'X-CSRF-Token': session.csrfToken, Origin: session.expectedOrigin } });
+  expect(invitation.ok(), await invitation.text()).toBeTruthy();
+  const redeemed = await page.request.post('/api/v1/invitations/redeem', { data: { token: (await invitation.json()).token }, headers: { 'X-CSRF-Token': session.csrfToken, Origin: session.expectedOrigin } });
+  expect(redeemed.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByText('Observer · read only', { exact: true })).toBeVisible();
+  const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+  const registry = await (await page.request.get(`/api/v1/platform/workspaces/${workspaceId}/client-naming`)).json();
+  expect(registry.canAdmin).toBeTruthy();
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  for (const name of ['Register portable profile', 'Register fixed profile', 'Register service position', 'Associate profile', 'Save client profile', 'Forget this browser association']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole('button', { name: /^Retire position / })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retire client profile', exact: true })).toHaveCount(0);
+});
 
 test('tenant admin maps fixed positions, reassigns a profile and moves a NOMAD across authorized stations', async ({ page }) => {
   await namingWorkspace(page, 'demo');

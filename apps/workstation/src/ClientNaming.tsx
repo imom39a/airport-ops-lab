@@ -49,6 +49,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
       if (requested !== sequence.current || capturedScope !== scope.current) return;
       setAssociation(null); rememberNaming(workspaceId, null);
       setError((failure as Error).message);
+      return failure as Error;
     }
     } catch (failure) {
       if (requested !== sequence.current || capturedScope !== scope.current) return;
@@ -76,6 +77,19 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     previousAuthorization.current = { scope: scope.current, authorization };
     if (previous.scope === scope.current && previous.authorization !== authorization) void load().catch(failure => setError(failure.message));
   }, [authorization, load]);
+  const complete = async (pending: OriginalMutation, receipt: NamingMutationReceipt, capturedScope: string) => {
+    if (capturedScope !== scope.current) return;
+    sessionStorage.removeItem(key); setOriginal(null); setMessage(pending.message); publishChange(workspaceId);
+    try {
+      const failure = await load();
+      if (failure) throw failure;
+    } catch (failure) {
+      if (capturedScope === scope.current) setError(`Change confirmed. Refresh client context to load the saved result. ${(failure as Error).message}`);
+    }
+    if (capturedScope !== scope.current) return;
+    setMessage(pending.message);
+    return receipt;
+  };
   const mutate = async (route: string, input: Record<string, unknown>, success: string) => {
     if (busy || original) return;
     const pending: OriginalMutation = { path: path + route, body: { ...input, operationId: crypto.randomUUID() }, message: success };
@@ -83,9 +97,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
     sessionStorage.setItem(key, JSON.stringify(pending)); setOriginal(pending); setBusy(true); setError(""); setMessage("");
     try {
       const receipt = await desk.request<NamingMutationReceipt>(pending.path, pending.body);
-      if (capturedScope !== scope.current) return;
-      sessionStorage.removeItem(key); setOriginal(null); setMessage(success); publishChange(workspaceId); await load();
-      return receipt;
+      return await complete(pending, receipt, capturedScope);
     } catch (failure) {
       if (capturedScope !== scope.current) return;
       if (failure instanceof RequestError && failure.status < 500) { sessionStorage.removeItem(key); setOriginal(null); setError(failure.message); }
@@ -103,8 +115,7 @@ export function useClientNaming(desk: Desk, workspaceId: string, authorization =
         if (!(failure instanceof RequestError && failure.status === 404)) throw failure;
         receipt = await desk.request<NamingMutationReceipt>(original.path, original.body);
       }
-      if (capturedScope !== scope.current) return;
-      sessionStorage.removeItem(key); setOriginal(null); setMessage(original.message); publishChange(workspaceId); await load();
+      await complete(original, receipt, capturedScope);
     } catch (failure) { if (capturedScope === scope.current) setError((failure as Error).message); }
     finally { if (capturedScope === scope.current) setBusy(false); }
   };
@@ -230,6 +241,6 @@ export function ClientNamingSetup({ naming, onClose, readOnly = false }: { namin
       </form>
     </>}
     {registry && <div className="table-scroll"><table aria-label="Permitted client profiles"><thead><tr><th>Code</th><th>Label</th><th>Kind</th><th>Status</th></tr></thead><tbody>{registry.profiles.map(profile => <tr key={profile.id}><td><code>{profile.code}</code></td><td>{profile.friendlyLabel ?? "—"}</td><td>{profile.kind}</td><td>{profile.lifecycle}</td></tr>)}</tbody></table></div>}
-    {registry?.canAdmin && <div className="table-scroll"><table aria-label="Service positions"><thead><tr><th>Code</th><th>Terminal / location</th><th>Status</th><th>Action</th></tr></thead><tbody>{registry.positions.map(item => <tr key={item.id}><td><code>{item.code}</code></td><td>{item.terminalLabel} · {item.locationKind} {item.locationLabel}</td><td>{item.lifecycle}</td><td><button disabled={disabled || item.lifecycle === "retired"} onClick={() => void naming.mutate(`/positions/${item.id}/retire`, { expectedRevision: item.revision }, "Service position retired.")}>Retire position {item.code}</button></td></tr>)}</tbody></table></div>}
+    {canAdmin && registry && <div className="table-scroll"><table aria-label="Service positions"><thead><tr><th>Code</th><th>Terminal / location</th><th>Status</th><th>Action</th></tr></thead><tbody>{registry.positions.map(item => <tr key={item.id}><td><code>{item.code}</code></td><td>{item.terminalLabel} · {item.locationKind} {item.locationLabel}</td><td>{item.lifecycle}</td><td><button disabled={disabled || item.lifecycle === "retired"} onClick={() => void naming.mutate(`/positions/${item.id}/retire`, { expectedRevision: item.revision }, "Service position retired.")}>Retire position {item.code}</button></td></tr>)}</tbody></table></div>}
   </section>;
 }

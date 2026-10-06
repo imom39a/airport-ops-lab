@@ -12,7 +12,7 @@ import {
   schemaGrantRevocationSchema, customerSnapshotRequestSchema, customerPreviewRequestSchema,
   customerRegistrySchema, customerFieldCatalogSchema,
   type CanonicalRecord, type SchemaBundle, type FieldDefinition, type FieldValue,
-  type LocalEditReceipt, type EntityReference, type CustomerQuery, type FieldMapping, type CustomerProjection,
+  type LocalEditReceipt, type LocalEditRequest, type EntityReference, type CustomerQuery, type FieldMapping, type CustomerProjection,
   type SchemaGrant, type StaffTarget as WireStaffTarget, type CustomerInstallation, type CustomerSyntheticScope,
 } from "../../../packages/contracts/src/customer-schema.ts";
 
@@ -555,7 +555,7 @@ export class CustomerSchemaRuntime {
     this.receiptVisible(ctx, receipt);
     return receipt;
   }
-  edit(ctx: SchemaContext, input: unknown): LocalEditReceipt {
+  edit(ctx: SchemaContext, input: unknown, admit?: (request: LocalEditRequest) => void): LocalEditReceipt {
     this.requirePermission(ctx, "schema.preview");
     const request = localEditRequestSchema.parse(input);
     this.checkScope(ctx, request.scope);
@@ -598,6 +598,7 @@ export class CustomerSchemaRuntime {
       }
       this.check(ctx);
       const receipt = localEditReceiptSchema.parse({ operationId: request.operationId, entity: request.entity, scope: request.scope, schemaRevision: active.revision, contributionRevision: current.revision + 1, status: "committed", changes: request.changes, createdAt: new Date(this.now()).toISOString(), ...(request.formId ? { capture: { formId: request.formId, status: "complete", schemaRevision: active.revision } } : {}) });
+      admit?.(request);
       this.store.run("INSERT INTO customer_contributions VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,scope_key,entity_id) DO UPDATE SET revision=excluded.revision,value=excluded.value", this.tenant(ctx), this.scopeKey(ctx, localScope), current.entity, current.revision + 1, JSON.stringify(values));
       this.store.run("INSERT INTO customer_edit_receipts VALUES(?,?,?,?,?,?,?,?)", this.tenant(ctx), ctx.readContext.actorId, request.operationId, ctx.installation.id, ctx.installation.environment, JSON.stringify(request), JSON.stringify(receipt), this.now());
       this.audit(ctx, "contribution.edited");
