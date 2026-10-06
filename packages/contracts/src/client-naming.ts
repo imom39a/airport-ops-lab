@@ -14,7 +14,11 @@ export const profileUpdateInputSchema = z.object({
 export const namingRetireInputSchema = z.object({ ...mutation, expectedRevision: z.number().int().positive() }).strict();
 export const associationInputSchema = z.object({
   ...mutation, profileId: id, station: z.string().regex(/^[A-Z]{3}$/), associationId: id.optional(),
-  expectedRevision: z.number().int().positive().optional(),
+  expectedRevision: z.number().int().positive().optional(), expectedBrowserRevision: z.number().int().nonnegative(),
+}).strict();
+export const forgetAssociationInputSchema = z.object({
+  ...mutation, expectedAssociationId: id.nullable().optional(), expectedRevision: z.number().int().positive().optional(),
+  expectedBrowserRevision: z.number().int().nonnegative(),
 }).strict();
 export const fixedPositionInputSchema = z.object({
   ...mutation, station: z.string().regex(/^[A-Z]{3}$/), terminalId: id, terminalLabel: label,
@@ -37,6 +41,7 @@ export interface ClientProfile {
 export interface ClientAssociation {
   associationId: string; workspaceId: string; revision: number; profile: ClientProfile; position: ServicePosition | null;
   station: string; captureReference: string;
+  browserReferenceId?: string; bindingRevision?: number;
 }
 export interface ClientAttribution {
   tenantId: string; profileId: string; kind: "fixed" | "portable"; code: string; friendlyLabel?: string;
@@ -47,4 +52,6 @@ export interface NamingRegistry {
   contractVersion: 1; airports: NamingAirport[]; terminals: TerminalMapping[]; locations: LocationMapping[];
   positions: ServicePosition[]; profiles: ClientProfile[]; canAdmin: boolean; canRegister: boolean;
 }
-export interface NamingMutationReceipt { operationId: string; action: string; value: ServicePosition | ClientProfile | ClientAssociation }
+export interface ForgottenAssociation { forgottenAssociationId: string | null }
+export interface BrowserNamingReference { browserReferenceId: string; bindingRevision: number; associationId: string | null; revision: number | null }
+export interface NamingMutationReceipt { operationId: string; action: string; value: ServicePosition | ClientProfile | ClientAssociation | ForgottenAssociation }

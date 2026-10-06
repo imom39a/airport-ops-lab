@@ -1,21 +1,26 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import fixture from "../../../docs/specifications/fixtures/domestic-departure-v1.json";
-import { fixedPositionInputSchema, profileInputSchema, profileUpdateInputSchema, namingRetireInputSchema, associationInputSchema, type ClientProfile, type ClientAssociation, type ClientAttribution, type NamingRegistry, type NamingMutationReceipt, type ServicePosition } from "../../../packages/contracts/src/client-naming.ts";
+import { fixedPositionInputSchema, profileInputSchema, profileUpdateInputSchema, namingRetireInputSchema, associationInputSchema, forgetAssociationInputSchema, type BrowserNamingReference, type ClientProfile, type ClientAssociation, type ClientAttribution, type NamingRegistry, type NamingMutationReceipt, type ServicePosition } from "../../../packages/contracts/src/client-naming.ts";
 import { Store } from "./store.ts";
 import { canonical, digest, opaque, HttpError } from "./auth.ts";
 import { DEMO_WORKSPACE, type WorkspaceAccess } from "./tenancy.ts";
 
-export interface NamingAccess extends WorkspaceAccess { canNamingAdmin: boolean }
-export interface NamingContext { access: NamingAccess; authorize: () => NamingAccess }
+export interface NamingAccess extends WorkspaceAccess { canNamingAdmin: boolean; administrationStations?: string[] }
+export interface NamingContext { access: NamingAccess; authorize: () => NamingAccess; browserBootstrapKey?: string }
 const fail = (status: number, code: string, message: string): never => { throw new HttpError(status, code, message); };
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const candidate = () => "NOMAD" + [...randomBytes(9)].map((byte) => alphabet[byte & 31]).join("");
 export const namingCookieName = (workspaceId: string) => `ops_client_association_${digest(workspaceId).slice(0, 16)}`;
+export const namingBrowserCookieName = (workspaceId: string) => `ops_client_reference_${digest(workspaceId).slice(0, 16)}`;
+export function namingBrowserCookie(req: Pick<IncomingMessage, "headers">, workspaceId: string) {
+  return req.headers.cookie?.split(";").map((value) => value.trim()).find((value) => value.startsWith(namingBrowserCookieName(workspaceId) + "="))?.split("=")[1] || undefined;
+}
 export function namingAssociationCookie(req: Pick<IncomingMessage, "headers">, workspaceId: string) {
   return req.headers.cookie?.split(";").map((value) => value.trim()).find((value) => value.startsWith(namingCookieName(workspaceId) + "="))?.split("=")[1] || undefined;
 }
-interface StoredAssociation { associationId: string; workspaceId: string; profileId: string; station: string; revision: number; captureReference: string; profileEpoch: number }
+interface StoredAssociation { associationId: string; workspaceId: string; profileId: string; station: string; revision: number; captureReference: string; profileEpoch: number; detached?: boolean; browserReferenceId?: string }
+interface BrowserBinding { browserReferenceId: string; associationId: string | null; revision: number }
 export class ClientNamingRuntime {
   constructor(private readonly store: Store, private readonly codeCandidate: () => string = candidate) {
     store.db.exec(`
@@ -26,12 +31,14 @@ export class ClientNamingRuntime {
       CREATE TABLE IF NOT EXISTS naming_profiles(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,owner_actor TEXT NOT NULL,demo INTEGER NOT NULL,epoch INTEGER NOT NULL,value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS naming_codes(tenant_id TEXT NOT NULL,code TEXT NOT NULL,profile_id TEXT NOT NULL,PRIMARY KEY(tenant_id,code));
       CREATE TABLE IF NOT EXISTS naming_associations(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,workspace_id TEXT NOT NULL,owner_actor TEXT NOT NULL,value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS naming_forgets(tenant_id TEXT NOT NULL,actor_id TEXT NOT NULL,workspace_id TEXT NOT NULL,operation_id TEXT NOT NULL,association_id TEXT,revision INTEGER,PRIMARY KEY(tenant_id,actor_id,operation_id));
+      CREATE TABLE IF NOT EXISTS naming_browser_bindings(id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,workspace_id TEXT NOT NULL,bootstrap_key TEXT NOT NULL,value TEXT NOT NULL,UNIQUE(tenant_id,workspace_id,bootstrap_key));
     `);
   }
   private admin(ctx: NamingContext) {
     const access = ctx.authorize();
     if (!access.canNamingAdmin || access.id === DEMO_WORKSPACE) fail(403, "NAMING_ADMIN_REQUIRED", "A current tenant administrator configures fixed positions.");
-    return access;
+    return { ...access, stations: access.administrationStations ?? access.stations };
   }
   private station(access: NamingAccess, station: string) {
     if (!fixture.stations.some((airport) => airport.code === station)) fail(422, "AIRPORT_NOT_CONFIGURED", "Select a configured airport station.");
@@ -63,17 +70,21 @@ export class ClientNamingRuntime {
     return value;
   }
   private editor(ctx: NamingContext, profileId: string) {
-    const a = ctx.authorize(), row = this.profileRow(a, profileId), profile = this.profile(a, profileId, false);
+    const current = ctx.authorize(), a = current.canNamingAdmin ? this.admin(ctx) : current;
+    const row = this.profileRow(a, profileId), profile = this.profile(a, profileId, false);
     if (!a.canNamingAdmin && !(a.canOperate && profile.kind === "portable" && row.owner_actor === a.actorId)) fail(403, "NAMING_ADMIN_REQUIRED", "Only a tenant administrator or the authorized portable profile creator can change this profile.");
     return { a, row, profile };
   }
   receipt(ctx: NamingContext, operationId: string): NamingMutationReceipt {
-    const a = ctx.authorize();
+    let a = ctx.authorize();
     const row = this.store.get("SELECT * FROM naming_mutations WHERE tenant_id=? AND actor_id=? AND operation_id=? AND workspace_id=?", a.tenantId, a.actorId, operationId, a.id);
     if (!row) fail(404, "NAMING_OPERATION_NOT_FOUND", "The original naming operation was not found in your current scope.");
-    if (row!.action.startsWith("position.") || row!.action === "profile.create.fixed") this.admin(ctx);
-    else if (!a.canNamingAdmin) this.operate(ctx);
-    return JSON.parse(row!.receipt);
+    if (row!.action.startsWith("position.") || row!.action === "profile.create.fixed") a = this.admin(ctx);
+    else if (row!.action !== "association.forget" && !a.canNamingAdmin) this.operate(ctx);
+    const receipt = JSON.parse(row!.receipt) as NamingMutationReceipt;
+    if ("station" in receipt.value) this.station(a, receipt.value.station);
+    else if ("stations" in receipt.value && !a.stations.includes("*") && !receipt.value.stations.includes("*") && !receipt.value.stations.some((station) => a.stations.includes(station))) fail(403, "NAMING_STATION_FORBIDDEN", "The original profile is outside your current station scope.");
+    return receipt;
   }
   originalAssociation(ctx: NamingContext, operationId: string) {
     const a = this.operate(ctx);
@@ -95,7 +106,7 @@ export class ClientNamingRuntime {
     });
   }
   registry(ctx: NamingContext): NamingRegistry {
-    const a = ctx.authorize();
+    const current = ctx.authorize(), a = current.canNamingAdmin ? this.admin(ctx) : current;
     const inScope = (value: { station: string }) => a.stations.includes("*") || a.stations.includes(value.station);
     const values = <T>(table: string): T[] => this.store.all(`SELECT value FROM ${table} WHERE tenant_id=?`, a.tenantId).map((r) => JSON.parse(r.value));
     const profiles = this.store.all("SELECT * FROM naming_profiles WHERE tenant_id=?", a.tenantId).filter((r) => a.id === DEMO_WORKSPACE ? r.demo && r.owner_actor === a.actorId : !r.demo).map((r) => JSON.parse(r.value) as ClientProfile).filter((profile) => {
@@ -156,7 +167,7 @@ export class ClientNamingRuntime {
       else {
         let reserved: string | undefined;
         for (let attempt = 0; attempt < 32; attempt++) {
-          const proposed = this.codeCandidate();
+          const proposed = (() => { try { return this.codeCandidate(); } catch { return fail(503, "NAMING_ALLOCATION_UNAVAILABLE", "Client naming allocation is temporarily unavailable. Retry the original request."); } })();
           if (!/^NOMAD[0-9A-HJKMNP-TV-Z]{9}$/.test(proposed)) fail(503, "NAMING_ALLOCATION_UNAVAILABLE", "Client naming allocation is temporarily unavailable.");
           const result = this.store.run("INSERT OR IGNORE INTO naming_codes VALUES(?,?,?)", a.tenantId, proposed, id);
           if (result.changes === 1) { reserved = proposed; break; }
@@ -171,7 +182,8 @@ export class ClientNamingRuntime {
   updateProfile(ctx: NamingContext, id: string, raw: unknown) {
     const { a } = this.editor(ctx, id), input = profileUpdateInputSchema.parse(raw);
     return this.mutate(ctx, "profile.update", { ...input, id }, () => {
-      const row = this.profileRow(a, id), value = this.profile(a, id);
+      const row = this.profileRow(a, id), value = this.profile(a, id, false);
+      if (value.lifecycle !== "active") fail(409, "PROFILE_RETIRED", "This profile is retired.");
       if (value.revision !== input.expectedRevision) fail(409, "NAMING_REVISION_CONFLICT", "This profile changed. Refresh before saving.");
       let position: ServicePosition | undefined;
       if (input.servicePositionId) {
@@ -200,21 +212,74 @@ export class ClientNamingRuntime {
     if (!row || (a.id === DEMO_WORKSPACE && row.owner_actor !== a.actorId)) fail(403, "NAMING_ASSOCIATION_FORBIDDEN", "This client association is unavailable in your current workspace.");
     return JSON.parse(row!.value);
   }
-  associate(ctx: NamingContext, raw: unknown) {
+  associationAvailable(ctx: NamingContext, id: string) {
+    const a = ctx.authorize();
+    try { this.association(a, id); return true; }
+    catch (error) { if (error instanceof HttpError && error.code === "NAMING_ASSOCIATION_FORBIDDEN") return false; throw error; }
+  }
+  private browserBinding(a: NamingAccess, id: string): BrowserBinding {
+    const row = this.store.get("SELECT value FROM naming_browser_bindings WHERE id=? AND tenant_id=? AND workspace_id=?", id, a.tenantId, a.id);
+    if (!row) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This browser reference is unavailable in your current workspace.");
+    return JSON.parse(row!.value);
+  }
+  browserAssociation(ctx: NamingContext, browserReferenceId: string): string | null {
+    return this.browserBinding(ctx.authorize(), browserReferenceId).associationId;
+  }
+  browserReference(ctx: NamingContext, id?: string, legacyAssociationId?: string): BrowserNamingReference {
+    const a = ctx.authorize();
+    const binding = this.store.transaction(() => {
+      if (id) return this.browserBinding(a, id);
+      if (!ctx.browserBootstrapKey) fail(409, "NAMING_BROWSER_REFERENCE_REQUIRED", "Initialize this browser reference before setup.");
+      const existing = this.store.get("SELECT value FROM naming_browser_bindings WHERE tenant_id=? AND workspace_id=? AND bootstrap_key=?", a.tenantId, a.id, ctx.browserBootstrapKey);
+      if (existing) return JSON.parse(existing.value) as BrowserBinding;
+      const value: BrowserBinding = { browserReferenceId: opaque(), associationId: legacyAssociationId ?? null, revision: 0 };
+      this.store.run("INSERT INTO naming_browser_bindings VALUES(?,?,?,?,?)", value.browserReferenceId, a.tenantId, a.id, ctx.browserBootstrapKey, JSON.stringify(value));
+      return value;
+    });
+    return { browserReferenceId: binding.browserReferenceId, bindingRevision: binding.revision, associationId: binding.associationId,
+      revision: binding.associationId && this.associationAvailable(ctx, binding.associationId) ? this.association(a, binding.associationId).revision : null };
+  }
+  forget(ctx: NamingContext, raw: unknown, browserReferenceId: string) {
+    const a = ctx.authorize(), input = forgetAssociationInputSchema.parse(raw);
+    return this.mutate(ctx, "association.forget", { ...input, browserReferenceId }, () => {
+      const binding = this.browserBinding(a, browserReferenceId), associationId = binding.associationId;
+      if (binding.revision !== input.expectedBrowserRevision) fail(409, "NAMING_BROWSER_REVISION_CONFLICT", "This browser assignment changed. Refresh before forgetting it.");
+      if (input.expectedAssociationId !== undefined && input.expectedAssociationId !== associationId) fail(409, "NAMING_ASSOCIATION_CHANGED", "This browser reference changed. Refresh before forgetting it.");
+      const permitted = associationId && this.associationAvailable(ctx, associationId);
+      const record = associationId ? this.store.get("SELECT value,owner_actor FROM naming_associations WHERE id=? AND tenant_id=? AND workspace_id=?", associationId, a.tenantId, a.id) : undefined;
+      let association = record ? JSON.parse(record.value) as StoredAssociation : undefined;
+      if (permitted && input.expectedRevision !== undefined && input.expectedRevision !== association?.revision) fail(409, "NAMING_REVISION_CONFLICT", "This browser association changed. Refresh before forgetting it.");
+      if (permitted && association && (a.canOperate || record?.owner_actor === a.actorId) && !association.detached) {
+        association = { ...association, revision: association.revision + 1, captureReference: opaque(), detached: true };
+        this.store.run("UPDATE naming_associations SET value=? WHERE id=?", JSON.stringify(association), associationId);
+      }
+      this.store.run("UPDATE naming_browser_bindings SET value=? WHERE id=?", JSON.stringify({ ...binding, associationId: null, revision: binding.revision + 1 }), browserReferenceId);
+      this.store.run("INSERT INTO naming_forgets VALUES(?,?,?,?,?,?)", a.tenantId, a.actorId, a.id, input.operationId, associationId, association?.revision ?? null);
+      return { forgottenAssociationId: associationId };
+    });
+  }
+  associate(ctx: NamingContext, raw: unknown, browserReferenceId: string) {
     const a = this.operate(ctx), input = associationInputSchema.parse(raw); this.station(a, input.station);
     if ((input.associationId === undefined) !== (input.expectedRevision === undefined)) fail(422, "ASSOCIATION_REVISION_REQUIRED", "Replacement needs the original association and its current revision.");
-    return this.mutate(ctx, "association.save", input, () => {
+    return this.mutate(ctx, "association.save", { ...input, browserReferenceId }, () => {
+      const binding = this.browserBinding(a, browserReferenceId);
+      if (binding.revision !== input.expectedBrowserRevision) fail(409, "NAMING_BROWSER_REVISION_CONFLICT", "This browser assignment changed. Refresh before setup.");
+      const permittedExisting = binding.associationId && this.associationAvailable(ctx, binding.associationId);
+      if ((permittedExisting && input.associationId !== binding.associationId) || (!permittedExisting && input.associationId)) fail(409, "NAMING_ASSOCIATION_CHANGED", "Use this browser's current association and revision before replacing it.");
       const profile = this.profile(a, input.profileId), row = this.profileRow(a, input.profileId);
       if (!profile.stations.includes("*") && !profile.stations.includes(input.station)) fail(403, "NAMING_STATION_FORBIDDEN", "This profile is not permitted at the selected station.");
       const previous = input.associationId ? this.association(a, input.associationId) : undefined;
       if (previous && previous.revision !== input.expectedRevision) fail(409, "NAMING_REVISION_CONFLICT", "This browser association changed. Refresh before saving.");
-      const value: StoredAssociation = { associationId: previous?.associationId ?? opaque(), workspaceId: a.id, profileId: profile.id, station: input.station, revision: (previous?.revision ?? 0) + 1, captureReference: opaque(), profileEpoch: row.epoch };
+      const value: StoredAssociation = { associationId: previous?.associationId ?? opaque(), workspaceId: a.id, profileId: profile.id, station: input.station, revision: (previous?.revision ?? 0) + 1, captureReference: opaque(), profileEpoch: row.epoch, browserReferenceId };
       this.store.run("INSERT INTO naming_associations VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value", value.associationId, a.tenantId, a.id, a.actorId, JSON.stringify(value));
+      this.store.run("UPDATE naming_browser_bindings SET value=? WHERE id=?", JSON.stringify({ ...binding, associationId: value.associationId, revision: binding.revision + 1 }), browserReferenceId);
       return this.context(ctx, value.associationId);
     });
   }
   context(ctx: NamingContext, id: string): ClientAssociation {
-    const a = this.operate(ctx), association = this.association(a, id), profile = this.profile(a, association.profileId), row = this.profileRow(a, association.profileId);
+    const a = this.operate(ctx), association = this.association(a, id);
+    if (association.detached) fail(409, "NAMING_ASSOCIATION_FORGOTTEN", "This browser association was forgotten. Complete explicit setup before using this profile again.");
+    const profile = this.profile(a, association.profileId), row = this.profileRow(a, association.profileId);
     this.station(a, association.station);
     if (!profile.stations.includes("*") && !profile.stations.includes(association.station)) fail(409, "NAMING_ASSIGNMENT_CHANGED", "The fixed profile moved. Associate this browser with its current position.");
     if (association.profileEpoch !== row.epoch) {
@@ -222,7 +287,9 @@ export class ClientNamingRuntime {
       this.store.run("UPDATE naming_associations SET value=? WHERE id=?", JSON.stringify(next), id);
       return this.context(ctx, id);
     }
-    return { associationId: association.associationId, workspaceId: a.id, revision: association.revision, profile, position: profile.servicePositionId ? this.position(a, profile.servicePositionId) : null, station: association.station, captureReference: association.captureReference };
+    const binding = association.browserReferenceId ? this.browserBinding(a, association.browserReferenceId) : undefined;
+    return { associationId: association.associationId, workspaceId: a.id, revision: association.revision, profile, position: profile.servicePositionId ? this.position(a, profile.servicePositionId) : null, station: association.station, captureReference: association.captureReference,
+      ...(binding ? { browserReferenceId: binding.browserReferenceId, bindingRevision: binding.revision } : {}) };
   }
   admit(ctx: NamingContext, associationId: string, captureReference: string): ClientAttribution {
     const value = this.context(ctx, associationId);
