@@ -56,18 +56,21 @@ function WorkstationApp() {
   const lastDesk = useRef("home");
   const positions = useRef<Record<string, number>>({});
   const screenKey = `${screen}:${screen === "lobby" ? `${pnrId}:${tab}` : screen === "gate" ? `${flightId}:${gateTab}` : ""}`;
-  const navigate = async (next: string) => {
-    if (screen === "gate" && gateTab === "Boarding" && next !== "gate") await scanner.pause();
+  const rememberNavigation = (next: string) => {
     positions.current[screenKey] = window.scrollY;
     if (["home", "lobby", "gate"].includes(screen)) lastDesk.current = screen;
     setScreen(next);
+  };
+  const navigate = async (next: string) => {
+    if (screen === "gate" && gateTab === "Boarding" && next !== "gate" && !await scanner.pause()) return;
+    rememberNavigation(next);
   };
   const changeTab = (next: string) => {
     positions.current[screenKey] = window.scrollY;
     setTab(next);
   };
   const changeGateTab = async (next: string) => {
-    if (screen === "gate" && gateTab === "Boarding" && next !== "Boarding") await scanner.pause();
+    if (screen === "gate" && gateTab === "Boarding" && next !== "Boarding" && !await scanner.pause()) return;
     positions.current[screenKey] = window.scrollY;
     setGateTab(next);
   };
@@ -209,7 +212,7 @@ function WorkstationApp() {
   }, [holdDialog]);
   const openPnr = async (id: string) => {
     if (!state) return;
-    if (screen === "gate" && gateTab === "Boarding") await scanner.pause();
+    if (screen === "gate" && gateTab === "Boarding" && !await scanner.pause()) return;
     const p = state.reservations.find((p) => p.id === id)!;
     const legs = state.passengerLegs.filter((l) =>
       p.passengerIds.includes(l.passengerId),
@@ -227,7 +230,7 @@ function WorkstationApp() {
       setFlight(legs[0].flightLegId);
     }
     setRecent((ids) => [id, ...ids.filter((x) => x !== id)].slice(0, 5));
-    navigate("lobby");
+    rememberNavigation("lobby");
     if (id !== pnrId) setTab("Overview");
     setPartyResults((rows) =>
       rows.some((row) => legs.some((leg) => leg.id === row.passengerLegId))
@@ -245,7 +248,7 @@ function WorkstationApp() {
   };
   const openFlight = async (id: string, mode: string) => {
     const changed = id !== flight?.id;
-    if (changed && screen === "gate" && gateTab === "Boarding") await scanner.pause();
+    if (screen === "gate" && gateTab === "Boarding" && (changed || mode !== "gate") && !await scanner.pause()) return;
     if (changed) {
       setActive(""); setGateActive(""); setPnr(""); setSelected([]); setPartyResults([]);
       setTab("Overview"); setGateTab("Boarding");
@@ -253,7 +256,7 @@ function WorkstationApp() {
       setGateActive(activeId);
     }
     setFlight(id);
-    await navigate(mode);
+    rememberNavigation(mode);
     if (!readonly) desk.register(mode === "gate" ? "gate" : "lobby",
       state?.flights.find(f => f.id === id)?.departureStation ?? "JFK")
       .catch(e => desk.setError(e.message));

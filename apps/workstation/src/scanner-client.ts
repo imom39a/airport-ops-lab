@@ -132,20 +132,30 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   const pause = useCallback(async () => {
     const current = contextRef.current;
     const lifetime = generation.current;
-    if (!runId || !current) return;
+    if (!runId || !current) return true;
     const version = ++stateVersion.current;
+    setBusy(true); setError("");
     // Stop the local arm indication immediately while the service fences admission.
     setState(s => s ? { ...s, armed: false, canScan: false, armId: null } : s);
     try {
       const next = scannerStateSchema.parse(await request(scannerPath(runId, "/pause"), { gateContextId: current.gateContextId }));
-      if (runRef.current === runId && contextRef.current?.gateContextId === current.gateContextId && lifetime === generation.current && version === stateVersion.current && authorized.current) { stateVersion.current++; setState(next); }
+      if (runRef.current !== runId || contextRef.current?.gateContextId !== current.gateContextId || lifetime !== generation.current || !authorized.current) return false;
+      if (version === stateVersion.current) { stateVersion.current++; setState(next); }
+      return true;
     }
-    catch (e) { if (lifetime === generation.current) failed(e); }
-  }, [runId, request]);
+    catch (e) {
+      if (lifetime === generation.current) {
+        if (e instanceof RequestError && [401, 403].includes(e.status)) failed(e);
+        else { setError("Reader pause was not confirmed. Keep Boarding open and try Pause reader again."); void refresh(); }
+      }
+      return false;
+    }
+    finally { if (lifetime === generation.current && authorized.current) setBusy(false); }
+  }, [runId, request, refresh]);
   useEffect(() => {
     generation.current++; authorized.current = true;
     contextRef.current = null; pairingRef.current = undefined;
-    setContext(null); setState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setError("");
+    setContext(null); setState(null); setResult(null); setHistory({ current: [], previousPairings: [] }); setBusy(false); setError("");
     enrollment.current = false;
     return () => {
       generation.current++;
