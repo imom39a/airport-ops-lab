@@ -236,3 +236,54 @@ test('only a paired emulator with a present armed Gate can use its reader', asyn
   assert.equal(after.body.pairing.id, pair.pairing.id);
   assert.equal(after.body.armed, false, 'Returning after presence loss needs an explicit arm.');
 });
+
+test('reset preserves original recovery and rejects old presentations in the replacement run', async t => {
+  const lab = await harness(); t.after(() => lab.dispose());
+  const client = await lab.client(); await client.staff(); await client.createRun('normal', 'staff');
+  const originalRun = client.runId, reader = await pairedReader(client); t.after(() => reader.close()); await openBoarding(client);
+  const pass = await availablePass(client, reader.launch.pairing.id), before = counts(await client.snapshot()).boarded;
+  assert.equal((await client.request(`/runs/${originalRun}/scanner/pairings/${reader.launch.pairing.id}/faults`, { fault: 'lost-reply' })).status, 200);
+  const scanId = randomUUID(), closed = once(reader.emulator.socket, 'close');
+  reader.emulator.send({ type: 'scan', scanId, armId: reader.state.armId, rawPayload: pass.rawPayload }); await closed;
+  const unknown = (await client.request(`/runs/${originalRun}/scanner/pairings/${reader.launch.pairing.id}/history`)).body.current[0];
+  assert.equal(unknown.status, 'outcome-unknown'); assert.equal(counts(await client.snapshot()).boarded, before + 1);
+  const reset = await client.command('reset', { preset: 'normal' }); assert.equal(reset.status, 200);
+  const nextRun = reset.body.outcome.details.replacementRunId;
+  const recovery = { pairingId: reader.launch.pairing.id, scanId, armId: reader.state.armId, rawPayload: pass.rawPayload };
+  const resolved = await client.request(`/runs/${originalRun}/scanner/recover`, recovery);
+  assert.equal(resolved.body.scan.operationId, unknown.operationId); assert.equal(resolved.body.scan.runId, originalRun);
+  assert.equal(resolved.body.scan.status, 'boarded'); assert.deepEqual(resolved.body.scan.receipt, (await client.request(`/runs/${originalRun}/operations/${unknown.operationId}`)).body);
+  assert.equal((await client.request(`/runs/${originalRun}/scanner/state?pairingId=${reader.launch.pairing.id}`)).body.pairing.status, 'revoked');
+  assert.equal((await client.request(`/runs/${nextRun}/scanner/recover`, recovery)).body.error.code, 'PAIRING_NOT_FOUND');
+  await assert.rejects(ScannerPeer.connect(client, `role=emulator&pairingId=${reader.launch.pairing.id}&token=${reader.launch.emulatorToken}`), /409/);
+  client.runId = nextRun;
+  const fresh = await pairedReader(client); t.after(() => fresh.close()); await openBoarding(client);
+  const nextBefore = counts(await client.snapshot()).boarded, nextScanId = randomUUID();
+  fresh.emulator.send({ type: 'scan', scanId: nextScanId, armId: fresh.state.armId, rawPayload: pass.rawPayload });
+  const rejected = (await fresh.emulator.waitFor(m => m.type === 'scan' && m.scan.scanId === nextScanId && m.scan.status === 'rejected')).scan;
+  assert.equal(rejected.error.code, 'UNKNOWN_ISSUED_PASS'); assert.equal(rejected.operationId, null); assert.equal(rejected.receipt, null);
+  assert.equal(counts(await client.snapshot()).boarded, nextBefore);
+  const oldSnapshot = (await client.request(`/runs/${originalRun}/snapshot`)).body;
+  assert.equal(counts(oldSnapshot).boarded, before + 1);
+});
+
+test('previous pairing history survives a fresh workstation and remains scoped to its original actor and run', async t => {
+  const lab = await harness(); t.after(() => lab.dispose());
+  const client = await lab.client(); await client.staff(); await client.createRun('normal', 'staff');
+  const reader = await pairedReader(client); t.after(() => reader.close());
+  const scanId = randomUUID(); reader.emulator.send({ type: 'scan', scanId, armId: reader.state.armId, rawPayload: '' });
+  const original = (await reader.emulator.waitFor(m => m.type === 'scan' && m.scan.scanId === scanId && m.scan.status === 'rejected')).scan;
+  assert.equal((await client.request(`/runs/${client.runId}/scanner/close`, { gateContextId: reader.grant.gateContextId })).status, 200);
+  const fresh = await pairedReader(client); t.after(() => fresh.close());
+  assert.notEqual(fresh.launch.pairing.workstationId, reader.launch.pairing.workstationId); assert.notEqual(fresh.launch.pairing.readerId, reader.launch.pairing.readerId);
+  const current = (await client.request(`/runs/${client.runId}/scanner/pairings/${fresh.launch.pairing.id}/history`)).body;
+  assert.equal(current.current.length, 0); assert.deepEqual(current.previousPairings, [original]);
+  const old = (await client.request(`/runs/${client.runId}/scanner/pairings/${reader.launch.pairing.id}/history`)).body;
+  assert.deepEqual(old.current, [original]);
+  const invite = (await client.request(`/runs/${client.runId}/invitations`, { role: 'airport-agent' })).body;
+  const coworker = await lab.client(); await coworker.request('/invitations/redeem', { token: invite.token }); coworker.runId = client.runId;
+  const coworkerReader = await pairedReader(coworker); t.after(() => coworkerReader.close());
+  const coworkerHistory = (await coworker.request(`/runs/${coworker.runId}/scanner/pairings/${coworkerReader.launch.pairing.id}/history`)).body;
+  assert.equal(coworkerHistory.current.length, 0); assert.equal(coworkerHistory.previousPairings.length, 0);
+  assert.equal((await coworker.request(`/runs/${coworker.runId}/scanner/pairings/${reader.launch.pairing.id}/history`)).status, 404);
+});

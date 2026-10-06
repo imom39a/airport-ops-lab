@@ -1531,6 +1531,8 @@ export async function createService(config: ServiceConfig = {}) {
       if (route.startsWith("scanner/")) {
         const input = req.method === "GET" ? undefined : await body(req);
         const result = await scanner.http(runId, s, route.slice(8), req.method ?? "GET", url, input);
+        currentAccess(s, runId);
+        tenancy.runAccess(runId, s);
         json(res, result.status, result.body);
         return;
       }

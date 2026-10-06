@@ -537,6 +537,7 @@ export class ScannerRuntime {
       let resolved = await this.process(runId, session.actor_id, b.scanId, true);
       if (resolved.status === 'outcome-unknown') resolved = await this.process(runId, session.actor_id, b.scanId, true);
       this.notifyAttempt(resolved);
+      await this.options.phase('before-http-response', b.scanId);
       return { status: 200, body: { admission: 'admitted', scan: resolved } };
     }
     const fault = route.match(/^pairings\/([^/]+)\/faults$/);
