@@ -146,6 +146,11 @@ contracts for subsequent migrations without rewriting operational workflows.
   read-only flight details. Preserve unavailable facts, zone/clock/source context
   and station visibility versus departure authority. Do not import the legacy
   global stylesheet or introduce screen-local operational fixtures.
+- Provide explicit offline observer assignment to an existing synthetic run for
+  the named-user emulator demonstration. Validate the actor, run and current
+  workspace scope under the writer lease. This assignment neither creates an
+  operational run through product login nor broadens a workspace grant. Preserve
+  run membership/revocation checks on board, context and exact-detail reads.
 - Own reusable Radix-based controls behind a shared UI package. Use semantic tokens
   and Tailwind for shared controls/layout; use CSS Modules for specialist custom
   rules. The shell owns the global reset and themed overlays. Feature modules
