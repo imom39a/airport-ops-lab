@@ -17,11 +17,13 @@ export function WorkspaceAdmin({
   platform,
   onReturn,
   onStarted,
+  onStation,
 }: {
   desk: Desk;
   platform: Platform;
   onReturn: () => void;
   onStarted: () => void;
+  onStation?: () => void;
 }) {
   const { context, workspace } = platform;
   const naming = useClientNaming(desk, workspace?.id ?? "", JSON.stringify([
@@ -138,6 +140,7 @@ export function WorkspaceAdmin({
               Choose a workspace, then open the task you need.
             </p>
           </div>
+          {workspace && (!workspace.capabilities || workspace.capabilities.includes("*") || workspace.capabilities.includes("flight.read")) && <button onClick={onStation}>Open Station</button>}
           <button
             disabled={busy}
             onClick={() =>

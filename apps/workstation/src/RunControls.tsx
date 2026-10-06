@@ -1,3 +1,4 @@
+import { flightWorkLimit } from "./flight-work";
 import { useEffect, useRef, useState } from "react";
 import type {
   Flight,
@@ -271,7 +272,7 @@ export function Controls({
                       />
                     </label>
                   </div>
-                  <button disabled={disabled}>Change gate and delay</button>
+                  <p className="prerequisite">{flightWorkLimit(flight)}</p><button disabled={disabled || !!flightWorkLimit(flight)}>Change gate and delay</button>
                 </form>
               )}
               <label>

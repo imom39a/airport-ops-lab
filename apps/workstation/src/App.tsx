@@ -10,6 +10,7 @@ import {
   Search,
   Clock3,
   X,
+  MapPin,
 } from "lucide-react";
 import { useDesk } from "./api";
 import { usePlatform } from "./platform-api";
@@ -26,6 +27,10 @@ import { Gate, Reconcile } from "./GateWorkspace";
 import { Controls } from "./RunControls";
 import { ScannerEmulator } from "./ScannerEmulator";
 import { useGateReader } from "./scanner-client";
+import { StationWorkspace } from "./StationWorkspace";
+import { stationDetailPath, type StationCache } from "./station-api";
+import { stationFlightDetailSchema } from "@airline/contracts";
+import { flightWorkLimit } from "./flight-work";
 
 export function App() {
   return window.location.pathname === "/scanner" ? <ScannerEmulator /> : <WorkstationApp />;
@@ -49,8 +54,8 @@ function WorkstationApp() {
     [reason, setReason] = useState(""),
     [partyResults, setPartyResults] = useState<PartyResult[]>([]),
     [partyRun, setPartyRun] = useState("");
-  const namingWorkspaceId = screen === "workspaces" ? "" : snapshot ? desk.runContext?.workspaceId ?? desk.runContext?.id ?? "" : platform.workspaceId;
-  const namingAuthority = snapshot ? desk.runContext : platform.workspace;
+  const namingWorkspaceId = screen === "workspaces" ? "" : screen === "station" ? platform.workspaceId : snapshot ? desk.runContext?.workspaceId ?? desk.runContext?.id ?? "" : platform.workspaceId;
+  const namingAuthority = screen === "station" ? platform.workspace : snapshot ? desk.runContext : platform.workspace;
   const namingTenantId = namingAuthority?.tenantId;
   const naming = useClientNaming(desk, namingWorkspaceId, JSON.stringify([
     platform.context?.tenants.find(tenant => tenant.id === namingTenantId)?.role,
@@ -64,10 +69,17 @@ function WorkstationApp() {
   const rosterCache = useRef<Record<string, RosterFilters>>({});
   const lastDesk = useRef("home");
   const positions = useRef<Record<string, number>>({});
+  const stationCache = useRef<StationCache | null>(null);
+  const stationCacheKey = useRef("");
+  const stationRunId = platform.workspace?.mode === "connected" ? undefined : snapshot?.runId ?? localStorage.getItem("airline-run") ?? undefined;
+  const stationKey = JSON.stringify([session?.actorId, platform.workspace, stationRunId, stationRunId === snapshot?.runId ? snapshot?.run.status : undefined]);
+  const stationActive = useRef({ key: stationKey, screen });
+  stationActive.current = { key: stationKey, screen };
+  if (stationCacheKey.current !== stationKey) { stationCache.current = null; stationCacheKey.current = stationKey; }
   const screenKey = `${screen}:${screen === "lobby" ? `${pnrId}:${tab}` : screen === "gate" ? `${flightId}:${gateTab}` : ""}`;
   const rememberNavigation = (next: string) => {
     positions.current[screenKey] = window.scrollY;
-    if (["home", "lobby", "gate"].includes(screen)) lastDesk.current = screen;
+    if (["home", "lobby", "gate", "station"].includes(screen)) lastDesk.current = screen;
     setScreen(next);
   };
   const navigate = async (next: string) => {
@@ -176,8 +188,9 @@ function WorkstationApp() {
   const originalSimScan = desk.uncertain?.envelope;
   const readerHasUnconfirmedSimScan = desk.uncertain?.runId === snapshot?.runId &&
     originalSimScan?.command === "boardPassenger" && originalSimScan.payload.readerId === desk.workstation?.readerId;
-  const scannerBoardingActive = screen === "gate" && gateTab === "Boarding" && !readerHasUnconfirmedSimScan;
-  const scanner = useGateReader(desk, scannerBoardingActive, flight?.id ?? "", readonly);
+  const movementLimit = flightWorkLimit(flight);
+  const scannerBoardingActive = screen === "gate" && gateTab === "Boarding" && !readerHasUnconfirmedSimScan && !movementLimit;
+  const scanner = useGateReader(desk, scannerBoardingActive, flight?.id ?? "", readonly || !!movementLimit);
   const previousNaming = useRef<string | null>(null);
   useEffect(() => {
     const capture = naming.association?.captureReference ?? null;
@@ -188,6 +201,7 @@ function WorkstationApp() {
     desk.workstation?.station ?? flight?.departureStation ?? "JFK";
   const stationZone = state?.stations.find((s) => s.code === station)?.timeZone;
   const criticalDisabled =
+    !!movementLimit ||
     naming.blocked ||
     importedPending ||
     desk.busy ||
@@ -352,10 +366,28 @@ function WorkstationApp() {
       <WorkspaceAdmin
         desk={desk}
         platform={platform}
-        onReturn={() => navigate(snapshot ? lastDesk.current : "access")}
+        onReturn={() => navigate(snapshot || lastDesk.current === "station" ? lastDesk.current : "access")}
         onStarted={() => setScreen("home")}
+        onStation={() => navigate("station")}
       />
     );
+  if (screen === "station" && platform.workspace) return <StationWorkspace key={stationKey}
+    desk={desk} workspace={platform.workspace} runId={stationRunId}
+    initialStation={platform.workspace.stations.includes("*") || platform.workspace.stations.includes(desk.workstation?.station ?? "") ? desk.workstation?.station ?? "JFK" : platform.workspace.stations[0] ?? "JFK"}
+    cache={stationCache} onWorkspaces={() => navigate("workspaces")}
+    onDesk={snapshot && desk.runContext?.workspaceId === platform.workspace.id ? async () => {
+      if (!await desk.refresh(snapshot.runId)) throw new Error("Current passenger desk access is unavailable. Continue with authorized Station movement details.");
+      if (stationActive.current.key === stationKey && stationActive.current.screen === "station") await navigate("home");
+    } : undefined}
+    onWorkflow={snapshot && desk.runContext?.workspaceId === platform.workspace.id ? async (reference, mode, stillCurrent) => {
+      const detail = stationFlightDetailSchema.parse(await desk.request(stationDetailPath(reference, stationCache.current?.applied.station ?? "")));
+      if (!stillCurrent() || stationActive.current.key !== stationKey || stationActive.current.screen !== "station" || stationCache.current?.contextId !== reference.contextId) return;
+      if (!detail.movement.workflows[mode] || reference.workspaceId !== platform.workspaceId || reference.runId !== snapshot.runId || reference.namespace !== `synthetic:${snapshot.runId}` || !state?.flights.some(flight => flight.id === reference.externalId)) throw new Error("This exact flight workflow is unavailable in the current source context.");
+      await openFlight(reference.externalId, mode);
+    } : undefined}
+    clientContext={<><ClientNamingStrip naming={naming} onSetup={() => setShowNaming(true)} workLocation={`${desk.workstation?.station ?? "Unregistered"} · Station view`} />{showNaming && <ClientNamingSetup naming={naming} readOnly={platform.workspace.role === "observer"} onClose={() => setShowNaming(false)} />}</>}
+  />;
+  if (screen === "station") return <div className="app station-app"><header className="topbar"><div className="brand"><span className="brandmark"><Plane size={18} /></span><b>AIRLINE OPS LAB</b><span className="sim-label">STATION</span></div></header><div className="workarea"><main className="operational-main station-main"><h1>Station arrivals and departures</h1><div className="notice" role="alert">{platform.error || "Choose an authorized workspace to read station movements."}</div><button onClick={() => navigate("workspaces")}>Workspaces</button></main></div></div>;
   if (!snapshot || screen === "access")
     return (
       <Entry
@@ -425,13 +457,14 @@ function WorkstationApp() {
           { id: "home", label: "Home", Icon: Home },
           { id: "lobby", label: "Lobby", Icon: Users },
           { id: "gate", label: "Gate", Icon: ScanLine },
+          { id: "station", label: "Station", Icon: MapPin },
         ].map(({ id, label, Icon }) => (
           <button
             key={id}
             className={screen === id ? "active" : ""}
             aria-current={screen === id ? "page" : undefined}
             onClick={() =>
-              id === "home"
+              id === "home" || id === "station"
                 ? navigate(id)
                 : flight && openFlight(flight.id, id)
             }

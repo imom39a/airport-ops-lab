@@ -2038,6 +2038,59 @@ fieldset { min-width: 0; max-width: 100%; border: 1px solid var(--border); borde
 .controls-feedback .task-feedback { margin-top: 0; }
 .controls-drawer .drawer-body { padding-top: 12px; }
 .platform-main { padding: 20px 24px; }
+.station-main { min-width: 0; }
+.station-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px; }
+.station-filters label { display: flex; flex: 1 1 140px; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; }
+.station-filters input, .station-filters select { width: 100%; min-width: 0; min-height: 38px; }
+.station-filters .station-range-choice { flex: 0 1 auto; flex-direction: row; align-items: center; }
+.station-range-choice input { width: auto; }
+.station-date-actions { display: flex; gap: 4px; }
+.station-query { margin: 14px 0; line-height: 1.6; font-size: 13px; }
+.station-query small { display: block; }
+.station-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.station-directions.station-single { grid-template-columns: minmax(0, 1fr); }
+.station-direction { min-width: 0; }
+.station-table-scroll { overflow-x: auto; max-width: 100%; overscroll-behavior: contain; }
+.station-table-scroll table { min-width: 770px; font-size: 11px; table-layout: fixed; }
+.station-table-scroll th, .station-table-scroll td { padding: 6px 5px; vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.station-table-scroll thead th { letter-spacing: 0; font-size: 9.5px; overflow-wrap: normal; }
+.station-table-scroll th:nth-child(1) { width: 95px; }
+.station-table-scroll th:nth-child(2) { width: 70px; }
+.station-table-scroll th:nth-child(3), .station-table-scroll th:nth-child(4), .station-table-scroll th:nth-child(5) { width: 70px; }
+.station-table-scroll th:nth-child(6) { width: 80px; }
+.station-table-scroll th:nth-child(7) { width: 50px; }
+.station-table-scroll th:nth-child(8) { width: 70px; }
+.station-table-scroll th:nth-child(9) { width: 110px; }
+.station-table-scroll th:nth-child(10) { width: 85px; }
+.station-table-scroll button { padding: 7px; font-size: 11px; }
+.station-table-scroll time b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.station-table-scroll time small { white-space: normal; }
+.station-table-scroll .station-unavailable { white-space: nowrap; font-size: 10px; }
+.station-movement-date { display: block; white-space: nowrap; font-size: 10px; }
+.station-row-source { max-width: 110px; margin-top: 5px; }
+.station-row-source summary { font-size: 10px; }
+.station-table-scroll .station-group th { width: auto; text-align: left; background: #f1f6fa; }
+.station-group h3 { margin: 2px 0; font-size: 12px; }
+.station-table-scroll small, .station-table-scroll strong { display: block; }
+.station-table-scroll small { color: var(--muted); margin-top: 5px; }
+.station-coverage { margin-top: 16px; padding: 16px; overflow-wrap: anywhere; }
+.station-detail { margin-bottom: 16px; padding: 16px; overflow-wrap: anywhere; }
+.station-detail dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.station-detail dd { margin: 6px 0; }
+.station-coverage > div { border-top: 1px solid var(--border); padding: 12px 0; }
+@media (max-width: 1100px) { .station-directions { grid-template-columns: minmax(0, 1fr); } }
+.station-app .topbar .brand .sim-label { display: inline-block; }
+@media (max-width: 780px) {
+  .station-app .topbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); height: auto; min-height: 54px; gap: 8px; padding: 10px 12px; }
+  .station-app .topbar .run-context { display: flex; grid-column: 1 / -1; }
+  .station-app .topbar .run-context strong { white-space: normal; overflow-wrap: anywhere; }
+  .station-app .topbar .brand .sim-label { margin-left: 0; }
+  .station-app .clock { min-width: 0; margin-left: 0; justify-content: flex-end; font-size: 11px; flex-wrap: wrap; }
+  .station-app .clock > span { display: inline; }
+  .station-app .operating-context { position: static; }
+  .station-filters { padding: 12px; }
+  .station-filters label { flex-basis: 120px; }
+}
 .platform-main > .page-heading { margin-bottom: 14px; }
 .platform-main > .task-tabs { margin-bottom: 14px; background: white; border: 1px solid var(--border); border-radius: 4px; }
 .platform-section { margin-bottom: 14px; }

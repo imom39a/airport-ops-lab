@@ -1,3 +1,4 @@
+import { flightWorkLimit } from "./flight-work";
 import { useEffect, useRef, useState } from "react";
 import type {
   PassengerLeg,
@@ -114,13 +115,13 @@ export function Gate({
   const readyCount = [readiness?.gatePrepared, readiness?.aircraftAcknowledged, readiness?.readerAcknowledged].filter(Boolean).length;
   const ready = bound && readyCount === 3 && flight.readiness.crewReady;
   const now = new Date(desk.snapshot!.clock.simulationTime).getTime();
-  const boardingProblem = flight.mode === "closed" ? "This flight is closed."
+  const boardingProblem = flightWorkLimit(flight) ?? (flight.mode === "closed" ? "This flight is closed."
     : !bound ? `Bind this desk's reader to ${flight.gate}.`
     : now < new Date(relative(flight, 30)).getTime() ? `Boarding opens at ${time(relative(flight, 30), s.stations.find(st => st.code === flight.departureStation)?.timeZone)}. Advance simulation time from Run controls.`
     : now >= new Date(relative(flight, 5)).getTime() ? "The boarding window has closed. Review departure closeout."
     : !flight.readiness.crewReady ? "Crew readiness is not confirmed. Wait for its next simulation activity or advance time from Run controls."
     : !ready ? "Complete the current gate, aircraft, and reader acknowledgements before starting boarding."
-    : "";
+    : "");
   const unconfirmedScan =
     desk.uncertain?.envelope.command === "boardPassenger" &&
     desk.uncertain.envelope.payload.flightLegId === flight.id;

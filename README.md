@@ -38,6 +38,9 @@ Open `http://127.0.0.1:4318`. Development uses a UI server and backend behind
 one proxy; the production application uses one process and one HTTP origin.
 The [running guide](docs/development/running-the-lab.md) covers staff access,
 configuration, Docker, health, seed, backup, and restore.
+The [Station board guide](docs/development/station-board.md) covers arrivals and
+departures, emulator and connected entry, filters, refresh, source coverage and
+exact flight details.
 
 ## Repository structure and process
 

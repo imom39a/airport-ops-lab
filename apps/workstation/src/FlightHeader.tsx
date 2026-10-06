@@ -1,6 +1,7 @@
 import type { Flight, OperationalState, Reservation } from "@airline/contracts";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { time, relative, badge } from "./presentation";
+import { flightWorkLimit } from "./flight-work";
 
 export function FlightHeader({ flight, pnr, state, auxiliary, clockLabel, modeLabel }: {
   flight: Flight | undefined;
@@ -30,6 +31,7 @@ export function FlightHeader({ flight, pnr, state, auxiliary, clockLabel, modeLa
       <div className="route-context"><strong>{flight.departureStation} → {flight.arrivalStation}</strong>
         <span>{time(flight.estimatedDeparture, zone)} departure</span></div>
       <div className="gate-context"><strong>Gate {flight.gate}</strong>{badge(flight.mode)}</div>
+      {flightWorkLimit(flight) && <div className="movement-limit"><span>{flightWorkLimit(flight)}</span></div>}
       {pnr && <div className="pnr-context"><strong>{pnr.locator}</strong><span>{pnr.passengerIds.length} travellers</span></div>}
       <details className="flight-details"><summary aria-label={["Flight details", modeLabel, clockLabel].filter(Boolean).join(" · ")}><span className="flight-label-wide">Flight details</span><span className="flight-label-compact">{modeLabel === "Simulation" ? "SIM" : modeLabel ?? "Details"}</span>{clockLabel && <span className="mobile-flight-clock"> · {clockLabel}</span>}</summary>
         <div><strong>Aircraft {flight.aircraftId}</strong><span>{state.layouts.find(l => l.id === flight.layoutId)?.capacity} seats</span>

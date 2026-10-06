@@ -53,12 +53,23 @@ const schemaProvider = await createControlledProvider({ databasePath: join(direc
 schemaProvider.server.listen(schemaProviderPort, "127.0.0.1");
 await once(schemaProvider.server, "listening");
 await fetch(`http://127.0.0.1:${schemaProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ fixture: "party-passengers" }) });
+const stationProviderPort = Number(process.env.OPS_E2E_STATION_PROVIDER_PORT ?? 4376);
+const stationProvider = await createControlledProvider({ databasePath: join(directory, "station-provider.sqlite"), token: providerToken, controlToken: "Synthetic-browser-control-only-2026" });
+stationProvider.server.listen(stationProviderPort, "127.0.0.1");
+await once(stationProvider.server, "listening");
+const stationSeed = (await (await fetch(`http://127.0.0.1:${stationProviderPort}/inspection`, { headers: { Authorization: "Bearer Synthetic-browser-control-only-2026" } })).json()).records[0];
+await fetch(`http://127.0.0.1:${stationProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ record: { ...stationSeed, externalId: "station-client-811", data: { ...stationSeed.data, flightNumber: "811", displayFlight: "LAB811", gate: "C81", aircraftId: "CLIENT-811" } } }) });
+await fetch(`http://127.0.0.1:${stationProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ record: { ...stationSeed, revision: 2, deleted: true } }) });
+const stationProfile = { tenantIds: ["*"], baseUrl: `http://127.0.0.1:${stationProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read"], airlines: ["LAB"], stations: ["JFK", "BOS"], pollIntervalMs: 1000, maxRequestsPerMinute: 300, stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const }, BOS: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } } };
 const service = await createService({
   databasePath: join(directory, "operations.sqlite"),
   origin,
   staffPasswordHash: hashStaffPassword(password),
   staticDir: "apps/workstation/dist",
   integrationProfiles: [
+    { ...stationProfile, id: "browser-station", label: "Station browser observations", namespace: "station-browser" },
+    { ...stationProfile, id: "browser-station-next", label: "Station next source context", namespace: "station-next" },
+    { ...stationProfile, id: "browser-station-unknown-zone", label: "Station unavailable zone", namespace: "station-unknown-zone", stations: ["JFK"], stationBoard: { stations: { JFK: { departures: "unknown", arrivals: "unknown" } } } },
     {
       id: "browser-source",
       label: "Controlled browser source",
@@ -87,6 +98,7 @@ async function stop() {
   await provider.close();
   await secondProvider.close();
   await schemaProvider.close();
+  await stationProvider.close();
   await rm(directory, { recursive: true, force: true });
   process.exit(0);
 }

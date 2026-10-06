@@ -117,6 +117,7 @@ export function usePlatform(desk: Desk) {
   );
   const [error, setError] = useState("");
   const selected = useRef(workspaceId);
+  const hasSelection = useRef(localStorage.getItem(selectionKey) !== null);
   selected.current = workspaceId;
   const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
@@ -125,10 +126,15 @@ export function usePlatform(desk: Desk) {
     if (sequence !== refreshSequence.current) return next;
     setContext(next);
     if (!next.workspaces.some((w) => w.id === selected.current)) {
+      if (selected.current && hasSelection.current) {
+        setError("The selected workspace access was withdrawn. Choose an authorized workspace.");
+        return next;
+      }
       const id = next.workspaces[0]?.id ?? "";
       setWorkspaceId(id);
       localStorage.setItem(selectionKey, id);
     }
+    hasSelection.current = true;
     setError("");
     return next;
   }, [desk.request]);
@@ -144,7 +150,9 @@ export function usePlatform(desk: Desk) {
   }, [desk.session?.actorId, desk.session?.staff, refresh]);
   const select = useCallback((id: string) => {
     selected.current = id;
+    hasSelection.current = true;
     setWorkspaceId(id);
+    setError("");
     localStorage.setItem(selectionKey, id);
   }, []);
   return {
