@@ -4,7 +4,7 @@ import { issuedPassSchema, scannerStateSchema, scannerRosterSchema, scannerHisto
   type IssuedPass, type ScannerAttempt, type ScannerState } from "@airline/contracts/scanner";
 import { RequestError, type Session } from "./api";
 import { ScannerHistory, ScannerResult } from "./ScannerFeedback";
-import { readerReason, scannerPath, socketPath, useReaderSocket, type Presentation, type ReaderHistory, type ReaderResult, type ReaderRoster } from "./scanner-client";
+import { readerAccessExpired, readerReason, scannerPath, socketPath, useReaderSocket, type Presentation, type ReaderHistory, type ReaderResult, type ReaderRoster } from "./scanner-client";
 
 type Loaded = { issuedPass: IssuedPass | null; rawPayload: string; fault?: string };
 export function ScannerEmulator() {
@@ -154,6 +154,7 @@ export function ScannerEmulator() {
   const url = session && runId && pairingId && token ? socketPath(runId, new URLSearchParams({ role: "emulator", pairingId, token })) : null;
   const { connection, send } = useReaderSocket(url, frame => {
     if (!authorized.current) return;
+    if (frame.type === "error" && readerAccessExpired(frame.error.code)) { clearAccess(); return; }
     if (frame.type === "state") { updateState(frame.state); void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "roster-changed") { void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "scan") {

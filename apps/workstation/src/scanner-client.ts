@@ -24,6 +24,7 @@ export const readerReason = (reason: string | null | undefined) => ({
   ARM_REQUIRED: "Arm this reader explicitly from the flight's Boarding view.",
   READER_SCAN_UNRESOLVED: "Recover the original scan before presenting another pass.",
 } as Record<string, string>)[reason ?? ""] ?? reason;
+export const readerAccessExpired = (code: string) => ["SESSION_REQUIRED", "FORBIDDEN", "RUN_SCOPE_REQUIRED", "TENANT_SCOPE_REQUIRED", "WORKSPACE_SCOPE_REQUIRED", "OPERATIONAL_SCOPE_REQUIRED"].includes(code);
 export const scannerPath = (runId: string, path: string) => `/runs/${encodeURIComponent(runId)}/scanner${path}`;
 export const socketPath = (runId: string, query: URLSearchParams) => {
   const url = new URL(`/api/v1${scannerPath(runId, "/socket")}`, window.location.origin);
@@ -182,6 +183,7 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   const url = runId && context ? socketPath(runId, new URLSearchParams({ role: "gate", contextId: context.gateContextId, token: context.gateToken })) : null;
   const { connection } = useReaderSocket(url, frame => {
     if (!authorized.current) return;
+    if (frame.type === "error" && readerAccessExpired(frame.error.code)) { clearAccess(); return; }
     if (frame.type === "state") {
       if (frame.state.gateContextId !== contextRef.current?.gateContextId) return;
       stateVersion.current++;
