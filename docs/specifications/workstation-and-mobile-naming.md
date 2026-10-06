@@ -150,8 +150,11 @@ Revalidate access and establish fresh operating and reader contexts as required.
   A separate tab may reuse that profile association while retaining its own
   page and operating context. Signout clears active actor/session authority and
   scanner access. A later login revalidates the profile association; cached
-  names do not restore grants. Clearing storage leaves an unregistered client
-  until an explicit authorized association or new profile registration.
+  names do not restore grants. Clearing site data, including cookies, or explicitly
+  forgetting the browser association leaves an unregistered client until an
+  explicit authorized association or new profile registration. Clearing a local
+  display hint alone does not remove the durable browser association or permit
+  named input to fall back to unnamed admission.
 - Fixed codes are exactly 14 uppercase ASCII letters/digits: assigned station
   code 3, terminal alias 3, location alias 5, position 3. The accepted example
   is `JFKT04B12XXP01`. Resolve station codes to configured airport records.
