@@ -366,7 +366,9 @@ for (const action of ["checkIn", "board"] as const) test("original unknown " + a
   } finally { await x.dispose(); }
 });
 
-for (const action of ["checkIn", "board"] as const) test("a completed " + action + " fact prevents deferred unsent duplicate dispatch", async () => {
+for (const action of ["checkIn", "board"] as const) test("a completed " + action + " fact prevents deferred unsent duplicate dispatch", async (t) => {
+  // Drive polling after the manual request budget and changed facts are established.
+  t.mock.timers.enable({ apis: ["setInterval"] });
   let now = Date.now();
   const x = await partyLab({ maxRequestsPerMinute: 3, freshnessMs: 120000 }, { now: () => now });
   try {
@@ -393,6 +395,7 @@ for (const action of ["checkIn", "board"] as const) test("a completed " + action
     assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/sync", {})).status, 200);
     const synchronized = await x.control();
     assert.equal((await x.c.request(x.root + "/connections/" + x.connection.id + "/pause", { dispatchPaused: false })).status, 200);
+    t.mock.timers.tick(250);
     const rejected = await eventually(() => x.get(request.operationId), (result) => result.body.resolution === "resolved");
     assert.equal(rejected.body.outcome, "rejected");
     assert.equal(rejected.body.items[0].code, action === "checkIn" ? "ALREADY_ACCEPTED" : "ALREADY_BOARDED");
