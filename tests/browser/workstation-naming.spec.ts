@@ -360,6 +360,10 @@ test('named portable and fixed Gate contexts retain critical controls and feedba
       await expect(client.locator('code')).toBeInViewport();
       await expect(client).toContainText(kind === 'portable' ? 'Assigned station: JFK' : 'Assigned position: JFK · Terminal 4 · Gate B12');
       await expect(client).toContainText('Current work: JFK · Gate B12');
+      if (width! <= 780) {
+        await expect(page.getByText('SIM', { exact: true })).toBeVisible();
+        await expect(page.getByLabel('Flight details · Simulation · Paused · 4×', { exact: true })).toBeVisible();
+      }
       const boxes = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth,
         inputBottom: document.querySelector('#boarding-scanner')!.getBoundingClientRect().bottom,
         stopBottom: [...document.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Stop boarding')!.getBoundingClientRect().bottom,

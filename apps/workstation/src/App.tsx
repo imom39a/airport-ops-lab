@@ -465,6 +465,7 @@ function WorkstationApp() {
         <div className="operating-context">
           <ClientNamingStrip naming={naming} onSetup={() => setShowNaming(true)} workLocation={`${station} · ${screen === "gate" && flight ? `Gate ${flight.gate}` : screen === "lobby" ? "Lobby" : "Home"}`} />
           {screen !== "home" ? <FlightHeader flight={flight} pnr={screen === "lobby" ? pnr : undefined} state={state!}
+            modeLabel={desk.runContext?.mode === "training" ? "Training" : "Simulation"}
             clockLabel={`${snapshot.clock.state === "paused" ? "Paused" : "Running"} · ${snapshot.clock.speed}×`}
             auxiliary={<><span>{desk.runContext?.mode === "training" ? "Training" : "Simulation"} · {snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}×</span>{runContext ?? <span>{station} · {role.replaceAll("-", " ")}</span>}</>}
           /> : <details className="mobile-run-details">
