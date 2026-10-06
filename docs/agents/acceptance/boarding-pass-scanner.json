@@ -694,6 +694,125 @@
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
         "checkboxText": "[scanner.acceptance.07] Appropriate existing regression, typecheck, build, browser and packaging checks pass; record evidence per story/criterion and measured claim limits."
       }
+    },
+    {
+      "id": "scanner.review.01",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "apps/service/src/scanner.ts",
+        "tests/api/scanner.test.ts",
+        "tests/api/scanner-acceptance.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        ".scratch/boarding-pass-scanner/tdd/review-receipts-green.log",
+        ".scratch/boarding-pass-scanner/tdd/review-receipts-final.log"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.01] Normal completion and exception reconciliation share receipt interpretation and terminal persistence, preserving the exact original receipt, reader slot and effect count."
+      }
+    },
+    {
+      "id": "scanner.review.02",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "tests/browser/ux-updates.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        ".scratch/boarding-pass-scanner/acceptance/run-01/browser.log",
+        ".scratch/boarding-pass-scanner/tdd/review-layout-green.log",
+        ".scratch/boarding-pass-scanner/tdd/review-keyboard-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-keyboard-green-02.log",
+        ".scratch/boarding-pass-scanner/browser/review-final-03/focused-manifest.json"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.02] Existing SIM input, result and Stop boarding remain reachable at every accepted viewport while paired reader controls and keyboard access remain usable."
+      }
+    },
+    {
+      "id": "scanner.review.03",
+      "checkIds": [
+        "browser",
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "apps/workstation/src/ScannerFeedback.tsx",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        ".scratch/boarding-pass-scanner/tdd/review-flight-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-flight-green.log",
+        ".scratch/boarding-pass-scanner/browser/review-final-03/focused-manifest.json"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.03] Both tabs and Previous pairing distinguish original receiving dated-flight context from the presented issuance flight, with original scan and receipt identities preserved."
+      }
+    },
+    {
+      "id": "scanner.review.04",
+      "checkIds": [
+        "browser",
+        "production-build"
+      ],
+      "proofPaths": [
+        "apps/workstation/src/ScannerEmulator.tsx",
+        "apps/workstation/src/scanner-client.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        ".scratch/boarding-pass-scanner/tdd/review-roster-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-roster-green.log",
+        ".scratch/boarding-pass-scanner/tdd/review-history-gate-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-history-emulator-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-history-green.log",
+        ".scratch/boarding-pass-scanner/browser/review-final-03/focused-manifest.json"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.04] A held older roster response cannot overwrite a newer issuance or live status; loaded raw bytes and image remain frozen, and Load latest stays explicit."
+      }
+    },
+    {
+      "id": "scanner.review.05",
+      "checkIds": [
+        "browser",
+        "automated",
+        "production-build",
+        "profile-independent"
+      ],
+      "proofPaths": [
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/api/scanner-acceptance.test.ts",
+        ".scratch/boarding-pass-scanner/tdd/review-seat-return-green.log",
+        ".scratch/boarding-pass-scanner/tdd/review-output-green.log",
+        ".scratch/boarding-pass-scanner/tdd/review-unknown-green.log",
+        ".scratch/boarding-pass-scanner/browser/review-final-03/focused-manifest.json"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.05] Paired Gate and emulator proofs cover seat A to B to A, reprint, failed output and unknown-pass history, asserting exact payload/context, both-tab outcome, original receipt when applicable and actual effects."
+      }
+    },
+    {
+      "id": "scanner.review.06",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "apps/service/src/scanner.ts",
+        "tests/system/scanner-upgrade.test.ts",
+        ".scratch/boarding-pass-scanner/tdd/review-browser-final/01-browser.log",
+        ".scratch/boarding-pass-scanner/tdd/review-upgrade-red.log",
+        ".scratch/boarding-pass-scanner/tdd/review-upgrade-green.log"
+      ],
+      "ticket": {
+        "path": ".scratch/boarding-pass-scanner/issues/05-review-repairs.md",
+        "checkboxText": "[scanner.review.06] Rejected or interrupted WebSocket upgrades close only the broken peer, keep the service healthy, and admit no scan or boarding effect; a controlled public TCP reset proves the boundary."
+      }
     }
   ]
 }

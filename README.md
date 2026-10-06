@@ -216,13 +216,17 @@ Regenerate the JSON Schema, OpenAPI and validated examples with
 that the checked-in artifacts match the runtime codecs. Real airline transaction
 enablement retains provider-specific acceptance gates.
 
-## Boarding pass scanner service
+## Paired boarding pass reader
 
-The service supports scoped reader pairing, explicit dated-flight arming,
-PDF417 output, and decoded BCBP presentations over WebSocket. It preserves the
-original issuance, scan and boarding receipt for history and recovery.
-The paired reader browser experience remains in progress.
+Gate opens a paired reader emulator in a separate browser tab. Explicit arming
+selects the dated receiving flight. The emulator loads existing synthetic passes,
+shows their frozen PDF417 bytes beside live passenger status, and presents decoded
+BCBP data over WebSocket. Both tabs retain the original issuance, receiving
+context, scan and boarding receipt for history and recovery. A staff facilitator
+can demonstrate wrong-flight, outdated, malformed and lost-reply outcomes.
 
+- [Paired reader guide](docs/development/boarding-pass-scanner-guide.md)
+- [Scanner verification](docs/development/boarding-pass-scanner-verification.md)
 - [Reader bridge and recovery](docs/development/scanner-service.md)
 - [Scanner requirements](docs/specifications/boarding-pass-scanner-requirements.md)
 - [Declared lab profile](docs/specifications/lab-bcbp-profile-v1.md)

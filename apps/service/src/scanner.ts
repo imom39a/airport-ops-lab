@@ -286,6 +286,13 @@ export class ScannerRuntime {
     if (pairing) this.broadcast(pairing.gate_context_id);
     return scan;
   }
+  private finalizeReceipt(scan: ScannerAttempt, receipt: Receipt) {
+    scan.receipt = receipt;
+    if (receipt.outcome.status === 'committed') { scan.status = 'boarded'; scan.error = null; }
+    else if (receipt.outcome.status === 'rejected') { scan.status = 'rejected'; scan.error = { code: receipt.outcome.code, message: receipt.outcome.message }; }
+    else { scan.status = 'outcome-unknown'; scan.error = null; }
+    return this.saveAttempt(scan, receipt.outcome.status !== 'pending');
+  }
   private process(runId: string, actorId: string, scanId: string, recovering = false) {
     const key = canonical([runId, actorId, scanId]);
     const existing = this.processing.get(key); if (existing) return existing;
@@ -342,22 +349,14 @@ export class ScannerRuntime {
             return scan;
           }
         }
-        scan.receipt = receipt;
-        if (receipt.outcome.status === 'committed') { scan.status = 'boarded'; scan.error = null; }
-        else if (receipt.outcome.status === 'rejected') { scan.status = 'rejected'; scan.error = { code: receipt.outcome.code, message: receipt.outcome.message }; }
-        else { scan.status = 'outcome-unknown'; scan.error = null; }
-        return this.saveAttempt(scan, receipt.outcome.status !== 'pending');
+        return this.finalizeReceipt(scan, receipt);
       } catch (error) {
         // A command may have committed before its caller failed. Its exact receipt
         // is the only proof of an effect; the roster is not a scanner result.
         if (scan.operationId) {
           const receipt = this.options.lookup(runId, actorId, scan.operationId);
           if (receipt) {
-            scan.receipt = receipt;
-            if (receipt.outcome.status === 'committed') { scan.status = 'boarded'; scan.error = null; }
-            else if (receipt.outcome.status === 'rejected') { scan.status = 'rejected'; scan.error = { code: receipt.outcome.code, message: receipt.outcome.message }; }
-            else { scan.status = 'outcome-unknown'; scan.error = null; }
-            return this.saveAttempt(scan, receipt.outcome.status !== 'pending');
+            return this.finalizeReceipt(scan, receipt);
           }
         }
         const definiteNoEffect = error instanceof HttpError && ['SESSION_REQUIRED', 'FORBIDDEN', 'RUN_REPLACED', 'WORKSTATION_REQUIRED', 'TENANT_SCOPE_REQUIRED', 'WORKSPACE_SCOPE_REQUIRED', 'OPERATIONAL_SCOPE_REQUIRED', 'RUN_SCOPE_REQUIRED', 'RUN_EXPIRED'].includes(error.code);
@@ -404,6 +403,12 @@ export class ScannerRuntime {
   }
   attach(server: Server, origin: string, auth: (req: IncomingMessage) => ScannerSession) {
     server.on('upgrade', (req, socket: Duplex, head) => {
+      // Rejected upgrades still own a raw socket until the peer closes it.
+      const transportError = (error: Error) => {
+        console.error('Scanner upgrade transport failed', error);
+        socket.destroy();
+      };
+      socket.once('error', transportError);
       try {
         if (this.closed) throw new HttpError(503, 'SERVICE_STOPPING', 'This reader service is stopping.');
         if (req.headers.origin !== origin) throw new HttpError(403, 'ORIGIN_REJECTED', 'Use the configured workstation origin.');
@@ -427,6 +432,8 @@ export class ScannerRuntime {
         } else throw new HttpError(403, 'SCANNER_ROLE_REQUIRED', 'Choose the granted device role.');
         if (peers.has(id)) throw new HttpError(409, 'SCANNER_ALREADY_CONNECTED', 'This reader connection is already present.');
         this.sockets.handleUpgrade(req, socket, head, ws => {
+          // handleUpgrade installed the WebSocket's socket error handler.
+          socket.off('error', transportError);
           const peer = { socket: ws, session, alive: true }; peers.set(id, peer);
           ws.on('pong', () => { peer.alive = true; });
           ws.on('error', () => {});

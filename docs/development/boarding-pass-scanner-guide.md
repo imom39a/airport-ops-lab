@@ -71,7 +71,10 @@ Scan has a new identity; transport redelivery keeps the original identity,
 payload and context. Altering an existing identity's payload rejects.
 
 Current reader history and Previous pairing show saved presentations, including
-malformed and unknown-pass rejections without passenger matches. Original-run
+malformed and unknown-pass rejections without passenger matches. Receiving flight
+identifies the original dated Gate context. Presented flight identifies the
+issuance, which can belong to another departure. Older roster and history replies
+cannot replace newer live facts or saved presentations. Original-run
 permissions protect history, payloads and receipts. Revocation and signout clear
 protected reader data. Reset revokes the old pairing and clears its loaded pass.
 Invited desks explicitly Join replacement run, pair and arm there. An old

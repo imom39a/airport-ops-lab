@@ -22,6 +22,7 @@
 .reader-indicators strong { color: var(--accent); }
 .reader-context-id { display: block; overflow-wrap: anywhere; color: var(--muted); margin-bottom: 9px; }
 .reader-management { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.paired-reader button { scroll-margin-block: 12px; }
 .reader-result small { display: block; overflow-wrap: anywhere; margin: 8px 0; }
 .reader-result button { margin-top: 6px; }
 .reader-result-code { display: block; overflow-wrap: anywhere; font-size: 12px; }
@@ -71,6 +72,7 @@
   .reader-page-heading h1 { font-size: 23px; }
   .reader-context { padding: 12px; }
   .reader-management button { min-height: 44px; }
+  .paired-reader button { scroll-margin-bottom: 72px; }
   .reader-pass-body { padding: 14px; }
 }
 * {
