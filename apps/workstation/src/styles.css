@@ -15,6 +15,64 @@
   --border: #d4dee4;
   --muted: #576b77;
 }
+.paired-reader { border-block: 1px solid var(--border); padding: 12px 0; margin: 10px 0; }
+.reader-section-heading { display: flex; align-items: center; gap: 7px; }
+.reader-section-heading h3 { font-size: 14px; margin: 0; }
+.reader-indicators { display: flex; flex-wrap: wrap; gap: 5px 10px; margin: 9px 0; font-size: 12px; }
+.reader-indicators strong { color: var(--accent); }
+.reader-context-id { display: block; overflow-wrap: anywhere; color: var(--muted); margin-bottom: 9px; }
+.reader-management { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0; }
+.reader-result small { display: block; overflow-wrap: anywhere; margin: 8px 0; }
+.reader-result button { margin-top: 6px; }
+.reader-result-code { display: block; overflow-wrap: anywhere; font-size: 12px; }
+.reader-history { padding: 10px 0; }
+.reader-history > details { border-top: 1px solid var(--border); padding: 10px 0; }
+.reader-history summary { cursor: pointer; line-height: 1.5; }
+.reader-attempt { padding: 9px; margin: 8px 0; border: 1px solid var(--border); border-radius: 4px; }
+.reader-attempt summary { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
+.reader-attempt p { overflow-wrap: anywhere; }
+.reader-facts { margin: 14px 0; }
+.reader-facts > div { display: grid; grid-template-columns: minmax(95px, 35%) minmax(0, 1fr); padding: 5px 0; gap: 10px; }
+.reader-facts dt { color: var(--muted); }
+.reader-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.reader-payload { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: #f2f5f7; border: 1px solid var(--border); font-size: 11px; }
+.reader-app { min-height: 100vh; }
+.reader-app > .topbar { display: flex; justify-content: space-between; position: static; }
+.reader-main { max-width: 1480px; margin: 0 auto; padding: 24px; }
+.reader-page-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.reader-page-heading h1 { margin: 4px 0 0; font-size: 26px; }
+.reader-context { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; background: #fff; border: 1px solid var(--border); border-radius: 5px; padding: 15px; margin-bottom: 18px; }
+.reader-context > div { display: flex; flex-direction: column; gap: 5px; }
+.reader-context > small { flex-basis: 100%; overflow-wrap: anywhere; color: var(--muted); }
+.reader-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.reader-table-scroll { overflow-x: auto; max-height: 680px; }
+.reader-roster table { border-collapse: collapse; width: 100%; min-width: 560px; }
+.reader-roster th { text-align: left; color: var(--muted); background: #f5f8fa; position: sticky; top: 0; }
+.reader-roster th, .reader-roster td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.reader-roster td small { display: block; color: var(--muted); margin-top: 3px; }
+.reader-roster tr[aria-selected="true"] { background: #eef5fb; }
+.reader-roster td:last-child { min-width: 112px; }
+.reader-pass-body { padding: 18px; }
+.reader-pass-name { font-size: 20px; font-weight: 650; }
+.reader-barcode { display: block; width: 100%; height: auto; background: white; padding: 12px; image-rendering: pixelated; border: 1px solid var(--border); }
+.reader-scan-button { width: 100%; min-height: 44px; margin-top: 14px; }
+.reader-fault-label { color: var(--muted); border-inline-start: 3px solid #b18b45; padding-left: 8px; }
+.reader-history-sheet, .reader-faults { margin-top: 18px; }
+.reader-history-sheet > .reader-history, .reader-faults > details { padding: 15px 18px; }
+@media (max-width: 960px) {
+  .reader-grid { grid-template-columns: minmax(0, 1fr); }
+  .reader-loaded { grid-row: 1; }
+  .reader-table-scroll { max-height: 480px; }
+  .reader-main { padding: 16px; }
+}
+@media (max-width: 540px) {
+  .reader-main { padding: 12px; }
+  .reader-app .brand .sim-label { display: none; }
+  .reader-page-heading h1 { font-size: 23px; }
+  .reader-context { padding: 12px; }
+  .reader-management button { min-height: 44px; }
+  .reader-pass-body { padding: 14px; }
+}
 * {
   box-sizing: border-box;
 }

@@ -12,6 +12,8 @@ import { boardingFeedback } from "./operation-feedback";
 import { fullName, status, time, relative, badge, type Desk } from "./presentation";
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { ActionFeedback } from "./TaskTabs";
+import { GateReaderControls } from "./GateReaderControls";
+import type { GateReader } from "./scanner-client";
 
 type ScanResult = Outcome & {
   operationId: string;
@@ -29,12 +31,16 @@ export function Gate({
   active,
   disabled,
   observer = false,
+  scanner,
+  boardingActive,
 }: {
   desk: Desk;
   flight: Flight;
   active: PassengerLeg | undefined;
   disabled: boolean;
   observer?: boolean;
+  scanner: GateReader;
+  boardingActive: boolean;
 }) {
   const [token, setToken] = useState(""),
     [last, setLast] = useState<ScanResult | null>(null),
@@ -118,8 +124,9 @@ export function Gate({
   const unconfirmedScan =
     desk.uncertain?.envelope.command === "boardPassenger" &&
     desk.uncertain.envelope.payload.flightLegId === flight.id;
+  const readerUnresolved = !!scanner.state?.unresolvedScanId;
   const scan = async () => {
-    if (disabled || !token.trim() || !reader) return;
+    if (disabled || readerUnresolved || !token.trim() || !reader) return;
     setScanning(true);
     const doc =
       s.boardingDocuments.find((d) => d.token === token.trim()) ??
@@ -280,6 +287,8 @@ export function Gate({
         {boardingProblem && <p className="prerequisite" role="status">{boardingProblem}</p>}
         <ActionFeedback desk={desk} commands={["acknowledgeReadiness", "bindReader", "startBoarding", "pauseBoarding"]} targetId={flight.id} showReceipt={desk.receipt?.outcome.status === "rejected"} />
         </div>
+        {!observer && <GateReaderControls reader={scanner} active={boardingActive} flightId={flight.id}
+          ready={ready && flight.mode === "boarding" && !boardingProblem} />}
         {unconfirmedScan && (
           <div className="scan-result review" role="status" data-operation-id={desk.uncertain?.envelope.operationId}>
             <h3>Boarding result not confirmed</h3>
@@ -308,7 +317,7 @@ export function Gate({
               />
               <button
                 className="primary"
-                disabled={disabled || scanning || !token.trim()}
+                disabled={disabled || readerUnresolved || scanning || !token.trim()}
               >
                 {scanning ? "Recording" : "Board"}
               </button>
