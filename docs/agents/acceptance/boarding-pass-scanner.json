@@ -275,10 +275,13 @@
       "id": "scanner.service.02",
       "checkIds": [
         "automated",
-        "production-build"
+        "production-build",
+        "browser"
       ],
       "proofPaths": [
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
@@ -292,7 +295,9 @@
         "production-build"
       ],
       "proofPaths": [
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
@@ -320,7 +325,8 @@
         "production-build"
       ],
       "proofPaths": [
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        "tests/system/scanner-restart.test.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
@@ -489,7 +495,8 @@
         "production-build"
       ],
       "proofPaths": [
-        "tests/browser/boarding-pass-scanner.spec.ts"
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
@@ -503,7 +510,9 @@
         "production-build"
       ],
       "proofPaths": [
-        "tests/browser/boarding-pass-scanner.spec.ts"
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/api/scanner.test.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/03-gate-and-emulator.md",
