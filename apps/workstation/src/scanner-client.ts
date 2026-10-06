@@ -244,9 +244,10 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
     });
   };
   const arm = () => void manage(async isCurrent => {
-    if (!runId || !context || !state?.pairing) return;
-    const version = stateVersion.current, pairingId = state.pairing.id;
-    const next = scannerStateSchema.parse(await request(scannerPath(runId, "/arm"), { gateContextId: context.gateContextId, pairingId }));
+    const current = stateRef.current;
+    if (!runId || !context || !current?.pairing || !activeRef.current) return;
+    const version = stateVersion.current, pairingId = current.pairing.id, armVersion = current.armVersion;
+    const next = scannerStateSchema.parse(await request(scannerPath(runId, "/arm"), { gateContextId: context.gateContextId, pairingId, armVersion }));
     if (isCurrent() && activeRef.current && version === stateVersion.current && pairingRef.current === pairingId) { stateVersion.current++; updateState(next); }
   });
   const recover = (scan: ScannerAttempt) => void manage(async isCurrent => {

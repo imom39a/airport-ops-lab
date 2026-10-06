@@ -25,7 +25,7 @@ interface ScannerAccess { role: Role; tenantId: string; workspaceId: string }
 interface GateRow {
   id: string; run_id: string; actor_id: string; session_hash: string;
   tenant_id: string; workspace_id: string; workstation_id: string;
-  reader_id: string; instance_id: string; token_hash: string; revoked: number;
+  reader_id: string; instance_id: string; token_hash: string; revoked: number; arm_version: number;
 }
 interface PairingRow {
   id: string; gate_context_id: string; run_id: string; actor_id: string;
@@ -36,6 +36,10 @@ interface PairingRow {
 interface Peer { socket: WebSocket; session: ScannerSession; alive: boolean }
 interface AttemptRow { run_id: string; actor_id: string; scan_id: string; pairing_id: string; session_hash: string; record: string; operation_envelope: string | null; terminal: number; hide_reply: number }
 interface IssuanceRow { reference: string; run_id: string; document_id: string; document_revision: number; token: string; facts: string; encoding_error: string | null }
+
+function matchesPresentation(scan: ScannerAttempt, pairingId: string, presentation: Pick<ScannerAttempt, 'armId' | 'rawPayload'>) {
+  return scan.pairingId === pairingId && scan.armId === presentation.armId && scan.rawPayload === presentation.rawPayload;
+}
 
 /** Device ingress owns its recoverable records. The operational authority owns boarding. */
 export class ScannerRuntime {
@@ -89,7 +93,7 @@ export class ScannerRuntime {
         scan_id TEXT NOT NULL, request TEXT NOT NULL, created INTEGER NOT NULL,
         PRIMARY KEY(run_id,actor_id,scan_id));
     `);
-    for (const [table, column] of [['scanner_pairings', 'lose_reply'], ['scanner_attempts', 'hide_reply']]) {
+    for (const [table, column] of [['scanner_pairings', 'lose_reply'], ['scanner_attempts', 'hide_reply'], ['scanner_gates', 'arm_version']]) {
       if (!store.all(`PRAGMA table_info(${table})`).some(row => row.name === column)) store.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`);
     }
     // Presence and pairing are process local permissions. Restart never revives them.
@@ -106,7 +110,7 @@ export class ScannerRuntime {
         if (!peer.alive) {
           if (this.gates.get(id) === peer) {
             this.gates.delete(id);
-            this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE gate_context_id=?', id);
+            this.pauseGate(id);
             this.broadcast(id);
           } else this.emulators.delete(id);
           peer.socket.terminate();
@@ -193,7 +197,7 @@ export class ScannerRuntime {
     const gateOnline = this.gates.has(row.id), emulatorOnline = !!pairing && this.emulators.has(pairing.id);
     const slot = this.store.get('SELECT scan_id FROM scanner_slots WHERE run_id=? AND reader_id=?', row.run_id, row.reader_id);
     let reason = row.revoked ? 'GATE_CONTEXT_REVOKED' : pairing?.revoked ? 'PAIRING_REVOKED' : !gateOnline ? 'GATE_DISCONNECTED' : !pairing ? 'PAIRING_REQUIRED' : !emulatorOnline ? 'EMULATOR_DISCONNECTED' : !pairing.arm_id ? 'ARM_REQUIRED' : slot ? 'READER_SCAN_UNRESOLVED' : null;
-    return { gateContextId: row.id, pairing: pairing ? this.publicPairing(pairing) : null,
+    return { gateContextId: row.id, pairing: pairing ? this.publicPairing(pairing) : null, armVersion: row.arm_version,
       gateOnline, emulatorOnline, armed: !!pairing?.arm_id && !row.revoked && !pairing.revoked,
       armId: pairing?.arm_id ?? null, canScan: reason === null,
       unresolvedScanId: slot?.scan_id ?? null, reason };
@@ -240,7 +244,7 @@ export class ScannerRuntime {
         for (const pairing of this.store.all<PairingRow>('SELECT * FROM scanner_pairings WHERE gate_context_id=? AND revoked=0 AND arm_id IS NOT NULL', gate.id)) {
           const flight = snapshot.state.flights.find(f => f.id === pairing.flight_leg_id), reader = snapshot.state.devices.find(d => d.id === pairing.reader_id);
           if (!flight || reader?.bindingRevision !== pairing.reader_binding_revision || reader.state !== 'online' || !currentReadiness(snapshot.state, flight, pairing.workstation_id, pairing.reader_id))
-            this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE id=?', pairing.id);
+            this.pauseGate(gate.id);
         }
         this.store.afterCommit(() => this.broadcast(gate.id));
       }
@@ -269,6 +273,12 @@ export class ScannerRuntime {
     this.store.run('UPDATE scanner_gates SET revoked=1 WHERE id=?', id);
     this.store.run('UPDATE scanner_pairings SET revoked=1,arm_id=NULL WHERE gate_context_id=?', id);
     this.store.afterCommit(() => this.broadcast(id));
+  }
+  private pauseGate(id: string) {
+    this.store.transaction(() => {
+      this.store.run('UPDATE scanner_gates SET arm_version=arm_version+1 WHERE id=?', id);
+      this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE gate_context_id=?', id);
+    });
   }
   private notifyAttempt(scan: ScannerAttempt) {
     const pairing = this.store.get<PairingRow>('SELECT * FROM scanner_pairings WHERE id=?', scan.pairingId);
@@ -378,7 +388,7 @@ export class ScannerRuntime {
       const previous = this.store.get<AttemptRow>('SELECT * FROM scanner_attempts WHERE run_id=? AND actor_id=? AND scan_id=?', runId, session.actor_id, frame.scanId);
       if (previous) {
         const scan = JSON.parse(previous.record) as ScannerAttempt;
-        if (scan.pairingId !== pairingId || scan.armId !== frame.armId || scan.rawPayload !== frame.rawPayload)
+        if (!matchesPresentation(scan, pairingId, frame))
           throw new HttpError(409, 'SCAN_ID_REUSED', 'This scan identity retains its original payload and reader context.');
         return scan;
       }
@@ -456,7 +466,7 @@ export class ScannerRuntime {
           ws.on('close', () => {
             if (peers.get(id) !== peer) return;
             peers.delete(id);
-            if (role === 'gate') this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE gate_context_id=?', contextId);
+            if (role === 'gate') this.pauseGate(contextId);
             this.broadcast(contextId);
           });
           this.broadcast(contextId);
@@ -483,7 +493,7 @@ export class ScannerRuntime {
         if (!ws?.reader_id) throw new HttpError(403, 'GATE_WORKSTATION_REQUIRED', 'Choose your registered Gate workstation.');
         for (const old of this.store.all<GateRow>('SELECT * FROM scanner_gates WHERE run_id=? AND workstation_id=? AND revoked=0', runId, ws.id)) this.revokeGate(old.id);
         const gateContextId = randomUUID(), gateToken = opaque();
-        this.store.run('INSERT INTO scanner_gates VALUES(?,?,?,?,?,?,?,?,?,?,0,?)', gateContextId, runId, session.actor_id, session.token_hash, access.tenantId, access.workspaceId, ws.id, ws.reader_id, b.gateInstanceId, digest(gateToken), this.options.now());
+        this.store.run('INSERT INTO scanner_gates(id,run_id,actor_id,session_hash,tenant_id,workspace_id,workstation_id,reader_id,instance_id,token_hash,revoked,created) VALUES(?,?,?,?,?,?,?,?,?,?,0,?)', gateContextId, runId, session.actor_id, session.token_hash, access.tenantId, access.workspaceId, ws.id, ws.reader_id, b.gateInstanceId, digest(gateToken), this.options.now());
         return { gateContextId, gateToken, workstationId: ws.id, readerId: ws.reader_id };
       });
       return { status: 201, body: result };
@@ -534,13 +544,13 @@ export class ScannerRuntime {
         if (!old) this.store.run('INSERT INTO scanner_fences VALUES(?,?,?,?,?)', runId, session.actor_id, b.scanId, signature, this.options.now());
         // This write and admission use the same writer transaction order. A delayed
         // original send cannot slip through after Not received is returned.
-        this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE id=? AND arm_id=?', pairing.id, b.armId);
+        if (pairing.arm_id === b.armId) this.pauseGate(pairing.gate_context_id);
         this.store.afterCommit(() => this.broadcast(pairing.gate_context_id));
         return undefined;
       });
       if (!row) return { status: 200, body: { admission: 'not-received', scanId: b.scanId, fenced: true } };
       const scan = JSON.parse(row.record) as ScannerAttempt;
-      if (scan.pairingId !== b.pairingId || scan.armId !== b.armId || scan.rawPayload !== b.rawPayload) throw new HttpError(409, 'SCAN_ID_REUSED', 'Recover the unchanged original presentation.');
+      if (!matchesPresentation(scan, b.pairingId, b)) throw new HttpError(409, 'SCAN_ID_REUSED', 'Recover the unchanged original presentation.');
       let resolved = await this.process(runId, session.actor_id, b.scanId, true);
       if (resolved.status === 'outcome-unknown') resolved = await this.process(runId, session.actor_id, b.scanId, true);
       this.notifyAttempt(resolved);
@@ -602,11 +612,14 @@ export class ScannerRuntime {
         this.options.authorize(runId, session, true);
         const gate = this.gate(runId, session, b.gateContextId), pairing = this.pairing(runId, session, b.pairingId);
         if (gate.revoked || pairing.revoked || pairing.gate_context_id !== gate.id || !this.gates.has(gate.id)) throw new HttpError(409, 'GATE_CONTEXT_REVOKED', 'Pair the present Gate page before arming.');
+        if (b.armVersion !== gate.arm_version) throw new HttpError(409, 'ARM_INTENT_EXPIRED', 'The reader was paused or armed after this request. Return to Boarding and arm explicitly again.');
         const { state } = this.options.snapshot(runId);
         const flight = state.flights.find(f => f.id === pairing.flight_leg_id), reader = state.devices.find(d => d.id === pairing.reader_id);
         if (!flight || reader?.bindingRevision !== pairing.reader_binding_revision || !currentReadiness(state, flight, gate.workstation_id, pairing.reader_id))
           throw new HttpError(409, 'READINESS_REQUIRED', 'Acknowledge this flight and reader before arming.');
         pairing.arm_id = randomUUID();
+        gate.arm_version++;
+        this.store.run('UPDATE scanner_gates SET arm_version=? WHERE id=?', gate.arm_version, gate.id);
         this.store.run('UPDATE scanner_pairings SET arm_id=? WHERE id=?', pairing.arm_id, pairing.id);
         this.store.afterCommit(() => this.broadcast(gate.id));
         return this.state(gate, pairing);
@@ -619,11 +632,11 @@ export class ScannerRuntime {
       this.store.transaction(() => {
         if (route === 'close') this.revokeGate(gate.id);
         else {
-          this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE gate_context_id=?', gate.id);
+          this.pauseGate(gate.id);
           this.store.afterCommit(() => this.broadcast(gate.id));
         }
       });
-      return { status: 200, body: route === 'close' ? { status: 'closed' } : this.state(gate) };
+      return { status: 200, body: route === 'close' ? { status: 'closed' } : this.state(this.gate(runId, session, gate.id)) };
     }
     throw new HttpError(404, 'SCANNER_ROUTE_NOT_FOUND', 'This scanner route is not available.');
   }

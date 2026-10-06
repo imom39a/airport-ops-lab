@@ -19,7 +19,7 @@ export type ScannerScanFrame = z.infer<typeof scannerScanFrameSchema>;
 export const scannerGateEnrollmentSchema = z.strictObject({ workstationId: id, gateInstanceId: uuid });
 export const scannerGateEnrollmentReplySchema = z.strictObject({ gateContextId: uuid, gateToken: z.string().min(1).max(256), workstationId: id, readerId: id });
 export const scannerPairingInputSchema = z.strictObject({ gateContextId: uuid, flightLegId: id, replace: z.boolean() });
-export const scannerArmSchema = z.strictObject({ gateContextId: uuid, pairingId: uuid });
+export const scannerArmSchema = z.strictObject({ gateContextId: uuid, pairingId: uuid, armVersion: z.number().int().nonnegative() });
 export const scannerPauseSchema = z.strictObject({ gateContextId: uuid });
 export const scannerCloseSchema = scannerPauseSchema;
 export const scannerCloseReplySchema = z.strictObject({ status: z.literal("closed") });
@@ -38,7 +38,7 @@ export type ScannerPairing = z.infer<typeof scannerPairingSchema>;
 export const scannerPairingReplySchema = z.strictObject({ pairing: scannerPairingSchema, emulatorToken: z.string().min(1).max(256) });
 
 export const scannerStateSchema = z.strictObject({
-  gateContextId: uuid, pairing: scannerPairingSchema.nullable(),
+  gateContextId: uuid, pairing: scannerPairingSchema.nullable(), armVersion: z.number().int().nonnegative(),
   gateOnline: z.boolean(), emulatorOnline: z.boolean(), armed: z.boolean(),
   armId: uuid.nullable(), canScan: z.boolean(), unresolvedScanId: uuid.nullable(),
   reason: z.string().max(4096).nullable(),

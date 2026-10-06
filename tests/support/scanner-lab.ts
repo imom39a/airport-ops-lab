@@ -3,13 +3,17 @@ import { ScannerPeer } from './scanner-peer.ts';
 import type { LabClient } from '../api/helpers.ts';
 
 export const SCANNER_FLIGHT = 'leg-102-20261004';
+export async function armReader(client: LabClient, gateContextId: string, pairingId: string) {
+  const current = (await client.request(`/runs/${client.runId}/scanner/state?gateContextId=${gateContextId}`)).body;
+  return client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId, pairingId, armVersion: current.armVersion });
+}
 export async function pairedReader(client: LabClient) {
   await client.register('gate'); await client.ready(SCANNER_FLIGHT);
   const grant = (await client.request(`/runs/${client.runId}/scanner/gates`, { workstationId: client.workstationId, gateInstanceId: randomUUID() })).body;
   const presence = await ScannerPeer.connect(client, `role=gate&contextId=${grant.gateContextId}&token=${grant.gateToken}`);
   const launch = (await client.request(`/runs/${client.runId}/scanner/pairings`, { gateContextId: grant.gateContextId, flightLegId: SCANNER_FLIGHT, replace: false })).body;
   const emulator = await ScannerPeer.connect(client, `role=emulator&pairingId=${launch.pairing.id}&token=${launch.emulatorToken}`);
-  const state = (await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: grant.gateContextId, pairingId: launch.pairing.id })).body;
+  const state = (await armReader(client, grant.gateContextId, launch.pairing.id)).body;
   return { grant, launch, presence, emulator, state, close: async () => { await presence.close(); await emulator.close(); } };
 }
 export async function openBoarding(client: LabClient) {

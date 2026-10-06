@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { scannerAttemptSchema, scannerHistorySchema, issuedPassSchema } from '@airline/contracts/scanner';
 import { hashStaffPassword } from '../apps/service/src/auth.ts';
 import { LabClient, testPassword, counts } from '../tests/api/helpers.ts';
-import { pairedReader, openBoarding, availablePass, SCANNER_FLIGHT } from '../tests/support/scanner-lab.ts';
+import { pairedReader, openBoarding, availablePass, SCANNER_FLIGHT, armReader } from '../tests/support/scanner-lab.ts';
 import { ScannerPeer } from '../tests/support/scanner-peer.ts';
 import { decodePdf417, pdf417DecoderVersion } from '../tests/support/pdf417-decoder.ts';
 
@@ -101,7 +101,7 @@ try {
   const presence = await ScannerPeer.connect(client, `role=gate&contextId=${grant.gateContextId}&token=${grant.gateToken}`); peers.push(presence);
   const launch = (await client.request(`/runs/${client.runId}/scanner/pairings`, { gateContextId: grant.gateContextId, flightLegId: SCANNER_FLIGHT, replace: false })).body;
   const emulator = await ScannerPeer.connect(client, `role=emulator&pairingId=${launch.pairing.id}&token=${launch.emulatorToken}`); peers.push(emulator);
-  const arm = (await client.request(`/runs/${client.runId}/scanner/arm`, { gateContextId: grant.gateContextId, pairingId: launch.pairing.id })).body;
+  const arm = (await armReader(client, grant.gateContextId, launch.pairing.id)).body;
   assert.equal(arm.canScan, true); assert.notEqual(arm.armId, presentation.armId);
   const retainedPass = issuedPassSchema.parse((await client.request(`/runs/${client.runId}/scanner/pairings/${launch.pairing.id}/passes/${pass.passengerLegId}`)).body);
   assert.equal(retainedPass.rawPayload, pass.rawPayload); assert.equal(retainedPass.issuedReference, pass.issuedReference);
