@@ -2,7 +2,11 @@
   "name": "@airline/contracts",
   "version": "0.1.0",
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./scanner": "./src/scanner.ts",
+    "./pdf417": "./src/boarding-pass-pdf417.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
