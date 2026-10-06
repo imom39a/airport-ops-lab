@@ -49,7 +49,12 @@ function WorkstationApp() {
     [reason, setReason] = useState(""),
     [partyResults, setPartyResults] = useState<PartyResult[]>([]),
     [partyRun, setPartyRun] = useState("");
-  const naming = useClientNaming(desk, screen === "workspaces" ? "" : snapshot ? desk.runContext?.workspaceId ?? desk.runContext?.id ?? "" : platform.workspaceId, JSON.stringify([desk.runContext?.role, desk.runContext?.airlines, desk.runContext?.stations, desk.runContext?.capabilities]));
+  const namingWorkspaceId = screen === "workspaces" ? "" : snapshot ? desk.runContext?.workspaceId ?? desk.runContext?.id ?? "" : platform.workspaceId;
+  const namingTenantId = snapshot ? desk.runContext?.tenantId : platform.workspace?.tenantId;
+  const naming = useClientNaming(desk, namingWorkspaceId, JSON.stringify([
+    platform.context?.tenants.find(tenant => tenant.id === namingTenantId)?.role,
+    desk.runContext?.role, desk.runContext?.airlines, desk.runContext?.stations, desk.runContext?.capabilities,
+  ]));
   const holdButton = useRef<HTMLButtonElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const previousRun = useRef("");

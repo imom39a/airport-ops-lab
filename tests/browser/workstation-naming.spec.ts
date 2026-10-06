@@ -327,6 +327,63 @@ test('a held fixed-profile receipt cannot reintroduce records omitted by newer s
   } finally { hold.release(); await sibling.close(); }
 });
 
+test('a membership-only downgrade refreshes naming administration while a held fixed-profile reply retains readable records and operating grants', async ({ page }) => {
+  await namingWorkspace(page, 'demo');
+  const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+  const before = await (await page.request.get('/api/v1/platform/context')).json();
+  const workspace = before.workspaces.find((item: { id: string }) => item.id === workspaceId);
+  const operatingGrant = ({ role, airlines, stations, capabilities }: { role: string; airlines: string[]; stations: string[]; capabilities: string[] }) => ({ role, airlines, stations, capabilities });
+  expect(workspace.role).toBe('facilitator'); expect(workspace.stations).toEqual(['JFK', 'BOS']);
+  expect(before.tenants.find((tenant: { id: string }) => tenant.id === workspace.tenantId).role).toBe('tenant-admin');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('Readable JFK fixed intent');
+  const hold = await holdNamingReply(page, '**/client-naming/profiles');
+  let refreshUnavailable = false;
+  try {
+    await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+    await hold.committed;
+    const session = await (await page.request.get('/api/v1/session')).json();
+    const downgrade = await page.request.post(`/api/v1/platform/tenants/${workspace.tenantId}/memberships`, {
+      data: { actorId: session.actorId, role: 'member' }, headers: { Origin: session.expectedOrigin, 'X-CSRF-Token': session.csrfToken },
+    });
+    expect(downgrade.ok(), await downgrade.text()).toBeTruthy();
+    const after = await (await page.request.get('/api/v1/platform/context')).json();
+    expect(after.tenants.find((tenant: { id: string }) => tenant.id === workspace.tenantId).role).toBe('member');
+    expect(operatingGrant(after.workspaces.find((item: { id: string }) => item.id === workspaceId))).toEqual(operatingGrant(workspace));
+    const permitted = await (await page.request.get(`/api/v1/platform/workspaces/${workspaceId}/client-naming`)).json();
+    expect(permitted.canAdmin).toBe(false); expect(permitted.canRegister).toBe(true);
+    expect(permitted.positions).toHaveLength(1); expect(permitted.profiles).toHaveLength(1);
+    expect(permitted.profiles[0]).toMatchObject({ code: 'JFKT04B12XXP01', friendlyLabel: 'Readable JFK fixed intent' });
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByText('Authorized context refreshed.', { exact: true })).toBeVisible();
+    for (const name of ['Register fixed profile', 'Register service position', 'Save client profile', 'Retire selected profile']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: /^Retire position / })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('JFKT04B12XXP01');
+    await page.route('**/client-naming', route => refreshUnavailable ? route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'Post-receipt refresh temporarily unavailable.' } } }) : route.continue());
+    refreshUnavailable = true;
+    hold.release();
+    await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Change confirmed. Refresh client context');
+    await expect(page.getByRole('button', { name: 'Register fixed profile', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Readable JFK fixed intent');
+    refreshUnavailable = false;
+    await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await page.getByRole('button', { name: 'Associate profile', exact: true }).click();
+    await expect(page.getByText('Client profile associated.', { exact: true })).toBeVisible();
+    await workspaceTask(page, 'Overview');
+    await page.getByRole('button', { name: 'Start workspace simulation', exact: true }).click();
+    await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
+    await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Register portable profile', exact: true })).toBeVisible();
+    for (const name of ['Register fixed profile', 'Register service position', 'Save client profile', 'Retire selected profile']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+  } finally { hold.release(); }
+});
+
 test('named portable and fixed Gate contexts retain critical controls and feedback at every target viewport', async ({ page }, info) => {
   await namingWorkspace(page, 'demo');
   await page.getByRole('button', { name: 'Register service position', exact: true }).click();
