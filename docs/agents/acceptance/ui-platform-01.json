@@ -1,0 +1,234 @@
+{
+  "version": 2,
+  "name": "UI platform first slice — delivery 01",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0001-isolated-demo-runs.md",
+    "docs/adr/0002-portable-persistent-service.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0013-parallel-ui-platform-and-named-identity.md",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "identity-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-identity.test.ts"
+      ]
+    },
+    {
+      "id": "identity-lifecycle",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/product-identity-lifecycle.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "identity.login",
+      "behavior": "Provisioned employees can sign in, restore and sign out through persistent product sessions with stable actor identity across devices and restart.",
+      "checkIds": [
+        "identity-api",
+        "identity-lifecycle"
+      ],
+      "proofPaths": [
+        "tests/api/product-identity.test.ts",
+        "tests/system/product-identity-lifecycle.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
+        "checkboxText": "[identity.login] Provisioned employees can sign in, restore and sign out through persistent product sessions with stable actor identity across devices and restart."
+      },
+      "cases": [
+        {
+          "id": "identity.login.credentials",
+          "setup": "A provisioned employee has no active product session.",
+          "action": "Sign in with valid and invalid usernames/passwords and restore the browser session.",
+          "expected": "Valid credentials establish an opaque cookie and sanitized stable actor; invalid credentials are generic.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "identity.login.devices",
+          "setup": "Two devices sign in as the same named employee.",
+          "action": "Sign out one and request identity again on each.",
+          "expected": "Both used one actor; only the signed-out session becomes invalid.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "identity.login.restart",
+          "setup": "A named account and valid session exist on disk.",
+          "action": "Restart with the same configured secret and request identity.",
+          "expected": "Identity and sessions persist without a new actor or automatic tenant privilege.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity.lifecycle",
+      "behavior": "Offline operator create/reset/disable/enable/revoke actions work through public behavior; secrets are not printed, invalid credentials stay generic, and origin/rate-limit protections apply.",
+      "checkIds": [
+        "identity-api",
+        "identity-lifecycle"
+      ],
+      "proofPaths": [
+        "tests/api/product-identity.test.ts",
+        "tests/system/product-identity-lifecycle.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
+        "checkboxText": "[identity.lifecycle] Offline operator create/reset/disable/enable/revoke actions work through public behavior; secrets are not printed, invalid credentials stay generic, and origin/rate-limit protections apply."
+      },
+      "cases": [
+        {
+          "id": "identity.lifecycle.operator",
+          "setup": "An offline operator owns the configured writable store.",
+          "action": "Create, reset, disable, enable and revoke using secret standard input.",
+          "expected": "Each requested lifecycle change is visible through subsequent public login/session behavior; secret material is not printed.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "identity.lifecycle.lease",
+          "setup": "A service holds the writable store lease.",
+          "action": "Attempt local account mutation against that store.",
+          "expected": "A second writer is rejected rather than mutating around the lease.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "identity.lifecycle.admission",
+          "setup": "The runtime exposes the restricted same-origin auth surface.",
+          "action": "Use cross-origin requests, repeat invalid login, and interleave auth with a legacy operation.",
+          "expected": "Origin/rate-limit protections apply; no overlapping transaction failures or mixed actors occur.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "identity.realm",
+      "behavior": "Named accounts remain valid grant subjects while signed out, gain no implicit tenant/admin/demo privilege, and product and anonymous credentials cannot authenticate the other realm.",
+      "checkIds": [
+        "identity-api",
+        "identity-lifecycle"
+      ],
+      "proofPaths": [
+        "tests/api/product-identity.test.ts",
+        "tests/system/product-identity-lifecycle.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
+        "checkboxText": "[identity.realm] Named accounts remain valid grant subjects while signed out, gain no implicit tenant/admin/demo privilege, and product and anonymous credentials cannot authenticate the other realm."
+      },
+      "cases": [
+        {
+          "id": "identity.realm.subjects",
+          "setup": "An operator provisioned a named employee who is signed out.",
+          "action": "An existing authorized administrator grants that actor membership and workspace access.",
+          "expected": "The durable actor is a valid subject without depending on a logged-in device.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "identity.realm.separation",
+          "setup": "A browser can carry anonymous and product cookies.",
+          "action": "Call each realm with absent, foreign and mixed credentials.",
+          "expected": "Product does not fall back to anonymous; product-only cookies do not authenticate legacy APIs; login grants no staff/bootstrap authority.",
+          "checkIds": [
+            "identity-api",
+            "identity-lifecycle"
+          ],
+          "proofPaths": [
+            "tests/api/product-identity.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

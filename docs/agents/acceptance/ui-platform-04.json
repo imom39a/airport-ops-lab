@@ -1,0 +1,144 @@
+{
+  "version": 2,
+  "name": "UI platform first slice — delivery 04",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0001-isolated-demo-runs.md",
+    "docs/adr/0002-portable-persistent-service.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0013-parallel-ui-platform-and-named-identity.md",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "station-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-station.test.ts"
+      ]
+    },
+    {
+      "id": "station-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-station.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "station.sources",
+      "behavior": "The same new module displays distinct emulator and independent connected-source flights with scoped station/date/upcoming filters, paging, refresh and exact details.",
+      "checkIds": [
+        "station-api",
+        "station-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-station.test.ts",
+        "tests/browser/platform-station.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/04-station-module.md",
+        "checkboxText": "[station.sources] The same new module displays distinct emulator and independent connected-source flights with scoped station/date/upcoming filters, paging, refresh and exact details."
+      },
+      "cases": [
+        {
+          "id": "station.sources.providers",
+          "setup": "An explicitly authorized emulator run and independent connected source contain distinct flights.",
+          "action": "Open each through the same product module and filter arrivals/departures/date/upcoming, page, refresh and open exact details.",
+          "expected": "Source-owned records and original flight identities appear without screen-local fixtures or synthetic substitutions.",
+          "checkIds": [
+            "station-api",
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-station.test.ts",
+            "tests/browser/platform-station.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "station.authority",
+      "behavior": "Station and airline scope, unavailable facts, source/clock context and visibility versus departure authority remain accurate; revoked or obsolete reads do not reappear after context changes.",
+      "checkIds": [
+        "station-api",
+        "station-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-station.test.ts",
+        "tests/browser/platform-station.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/04-station-module.md",
+        "checkboxText": "[station.authority] Station and airline scope, unavailable facts, source/clock context and visibility versus departure authority remain accurate; revoked or obsolete reads do not reappear after context changes."
+      },
+      "cases": [
+        {
+          "id": "station.authority.scope",
+          "setup": "Users differ in station, airline and flight.read grants; source facts are limited.",
+          "action": "Query product station reads and exact details directly and through the UI.",
+          "expected": "Only current authorized movement facts appear; unavailable/zone/source limits stay explicit and visibility grants no passenger operation.",
+          "checkIds": [
+            "station-api",
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-station.test.ts",
+            "tests/browser/platform-station.spec.ts"
+          ]
+        },
+        {
+          "id": "station.authority.race",
+          "setup": "A station board/detail request is held for a previous context or revoked session/grant.",
+          "action": "Replace context or revoke authority, then release the request.",
+          "expected": "No stale protected projection becomes visible or returns as an authorized completion.",
+          "checkIds": [
+            "station-api",
+            "station-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-station.test.ts",
+            "tests/browser/platform-station.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "version": 2,
+  "name": "UI platform first slice — delivery 02",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0001-isolated-demo-runs.md",
+    "docs/adr/0002-portable-persistent-service.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0013-parallel-ui-platform-and-named-identity.md",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "ui-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/platform-ui-build.test.ts"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ui.controls",
+      "behavior": "Owned Radix controls and semantic tokens provide keyboard-accessible compact controls and documented loading/error/disabled/theme states in a real Storybook catalog.",
+      "checkIds": [
+        "ui-api",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/system/platform-ui-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/02-parallel-ui-and-controls.md",
+        "checkboxText": "[ui.controls] Owned Radix controls and semantic tokens provide keyboard-accessible compact controls and documented loading/error/disabled/theme states in a real Storybook catalog."
+      },
+      "cases": [
+        {
+          "id": "ui.controls.catalog",
+          "setup": "The owned UI package provides the first-slice controls and actual stories.",
+          "action": "Build the real catalog and exercise keyboard/focus/state behavior through rendered controls.",
+          "expected": "Shared tokens and accessible controls render compact/loading/error/disabled/theme variants.",
+          "checkIds": [
+            "ui-api",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/system/platform-ui-build.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui.entries",
+      "behavior": "Development and production build/serve both document entries with correct deep links, missing-asset behavior and no legacy stylesheet in the new application.",
+      "checkIds": [
+        "ui-api"
+      ],
+      "proofPaths": [
+        "tests/system/platform-ui-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/02-parallel-ui-and-controls.md",
+        "checkboxText": "[ui.entries] Development and production build/serve both document entries with correct deep links, missing-asset behavior and no legacy stylesheet in the new application."
+      },
+      "cases": [
+        {
+          "id": "ui.entries.documents",
+          "setup": "The portable service serves both built document roots.",
+          "action": "Open /app and its deep links, legacy root and scanner, and request missing assets.",
+          "expected": "Correct documents/assets are served; missing assets return errors; legacy CSS is absent from the new document.",
+          "checkIds": [
+            "ui-api"
+          ],
+          "proofPaths": [
+            "tests/system/platform-ui-build.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ui.boundaries",
+      "behavior": "Repository checks enforce public module/UI imports and scoped feature styles without blocking existing legacy code.",
+      "checkIds": [
+        "ui-api"
+      ],
+      "proofPaths": [
+        "tests/system/platform-ui-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/02-parallel-ui-and-controls.md",
+        "checkboxText": "[ui.boundaries] Repository checks enforce public module/UI imports and scoped feature styles without blocking existing legacy code."
+      },
+      "cases": [
+        {
+          "id": "ui.boundaries.checks",
+          "setup": "New feature/UI directories obey public imports and scoped styles.",
+          "action": "Run the boundary CLI on valid sources and representative invalid public input fixtures.",
+          "expected": "It accepts legal ownership and rejects internal cross-module/service imports and feature global styles while preserving legacy behavior.",
+          "checkIds": [
+            "ui-api"
+          ],
+          "proofPaths": [
+            "tests/system/platform-ui-build.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

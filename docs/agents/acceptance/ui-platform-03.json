@@ -1,0 +1,204 @@
+{
+  "version": 2,
+  "name": "UI platform first slice — delivery 03",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/CONTEXT.md",
+    "docs/adr/0001-isolated-demo-runs.md",
+    "docs/adr/0002-portable-persistent-service.md",
+    "docs/adr/0004-tenant-scoped-operational-providers.md",
+    "docs/adr/0011-station-visibility-and-departure-authority.md",
+    "docs/adr/0013-parallel-ui-platform-and-named-identity.md",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "platform-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-platform.test.ts"
+      ]
+    },
+    {
+      "id": "platform-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-ui.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "platform.context",
+      "behavior": "Login, session restore, logout, workspace selection and distinct loading/empty/error states work in the built UI with no implicit public-demo membership.",
+      "checkIds": [
+        "platform-api",
+        "platform-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-platform.test.ts",
+        "tests/browser/platform-ui.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/03-authorized-shell.md",
+        "checkboxText": "[platform.context] Login, session restore, logout, workspace selection and distinct loading/empty/error states work in the built UI with no implicit public-demo membership."
+      },
+      "cases": [
+        {
+          "id": "platform.context.login",
+          "setup": "A provisioned employee has explicit grants in two synthetic tenants.",
+          "action": "Log in, reload, select workspaces and log out through the built UI.",
+          "expected": "Identity restores, choices remain authorized, context changes visibly, and logout removes protected UI.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        },
+        {
+          "id": "platform.context.states",
+          "setup": "Accounts include no-workspace and unavailable-bootstrap cases.",
+          "action": "Open the product and trigger each public failure boundary.",
+          "expected": "Loading, empty, signed-out and unavailable/error states remain distinct with no privileged default flash.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform.policy",
+      "behavior": "Compiled module routes/navigation use separate server-owned availability, authorization and OpenFeature rollout decisions; direct links and product module admission enforce the current policy.",
+      "checkIds": [
+        "platform-api",
+        "platform-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-platform.test.ts",
+        "tests/browser/platform-ui.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/03-authorized-shell.md",
+        "checkboxText": "[platform.policy] Compiled module routes/navigation use separate server-owned availability, authorization and OpenFeature rollout decisions; direct links and product module admission enforce the current policy."
+      },
+      "cases": [
+        {
+          "id": "platform.policy.decisions",
+          "setup": "Module availability, scope and rollout vary independently for synthetic users/tenants.",
+          "action": "Bootstrap, navigate directly and call product module admission under each combination.",
+          "expected": "Server decisions govern presentation and admission; rollout cannot elevate permissions or disable an unrelated authorized legacy read.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "platform.transitions",
+      "behavior": "Held old-context responses, logout, revoked access and failed module loads cannot restore protected content or destroy shell recovery.",
+      "checkIds": [
+        "platform-api",
+        "platform-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-platform.test.ts",
+        "tests/browser/platform-ui.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-first-slice/issues/03-authorized-shell.md",
+        "checkboxText": "[platform.transitions] Held old-context responses, logout, revoked access and failed module loads cannot restore protected content or destroy shell recovery."
+      },
+      "cases": [
+        {
+          "id": "platform.transitions.old-context",
+          "setup": "A request for workspace A is held at the browser/network boundary.",
+          "action": "Switch to B or sign out before releasing A.",
+          "expected": "The old response cannot restore A data or authenticated content.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        },
+        {
+          "id": "platform.transitions.revoked",
+          "setup": "A principal or workspace grant was withdrawn.",
+          "action": "Refresh/bootstrap after withdrawal and revisit a direct link.",
+          "expected": "Protected content disappears and current policy is enforced.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        },
+        {
+          "id": "platform.transitions.module-failure",
+          "setup": "A lazy module asset request fails.",
+          "action": "Open the module and then retry or navigate within the shell.",
+          "expected": "The contained failure preserves usable shell, identity and context recovery.",
+          "checkIds": [
+            "platform-api",
+            "platform-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-platform.test.ts",
+            "tests/browser/platform-ui.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
