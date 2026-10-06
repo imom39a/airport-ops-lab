@@ -1,0 +1,9 @@
+{
+  "fixture": "same-seat-supersession",
+  "preset": "normal",
+  "passengerLegId": "pax-005-leg-102",
+  "documentId": "pass-005",
+  "originalDocumentRevision": 1,
+  "currentDocumentRevision": 2,
+  "description": "Two distinct initial synthetic issuances retain identical passenger, dated flight and seat fields. The original is superseded before the run is returned."
+}
