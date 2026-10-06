@@ -285,6 +285,38 @@ test('tenant admin maps fixed positions, reassigns a profile and moves a NOMAD a
   await expect(page.getByText(`${code} · BOS`, { exact: true })).toBeVisible();
 });
 
+test('the first forget after fixed reassignment uses the current association revision without re-associating', async ({ page }) => {
+  await namingWorkspace(page, 'demo');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('Reassigned fixed client');
+  await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+  await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+  await associatePortable(page);
+  await expect(page.getByText('JFKT04B12XXP01 · JFK', { exact: true })).toBeVisible();
+  await page.getByLabel('Position number').fill('2');
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'Reassign service position', exact: true }).selectOption({ label: 'JFKT04B12XXP02 · B12' });
+  await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+  await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+  await expect(page.getByText('JFKT04B12XXP02 · JFK', { exact: true })).toBeVisible();
+  const forgets: unknown[] = [];
+  page.on('request', request => { if (request.url().endsWith('/client-naming/associations/forget')) forgets.push(request.postDataJSON()); });
+  const firstForget = page.waitForResponse(response => response.url().endsWith('/client-naming/associations/forget') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
+  const result = await firstForget;
+  expect(result.status(), await result.text()).toBe(201);
+  expect(result.request().postDataJSON().expectedRevision).toBe(2);
+  await expect(page.getByText('Browser association forgotten.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Unregistered client', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Forget this browser association', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('JFKT04B12XXP02');
+  const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+  expect((await (await page.request.get(`/api/v1/platform/workspaces/${workspaceId}/client-naming/browser-reference`)).json()).associationId).toBeNull();
+  expect(forgets).toHaveLength(1);
+});
+
 test('a held fixed-profile receipt cannot reintroduce records omitted by newer same-workspace access', async ({ page, context, request }) => {
   await namingWorkspace(page, 'demo');
   await page.getByRole('button', { name: 'Register service position', exact: true }).click();
@@ -381,6 +413,61 @@ test('a membership-only downgrade refreshes naming administration while a held f
     for (const name of ['Register fixed profile', 'Register service position', 'Save client profile', 'Retire selected profile']) {
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
     }
+  } finally { hold.release(); }
+});
+
+test('a failed first naming refresh after membership downgrade removes old administration controls and preserves held intent and newer draft', async ({ page, request }) => {
+  await namingWorkspace(page, 'demo');
+  const workspaceId = await page.evaluate(() => localStorage.getItem('airline-workspace-v1'));
+  const before = await (await page.request.get('/api/v1/platform/context')).json();
+  const workspace = before.workspaces.find((item: { id: string }) => item.id === workspaceId);
+  const grant = ({ role, airlines, stations, capabilities }: { role: string; airlines: string[]; stations: string[]; capabilities: string[] }) => ({ role, airlines, stations, capabilities });
+  const session = await (await page.request.get('/api/v1/session')).json();
+  const otherSession = await (await request.get('/api/v1/session')).json();
+  const otherStaff = await request.post('/api/v1/session/staff', { data: { password }, headers: { Origin: otherSession.expectedOrigin, 'X-CSRF-Token': otherSession.csrfToken } });
+  expect(otherStaff.ok()).toBeTruthy();
+  const otherActor = await otherStaff.json();
+  const backupAdmin = await page.request.post(`/api/v1/platform/tenants/${workspace.tenantId}/memberships`, { data: { actorId: otherActor.actorId, role: 'tenant-admin' }, headers: { Origin: session.expectedOrigin, 'X-CSRF-Token': session.csrfToken } });
+  expect(backupAdmin.ok()).toBeTruthy();
+  const changeMembership = (role: string) => request.post(`/api/v1/platform/tenants/${workspace.tenantId}/memberships`, { data: { actorId: session.actorId, role }, headers: { Origin: otherActor.expectedOrigin, 'X-CSRF-Token': otherActor.csrfToken } });
+  await page.getByRole('button', { name: 'Register service position', exact: true }).click();
+  await expect(page.getByText('Service position registered.', { exact: true })).toBeVisible();
+  await page.getByLabel('Fixed profile label', { exact: true }).fill('Readable original fixed profile');
+  await page.getByRole('button', { name: 'Register fixed profile', exact: true }).click();
+  await expect(page.getByText('Fixed profile registered.', { exact: true })).toBeVisible();
+  await associatePortable(page);
+  const hold = await holdNamingReply(page, '**/client-naming/profiles/*/update');
+  let refreshUnavailable = true;
+  try {
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Submitted fixed save');
+    await page.getByRole('button', { name: 'Save client profile', exact: true }).click();
+    await hold.committed;
+    await page.getByLabel('Client friendly label', { exact: true }).fill('Newer unsaved fixed draft');
+    expect((await changeMembership('member')).ok()).toBeTruthy();
+    const after = await (await page.request.get('/api/v1/platform/context')).json();
+    expect(after.tenants.find((tenant: { id: string }) => tenant.id === workspace.tenantId).role).toBe('member');
+    expect(grant(after.workspaces.find((item: { id: string }) => item.id === workspaceId))).toEqual(grant(workspace));
+    await page.route('**/client-naming', route => refreshUnavailable ? route.fulfill({ status: 503, json: { error: { code: 'REFRESH_UNAVAILABLE', message: 'First naming refresh unavailable.' } } }) : route.continue());
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('First naming refresh unavailable.');
+    for (const name of ['Register fixed profile', 'Register service position', 'Save client profile', 'Retire selected profile']) {
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: /^Retire position / })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Readable original fixed profile');
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toBeVisible();
+    hold.release();
+    await expect(page.getByText('Client profile saved.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Change confirmed. Refresh client context');
+    await expect(page.getByRole('button', { name: 'Recover original naming request', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Register fixed profile', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Readable original fixed profile');
+    refreshUnavailable = false;
+    await page.getByRole('button', { name: 'Refresh client context', exact: true }).click();
+    await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText('Submitted fixed save');
+    expect((await changeMembership('tenant-admin')).ok()).toBeTruthy();
+    await page.getByRole('button', { name: 'Refresh context', exact: true }).click();
+    await expect(page.getByLabel('Client friendly label', { exact: true })).toHaveValue('Newer unsaved fixed draft');
   } finally { hold.release(); }
 });
 
@@ -507,6 +594,15 @@ test('reset retains the client name and signout retains only a harmless referenc
   await expect(page.getByRole('button', { name: 'Start private demo', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('airline-client-association-v1:demo-workspace'))).toBe(reference);
+  await start(page);
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Client association unavailable');
+  await page.getByRole('button', { name: 'Client setup', exact: true }).click();
+  const forget = page.waitForResponse(response => response.url().endsWith('/client-naming/associations/forget') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Forget this browser association', exact: true }).click();
+  const forgotten = await forget;
+  expect(forgotten.status(), await forgotten.text()).toBe(201);
+  expect(forgotten.request().postDataJSON()).not.toHaveProperty('expectedRevision');
+  await expect(page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
 });
 
 test('an explicit forget detaches only this browser and leaves the profile reserved', async ({ page }) => {
