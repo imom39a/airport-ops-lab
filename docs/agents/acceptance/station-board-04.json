@@ -21,6 +21,8 @@
     "docs/specifications/airline-operations-baseline.md",
     "docs/specifications/airline-operations-saas.md",
     "docs/specifications/customer-schema-requirements.md",
+    "docs/development/station-board.md",
+    "docs/development/station-connectors.md",
     "docs/CONTEXT.md",
     "docs/adr/0004-tenant-scoped-operational-providers.md",
     "docs/adr/0011-station-visibility-and-departure-authority.md",

@@ -15,7 +15,7 @@ import { HttpError, canonical } from "../auth.js";
 import type { Store } from "../store.js";
 import { SourceLifecycle, type SourceRetention, type DispatchState } from "./lifecycle.js";
 import { createObservationAdapter, manifestFor, AdapterError, sourceIdentity, relationshipIdentities, operatingSubjectIdentity, authenticationHeaders } from "./adapters/index.js";
-import { SourceBindings } from "./bindings.js";
+import { SourceBindings, type SourceBinding } from "./bindings.js";
 import { PartyOperations, partyCapability, type PartyGroup, type PinnedPartyTarget } from "./party-operations.js";
 import { ControlledPartyAdapter } from "./adapters/controlled-party.js";
 import { stationBoardProfileSchema, type StationBoardProfile } from "../../../../packages/contracts/src/station-board.js";
@@ -335,6 +335,20 @@ export class IntegrationRuntime {
     const reads = manifestFor(c.adapterId ?? "controlled-http").reads;
     return capabilities.some((capability) => reads[capability]?.includes(kind as any));
   }
+  private activationReadiness(c: Connection) {
+    const observations = Boolean(c.observationReady && this.profiles.get(c.profileId)?.stationBoard);
+    const reads = manifestFor(c.adapterId).reads;
+    const available = c.health.state === "healthy" && !c.ingestionPaused;
+    const eligibleCapabilities = c.capabilities.filter(capability => available && (c.ready || observations && Boolean(reads[capability])));
+    return {
+      mode: eligibleCapabilities.length ? c.ready ? "operational" as const : "observations" as const : "unavailable" as const,
+      eligibleCapabilities,
+      observationReady: c.observationReady ?? c.ready,
+      coverage: c.observationCoverage ?? (c.ready ? "complete" as const : "unknown" as const),
+      health: { state: c.health.state, ...(c.health.code ? { code: c.health.code } : {}) },
+      ingestionPaused: c.ingestionPaused,
+    };
+  }
   private freshness(c: Connection) {
     const ageMs = c.health.lastSuccessAt ? Math.max(0, this.now() - Date.parse(c.health.lastSuccessAt)) : null;
     const maximumAgeMs = this.profiles.get(c.profileId)?.freshnessMs ?? 60000;
@@ -385,11 +399,31 @@ export class IntegrationRuntime {
   }
   private comparison(c: Connection) {
     const w = this.ensure(c.workspaceId);
-    const affected = [...new Set(this.bindings.all(c.workspaceId).filter((binding) => c.capabilities.includes(binding.capability) && c.airlines.includes(binding.airline) && c.stations.includes(binding.station)).map((binding) => binding.connectionId))].map((id) => this.connection(id)!);
+    const currentBindings = this.bindings.all(c.workspaceId);
+    const affected = [...new Set(currentBindings.filter((binding) => c.capabilities.includes(binding.capability) && c.airlines.includes(binding.airline) && c.stations.includes(binding.station)).map((binding) => binding.connectionId))].map((id) => this.connection(id)!);
+    // Retained origin evidence remains reviewable after a route upgrade. Only a
+    // matching approved release can establish additional inbound collections.
+    const declarations = new Map([c, ...affected].map(owner => {
+      const profile = this.profiles.get(owner.profileId);
+      return [owner.id, profile && owner.profileFingerprint === this.profileFingerprint(profile) ? profile.stationBoard : undefined] as const;
+    }));
     const manifest = manifestFor(c.adapterId);
     const authority = this.store.get("SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace);
-    const comparison = { ...this.bindings.comparison(c, affected), authority: { reviewRequired: affected.some((owner) => owner.profileFingerprint === "legacy-unreviewed"), epochChanged: Boolean(authority && authority.epoch !== c.checkpoint?.epoch), activeCheckpoint: authority ?? null, candidateCheckpoint: c.checkpoint, preparedAgainst: c.preparedAuthorityCheckpoint ?? null }, recovery: manifest.recovery, supportedMappings: manifest.supportedMappingVersions, supportedPolicyVersion: manifest.policyVersion };
-    return { ...comparison, reviewFingerprint: hash(canonical({ comparison, generation: w.generation, checkpoint: c.checkpoint })) };
+    // This fences platform captures; it never claims upstream revision or order.
+    const candidateInventory = manifest.syncMode === "snapshot-only" ? {
+      revision: c.localObservationRevision ?? null,
+      preparedAgainst: c.preparedObservationRevision ?? null,
+      currentRevision: Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0),
+    } : null;
+    const proposed = c.airlines.flatMap(airline => c.stations.map(station => ({ airline, station, capability: "flight.read", connectionId: c.id })));
+    const comparison = { ...this.bindings.comparison(c, affected, (owner, record) => {
+      if (!c.airlines.includes(record.airline)) return false;
+      if (record.kind !== "flightLeg" || !c.capabilities.includes("flight.read")) return c.stations.includes(record.station);
+      const bindings = owner.id === c.id ? proposed : currentBindings.filter(binding => binding.connectionId === owner.id && binding.capability === "flight.read" && c.airlines.includes(binding.airline) && c.stations.includes(binding.station));
+      const scope = this.movementScope(record, bindings, declarations.get(owner.id));
+      return Boolean(scope.departures || scope.arrivals);
+    }), activation: this.activationReadiness(c), authority: { reviewRequired: affected.some((owner) => owner.profileFingerprint === "legacy-unreviewed"), epochChanged: Boolean(authority && authority.epoch !== c.checkpoint?.epoch), activeCheckpoint: authority ?? null, candidateCheckpoint: c.checkpoint, preparedAgainst: c.preparedAuthorityCheckpoint ?? null, candidateInventory }, recovery: manifest.recovery, supportedMappings: manifest.supportedMappingVersions, supportedPolicyVersion: manifest.policyVersion };
+    return { ...comparison, reviewFingerprint: hash(canonical({ comparison, generation: w.generation, checkpoint: c.checkpoint, movementCollections: [...declarations].map(([connectionId, declaration]) => ({ connectionId, declaration: declaration ?? null })) })) };
   }
   private operationKey(tenantId: string, id: string) { return `${tenantId}:${id}`; }
   private deferredContext(row: Record<string, any>, state: DispatchState): IntegrationContext {
@@ -1509,11 +1543,11 @@ export class IntegrationRuntime {
     this.admin(ctx);
     this.profile(c);
     this.adapter(c);
-    const readOnlyActivation = c.observationReady && this.profiles.get(c.profileId)?.stationBoard && (input.capabilities ?? c.capabilities).every((capability: string) => manifestFor(c.adapterId).reads[capability]);
-    if ((!c.ready && !readOnlyActivation) || c.health.state !== "healthy" || c.ingestionPaused)
-      fail(409, "SOURCE_NOT_READY", "Synchronize a complete healthy replacement before activation.");
-    if (manifestFor(c.adapterId).syncMode === "snapshot-only" && !c.active && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== (c.preparedObservationRevision ?? 0)) fail(409, "SOURCE_CHECKPOINT_STALE", "Repeat the candidate inventory snapshot after the active authority changes.");
     const selected = this.bindings.selection(c, input);
+    const readiness = this.activationReadiness(c);
+    if (selected.some(capability => !readiness.eligibleCapabilities.includes(capability)))
+      fail(409, "SOURCE_NOT_READY", "Synchronize a healthy source that supports the selected capabilities before activation.");
+    if (manifestFor(c.adapterId).syncMode === "snapshot-only" && !c.active && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== (c.preparedObservationRevision ?? 0)) fail(409, "SOURCE_CHECKPOINT_STALE", "Repeat the candidate inventory snapshot after the active authority changes.");
     const comparison = this.comparison(c);
     if (input.reviewFingerprint !== undefined && input.reviewFingerprint !== comparison.reviewFingerprint) fail(409, "SOURCE_REVIEW_STALE", "Repeat the comparison after the source or ownership context changes.");
     const epoch = this.store.get("SELECT epoch,cursor FROM source_namespaces WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace);
@@ -1551,7 +1585,7 @@ export class IntegrationRuntime {
       }
       const primary = bindings.find((binding) => binding.capability === "flight.read")?.connectionId ?? bindings.find((binding) => manifestFor(this.connection(binding.connectionId)!.adapterId).reads[binding.capability])?.connectionId ?? c.id;
       this.store.run("UPDATE source_workspaces SET generation=?,connection_id=? WHERE workspace_id=?", c.generation, primary, c.workspaceId);
-      this.bump(c.workspaceId, "source.activated", c.id, ctx.actorId, c.id, { generation: c.generation, capabilities: selected, configurationFingerprint: c.configurationFingerprint, reviewFingerprint: comparison.reviewFingerprint, comparison: { authority: comparison.authority, identity: comparison.identity, coverage: comparison.coverage, mapping: comparison.mapping, policy: comparison.policy, recovery: comparison.recovery } });
+      this.bump(c.workspaceId, "source.activated", c.id, ctx.actorId, c.id, { generation: c.generation, capabilities: selected, configurationFingerprint: c.configurationFingerprint, reviewFingerprint: comparison.reviewFingerprint, comparison: { activation: comparison.activation, authority: comparison.authority, identity: comparison.identity, coverage: comparison.coverage, mapping: comparison.mapping, policy: comparison.policy, recovery: comparison.recovery } });
     });
   }
   setPartySchemaRevision(resolve: (ctx: IntegrationContext, namespace?: string) => number) { this.partySchemaRevision = resolve; }
@@ -1724,6 +1758,12 @@ export class IntegrationRuntime {
     }
     return [...visible.values()].sort((a, b) => a.id.localeCompare(b.id));
   }
+  /** Use trusted mapped routes for collection placement before hiding fields. */
+  private movementScope(record: ConnectedRecord, bindings: SourceBinding[], declaration?: StationBoardProfile) {
+    const outbound = bindings.some(binding => binding.airline === record.airline && binding.station === record.station && (record.data.departureStation === undefined || record.data.departureStation === record.station));
+    const inbound = bindings.some(binding => binding.airline === record.airline && binding.station === record.data.arrivalStation && declaration?.stations[binding.station] !== undefined);
+    return { ...(outbound ? { departures: record.station } : {}), ...(inbound ? { arrivals: String(record.data.arrivalStation) } : {}) };
+  }
   /** Flight movement visibility is separate from origin passenger and action authority. */
   stationSource(ctx: IntegrationContext) {
     this.check(ctx);
@@ -1746,16 +1786,15 @@ export class IntegrationRuntime {
       for (const row of this.store.all("SELECT value FROM source_records WHERE connection_id=? AND deleted=0 ORDER BY id", owner.id)) {
         const record = JSON.parse(row.value) as ConnectedRecord;
         if (record.kind !== "flightLeg" || !owner.airlines.includes(record.airline) || !(ctx.airlines.includes("*") || ctx.airlines.includes(record.airline))) continue;
-        const outbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.station && (record.data.departureStation === undefined || record.data.departureStation === record.station));
-        const inbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.data.arrivalStation && profile.stationBoard?.stations[binding.station] !== undefined);
-        if (outbound || inbound) {
+        const movementScope = this.movementScope(record, authorizedBindings, profile.stationBoard);
+        if (movementScope.departures || movementScope.arrivals) {
           // Movement validity uses the mapped facts before disclosure limits hide them.
           const arrivalActualValid = record.data.actualArrivalStation === undefined ? record.data.movementStatus !== "diverted" : record.data.actualArrivalStation === record.data.arrivalStation;
           const upcomingEligible = { departures: record.data.movementStatus !== "canceled" && typeof record.data.actualDeparture !== "string", arrivals: record.data.movementStatus !== "canceled" && !(arrivalActualValid && typeof record.data.actualArrival === "string") };
           const fields = profile.stationBoard?.fields;
           const data = fields ? Object.fromEntries(Object.entries(record.data).filter(([field]) => fields.includes(field as (typeof fields)[number]))) : record.data;
           const safe = this.safeData(owner, { ...record, data }) as ConnectedRecord;
-          records.set(record.id, { ...safe, arrivalActualValid, upcomingEligible, movementScope: { ...(outbound ? { departures: record.station } : {}), ...(inbound ? { arrivals: String(record.data.arrivalStation) } : {}) } });
+          records.set(record.id, { ...safe, arrivalActualValid, upcomingEligible, movementScope });
         }
       }
     }

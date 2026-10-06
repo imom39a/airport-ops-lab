@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { createService } from "../apps/service/src/server.ts";
 import { hashStaffPassword } from "../apps/service/src/auth.ts";
 import { createControlledProvider } from "../apps/controlled-provider/src/provider.ts";
+import { snapshotProvider } from "../tests/support/snapshot-provider.ts";
 
 const receipt = process.env.OPS_E2E_BUILD_RECEIPT;
 const build = receipt
@@ -61,12 +62,31 @@ const stationSeed = (await (await fetch(`http://127.0.0.1:${stationProviderPort}
 await fetch(`http://127.0.0.1:${stationProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ record: { ...stationSeed, externalId: "station-client-811", data: { ...stationSeed.data, flightNumber: "811", displayFlight: "LAB811", gate: "C81", aircraftId: "CLIENT-811" } } }) });
 await fetch(`http://127.0.0.1:${stationProviderPort}/control`, { method: "POST", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: JSON.stringify({ record: { ...stationSeed, revision: 2, deleted: true } }) });
 const stationProfile = { tenantIds: ["*"], baseUrl: `http://127.0.0.1:${stationProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read"], airlines: ["LAB"], stations: ["JFK", "BOS"], pollIntervalMs: 1000, maxRequestsPerMinute: 300, stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const }, BOS: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } } };
+// Connector stories own unlike protocols; existing Station fixtures stay isolated.
+const connectorProviderPort = Number(process.env.OPS_E2E_CONNECTOR_PROVIDER_PORT ?? 4378);
+const connectorProvider = await createControlledProvider({ databasePath: join(directory, "connector-provider.sqlite"), token: providerToken, controlToken: "Synthetic-browser-control-only-2026" });
+connectorProvider.server.listen(connectorProviderPort, "127.0.0.1");
+await once(connectorProvider.server, "listening");
+const connectorControl = async (body?: unknown) => (await fetch(`http://127.0.0.1:${connectorProviderPort}` + (body ? "/control" : "/inspection"), { method: body ? "POST" : "GET", headers: { Authorization: "Bearer Synthetic-browser-control-only-2026", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })).json();
+const connectorSeed = (await connectorControl()).records[0];
+await connectorControl({ record: { ...connectorSeed, revision: 2, deleted: true } });
+for (const [externalId, station, destination, number, gate, arrivalGate] of [["client-controlled-out", "JFK", "BOS", "821", "C82", "B82"], ["client-controlled-in", "BOS", "JFK", "822", "ORIGIN-C83", "C83"]]) {
+  await connectorControl({ record: { externalId, kind: "flightLeg", airline: "LAB", station, revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { operatingCarrier: "LAB", operatingFlightNumber: number, originDate: "2026-10-04", departureStation: station, arrivalStation: destination, scheduledDeparture: "2026-10-04T17:00:00.000Z", scheduledArrival: "2026-10-04T18:00:00.000Z", gate, arrivalGate, aircraftId: `CLIENT-${number}` } } });
+}
+const inventoryProvider = await snapshotProvider(Number(process.env.OPS_E2E_INVENTORY_PROVIDER_PORT ?? 4377));
+await inventoryProvider.control({ publication: { publicationId: "station-flat-A", coverage: "partial", inventory: [
+  { key: "client-flat-out", category: "flight", carrier: "LAB", airport: "JFK", origin: "JFK", destination: "BOS", flightNo: "901", stand: "F90", equipment: "CLIENT-FLAT-901" },
+  { key: "client-flat-in", category: "flight", carrier: "LAB", airport: "BOS", origin: "BOS", destination: "JFK", flightNo: "902", stand: "ORIGIN-F91" },
+] } });
+const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } };
 const service = await createService({
   databasePath: join(directory, "operations.sqlite"),
   origin,
   staffPasswordHash: hashStaffPassword(password),
   staticDir: "apps/workstation/dist",
   integrationProfiles: [
+    { ...stationProfile, id: "browser-connector-controlled", label: "Client controlled station source", namespace: "client-controlled-account", baseUrl: `http://127.0.0.1:${connectorProviderPort}`, stations: ["JFK"], stationBoard: connectorStationBoard },
+    { ...stationProfile, id: "browser-connector-flat", label: "Client flat station observations", namespace: "client-flat-account", baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secrets: { primary: "independent-inventory-secret" }, stations: ["JFK"], stationBoard: connectorStationBoard, freshnessMs: 2000 },
     { ...stationProfile, id: "browser-station", label: "Station browser observations", namespace: "station-browser" },
     { ...stationProfile, id: "browser-station-next", label: "Station next source context", namespace: "station-next" },
     { ...stationProfile, id: "browser-station-unknown-zone", label: "Station unavailable zone", namespace: "station-unknown-zone", stations: ["JFK"], stationBoard: { stations: { JFK: { departures: "unknown", arrivals: "unknown" } } } },
@@ -99,6 +119,8 @@ async function stop() {
   await secondProvider.close();
   await schemaProvider.close();
   await stationProvider.close();
+  await connectorProvider.close();
+  await inventoryProvider.close();
   await rm(directory, { recursive: true, force: true });
   process.exit(0);
 }

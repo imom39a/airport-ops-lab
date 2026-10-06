@@ -8,7 +8,7 @@ import { terminateProcessTree } from './process-tree.mjs';
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
 const args = process.argv.slice(2);
-const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts'];
+const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
 const isolatedFileRequest = args.length === 1 && isolatedFiles.includes(args[0].split(/[\\/]/).at(-1));
 let child;
 let interrupted = false;
@@ -92,7 +92,7 @@ try {
       const cohorts = [
         ...(baseline.length ? [['baseline', baseline]] : []),
         ...stories.map(spec => {
-          const kind = spec.file.includes('station-board') ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
+          const kind = /station-(board|connected)/.test(spec.file) ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
           return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
         }),
       ];

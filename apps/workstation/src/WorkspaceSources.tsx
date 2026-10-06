@@ -672,7 +672,7 @@ export function Sources({
                     <dd>
                       {c.checkpoint
                         ? `${c.checkpoint.epoch} · ${c.checkpoint.cursor}`
-                        : "Not synchronized"}
+                        : c.observationReady ? "Unavailable for this observation feed" : "Not synchronized"}
                     </dd>
                   </div>
                   <div>
@@ -686,6 +686,7 @@ export function Sources({
                     <dd>{c.health.code ?? c.health.state}</dd>
                   </div>
                 </dl>
+                {c.observationReady && !c.ready && <p>Source provides read-only observations · {c.observationCoverage ?? "unknown"} coverage. Operational readiness remains unavailable.</p>}
                 {feedback(c.id)}
                 <div className="source-actions">
                   <button
@@ -964,16 +965,21 @@ function CandidateReview({ desk, path, connection, profiles, busy, onAction, fee
   const [loading, setLoading] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { setComparison(null); }, [connection.configurationVersion, connection.generation]);
+  const evidence = JSON.stringify([connection.id, connection.configurationVersion, connection.generation, connection.ready, connection.observationReady, connection.observationCoverage, connection.health.state, connection.health.code, connection.ingestionPaused, connection.localObservationRevision, connection.preparedObservationRevision, connection.checkpoint]);
+  const currentEvidence = useRef(evidence);
+  currentEvidence.current = evidence;
+  useEffect(() => { setComparison(null); }, [evidence]);
   const review = async () => {
     setLoading(true); setError("");
-    try { const result = await desk.request<SourceComparison>(`${path}/connections/${connection.id}/comparison`); if (alive.current) setComparison(result); }
+    const requestedEvidence = currentEvidence.current;
+    try { const result = await desk.request<SourceComparison>(`${path}/connections/${connection.id}/comparison`); if (alive.current && requestedEvidence === currentEvidence.current) setComparison(result); }
     catch (error) { if (alive.current) setError((error as Error).message); }
     finally { if (alive.current) setLoading(false); }
   };
   const declared = profiles.find((item) => item.id === profile)?.capabilities ?? connection.capabilities;
   const split = (value: string) => value.split(",").map((item) => item.trim()).filter(Boolean);
   const choose = (capability: string, checked: boolean) => setCapabilities((current) => checked ? [...current, capability] : current.filter((item) => item !== capability));
+  const eligible = capabilities.length > 0 && capabilities.every(capability => comparison?.activation.eligibleCapabilities.includes(capability));
   return <div className="source-comparison">
     <button disabled={busy || loading} onClick={review}>Review source comparison</button>
     {error && <p role="alert">{error}</p>}
@@ -993,12 +999,12 @@ function CandidateReview({ desk, path, connection, profiles, busy, onAction, fee
       <tr><th scope="row">Policy version</th><td>{display(comparison.policy.active)}</td><td>{comparison.policy.candidate}</td></tr>
       <tr><th scope="row">Identity coverage</th><td>{comparison.identity.missing.length} missing</td><td>{comparison.identity.added.length} added</td></tr>
       <tr><th scope="row">Changed source facts</th><td>Current authoritative facts</td><td>{comparison.differences?.map((difference) => `${difference.identity}: ${difference.fields.join(", ")}`).join(" · ") || "No changed fields"}</td></tr>
-    </tbody></table></div><p>Recovery: {comparison.recovery ? `${comparison.recovery.idempotency} · original-result lookup ${comparison.recovery.lookup ? "supported" : "unavailable"}` : "Inspect this provider's recovery contract"}. Candidate {comparison.ready ? "ready" : "requires synchronization"}.</p>
+    </tbody></table></div><p>Recovery: {comparison.recovery ? `${comparison.recovery.idempotency} · original-result lookup ${comparison.recovery.lookup ? "supported" : "unavailable"}` : "Inspect this provider's recovery contract"}. Candidate {comparison.activation.mode === "operational" ? "ready for declared capabilities" : comparison.activation.mode === "observations" ? `ready for read-only observations · ${comparison.activation.coverage} coverage. Operational readiness remains unavailable` : "requires healthy synchronization and active ingestion"}.</p>
       <fieldset><legend>Capabilities to activate</legend><div className="source-capability-choice">{connection.capabilities.map((capability) => <label key={capability}><input type="checkbox" checked={capabilities.includes(capability)} onChange={(event) => choose(capability, event.target.checked)} />{capability}</label>)}</div></fieldset>
       <label className="source-transfer"><input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />Transfer selected capabilities from current owners</label>
       <p>Each activation creates a new generation. Original requests retain their destinations. Other capability owners remain active.</p>
       {feedback("activate")}
-      <button disabled={busy || !comparison.ready || !capabilities.length} onClick={() => void onAction("activate", { capabilities, ...(replace ? { replace: true } : {}), ...(comparison.reviewFingerprint ? { reviewFingerprint: comparison.reviewFingerprint } : {}) })}>{connection.generation > 0 && !connection.active ? "Rollback selected capabilities" : "Activate reviewed capabilities"}</button>
+      <button disabled={busy || !eligible} onClick={() => void onAction("activate", { capabilities, ...(replace ? { replace: true } : {}), ...(comparison.reviewFingerprint ? { reviewFingerprint: comparison.reviewFingerprint } : {}) })}>{connection.generation > 0 && !connection.active ? "Rollback selected capabilities" : "Activate reviewed capabilities"}</button>
       <ul aria-label="Current capability owners">{comparison.currentBindings.map((binding) => <li key={`${binding.capability}:${binding.airline}:${binding.station}`}>{binding.capability} · {binding.airline} · {binding.station} · {binding.connectionId}</li>)}</ul>
     </div>}
     {!comparison && feedback("activate")}

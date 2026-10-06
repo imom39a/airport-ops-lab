@@ -71,6 +71,10 @@ export type SourceConnection = {
   ingestionPaused: boolean;
   dispatchPaused: boolean;
   ready: boolean;
+  observationReady?: boolean;
+  observationCoverage?: "complete" | "partial";
+  localObservationRevision?: number;
+  preparedObservationRevision?: number;
   checkpoint: { epoch: string; cursor: number } | null;
   usage: { requests: number; failures: number };
   capabilities: string[];
@@ -79,6 +83,14 @@ export type SourceConnection = {
 };
 export type SourceComparison = {
   candidateConnectionId: string; activeConnectionId: string | null; ready: boolean;
+  activation: {
+    mode: "operational" | "observations" | "unavailable";
+    eligibleCapabilities: string[];
+    observationReady: boolean;
+    coverage: "complete" | "partial" | "unknown";
+    health: { state: string; code?: string };
+    ingestionPaused: boolean;
+  };
   identity: { namespaceChanged: boolean; missing: string[]; added: string[] };
   coverage: { active: Record<string, number>; candidate: Record<string, number> };
   scope: { active: { airlines: string[]; stations: string[] } | null; candidate: { airlines: string[]; stations: string[] } };

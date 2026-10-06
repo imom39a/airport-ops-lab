@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 
 /** Independent flat inventory fixture. It has no product mappings, event log, revision or write API. */
-export async function snapshotProvider() {
+export async function snapshotProvider(port = 0) {
   let publication: { publicationId: string; coverage: "complete" | "partial"; inventory: unknown[] } = {
     publicationId: "opaque:Yg/4?batch", coverage: "complete", inventory: [
       { key: "inventory-401", category: "flight", carrier: "LAB", airport: "JFK", flightNo: "401", businessDate: "2026-10-05", origin: "JFK", destination: "LAX", stand: "Q2", equipment: "inventory-aircraft" },
@@ -46,7 +46,7 @@ export async function snapshotProvider() {
       return reply(404, { error: "This inventory protocol has no replay or operational commands." });
     } catch { reply(400, { error: "invalid control publication" }); }
   });
-  server.listen(0, "127.0.0.1");
+  server.listen(port, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const control = async (input?: unknown) => {

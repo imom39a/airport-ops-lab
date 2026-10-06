@@ -1,5 +1,6 @@
 import type { Store } from "../store.js";
 import { HttpError } from "../auth.js";
+import type { ConnectedRecord } from "../../../../packages/contracts/src/integrations.js";
 
 export interface BoundSource {
   id: string;
@@ -44,10 +45,10 @@ export class SourceBindings {
           this.store.run("INSERT INTO source_bindings VALUES(?,?,?,?,?) ON CONFLICT(workspace_id,capability,airline,station) DO UPDATE SET connection_id=excluded.connection_id", candidate.workspaceId, capability, airline, station, candidate.id);
     return this.all(candidate.workspaceId);
   }
-  comparison(candidate: BoundSource, activeSources: BoundSource[]) {
+  comparison(candidate: BoundSource, activeSources: BoundSource[], includesRecord: (owner: BoundSource, record: ConnectedRecord) => boolean) {
     const active = activeSources[0];
-    const records = (id: string) => this.store.all("SELECT value FROM source_records WHERE connection_id=? AND deleted=0", id).map((row) => JSON.parse(row.value)).filter((record) => candidate.airlines.includes(record.airline) && candidate.stations.includes(record.station));
-    const prepared = records(candidate.id), prior = activeSources.flatMap((owner) => records(owner.id));
+    const records = (owner: BoundSource) => this.store.all("SELECT value FROM source_records WHERE connection_id=? AND deleted=0", owner.id).map((row) => JSON.parse(row.value) as ConnectedRecord).filter((record) => includesRecord(owner, record));
+    const prepared = records(candidate), prior = activeSources.flatMap(records);
     const identity = (record: any) => `${record.kind}:${record.externalId}`;
     const candidateKeys = new Set(prepared.map(identity)), priorKeys = new Set(prior.map(identity));
     const count = (values: any[]) => Object.fromEntries([...new Set(values.map((record) => record.kind))].sort().map((kind) => [kind, values.filter((record) => record.kind === kind).length]));

@@ -112,3 +112,5 @@ overflow.
 The [Station read contract](station-board-read-contract.md) documents provider
 scope, movement semantics and the HTTP boundary. Connector onboarding and
 replacement use the approved adapters rather than UI-specific data stores.
+The [connector guide](station-connectors.md) gives the supported protocols,
+server setup, reviewed activation steps and independent replacement evidence.

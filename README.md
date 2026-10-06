@@ -41,6 +41,9 @@ configuration, Docker, health, seed, backup, and restore.
 The [Station board guide](docs/development/station-board.md) covers arrivals and
 departures, emulator and connected entry, filters, refresh, source coverage and
 exact flight details.
+The [Station connector guide](docs/development/station-connectors.md) covers
+approved backend profiles, reviewed replacement, partial observation feeds and
+the independent connector proof.
 
 ## Repository structure and process
 
