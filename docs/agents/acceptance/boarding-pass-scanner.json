@@ -62,6 +62,16 @@
       ]
     },
     {
+      "id": "profile-fixtures",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/generate-scanner-fixtures.ts",
+        "--check"
+      ]
+    },
+    {
       "id": "profile-independent",
       "argv": [
         "node",
@@ -129,7 +139,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "docs/specifications/lab-bcbp-profile-v1.md",
@@ -145,7 +156,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-profile.test.ts"
@@ -160,7 +172,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-profile.test.ts",
@@ -176,7 +189,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-pdf417.test.ts",
@@ -192,7 +206,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-contracts.test.ts",
@@ -208,7 +223,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "docs/specifications/lab-bcbp-profile-v1.md",
@@ -224,7 +240,8 @@
       "checkIds": [
         "automated",
         "profile-independent",
-        "production-build"
+        "production-build",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-profile.test.ts",
@@ -514,7 +531,8 @@
         "generated-contracts"
       ],
       "proofPaths": [
-        "tests/browser/boarding-pass-scanner.spec.ts"
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
@@ -534,7 +552,8 @@
       ],
       "proofPaths": [
         "tests/browser/boarding-pass-scanner.spec.ts",
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
@@ -554,7 +573,8 @@
       ],
       "proofPaths": [
         "tests/api/scanner.test.ts",
-        "tests/system/scanner-restart.test.ts"
+        "tests/system/scanner-restart.test.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
@@ -574,7 +594,8 @@
       ],
       "proofPaths": [
         "tests/browser/boarding-pass-scanner.spec.ts",
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/04-independent-acceptance.md",
@@ -590,7 +611,8 @@
         "container-scanner",
         "container-baseline",
         "production-build",
-        "generated-contracts"
+        "generated-contracts",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "tests/api/scanner-profile.test.ts",
@@ -630,7 +652,8 @@
         "container-scanner",
         "container-baseline",
         "production-build",
-        "generated-contracts"
+        "generated-contracts",
+        "profile-fixtures"
       ],
       "proofPaths": [
         "docs/development/boarding-pass-scanner-verification.md",
