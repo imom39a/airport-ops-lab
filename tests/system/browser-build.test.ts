@@ -16,10 +16,14 @@ async function fixture(t: TestContext) {
   const root = join(directory, 'project');
   const bin = join(directory, 'bin');
   await mkdir(join(root, 'apps/workstation/src'), { recursive: true });
+  await mkdir(join(root, 'apps/platform-ui/src'), { recursive: true });
+  await mkdir(join(root, 'packages/ui/.storybook'), { recursive: true });
   await mkdir(bin);
   await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { build: 'fixture' } }));
   await writeFile(join(root, 'pnpm-lock.yaml'), 'fixture-lock-v1');
   await writeFile(join(root, 'apps/workstation/src/main.ts'), 'export const label = "synthetic desk";');
+  await writeFile(join(root, 'apps/platform-ui/src/main.ts'), 'export const label = "synthetic platform";');
+  await writeFile(join(root, 'packages/ui/.storybook/main.ts'), 'export default { stories: [] };');
   // Only the fixture builder runs. Negative probes never build the real UI.
   await writeFile(join(bin, 'pnpm'), `#!/usr/bin/env node
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -37,6 +41,12 @@ writeFileSync('build-count', String(count + 1));
 mkdirSync('apps/workstation/dist/assets', { recursive: true });
 writeFileSync('apps/workstation/dist/index.html', '<script src="/assets/ui.js"></script>');
 writeFileSync('apps/workstation/dist/assets/ui.js', 'synthetic-fixture-ui');
+mkdirSync('apps/platform-ui/dist/assets', { recursive: true });
+writeFileSync('apps/platform-ui/dist/index.html', '<script src="/app/assets/ui.js"></script>');
+writeFileSync('apps/platform-ui/dist/assets/ui.js', 'synthetic-fixture-platform');
+mkdirSync('packages/ui/storybook-static', { recursive: true });
+writeFileSync('packages/ui/storybook-static/index.html', '<title>Shared catalog</title>');
+writeFileSync('packages/ui/storybook-static/iframe.html', '<title>Catalog preview</title>');
 `);
   await chmod(join(bin, 'pnpm'), 0o755);
   const receipt = join(directory, 'receipt.json');
@@ -81,6 +91,21 @@ test('altered or missing production assets cannot reuse the receipt', async t =>
   const missing = lab.run('verify');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /missing index.html/);
+  assert.equal(await lab.count(), '1');
+});
+
+test('platform assets, component catalog outputs and catalog configuration belong to the same certified browser build', async t => {
+  const lab = await fixture(t);
+  for (const path of ['apps/platform-ui/dist/assets/ui.js', 'packages/ui/storybook-static/iframe.html']) {
+    const file = join(lab.root, path);
+    const original = await readFile(file);
+    await writeFile(file, 'changed-platform-or-catalog-output');
+    assert.equal(lab.run('verify').status, 1, `Changed ${path} must invalidate the certified build.`);
+    await writeFile(file, original);
+    assert.equal(lab.run('verify').status, 0);
+  }
+  await writeFile(join(lab.root, 'packages/ui/.storybook/main.ts'), 'export default { stories: ["new controls"] };');
+  assert.equal(lab.run('verify').status, 1);
   assert.equal(await lab.count(), '1');
 });
 

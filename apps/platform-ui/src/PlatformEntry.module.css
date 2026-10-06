@@ -1,0 +1,7 @@
+.canvas {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 2rem;
+  background-image: radial-gradient(ellipse at 25% 0, color-mix(in srgb, var(--accent) 6%, transparent), transparent 65%);
+}

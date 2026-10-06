@@ -15,6 +15,7 @@ try {
     { id: 'types', argv: ['pnpm', 'typecheck'] },
     { id: 'tests', argv: ['pnpm', 'test'] },
     { id: 'contracts', argv: [process.execPath, '--import', 'tsx', 'scripts/generate-customer-contracts.ts', '--check'] },
+    { id: 'ui-boundaries', argv: ['pnpm', 'ui:boundaries'] },
   ]) {
     if (runner.interruptedSignal) break;
     const logPath = join(out, `${check.id}.log`);
@@ -22,6 +23,6 @@ try {
   }
   const passed = checks.filter(check => check.exitCode === 0 && !check.signal && !check.error).length;
   await writeFile(join(out, 'manifest.json'), JSON.stringify({ checks, interruptedSignal: runner.interruptedSignal ?? null }, null, 2) + '\n');
-  process.stdout.write(`Checks: ${passed}/3 passed · ${out}\n`);
-  process.exitCode = runner.interruptedSignal === 'SIGINT' ? 130 : runner.interruptedSignal === 'SIGTERM' ? 143 : passed === 3 ? 0 : 1;
+  process.stdout.write(`Checks: ${passed}/4 passed · ${out}\n`);
+  process.exitCode = runner.interruptedSignal === 'SIGINT' ? 130 : runner.interruptedSignal === 'SIGTERM' ? 143 : passed === 4 ? 0 : 1;
 } finally { await runner.dispose(); }

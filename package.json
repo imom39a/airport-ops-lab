@@ -9,7 +9,9 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
-    "build": "pnpm typecheck && pnpm --filter @airline/workstation build",
+    "build": "pnpm typecheck && pnpm --filter @airline/workstation build && pnpm --filter @airline/platform-ui build && pnpm ui:catalog:build",
+    "ui:catalog": "pnpm --filter @airline/ui catalog",
+    "ui:catalog:build": "pnpm --filter @airline/ui catalog:build",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
     "test:e2e": "node scripts/test-e2e.mjs",
@@ -27,9 +29,11 @@
     "acceptance:status": "node scripts/acceptance.mjs status",
     "acceptance:validate": "node scripts/acceptance.mjs validate",
     "check": "node scripts/check.mjs",
+    "ui:boundaries": "node scripts/check-ui-boundaries.mjs",
     "hooks:install": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
+    "@babel/parser": "8.0.6",
     "@airline/contracts": "workspace:*",
     "@playwright/test": "1.63.0",
     "@types/node": "24.19.1",
@@ -38,6 +42,7 @@
     "@types/ws": "8.18.2",
     "bcbp": "6.0.2",
     "boarding-pass-kit": "2.3.5",
+    "postcss": "8.5.29",
     "typescript": "7.0.2",
     "ws": "8.22.0",
     "zxing-wasm": "3.1.4"
