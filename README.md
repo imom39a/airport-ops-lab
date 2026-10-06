@@ -105,6 +105,7 @@ assumptions before adopting them as application requirements.
 
 - [Airline passenger operations](docs/research/airline-agent-use-cases.md)
 - [Flight operations data generators](docs/research/flight-operations-data-generators.md)
+- [Airport workstation identity and naming](docs/research/airport-workstation-identity.md)
 
 These notes contain earlier proposals and research. They do not select a stack
 or approve kernel integration. Worldstream references use the source commit
