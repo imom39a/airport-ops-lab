@@ -40,7 +40,8 @@ test('acceptance records exits, timestamps and proof hashes, then verifies same 
   const f = await fixture(t);
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /actual check output/);
+  assert.doesNotMatch(result.stdout, /actual check output/);
+  assert.match(await readFile(join(f.cwd, 'reports/run/unit.log'), 'utf8'), /actual check output/);
   const manifest = await f.manifest();
   assert.equal(manifest.checks[0].exitCode, 0);
   assert.ok(manifest.checks[0].startedAt <= manifest.checks[0].finishedAt);
@@ -215,7 +216,7 @@ test('SIGINT and SIGTERM reach the check process group, stop later checks and pr
     f.plan.checks[0].argv = [process.execPath, '-e', childCode];
     f.plan.checks.push({ id: 'never-start', argv: [process.execPath, '-e', "require('node:fs').writeFileSync('second-started','bad')"] });
     await f.savePlan();
-    const child = spawn(process.execPath, [cli, 'run', '--plan', 'plan.json', '--out', 'reports/run'], { cwd: f.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [cli, 'run', '--plan', 'plan.json', '--out', 'reports/run', '--verbose'], { cwd: f.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
     let stdout = '';
     let stderr = '';
@@ -269,7 +270,7 @@ test('cancellation terminates a detached grandchild group before writing the fai
   f.plan.checks[0].argv = [process.execPath, '-e', childCode];
   f.plan.checks.push({ id: 'must-not-start', argv: [process.execPath, '-e', "require('node:fs').writeFileSync('second-started','bad')"] });
   await f.savePlan();
-  const child = spawn(process.execPath, [cli, 'run', '--plan', 'plan.json', '--out', 'reports/run'], { cwd: f.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [cli, 'run', '--plan', 'plan.json', '--out', 'reports/run', '--verbose'], { cwd: f.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
   let stdout = '';
   let stderr = '';

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Bootstrap from the indexed Node pin. The exported wrapper also validates pnpm.
+staged_node=$(git show :.nvmrc | tr -d '[:space:]')
+staged_node=${staged_node#v}
+bootstrap_node=$(command -v node || true)
+if [ -z "$bootstrap_node" ] || [ "$("$bootstrap_node" --version 2>/dev/null || true)" != "v$staged_node" ]; then
+  bootstrap_node="${NVM_DIR:-${HOME:?}/.nvm}/versions/node/v$staged_node/bin/node"
+fi
+if [ ! -x "$bootstrap_node" ]; then
+  printf 'pre-commit: Staged Node %s is unavailable. Install the pinned runtime, then retry.\n' "$staged_node" >&2
+  exit 1
+fi
+exec "$bootstrap_node" scripts/pre-commit.mjs
