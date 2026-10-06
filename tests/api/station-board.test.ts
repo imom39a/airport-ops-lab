@@ -975,6 +975,46 @@ test("a retained emulator membership can read destination movements after its or
     assert.equal(board.body.rows[0].reference.externalId, (await owner.snapshot()).state.flights[0]!.id);
     assert.deepEqual(board.body.rows[0].workflows, { gate: false, lobby: false });
     assert.equal((await employee.request(`/runs/${owner.runId}/snapshot`)).status, 403);
+    const completion = await employee.request(`${root}/station-board/context?runId=${owner.runId}&station=JFK&contextId=${board.body.contextId}`);
+    assert.equal(completion.status, 200, JSON.stringify(completion.body));
+    assert.equal(completion.body.contextId, board.body.contextId);
+    assert.equal(completion.body.runId, owner.runId);
     assert.equal((await employee.request(`${root}/station-board?runId=${owner.runId}&station=BOS&date=2026-10-04`)).status, 403);
   } finally { await h.dispose(); }
+});
+
+test("Station completion context rechecks selected movement access for empty and limited boards and rejects revoked or replaced contexts", async () => {
+  const declaration = { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } }, fields: ["scheduledDeparture", "gate"] as const };
+  const x = await sourceLab({ capabilities: ["flight.read"], stationBoard: { ...declaration, fields: [...declaration.fields] } }, { profiles: (base) => [sourceProfile(base, { id: "completion-replacement", namespace: "completion-next", capabilities: ["flight.read"], stationBoard: { ...declaration, fields: [...declaration.fields] } })] });
+  try {
+    await x.create();
+    const board = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-05&direction=departures`);
+    assert.equal(board.status, 200, JSON.stringify(board.body));
+    assert.equal(board.body.rows.length, 0);
+    const check = (contextId: string, station = "JFK") => x.c.request(`${x.root}/station-board/context?station=${station}&contextId=${contextId}`);
+    const initial = await check(board.body.contextId);
+    assert.equal(initial.status, 200, JSON.stringify(initial.body));
+    assert.deepEqual(initial.body, { contractVersion: 1, workspaceId: x.workspace.id, station: "JFK", contextId: board.body.contextId, generation: board.body.generation });
+    assert.equal((await check(board.body.contextId, "ATL")).status, 403);
+    const actorId = (await x.c.request("/session")).body.actorId;
+    const grant = { actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"] };
+    assert.equal((await x.c.request(`${x.root}/grants`, { ...grant, capabilities: [] })).status, 201);
+    assert.equal((await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-05`)).status, 403);
+    assert.equal((await check(board.body.contextId)).status, 403);
+    assert.equal((await x.c.request(`${x.root}/grants`, { ...grant, capabilities: ["flight.read"] })).status, 201);
+    assert.equal((await check(board.body.contextId)).status, 409, "An earlier grant context cannot become current through restoration.");
+    const restored = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-04&direction=departures`);
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.rows.length, 1);
+    assert.equal(restored.body.rows[0].flight.departureStation, null);
+    assert.equal((await check(restored.body.contextId)).status, 200);
+    const candidate = (await x.c.request(`${x.root}/connections`, { profileId: "completion-replacement" })).body;
+    assert.equal((await x.c.request(`${x.root}/connections/${candidate.id}/sync`, {})).status, 200);
+    const comparison = (await x.c.request(`${x.root}/connections/${candidate.id}/comparison`)).body;
+    assert.equal((await x.c.request(`${x.root}/connections/${candidate.id}/activate`, { capabilities: ["flight.read"], replace: true, reviewFingerprint: comparison.reviewFingerprint })).status, 200);
+    assert.equal((await check(restored.body.contextId)).status, 409);
+    const replacement = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-04&direction=departures`);
+    assert.equal(replacement.body.rows[0].source.namespace, "completion-next");
+    assert.equal((await check(replacement.body.contextId)).status, 200);
+  } finally { await x.dispose(); }
 });

@@ -863,6 +863,11 @@ test("paged Station collections stay incomplete until every page returns and rej
   await page.getByRole("button", { name: "Refresh flights" }).click();
   await oldPage.started;
   expect(oldPage.body().rows[0].source.namespace).toBe("station-browser");
+  const boardRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(target.root + "/station-board?"))
+      boardRequests.push(request.url());
+  });
   const replacement = await post(page, target.root + "/connections", {
     profileId: "browser-station-next",
   });
@@ -877,20 +882,35 @@ test("paged Station collections stay incomplete until every page returns and rej
     replace: true,
     reviewFingerprint: comparison.reviewFingerprint,
   });
-  await page.getByRole("button", { name: "Refresh flights" }).click();
+  const current = await page.request.get(
+    `/api/v1${target.root}/station-board?station=JFK&date=2026-10-04`,
+  );
+  expect(current.status()).toBe(200);
+  const currentBoard: StationBoardEnvelope = await current.json();
+  expect(currentBoard.generation).not.toBe(oldPage.body().generation);
+  expect(
+    currentBoard.rows.every((row) => row.source.namespace === "station-next"),
+  ).toBe(true);
+  // Release the already returned page without another UI refresh. The collection guard owns its single fresh retry.
+  await oldPage.release();
   await expect(page.locator(".station-query")).toContainText(
     "Collection complete: 101 of 101 records",
   );
   await expect(
     page.getByRole("table", { name: "Departures", exact: true }),
   ).toContainText("station-next");
-  await oldPage.release();
   await expect(
     page.getByRole("table", { name: "Departures", exact: true }),
   ).not.toContainText("station-browser");
   await expect(
     page.getByRole("button", { name: "Flight details", exact: true }),
   ).toHaveCount(101);
+  expect(
+    boardRequests.filter((url) => !new URL(url).searchParams.has("cursor")),
+  ).toHaveLength(1);
+  expect(
+    boardRequests.filter((url) => new URL(url).searchParams.has("cursor")),
+  ).toHaveLength(1);
 });
 
 test("a returned workflow revalidation cannot navigate or register an old flight after workspace replacement", async ({
@@ -1297,4 +1317,352 @@ test("an applied station change keeps old result attribution while withdrawing i
   await expect(
     page.getByRole("button", { name: "Open Gate", exact: true }),
   ).toBeVisible();
+});
+
+async function changeReturnedContext(
+  page: Page,
+  target: Awaited<ReturnType<typeof connected>>,
+  captured: StationBoardEnvelope,
+  change: "access" | "source",
+) {
+  if (change === "access") {
+    await post(page, target.root + "/grants", {
+      actorId: target.actorId,
+      role: "facilitator",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+      capabilities: [],
+    });
+  } else {
+    const candidate = await post(page, target.root + "/connections", {
+      profileId: "browser-station-next",
+    });
+    await post(page, `${target.root}/connections/${candidate.id}/sync`, {});
+    const comparison = await (
+      await page.request.get(
+        `/api/v1${target.root}/connections/${candidate.id}/comparison`,
+      )
+    ).json();
+    await post(page, `${target.root}/connections/${candidate.id}/activate`, {
+      capabilities: ["flight.read"],
+      replace: true,
+      reviewFingerprint: comparison.reviewFingerprint,
+    });
+  }
+  const current = await page.request.get(
+    `/api/v1${target.root}/station-board?station=JFK&date=2026-10-04`,
+  );
+  expect(current.status()).toBe(change === "access" ? 403 : 200);
+  if (change === "source") {
+    const body = await current.json();
+    expect(body.generation).not.toBe(captured.generation);
+    expect(body.rows[0].source.namespace).toBe("station-next");
+  }
+}
+
+for (const change of ["access", "source"] as const) {
+  test(`returned board completion rejects current ${change} changes without another refresh`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    const target = await connected(page, `Returned board ${change}`);
+    await selectWorkspace(page, target);
+    await expect(
+      page.getByLabel("Station date", { exact: true }),
+    ).toBeEnabled();
+    await page.getByLabel("Station date", { exact: true }).fill("2026-10-06");
+    await page
+      .getByRole("button", { name: "Get flights", exact: true })
+      .click();
+    await expect(page.locator(".station-query")).toContainText(
+      "Applied: JFK · both · 2026-10-06",
+    );
+    await expect(page.locator(".station-main")).not.toContainText("LAB811");
+    const held = await holdReturnedReply(
+      page,
+      "**/station-board?*date=2026-10-04*",
+    );
+    await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
+    await page
+      .getByRole("button", { name: "Get flights", exact: true })
+      .click();
+    await held.started;
+    expect(
+      held.body().rows.some((row) => row.flight.displayFlight === "LAB811"),
+    ).toBe(true);
+    const boardRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes(target.root + "/station-board?"))
+        boardRequests.push(request.url());
+    });
+    await changeReturnedContext(page, target, held.body(), change);
+    await held.release();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    const visible = await page.locator(".station-main").innerText();
+    expect(visible).not.toContain(
+      change === "access" ? "LAB811" : "station-browser",
+    );
+    expect(boardRequests).toEqual([]);
+    await expect(page.getByRole("alert")).toContainText(
+      change === "access" ? "flight.read" : "authorized view changed",
+    );
+    await expect(
+      page.getByRole("button", { name: "Flight details", exact: true }),
+    ).toHaveCount(0);
+  });
+}
+
+for (const change of ["access", "source"] as const) {
+  test(`returned exact detail completion rejects current ${change} changes without another refresh`, async ({
+    page,
+  }) => {
+    await signIn(page);
+    const target = await connected(page, `Returned detail ${change}`);
+    await selectWorkspace(page, target);
+    await expect(
+      page.getByLabel("Station date", { exact: true }),
+    ).toBeEnabled();
+    await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
+    await page
+      .getByRole("button", { name: "Get flights", exact: true })
+      .click();
+    await expect(
+      page.getByRole("table", { name: "Departures", exact: true }),
+    ).toContainText("LAB811");
+    const captured: StationBoardEnvelope = await (
+      await page.request.get(
+        `/api/v1${target.root}/station-board?station=JFK&date=2026-10-04`,
+      )
+    ).json();
+    const held = await holdReturnedReply<StationFlightDetail>(
+      page,
+      "**/station-board/flights/*?*",
+    );
+    await page
+      .getByRole("table", { name: "Departures", exact: true })
+      .getByRole("button", { name: "Flight details", exact: true })
+      .click();
+    await held.started;
+    expect(held.body().contextId).toBe(captured.contextId);
+    expect(held.body().movement.reference.externalId).toBe(
+      "station-client-811",
+    );
+    const boardRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes(target.root + "/station-board?"))
+        boardRequests.push(request.url());
+    });
+    await changeReturnedContext(page, target, captured, change);
+    await held.release();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+    );
+    expect(await page.locator(".station-main").innerText()).not.toContain(
+      "station-client-811",
+    );
+    expect(boardRequests).toEqual([]);
+    await expect(page.getByRole("alert")).toContainText(
+      change === "access" ? "flight.read" : "authorized view changed",
+    );
+    await expect(
+      page.getByRole("region", { name: "Station flight details" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Flight details", exact: true }),
+    ).toHaveCount(0);
+  });
+}
+
+test("returned workflow completion rechecks movement purpose before navigation or registration without another refresh", async ({
+  page,
+  browser,
+}) => {
+  await signIn(page);
+  const ownerId = (await (await page.request.get("/api/v1/session")).json())
+    .actorId;
+  const tenant = await post(page, "/platform/tenants", {
+    name: "Held movement workflow",
+  });
+  const workspace = await post(
+    page,
+    `/platform/tenants/${tenant.id}/workspaces`,
+    {
+      name: "Movement workflow emulator",
+      mode: "demo",
+      airlines: ["LAB"],
+      stations: ["JFK"],
+    },
+  );
+  const root = `/platform/workspaces/${workspace.id}`;
+  await post(page, root + "/grants", {
+    actorId: ownerId,
+    role: "facilitator",
+    airlines: ["LAB"],
+    stations: ["JFK"],
+  });
+  const run = await post(page, "/runs", {
+    preset: "normal",
+    kind: "staff",
+    workspaceId: workspace.id,
+  });
+  const employeeContext = await browser.newContext(),
+    employee = await employeeContext.newPage();
+  const initialSession = employee.waitForResponse((response) =>
+    response.url().endsWith("/api/v1/session"),
+  );
+  await employee.goto("/");
+  const employeeId = (await (await initialSession).json()).actorId;
+  await post(page, `/platform/tenants/${tenant.id}/memberships`, {
+    actorId: employeeId,
+    role: "member",
+  });
+  await post(page, root + "/grants", {
+    actorId: employeeId,
+    role: "airport-agent",
+    airlines: ["LAB"],
+    stations: ["JFK"],
+  });
+  const invitation = await post(page, `/runs/${run.runId}/invitations`, {
+    role: "airport-agent",
+  });
+  await employee.reload();
+  await employee
+    .getByRole("tab", { name: "Join invitation", exact: true })
+    .click();
+  await employee
+    .getByLabel("Invitation token", { exact: true })
+    .fill(invitation.token);
+  const joined = employee.waitForResponse((response) =>
+    response.url().endsWith("/invitations/redeem"),
+  );
+  await employee.getByRole("button", { name: "Join shared run" }).click();
+  expect((await joined).ok()).toBe(true);
+  await expect(
+    employee.getByRole("heading", { name: "Home", exact: true }),
+  ).toBeVisible();
+  await selectWorkspace(employee, { tenant, workspace });
+  await employee
+    .getByRole("table", { name: "Departures", exact: true })
+    .locator('[data-flight-id="leg-102-20261004"]')
+    .getByRole("button", { name: "Flight details" })
+    .click();
+  await expect(
+    employee.getByRole("button", { name: "Open Gate", exact: true }),
+  ).toBeVisible();
+  const before = await (
+    await page.request.get(`/api/v1/runs/${run.runId}/snapshot`)
+  ).json();
+  const held = await holdReturnedReply<StationFlightDetail>(
+    employee,
+    "**/station-board/flights/*?*",
+  );
+  await employee
+    .getByRole("button", { name: "Open Gate", exact: true })
+    .click();
+  await held.started;
+  expect(held.body().movement.workflows.gate).toBe(true);
+  const registrations: string[] = [],
+    boardRequests: string[] = [];
+  employee.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith(`/runs/${run.runId}/workstations`)
+    )
+      registrations.push(request.url());
+    if (request.url().includes(root + "/station-board?"))
+      boardRequests.push(request.url());
+  });
+  await post(page, root + "/grants", {
+    actorId: employeeId,
+    role: "airport-agent",
+    airlines: ["LAB"],
+    stations: ["JFK"],
+    capabilities: ["flight.read"],
+  });
+  const current = await employee.request.get(
+    `/api/v1${root}/station-board?runId=${run.runId}&station=JFK&date=2026-10-04`,
+  );
+  expect(current.status()).toBe(200);
+  const currentBoard: StationBoardEnvelope = await current.json();
+  expect(currentBoard.contextId).not.toBe(
+    held.body().movement.reference.contextId,
+  );
+  expect(
+    currentBoard.rows.every(
+      (row) => !row.workflows.gate && !row.workflows.lobby,
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await employee.request.get(
+        `/api/v1${root}/station-board/context?runId=${run.runId}&station=JFK&contextId=${currentBoard.contextId}`,
+      )
+    ).status(),
+  ).toBe(200);
+  await held.release();
+  await employee.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  expect(registrations).toEqual([]);
+  expect(boardRequests).toEqual([]);
+  await expect(
+    employee.getByRole("heading", {
+      name: "Station arrivals and departures",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(employee.getByRole("alert")).toContainText(
+    "authorized view changed",
+  );
+  await expect(
+    employee.getByRole("region", { name: "Station flight details" }),
+  ).toHaveCount(0);
+  const after = await (
+    await page.request.get(`/api/v1/runs/${run.runId}/snapshot`)
+  ).json();
+  expect(after.state.workstations).toEqual(before.state.workstations);
+  await employeeContext.close();
+});
+
+test("returned cursor completion withdraws revoked facts without another refresh or premature completeness", async ({
+  page,
+}) => {
+  await signIn(page);
+  await seedStationFlights(page, 100);
+  const target = await connected(page, "Returned cursor access");
+  await selectWorkspace(page, target);
+  await expect(page.getByLabel("Station date", { exact: true })).toBeEnabled();
+  const held = await holdReturnedReply(page, "**/station-board?*cursor=*");
+  await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
+  await page.getByRole("button", { name: "Get flights" }).click();
+  await held.started;
+  expect(held.body().collection).toMatchObject({ complete: true, total: 101 });
+  await expect(page.locator(".station-query")).toContainText(
+    "Collection incomplete: 100 of 101 records",
+  );
+  const boardRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes(target.root + "/station-board?"))
+      boardRequests.push(request.url());
+  });
+  await changeReturnedContext(page, target, held.body(), "access");
+  await held.release();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+  );
+  expect(boardRequests).toEqual([]);
+  await expect(page.getByRole("alert")).toContainText("flight.read");
+  await expect(
+    page.getByRole("button", { name: "Flight details", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator(".station-main")).not.toContainText("LAB811");
+  await expect(page.locator(".station-main")).not.toContainText(
+    "Collection complete",
+  );
 });

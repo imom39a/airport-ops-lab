@@ -30,6 +30,15 @@ export const stationBoardRequestSchema = z.strictObject({
 });
 export type StationBoardRequest = z.infer<typeof stationBoardRequestSchema>;
 
+export const stationReadContextRequestSchema = z.strictObject({
+  contractVersion: z.literal(1).default(1), station: key, contextId: key,
+});
+export const stationReadContextSchema = z.strictObject({
+  contractVersion: z.literal(1), workspaceId: key, station: key,
+  contextId: key, generation: z.number().int().nonnegative(), runId: key.optional(),
+});
+export type StationReadContext = z.infer<typeof stationReadContextSchema>;
+
 export const stationFlightReferenceSchema = z.strictObject({
   workspaceId: key, namespace: key, recordId: key, externalId: key,
   contextId: key, runId: key.optional(),

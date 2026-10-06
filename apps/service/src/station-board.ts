@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ConnectedRecord } from "../../../packages/contracts/src/integrations.js";
-import { stationBoardRequestSchema, stationBoardEnvelopeSchema, stationFlightDetailSchema, type StationMovement, type StationCoverageBinding, type StationBoardEnvelope } from "../../../packages/contracts/src/station-board.js";
+import { stationBoardRequestSchema, stationBoardEnvelopeSchema, stationFlightDetailSchema, stationReadContextRequestSchema, stationReadContextSchema, type StationMovement, type StationCoverageBinding, type StationBoardEnvelope } from "../../../packages/contracts/src/station-board.js";
 import type { IntegrationContext, IntegrationRuntime } from "./integrations/runtime.js";
 import { HttpError, canonical } from "./auth.js";
 import type { Store } from "./store.js";
@@ -17,6 +17,23 @@ export interface StationReadSource {
 }
 const hash = (value: unknown) => createHash("sha256").update(canonical(value)).digest("hex").slice(0, 32);
 const text = (value: unknown) => typeof value === "string" ? value : null;
+function authorizeStationRead(ctx: IntegrationContext, station: string) {
+  ctx.authorize();
+  if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.read"))
+    throw new HttpError(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
+  if (!ctx.stations.includes("*") && !ctx.stations.includes(station))
+    throw new HttpError(403, "STATION_SCOPE_REQUIRED", "Choose an authorized station.");
+}
+const stationContextId = (ctx: IntegrationContext, source: StationReadSource) => hash({ workspace: ctx.workspaceId, actor: ctx.actorId, visibility: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations, generation: source.generation, run: source.runId, sources: source.sourceContext, servicing: source.servicing });
+
+/** Completion reuses movement-purpose authority without requiring passenger servicing access. */
+export function stationReadContext(ctx: IntegrationContext, source: StationReadSource, input: unknown) {
+  const request = stationReadContextRequestSchema.parse(input);
+  authorizeStationRead(ctx, request.station);
+  const contextId = stationContextId(ctx, source);
+  if (request.contextId !== contextId) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The source or authorized view changed. Refresh the board.");
+  return stationReadContextSchema.parse({ contractVersion: 1, workspaceId: ctx.workspaceId, station: request.station, contextId, generation: source.generation, ...(source.runId ? { runId: source.runId } : {}) });
+}
 function localDate(instant: string | number, zone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(instant));
 }
@@ -35,11 +52,8 @@ function localMovement(instant: string, zone: string) {
 }
 export function stationBoard(ctx: IntegrationContext, source: StationReadSource, input: unknown, page?: (view: StationBoardEnvelope, rows: StationMovement[]) => StationBoardEnvelope) {
   ctx.authorize();
-  if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.read"))
-    throw new HttpError(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
   const query = stationBoardRequestSchema.parse(input);
-  if (!ctx.stations.includes("*") && !ctx.stations.includes(query.station))
-    throw new HttpError(403, "STATION_SCOPE_REQUIRED", "Choose an authorized station.");
+  authorizeStationRead(ctx, query.station);
   const station = source.stations.find((station) => station.code === query.station) ?? { code: query.station, timeZone: null };
   const date = query.mode === "calendar" ? query.date ?? (station.timeZone ? localDate(source.clock.time, station.timeZone) : undefined) : undefined;
   if (date) query.date = date;
@@ -55,7 +69,7 @@ export function stationBoard(ctx: IntegrationContext, source: StationReadSource,
     interval.start = new Date(start ?? Date.parse(interval.end)).toISOString();
     interval.end = new Date(end ?? Date.parse(interval.end)).toISOString();
   }
-  const contextId = hash({ workspace: ctx.workspaceId, actor: ctx.actorId, visibility: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations, generation: source.generation, run: source.runId, sources: source.sourceContext, servicing: source.servicing });
+  const contextId = stationContextId(ctx, source);
   const rows: StationMovement[] = [];
   for (const record of source.records) {
     if (record.kind !== "flightLeg") continue;

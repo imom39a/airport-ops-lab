@@ -79,7 +79,10 @@ detail instead of the main movement cells.
 Workspace withdrawal presents an explicit workspace choice. It does not select
 a retained public demo. Run replacement immediately clears old references and
 offers **Join replacement run**. Returned board, detail and workflow replies
-cannot restore a withdrawn actor, query, workspace or source context.
+recheck current Station movement access and source identity before installation
+or navigation. Every returned page uses the same completion check. A revoked or
+replaced context clears its old references without waiting for another refresh.
+Local query and request checks then protect newer intent.
 
 ## Open exact flight details
 

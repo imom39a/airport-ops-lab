@@ -38,7 +38,7 @@ import { operationalHistory } from "./history.js";
 import { OperationalAttribution } from "./operational-attribution.js";
 import { operationClientAttributionSchema, type ClientAttribution } from "../../../packages/contracts/src/operational-attribution.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
-import { StationBoardReader, stationFlightDetail } from "./station-board.js";
+import { StationBoardReader, stationFlightDetail, stationReadContext } from "./station-board.js";
 import { syntheticSource } from "./synthetic-source.js";
 import { ScannerRuntime } from "./scanner.js";
 import { scannerPhaseBarrier } from "./scanner-phase.js";
@@ -1390,7 +1390,7 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 201, tenancy.invite(workspaceId, s, input));
           return;
         }
-        if ((route === "station-board" || route.startsWith("station-board/flights/")) && req.method === "GET") {
+        if ((route === "station-board" || route === "station-board/context" || route.startsWith("station-board/flights/")) && req.method === "GET") {
           const url = new URL(req.url!, "http://localhost"), ctx = integrationContext(s, workspaceId);
           const runId = url.searchParams.get("runId") ?? undefined;
           if (runId) {
@@ -1421,6 +1421,10 @@ export async function createService(config: ServiceConfig = {}) {
           }
           const input = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "runId"));
           for (const key of ["limit", "hours", "contractVersion"]) if (key in input) (input as Record<string, unknown>)[key] = Number(input[key]);
+          if (route === "station-board/context") {
+            json(res, 200, stationReadContext(ctx, source, input));
+            return;
+          }
           json(res, 200, stationBoards.read(ctx, source, input));
           return;
         }

@@ -28,7 +28,7 @@ import { Controls } from "./RunControls";
 import { ScannerEmulator } from "./ScannerEmulator";
 import { useGateReader } from "./scanner-client";
 import { StationWorkspace } from "./StationWorkspace";
-import { stationDetailPath, type StationCache } from "./station-api";
+import { revalidateStationRead, stationDetailPath, type StationCache } from "./station-api";
 import { stationFlightDetailSchema } from "@airline/contracts";
 import { flightWorkLimit } from "./flight-work";
 
@@ -380,7 +380,10 @@ function WorkstationApp() {
       if (stationActive.current.key === stationKey && stationActive.current.screen === "station") await navigate("home");
     } : undefined}
     onWorkflow={snapshot && desk.runContext?.workspaceId === platform.workspace.id ? async (reference, mode, stillCurrent) => {
-      const detail = stationFlightDetailSchema.parse(await desk.request(stationDetailPath(reference, stationCache.current?.applied.station ?? "")));
+      const viewingStation = stationCache.current?.applied.station ?? "";
+      const detail = stationFlightDetailSchema.parse(await desk.request(stationDetailPath(reference, viewingStation)));
+      if (!stillCurrent() || stationActive.current.key !== stationKey || stationActive.current.screen !== "station" || stationCache.current?.contextId !== reference.contextId) return;
+      await revalidateStationRead(desk, reference, viewingStation);
       if (!stillCurrent() || stationActive.current.key !== stationKey || stationActive.current.screen !== "station" || stationCache.current?.contextId !== reference.contextId) return;
       if (!detail.movement.workflows[mode] || reference.workspaceId !== platform.workspaceId || reference.runId !== snapshot.runId || reference.namespace !== `synthetic:${snapshot.runId}` || !state?.flights.some(flight => flight.id === reference.externalId)) throw new Error("This exact flight workflow is unavailable in the current source context.");
       await openFlight(reference.externalId, mode);

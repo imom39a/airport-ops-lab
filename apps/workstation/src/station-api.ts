@@ -3,6 +3,7 @@ import {
   stationBoardEnvelopeSchema,
   stationBoardRequestSchema,
   stationFlightDetailSchema,
+  stationReadContextSchema,
   type StationFlightDetail,
   type StationFlightReference,
   type StationBoardEnvelope,
@@ -80,6 +81,38 @@ export function stationDetailPath(
 class ChangedStationContext extends Error {
   status = 409;
 }
+/** Recheck a returned reply through the same Station movement-purpose authority. */
+export async function revalidateStationRead(
+  desk: Pick<Desk, "request">,
+  expected: Pick<
+    StationBoardEnvelope,
+    "workspaceId" | "contextId" | "runId"
+  > & { generation?: number },
+  station: string,
+) {
+  const params = new URLSearchParams({
+    station,
+    contextId: expected.contextId,
+  });
+  if (expected.runId) params.set("runId", expected.runId);
+  const current = stationReadContextSchema.parse(
+    await desk.request(
+      `/platform/workspaces/${encodeURIComponent(expected.workspaceId)}/station-board/context?${params}`,
+    ),
+  );
+  if (
+    current.workspaceId !== expected.workspaceId ||
+    current.contextId !== expected.contextId ||
+    current.runId !== expected.runId ||
+    current.station !== station ||
+    (expected.generation !== undefined &&
+      current.generation !== expected.generation)
+  )
+    throw new ChangedStationContext(
+      "The current Station read context changed. Refresh the board.",
+    );
+  return current;
+}
 export function useStation(
   desk: Desk,
   workspaceId: string,
@@ -154,10 +187,18 @@ export function useStation(
         throw new Error(
           "The exact flight context changed. Refresh the station board.",
         );
+      await revalidateStationRead(desk, reference, currentView.query.station);
+      if (
+        request !== detailSequence.current ||
+        installed.current?.contextId !== reference.contextId
+      )
+        return;
       setDetail(next);
     } catch (failure) {
       if (request === detailSequence.current) {
-        closeDetail();
+        const status = (failure as { status?: number }).status;
+        if ([401, 403, 409, 410].includes(status ?? 0)) withdraw();
+        else closeDetail();
         setError((failure as Error).message);
       }
     } finally {
@@ -223,6 +264,8 @@ export function useStation(
           throw new ChangedStationContext(
             "The exact flight references changed. Refresh the station board.",
           );
+        await revalidateStationRead(desk, first, query.station);
+        if (request !== sequence.current) return;
         // Each wire page is bounded to 100 rows; the UI holds the validated collection so far.
         const collected = { ...next, rows: [...rows] };
         if (
@@ -346,6 +389,15 @@ export function useStation(
     selected.current?.recordId === reference.recordId &&
     selected.current?.namespace === reference.namespace &&
     selected.current?.workspaceId === reference.workspaceId;
+  const rejectCompletion = (
+    failure: unknown,
+    reference: StationFlightReference,
+  ) => {
+    if (!isCurrent(reference)) return;
+    const status = (failure as { status?: number }).status;
+    if ([401, 403, 409, 410].includes(status ?? 0)) withdraw();
+    setError((failure as Error).message);
+  };
   const queryChanging =
     !!view &&
     JSON.stringify(requestedQuery.current) !== JSON.stringify(view.query);
@@ -363,6 +415,7 @@ export function useStation(
     openDetail,
     closeDetail,
     isCurrent,
+    rejectCompletion,
     reportError: setError,
     refresh: () => load(requestedQuery.current),
   };

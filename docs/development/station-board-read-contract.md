@@ -42,6 +42,25 @@ movement, separate runway observations and available Gate/Lobby flags. This
 route adds no writes. Connected sources currently provide movement details;
 their existence does not establish a complete passenger workstation workflow.
 
+## Complete a returned read
+
+After a board page, exact detail or workflow read returns, recheck its context
+with `GET /api/v1/platform/workspaces/:workspaceId/station-board/context`.
+Supply the viewing `station`, captured `contextId` and optional emulator `runId`.
+The response contains only the workspace, selected station, context, generation
+and optional run identity. It uses the same movement-purpose authority and
+source calculation as the Station board, including empty and limited boards.
+It needs no complete passenger snapshot, origin servicing grant, session run
+listing or customer-schema administration grant.
+
+A revoked read returns 403. A replaced source, grant context or run returns 409.
+Validate the returned context against the captured identity, then recheck the
+local query and request lifetime before installing facts or opening a workflow.
+The workstation applies this check to every returned page. An obsolete page
+cannot complete the old collection; its existing bounded fresh retry uses the
+current context. Ordinary fact refresh retains the board's captured observations
+and paging semantics.
+
 ## Approved collection declarations
 
 Connected reads use `flight.read` and current workspace access. They need no

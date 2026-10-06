@@ -681,8 +681,7 @@ export function StationWorkspace({
                             void onWorkflow(reference, mode, () =>
                               board.isCurrent(reference),
                             ).catch((error) => {
-                              if (board.isCurrent(reference))
-                                board.reportError(error.message);
+                              board.rejectCompletion(error, reference);
                             });
                           }}
                         >
