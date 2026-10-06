@@ -102,3 +102,16 @@ export async function workspaceTask(page: Page, name: string) {
   if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
+
+export async function holdNextRequest(page: Page, url: string) {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let reached!: () => void;
+  const started = new Promise<void>(resolve => { reached = resolve; });
+  await page.route(url, async route => {
+    reached();
+    await held;
+    await route.continue();
+  }, { times: 1 });
+  return { started, release };
+}

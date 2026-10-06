@@ -47,6 +47,12 @@ restore fencing. The default visitor demo still starts without a provider.
 
 ## Verification
 
+Agent sessions use `scripts/agent-env.sh --doctor`, then prefix repository
+commands with `scripts/agent-env.sh` to select the installed pinned runtime.
+The [agent workflow](../agents/execution-workflow.md) describes transition review
+and checked acceptance evidence. Full browser acceptance builds once and starts
+fresh service/provider fixtures for each isolated cohort.
+
 ```sh
 pnpm test
 pnpm build

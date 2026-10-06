@@ -23,6 +23,8 @@ ticket with `Status: in-progress` and an assignee. Blockers must be `done` befor
 the whole slice begins. Supporting module preparation may run in parallel for
 the current slice, but does not close dependent tickets. Mark a ticket `done`
 only after the parent verifies its acceptance criteria and records evidence.
+For new implementation efforts, use the checked acceptance plan and manifest in
+[Agent execution workflow](execution-workflow.md#run-acceptance) before closure.
 The derived board reads these implementation statuses. Do not reopen or close
 the completed planning map as a side effect of implementation.
 

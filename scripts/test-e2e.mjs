@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
@@ -18,7 +19,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 async function run(arguments_, { env = process.env, capture = false } = {}) {
-  child = spawn(process.execPath, [cli, 'test', ...arguments_], {
+  return runNode([cli, 'test', ...arguments_], { env, capture });
+}
+
+async function runNode(arguments_, { env = process.env, capture = false } = {}) {
+  child = spawn(process.execPath, arguments_, {
     stdio: capture ? ['inherit', 'pipe', 'inherit'] : 'inherit',
     env,
   });
@@ -30,58 +35,86 @@ async function run(arguments_, { env = process.env, capture = false } = {}) {
   });
 }
 
-if (args.length) {
-  // Explicit filters and CLI options retain Playwright's normal behavior.
-  const { code } = await run(args);
-  if (!interrupted) process.exitCode = code;
-} else {
-  const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts'];
-  const baseline = (await readdir('tests/browser'))
-    .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
-    .sort()
-    .map(file => `tests/browser/${file}`);
-  const discoveryEnv = { ...process.env };
-  for (const key of ['PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_DIR']) {
-    delete discoveryEnv[key];
+let buildDirectory;
+async function preparedEnvironment() {
+  buildDirectory = await mkdtemp(join(tmpdir(), 'airline-browser-build-'));
+  if (interrupted) return undefined;
+  const receipt = join(buildDirectory, 'receipt.json');
+  const { code } = await runNode(['scripts/browser-build.mjs', 'prepare', '--receipt', receipt]);
+  if (code !== 0 || interrupted) {
+    if (!interrupted) process.exitCode = code;
+    return undefined;
   }
-  const discovery = await run([...isolatedFiles.map(file => `tests/browser/${file}`), '--list', '--reporter=json'], {
-    env: discoveryEnv,
-    capture: true,
-  });
-  if (discovery.code !== 0) {
-    if (!interrupted) process.exitCode = discovery.code;
-    process.stdout.write(discovery.stdout);
-  } else {
-    const report = JSON.parse(discovery.stdout);
-    function collectSpecs(suites) {
-      return suites.flatMap(suite => [
-        ...(suite.specs ?? []),
-        ...collectSpecs(suite.suites ?? []),
-      ]);
-    }
-    const stories = collectSpecs(report.suites);
-    if (!stories.length) throw new Error('Playwright discovered no isolated browser stories.');
-    const counts = { saas: 0, ux: 0 };
-    const cohorts = [
-      ['baseline', baseline],
-      ...stories.map(spec => {
-        const kind = spec.file.includes('ux-updates') ? 'ux' : 'saas';
-        return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
-      }),
-    ];
+  return { ...process.env, OPS_E2E_BUILD_RECEIPT: receipt };
+}
 
-    // Isolate the added staff stories so shared sign-in limits do not cross scenarios.
-    // Each invocation owns a fresh webServer, SQLite store, and provider process.
-    for (const [name, files] of cohorts) {
-      if (interrupted) break;
-      console.info(`\nBrowser acceptance cohort: ${name}`);
-      const { code } = await run([...files, '--output', `test-results/${name}`], {
-        env: {
-          ...process.env,
-          PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/${name}`,
-        },
-      });
-      if (code !== 0 && !interrupted) process.exitCode = code;
+try {
+  if (args.length) {
+    // Explicit filters and CLI options retain Playwright's normal behavior.
+    // Listing/help never launches a server and needs no production assets.
+    const discoveryOnly = args.some(arg => ['--list', '--help', '-h', '--version', '-V'].includes(arg));
+    const env = discoveryOnly ? process.env : await preparedEnvironment();
+    if (env && !interrupted) {
+      const { code } = await run(args, { env });
+      if (!interrupted) process.exitCode = code;
+    }
+  } else {
+    const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts'];
+    const baseline = (await readdir('tests/browser'))
+      .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
+      .sort()
+      .map(file => `tests/browser/${file}`);
+    const discoveryEnv = { ...process.env };
+    for (const key of ['PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_DIR']) {
+      delete discoveryEnv[key];
+    }
+    const discovery = await run([...isolatedFiles.map(file => `tests/browser/${file}`), '--list', '--reporter=json'], {
+      env: discoveryEnv,
+      capture: true,
+    });
+    if (discovery.code !== 0) {
+      if (!interrupted) process.exitCode = discovery.code;
+      process.stdout.write(discovery.stdout);
+    } else {
+      const report = JSON.parse(discovery.stdout);
+      function collectSpecs(suites) {
+        return suites.flatMap(suite => [
+          ...(suite.specs ?? []),
+          ...collectSpecs(suite.suites ?? []),
+        ]);
+      }
+      const stories = collectSpecs(report.suites);
+      if (!stories.length) throw new Error('Playwright discovered no isolated browser stories.');
+      const counts = { saas: 0, ux: 0 };
+      const cohorts = [
+        ['baseline', baseline],
+        ...stories.map(spec => {
+          const kind = spec.file.includes('ux-updates') ? 'ux' : 'saas';
+          return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
+        }),
+      ];
+
+      const preparedEnv = interrupted ? undefined : await preparedEnvironment();
+      // Isolate the added staff stories so shared sign-in limits do not cross scenarios.
+      // Each invocation owns a fresh webServer, SQLite store, and provider process.
+      for (const [name, files] of cohorts) {
+        if (interrupted || !preparedEnv) break;
+        const receiptCheck = await runNode(['scripts/browser-build.mjs', 'verify', '--receipt', preparedEnv.OPS_E2E_BUILD_RECEIPT], { env: preparedEnv });
+        if (receiptCheck.code !== 0 || interrupted) {
+          if (!interrupted) process.exitCode = receiptCheck.code;
+          break;
+        }
+        console.info(`\nBrowser acceptance cohort: ${name}`);
+        const { code } = await run([...files, '--output', `test-results/${name}`], {
+          env: {
+            ...preparedEnv,
+            PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/${name}`,
+          },
+        });
+        if (code !== 0 && !interrupted) process.exitCode = code;
+      }
     }
   }
+} finally {
+  if (buildDirectory) await rm(buildDirectory, { recursive: true, force: true });
 }
