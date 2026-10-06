@@ -10,6 +10,9 @@ repair; they do not replace independent review of the finished tree.
 
 The [local acceptance result](../../.scratch/boarding-pass-scanner/acceptance/current.md)
 links the checked manifest and independent review reports after ticket closure.
+Final acceptance remains pending until that pointer records a current accepted
+manifest and resolved independent reviews. The repair probes below establish
+focused behavior; they do not close the tickets.
 
 ## Reproduce
 
@@ -49,7 +52,8 @@ container and volume afterward. Production test-barrier flags remain inert.
 `independent browser` means `tests/browser/boarding-pass-scanner-acceptance.spec.ts`.
 `API` means `tests/api/scanner.test.ts`; `independent API` means
 `tests/api/scanner-acceptance.test.ts`; `process` means
-`tests/system/scanner-restart.test.ts`.
+`tests/system/scanner-restart.test.ts`. The public TCP reset process probe is
+`tests/system/scanner-upgrade.test.ts`.
 
 | Stories | Public proof |
 | --- | --- |
@@ -58,10 +62,10 @@ container and volume afterward. Production test-barrier flags remain inert.
 | 8–10 | Browser navigation/return lifecycle; independent browser Gate close/signout and one paused desk with another reader boarding. |
 | 11 | Independent browser flight selection preserves original bytes, requires binding/readiness/replacement/arm, and does not retarget the old tab. |
 | 12 | Independent browser invites another authorized actor, pairs distinct readers, and observes one shared boarding effect. |
-| 13–16 | Browser exclusive Open/Replace, refresh/rearm and valid reconnect; API role/presence grants; process restart rejects old socket grants. |
-| 17–24 | Browser entire roster, no issued pass, check-in live changes, frozen seat/reference/image/payload and explicit Load latest. Independent decoder reads displayed PNG bytes. |
-| 25 | Independent API A→B→A and independent browser same-seat rev1/rev2 fixture: identical printed fields, distinct references, original rejection and one current effect. |
-| 26–27 | Independent API failed output still boards its issuance; public reprint preserves complete pass response and barcode bytes. |
+| 13–16 | Browser exclusive Open/Replace, refresh/rearm and valid reconnect; API role/presence grants; process restart rejects old socket grants. A real TCP reset after a revoked upgrade returns HTTP 403 preserves service health, another armed reader and empty scan history. |
+| 17–24 | Browser entire roster, no issued pass, check-in live changes, frozen seat/reference/image/payload and explicit Load latest. Independent browser holds an older successful roster through a new issuance and boarding; release preserves newer live facts and the explicit replacement indicator. Independent decoder reads displayed PNG bytes. |
+| 25 | Independent paired browser and API A→B→A; paired same-seat rev1/rev2 fixture. Matching printed fields retain distinct references. Both tabs show the original rejection, then one current effect after explicit Load latest. |
+| 26–27 | Independent paired browser and API failed output still board the issued pass. Reprint preserves the complete pass response, displayed barcode and original receipt. A deliberate duplicate in both tabs adds no effect. |
 | 28–35 | Browser WebSocket-to-authority receipt/count, exact input, duplicate rejection and both-tab reasons; independent browser other desk sees live boarding without a fabricated local scan result. |
 | 36–40 | API durable Received, one unresolved slot through replacement, unchanged redelivery and altered identity rejection; process before-ACK and before-dispatch barriers retain original identity. |
 | 41–42 | Browser hidden reply remains unknown while public boarding commits. Independent browser holds an older history recovery response until a newer hidden scan is unknown, then checks both tabs retain its identity, exact recovery envelope and original committed receipt. Recovery replay preserves one boarding effect. |
@@ -69,7 +73,7 @@ container and volume afterward. Production test-barrier flags remain inert.
 | 45–46 | Process crashes after admission, before command dispatch and after command commit; recovery retains original scan/operation/context and produces one effect. |
 | 47–48 | Browser disconnect/reconnect/lifecycle disables new input and recovers the original presentation. Independent browser flight change keeps old input in the original context. |
 | 49–53 | Both browser files cover all four facilitator controls and real outcomes; API real wrong-flight/superseded samples, malformed history and lost committed reply. |
-| 54–57 | Browser Current/Previous pairing; API original raw history; independent API external/tampered/empty presentations and deferred Gate change; container preserves malformed and uncertain/committed history. |
+| 54–57 | Browser Current/Previous pairing. Independent paired browser separates receiving dated-flight identity from the presented wrong-flight issuance before and after replacement. A controlled external decoded-input fixture retains unknown-pass bytes, both-tab history and original recovery without an operation or effect. Held older history reads cannot erase a newer presentation in either tab. API external/tampered/empty and deferred Gate proofs remain independent; container preserves malformed and uncertain/committed history. |
 | 58–61 | Independent browser held-load reset plus explicit invited join/pair/arm; grant-loss held successful response; API original-run authorization/reset/deferred work; old run input never moves to replacement. |
 | 62–66 | Profile/contract/PDF417 API tests, independently generated frozen fixtures, separately maintained parser, independent image decoder, explicit unsupported forms and external fixture rejection without an operation. |
 | 67 | `scripts/verify-scanner-container.ts` proves same-origin built UI/API/WebSocket, non-root production process and named-volume original-result recovery after SIGKILL. Existing baseline container probe remains part of the plan. |
@@ -84,7 +88,13 @@ container and volume afterward. Production test-barrier flags remain inert.
 | scanner.acceptance.04 | Controlled fixture descriptor, process setup and same-seat paired browser story. |
 | scanner.acceptance.05 | Profile fixtures, fixture generator check, independent parser/decoder and exact displayed-image bytes. |
 | scanner.acceptance.06 | Scanner container evidence and existing baseline container recovery, production build and browser results. |
-| scanner.acceptance.07 | Plan manifest, current fingerprints, complete checks and separate Standards/Spec review reports; this guide and operator guide provide durable reproduction. |
+| scanner.acceptance.07 | Final acceptance requires the plan manifest, current fingerprints, complete checks and separate resolved Standards/Spec review reports. This guide and operator guide provide durable reproduction. |
+| scanner.review.01 | Shared receipt finalization; existing public API completion/recovery and process crash proofs preserve receipt, slot and effects. |
+| scanner.review.02 | Retained baseline Gate viewport assertion plus paired keyboard/SIM feedback checks at all accepted sizes. Reader controls follow the existing SIM input and result. |
+| scanner.review.03 | Paired wrong-flight Current/Previous history and original recovery retain receiving and presented flight identities, scan, receipt and count. |
+| scanner.review.04 | Controlled older roster and both-tab history responses release after newer authority; frozen bytes and explicit Load latest remain intact. |
+| scanner.review.05 | Paired seat-return, failed output/reprint and external unknown-pass cases compare actual WebSocket frames, original context, both-tab feedback, receipts and effects. Existing API proofs remain independent. |
+| scanner.review.06 | Controlled public TCP reset first crashes the real service, then logs the transport error while closing only that peer. Health, another authorized armed pairing, empty histories and unchanged boarding effects prove the repair. The original browser crash and controlled red/green remain in the plan. |
 
 The parser and renderer do not act as each other's oracle. See
 [profile verification](scanner-profile-verification.md) for pinned tool versions,

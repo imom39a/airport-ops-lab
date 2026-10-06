@@ -92,6 +92,7 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
   const runRef = useRef(runId); runRef.current = runId;
   const generation = useRef(0), stateVersion = useRef(0), authorized = useRef(true);
   const pairingRef = useRef(state?.pairing?.id); pairingRef.current = state?.pairing?.id;
+  const historyRequest = useRef(0);
   const previousPairKey = `airline-reader-pairing-v1:${desk.session?.actorId}:${runId}:${context?.workstationId ?? desk.workstation?.workstationId}`;
   const request = desk.request;
   const updateState = (next: ScannerState | null) => { stateRef.current = next; setState(next); };
@@ -113,12 +114,13 @@ export function useGateReader(desk: Desk, active: boolean, flightId: string, obs
     const lifetime = generation.current, originalPairing = pairingRef.current;
     pairingId ??= sessionStorage.getItem(previousPairKey) ?? undefined;
     if (!runId || !pairingId) return;
+    const requestId = ++historyRequest.current;
     try {
       const reply = scannerHistorySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/history`)));
-      if (runRef.current !== runId || lifetime !== generation.current || !authorized.current || originalPairing !== pairingRef.current) return;
+      if (runRef.current !== runId || lifetime !== generation.current || !authorized.current || originalPairing !== pairingRef.current || requestId !== historyRequest.current) return;
       setHistory(pairingRef.current === pairingId ? reply : { current: [], previousPairings: [...reply.current, ...reply.previousPairings] });
     }
-    catch (e) { if (lifetime === generation.current) failed(e); }
+    catch (e) { if (lifetime === generation.current && requestId === historyRequest.current) failed(e); }
   }, [runId, state?.pairing?.id, previousPairKey, request]);
   const refresh = useCallback(async () => {
     const originalContext = contextRef.current;

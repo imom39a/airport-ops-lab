@@ -21,7 +21,9 @@ export function ScannerResult({ result, recover, busy = false }: {
     <h3>{labels[result.status]}</h3>
     {code && <strong className="reader-result-code">{code}</strong>}
     <p>{message}</p>
-    {pass && <p>{pass.passenger.givenName} {pass.passenger.familyName} · issued seat {pass.seat ?? "—"} · {pass.flight.displayFlight}</p>}
+    {"flightLegId" in result && <small>Receiving flight · {result.flightLegId}</small>}
+    {pass && <><p>{pass.passenger.givenName} {pass.passenger.familyName} · issued seat {pass.seat ?? "—"}</p>
+      <small>Presented flight · {pass.flight.displayFlight} · {pass.flight.originDate}</small></>}
     <small>Original scan · {result.scanId}</small>
     {recover && <button disabled={busy} onClick={recover}>Recover original scan</button>}
   </div>;
@@ -33,7 +35,8 @@ function Attempt({ scan, recover, busy }: { scan: ScannerAttempt; recover: (scan
     <summary><span>{pass ? `${pass.passenger.givenName} ${pass.passenger.familyName}` : "Unmatched presentation"}</span>
       <strong>{labels[scan.status]}</strong></summary>
     <dl className="reader-facts">
-      <div><dt>Original flight</dt><dd>{pass?.flight.displayFlight ?? scan.flightLegId}</dd></div>
+      <div><dt>Receiving flight</dt><dd>{scan.flightLegId}</dd></div>
+      <div><dt>Presented flight</dt><dd>{pass ? `${pass.flight.displayFlight} · ${pass.flight.originDate} · ${pass.flight.id}` : "No issued pass resolved"}</dd></div>
       <div><dt>Reader</dt><dd>{scan.readerId}</dd></div>
       <div><dt>Issued seat</dt><dd>{pass?.seat ?? "—"}</dd></div>
       <div><dt>Issuance</dt><dd>{pass?.issuedReference ?? "No issued pass resolved"}</dd></div>

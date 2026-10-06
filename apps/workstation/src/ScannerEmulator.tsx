@@ -19,6 +19,7 @@ export function ScannerEmulator() {
   const [result, setResult] = useState<ReaderResult | null>(null), [pending, setPending] = useState<Presentation | null>(null);
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const generation = useRef(0), stateVersion = useRef(0), mounted = useRef(true), authorized = useRef(true), pairingActive = useRef<boolean | null>(null);
+  const rosterRequest = useRef(0), historyRequest = useRef(0);
   const actor = useRef<string | null>(null);
   const hideNextReply = useRef(false), manualRecoveryScan = useRef<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -70,21 +71,21 @@ export function ScannerEmulator() {
     if (["boarded", "rejected"].includes(attempt.status) && matchesPending(attempt)) remember(null);
   };
   const refreshHistory = useCallback(async () => {
-    const lifetime = generation.current;
+    const lifetime = generation.current, requestId = ++historyRequest.current;
     try {
       const next = scannerHistorySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/history`)));
-      if (accepts(lifetime)) { setHistory(next); return next; }
+      if (accepts(lifetime) && requestId === historyRequest.current) { setHistory(next); return next; }
     }
-    catch (e) { failed(e, lifetime); }
+    catch (e) { if (requestId === historyRequest.current) failed(e, lifetime); }
   }, [runId, pairingId, request]);
   const refreshRoster = useCallback(async () => {
     if (!pairingActive.current) return;
-    const lifetime = generation.current;
+    const lifetime = generation.current, requestId = ++rosterRequest.current;
     try {
       const next = scannerRosterSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/roster`)));
-      if (accepts(lifetime, true)) setRoster(next);
+      if (accepts(lifetime, true) && requestId === rosterRequest.current) setRoster(next);
     }
-    catch (e) { failed(e, lifetime); }
+    catch (e) { if (requestId === rosterRequest.current) failed(e, lifetime); }
   }, [runId, pairingId, request]);
   const updateState = (next: ScannerState) => {
     if (!authorized.current || !mounted.current) return;

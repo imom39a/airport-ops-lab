@@ -287,8 +287,6 @@ export function Gate({
         {boardingProblem && <p className="prerequisite" role="status">{boardingProblem}</p>}
         <ActionFeedback desk={desk} commands={["acknowledgeReadiness", "bindReader", "startBoarding", "pauseBoarding"]} targetId={flight.id} showReceipt={desk.receipt?.outcome.status === "rejected"} />
         </div>
-        {!observer && <GateReaderControls reader={scanner} active={boardingActive} flightId={flight.id}
-          ready={ready && flight.mode === "boarding" && !boardingProblem} />}
         {unconfirmedScan && (
           <div className="scan-result review" role="status" data-operation-id={desk.uncertain?.envelope.operationId}>
             <h3>Boarding result not confirmed</h3>
@@ -363,6 +361,8 @@ export function Gate({
             )}
           </div>
         )}
+        {!observer && <GateReaderControls reader={scanner} active={boardingActive} flightId={flight.id}
+          ready={ready && flight.mode === "boarding" && !boardingProblem} />}
         <div className="scan-samples">
           {active && s.boardingDocuments.find(document => document.id === active.boardingDocumentId) && <button className="sample-token" onClick={() => {
             setToken(s.boardingDocuments.find(document => document.id === active.boardingDocumentId)!.token);
