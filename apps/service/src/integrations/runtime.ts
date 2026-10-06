@@ -1201,6 +1201,18 @@ export class IntegrationRuntime {
   }
   private apply(c: Connection, r: SourceRecord) {
     if (!this.allowed(c, r)) {
+      // An explicit validated destination correction can end prior inbound membership.
+      // Keep only its revision fence, without retaining the out-of-scope facts.
+      if (r.kind === "flightLeg" && !r.deleted && typeof r.data.arrivalStation === "string" && c.airlines.includes(r.airline) && this.readable(c, r.kind, c.capabilities)) {
+        const id = sourceIdentity(c.tenantId, c.namespace, r.kind, r.externalId);
+        const old = this.store.get("SELECT revision,value FROM source_records WHERE connection_id=? AND id=?", c.id, id);
+        const prior = old ? JSON.parse(old.value) as ConnectedRecord : undefined;
+        const priorArrival = prior?.data.arrivalStation;
+        if (old && old.revision < r.revision && prior?.airline === r.airline && prior.station === r.station && typeof priorArrival === "string" && c.stations.includes(priorArrival) && this.profiles.get(c.profileId)?.stationBoard?.stations[priorArrival] !== undefined && priorArrival !== r.data.arrivalStation) {
+          this.store.run("UPDATE source_records SET revision=?,deleted=1 WHERE connection_id=? AND id=?", r.revision, c.id, id);
+          this.store.run("DELETE FROM source_private_attributes WHERE connection_id=? AND id=?", c.id, id);
+        }
+      }
       this.quarantine(c, "SOURCE_SCOPE_VIOLATION");
       return;
     }
@@ -1696,7 +1708,7 @@ export class IntegrationRuntime {
     this.check(ctx);
     if (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.read")) fail(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
     const owners = this.store.all("SELECT value FROM source_connections WHERE workspace_id=? AND tenant_id=?", ctx.workspaceId, ctx.tenantId).map((row) => JSON.parse(row.value) as Connection).filter((owner) => owner.active && owner.ownedCapabilities.includes("flight.read"));
-    const records = new Map<string, ConnectedRecord & { movementScope: { departures?: string; arrivals?: string } }>();
+    const records = new Map<string, ConnectedRecord & { movementScope: { departures?: string; arrivals?: string }; arrivalActualValid: boolean }>();
     const zones = new Map<string, Set<string>>();
     const bindings = [];
     for (const owner of owners) {
@@ -1716,10 +1728,12 @@ export class IntegrationRuntime {
         const outbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.station && (record.data.departureStation === undefined || record.data.departureStation === record.station));
         const inbound = authorizedBindings.some((binding) => binding.airline === record.airline && binding.station === record.data.arrivalStation && profile.stationBoard?.stations[binding.station] !== undefined);
         if (outbound || inbound) {
+          // Movement validity uses the mapped facts before disclosure limits hide them.
+          const arrivalActualValid = record.data.actualArrivalStation === undefined ? record.data.movementStatus !== "diverted" : record.data.actualArrivalStation === record.data.arrivalStation;
           const fields = profile.stationBoard?.fields;
           const data = fields ? Object.fromEntries(Object.entries(record.data).filter(([field]) => fields.includes(field as (typeof fields)[number]))) : record.data;
           const safe = this.safeData(owner, { ...record, data }) as ConnectedRecord;
-          records.set(record.id, { ...safe, movementScope: { ...(outbound ? { departures: record.station } : {}), ...(inbound ? { arrivals: String(record.data.arrivalStation) } : {}) } });
+          records.set(record.id, { ...safe, arrivalActualValid, movementScope: { ...(outbound ? { departures: record.station } : {}), ...(inbound ? { arrivals: String(record.data.arrivalStation) } : {}) } });
         }
       }
     }

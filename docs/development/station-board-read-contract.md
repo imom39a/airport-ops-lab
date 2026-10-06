@@ -70,7 +70,9 @@ collection. Missing or conflicting zone declarations remain unavailable.
 
 An optional `stationBoard.fields` list restricts canonical movement facts in this
 read surface. Verified collection placement remains separate from the disclosed
-fields. This list cannot expose private passenger attributes. The controlled
+fields. Arrival validity uses mapped destination evidence before those fields
+are hidden. Hidden diversion fields cannot establish an actual at the scheduled
+destination. This list cannot expose private passenger attributes. The controlled
 adapter declares scheduled, estimated and actual departure/arrival as gate
 observations. `actualTakeoff` and `actualLanding` have runway meanings.
 `arrivalGate` or `arrivalStand` supplies the arrival position; the departure gate
@@ -82,6 +84,13 @@ operationally unready. Partial captures do not erase records absent from that
 capture. Tombstones or a later complete capture establish removal. Stronger
 profiles retain their existing complete-snapshot requirement. Retained observations
 carry the source's limits and never receive emulator substitutes.
+
+An independently valid newer explicit destination correction ends prior inbound
+membership when the flight leaves the approved collection. The connection keeps
+only a revision fence and withdraws the old exact detail. It does not admit the
+new out-of-scope facts. Stale corrections, invalid mappings and omitted partial
+inventory rows cannot establish that removal. A later valid observation back in
+scope retains the original source identity.
 
 The emulator uses the same source identity and movement projection. A separate
 movement membership check permits a destination-scoped employee to view the
@@ -96,6 +105,11 @@ responses, independently persisted controlled-provider observations, and the
 independent snapshot inventory protocol. It covers inbound scope, field limits,
 partial inventory, source ownership, tombstones, revocation, calendar and rolling
 queries, daylight-saving ranges, paused clocks, and source-bound pagination.
+Review probes also cover hidden diversion evidence, explicit destination
+corrections, pending partial ingestion, omitted-row retention, actual service
+restart, current grant revocation, failed and paused refresh, complete empty
+captures, and mixed ordered/unordered owners.
 Failed initial probes live in `.scratch/station-board/red-01/` in the parent
-checkout. Acceptance uses the
+checkout. The review repair probes and their log index live in
+`.scratch/station-board/red-01-review/`. Acceptance uses the
 [ticket 01 plan](../agents/acceptance/station-board-01.json).

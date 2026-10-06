@@ -6,7 +6,7 @@ import { HttpError, canonical } from "./auth.js";
 import type { Store } from "./store.js";
 
 export interface StationReadSource {
-  records: Array<ConnectedRecord & { movementScope?: { departures?: string; arrivals?: string } }>;
+  records: Array<ConnectedRecord & { movementScope?: { departures?: string; arrivals?: string }; arrivalActualValid?: boolean }>;
   generation: number;
   stations: Array<{ code: string; timeZone: string | null }>;
   clock: { basis: "simulation" | "service"; time: string; state: "paused" | "running" };
@@ -67,7 +67,7 @@ export function stationBoard(ctx: IntegrationContext, source: StationReadSource,
       const scheduled = text(data[direction === "departures" ? "scheduledDeparture" : "scheduledArrival"]);
       const estimated = text(data[direction === "departures" ? "estimatedDeparture" : "estimatedArrival"]);
       const reportedActual = text(data[direction === "departures" ? "actualDeparture" : "actualArrival"]);
-      const arrivalUnconfirmed = direction === "arrivals" && (data.movementStatus === "diverted" && data.actualArrivalStation !== query.station || data.actualArrivalStation !== undefined && data.actualArrivalStation !== query.station);
+      const arrivalUnconfirmed = direction === "arrivals" && (record.arrivalActualValid === false || record.arrivalActualValid === undefined && (data.movementStatus === "diverted" && data.actualArrivalStation !== query.station || data.actualArrivalStation !== undefined && data.actualArrivalStation !== query.station));
       const actual = arrivalUnconfirmed ? null : reportedActual;
       const scheduleDate = scheduled && station.timeZone ? localDate(scheduled, station.timeZone) : null;
       const effective = estimated ?? scheduled;
