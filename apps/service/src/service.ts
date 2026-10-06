@@ -19,6 +19,7 @@ import { createFlightPreview, commitFlightPreview } from "@airline/domain";
 import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
+import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
@@ -72,6 +73,7 @@ export interface ServiceConfig {
   deployment?: DeploymentConfig;
   /** RNG boundary for controlled service tests. Never configured by an HTTP request. */
   clientCodeCandidate?: () => string;
+  productIdentity?: ProductIdentityConfig;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -147,12 +149,15 @@ export async function createService(config: ServiceConfig = {}) {
   let customerSchemas: CustomerSchemaRuntime;
   let clientNaming: ClientNamingRuntime;
   let stationBoards: StationBoardReader;
+  let productIdentity: ProductIdentity | undefined;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
   const operationalAttribution = new OperationalAttribution(store);
   try {
-    tenancy = new Tenancy(store, now, config.deployment);
+    const identityConfig = config.productIdentity ?? productIdentityConfiguration();
+    productIdentity = identityConfig ? await ProductIdentity.create(store, identityConfig, origin, now, !!config.secureCookies) : undefined;
+    tenancy = new Tenancy(store, now, config.deployment, actorId => productIdentity?.actorExists(actorId) ?? false);
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
@@ -1091,6 +1096,18 @@ export async function createService(config: ServiceConfig = {}) {
         });
         return;
       }
+      if (path.startsWith("/api/auth/")) {
+        if (!productIdentity) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        await productIdentity.handle(req, res);
+        return;
+      }
+      if (path === "/api/v1/app/session" && req.method === "GET") {
+        if (!productIdentity) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        json(res, 200, productIdentity.view(await productIdentity.admit(req)));
+        return;
+      }
+      if (path.startsWith("/api/v1/app/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
       if (path === "/api/v1/session" && req.method === "GET") {
         let s = session(req);
         if (!s) {
@@ -2517,6 +2534,7 @@ export async function createService(config: ServiceConfig = {}) {
     server,
     store,
     authority,
+    productIdentity,
     close,
     backup: (path: string) => store.backup(path),
   };

@@ -36,6 +36,7 @@ export class Tenancy {
     readonly store: Store,
     readonly now: () => number,
     readonly deployment: DeploymentConfig = { mode: "shared" },
+    private readonly namedActorExists: (actorId: string) => boolean = () => false,
   ) {
     deploymentConfig(deployment);
     store.db.exec(`
@@ -329,7 +330,7 @@ export class Tenancy {
     return { id, name: b.name };
   }
   requireActor(actorId: string) {
-    if (
+    if (!this.namedActorExists(actorId) &&
       !this.store.get(
         "SELECT actor_id FROM sessions WHERE actor_id=? AND expires>?",
         actorId,
@@ -339,7 +340,7 @@ export class Tenancy {
       throw new HttpError(
         422,
         "ACTOR_NOT_FOUND",
-        "Use a current participant identity or a scoped invitation.",
+        "Use a provisioned employee, current participant identity or scoped invitation.",
       );
   }
   createWorkspace(tenantId: string, s: TenantSession, input: unknown) {
