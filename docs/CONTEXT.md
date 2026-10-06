@@ -160,6 +160,43 @@ A credential issued for an accepted passenger on a flight leg. Issuance and
 successful document output are separate occurrences.
 _Avoid_: Proof that the passenger boarded or received physical paper.
 
+**Boarding document issuance**:
+A particular issued version of a boarding document for a passenger leg.
+Superseded versions remain distinct even when their passenger, flight, and seat
+information matches a later version.
+_Avoid_: Reprint job, passenger identity, current passenger-leg state.
+
+**Issued pass reference**:
+An identifier for one boarding document issuance. The reference does not
+establish that its passenger has boarded.
+_Avoid_: Passenger ID, PNR locator, boarding record.
+
+**Barcode payload**:
+The data encoded in the barcode of a presented boarding document. It represents
+that document's issued information, distinct from current passenger-leg facts.
+_Avoid_: Passenger identity alone, current boarding status, boarding record.
+
+**Scan attempt**:
+One deliberate presentation of barcode data to a reader. An attempt can be
+rejected before identifying a passenger. Redelivery of the same presentation
+does not create another attempt.
+_Avoid_: Boarding attempt, decoded passenger match, completed boarding.
+
+**Scan admission**:
+The lab's acceptance of a scan attempt into its recoverable record, with the
+original payload and reader context. Admission does not establish boarding.
+_Avoid_: Client send, successful parsing, boarding record.
+
+**Reader pairing**:
+An exclusive association between a gate reader emulator and a specified Gate
+workstation and reader. It is distinct from the reader's flight and gate binding.
+_Avoid_: Flight selection, boarding authority, a shared flight-wide scanner.
+
+**Armed Gate context**:
+The airport agent's active selection of a departure and reader for receiving
+scan presentations. Arming does not replace the departure's boarding prerequisites.
+_Avoid_: Browser focus, global flight mode, proof of passenger eligibility.
+
 **Review hold**:
 An unresolved condition that restricts specified passenger actions pending
 authorized review.
@@ -335,6 +372,11 @@ Evidence or conditions required before requesting a specified operational action
 _Avoid_: Required display field, confirmed action outcome.
 
 ## Simulation and experiments
+
+**Gate reader emulator**:
+A simulated gate reader that presents synthetic boarding-document data and
+receives operational results.
+_Avoid_: Boarding authority, passenger generator, proof of hardware compatibility.
 
 **Scenario**:
 A defined starting operation and a set of developments or exceptions to
