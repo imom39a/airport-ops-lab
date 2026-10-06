@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Plane, ScanLine } from "lucide-react";
 import { issuedPassSchema, scannerStateSchema, scannerRosterSchema, scannerHistorySchema, scannerRecoverySchema, scannerRecoveryReplySchema, scannerFaultReplySchema,
   type IssuedPass, type ScannerAttempt, type ScannerState } from "@airline/contracts/scanner";
-import type { Session } from "./api";
+import { RequestError, type Session } from "./api";
 import { ScannerHistory, ScannerResult } from "./ScannerFeedback";
 import { readerReason, scannerPath, socketPath, useReaderSocket, type Presentation, type ReaderHistory, type ReaderResult, type ReaderRoster } from "./scanner-client";
 
@@ -17,38 +17,78 @@ export function ScannerEmulator() {
   const [loaded, setLoaded] = useState<Loaded | null>(null), [selectedId, setSelected] = useState("");
   const [result, setResult] = useState<ReaderResult | null>(null), [pending, setPending] = useState<Presentation | null>(null);
   const pendingRef = useRef(pending); pendingRef.current = pending;
+  const generation = useRef(0), stateVersion = useRef(0), mounted = useRef(true), authorized = useRef(true), pairingActive = useRef<boolean | null>(null);
+  const actor = useRef<string | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const pendingKey = `airline-reader-pending-v1:${runId}:${pairingId}`;
+  const pointerKey = `airline-reader-recovery-v1:${runId}:${pairingId}`;
+  const accepts = (lifetime: number, requireActive = false) => mounted.current && authorized.current && generation.current === lifetime && (!requireActive || pairingActive.current === true);
+  const clearAccess = () => {
+    generation.current++; authorized.current = false; pairingActive.current = false;
+    const original = pendingRef.current;
+    if (original) sessionStorage.setItem(pointerKey, JSON.stringify({ pairingId: original.pairingId, scanId: original.scanId, armId: original.armId }));
+    sessionStorage.removeItem(pendingKey);
+    pendingRef.current = null;
+    setPending(null); setSession(null); setState(null); setLoaded(null); setSelected(""); setRoster(null);
+    setHistory({ current: [], previousPairings: [] }); setResult(null); setBusy(false);
+    setError("Reader access expired. Return to an authorized Gate context. Original recovery references remain available there.");
+  };
+  const failed = (e: unknown, lifetime: number) => {
+    if (!mounted.current || lifetime !== generation.current) return;
+    if (e instanceof RequestError && [401, 403].includes(e.status)) clearAccess();
+    else setError((e as Error).message);
+  };
   const request = useCallback(async <T,>(path: string, body?: unknown): Promise<T> => {
     const response = await fetch(`/api/v1${path}`, { credentials: "include", method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json", ...(body === undefined ? {} : { "X-CSRF-Token": csrf.current }) },
       body: body === undefined ? undefined : JSON.stringify(body) });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message ?? data.message ?? "Reader request could not be completed.");
+    if (!response.ok) throw new RequestError(data.error?.message ?? data.message ?? "Reader request could not be completed.", response.status);
     return data;
   }, []);
   const remember = (next: Presentation | null) => {
     pendingRef.current = next; setPending(next);
-    if (next) sessionStorage.setItem(pendingKey, JSON.stringify(next));
-    else sessionStorage.removeItem(pendingKey);
+    if (next) {
+      sessionStorage.setItem(pendingKey, JSON.stringify(next));
+      sessionStorage.setItem(pointerKey, JSON.stringify({ pairingId: next.pairingId, scanId: next.scanId, armId: next.armId }));
+    } else { sessionStorage.removeItem(pendingKey); sessionStorage.removeItem(pointerKey); }
   };
   const refreshHistory = useCallback(async () => {
-    try { setHistory(scannerHistorySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/history`)))); }
-    catch (e) { setError((e as Error).message); }
+    const lifetime = generation.current;
+    try {
+      const next = scannerHistorySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/history`)));
+      if (accepts(lifetime)) { setHistory(next); return next; }
+    }
+    catch (e) { failed(e, lifetime); }
   }, [runId, pairingId, request]);
   const refreshRoster = useCallback(async () => {
-    try { setRoster(scannerRosterSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/roster`)))); }
-    catch (e) { setError((e as Error).message); }
+    if (!pairingActive.current) return;
+    const lifetime = generation.current;
+    try {
+      const next = scannerRosterSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/roster`)));
+      if (accepts(lifetime, true)) setRoster(next);
+    }
+    catch (e) { failed(e, lifetime); }
   }, [runId, pairingId, request]);
   const updateState = (next: ScannerState) => {
+    if (!authorized.current || !mounted.current) return;
+    const active = next.pairing?.id === pairingId && next.pairing.status === "active";
+    if (active && pairingActive.current === false) return;
+    if (!active && pairingActive.current !== false) { generation.current++; setBusy(false); }
+    stateVersion.current++;
+    pairingActive.current = active;
     setState(next);
-    if (!next.pairing || next.pairing.status === "revoked") { setLoaded(null); setSelected(""); }
+    if (!active) { setLoaded(null); setSelected(""); setRoster(null); }
   };
+  useEffect(() => () => { mounted.current = false; generation.current++; }, []);
   useEffect(() => {
     let alive = true;
+    const lifetime = generation.current;
     if (!runId || !pairingId || !token) { setError("Open this emulator from a Gate workstation."); return; }
     request<Session>("/session").then(async next => {
-      if (!alive) return;
+      if (!alive || !accepts(lifetime)) return;
+      if (!next.memberships.some(m => m.runId === runId)) { clearAccess(); return; }
+      actor.current = next.actorId;
       csrf.current = next.csrfToken; setSession(next);
       try {
         const parsed = scannerRecoverySchema.safeParse(JSON.parse(sessionStorage.getItem(pendingKey) ?? "null"));
@@ -58,17 +98,30 @@ export function ScannerEmulator() {
           setResult({ status: "outcome-unknown", scanId: saved.scanId, rawPayload: saved.rawPayload, issuedPass: null, message: "Recover this original presentation before scanning again." });
         }
       } catch { sessionStorage.removeItem(pendingKey); }
+      const version = stateVersion.current;
       const nextState = scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`)));
-      if (alive) updateState(nextState);
-      await Promise.all([refreshRoster(), refreshHistory()]);
-    }).catch(e => { if (alive) setError(e.message); });
+      if (!alive || !accepts(lifetime)) return;
+      if (version === stateVersion.current) updateState(nextState);
+      const historyLifetime = generation.current;
+      const [, savedHistory] = await Promise.all([refreshRoster(), refreshHistory()]);
+      if (!pendingRef.current && savedHistory && accepts(historyLifetime) && alive) {
+        const pointer = scannerRecoverySchema.omit({ rawPayload: true }).safeParse(JSON.parse(sessionStorage.getItem(pointerKey) ?? "null"));
+        const original = pointer.success && [...savedHistory.current, ...savedHistory.previousPairings].find(scan => scan.scanId === pointer.data.scanId && scan.pairingId === pointer.data.pairingId && scan.armId === pointer.data.armId);
+        if (original) {
+          setResult(original);
+          if (!["boarded", "rejected"].includes(original.status)) remember({ pairingId: original.pairingId, scanId: original.scanId, armId: original.armId, rawPayload: original.rawPayload });
+        }
+      }
+    }).catch(e => { if (alive) failed(e, lifetime); });
     return () => { alive = false; };
   }, [runId, pairingId, token, pendingKey, request, refreshRoster, refreshHistory]);
   const recover = async (presentation: Presentation = pendingRef.current!) => {
     if (!presentation) return;
     setBusy(true); setError("");
+    const lifetime = generation.current;
     try {
       const reply = scannerRecoveryReplySchema.parse(await request(scannerPath(runId, "/recover"), presentation));
+      if (!accepts(lifetime)) return;
       if (reply.admission === "admitted") {
         setResult(reply.scan);
         if (["boarded", "rejected"].includes(reply.scan.status)) remember(null);
@@ -77,15 +130,30 @@ export function ScannerEmulator() {
           message: "The service fenced the original context. This presentation cannot arrive later. Pair and arm again for a new Scan." });
         remember(null);
       }
-      updateState(scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`))));
+      const version = stateVersion.current;
+      const nextState = scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`)));
+      if (!accepts(lifetime)) return;
+      if (version === stateVersion.current) updateState(nextState);
       await refreshHistory(); await refreshRoster();
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    } catch (e) { failed(e, lifetime); }
+    finally { if (accepts(lifetime)) setBusy(false); }
+  };
+  const verifyAccess = async () => {
+    const lifetime = generation.current;
+    try {
+      const next = await request<Session>("/session");
+      if (!accepts(lifetime)) return;
+      if (next.actorId !== actor.current || !next.memberships.some(m => m.runId === runId)) { clearAccess(); return; }
+      const version = stateVersion.current;
+      const nextState = scannerStateSchema.parse(await request(scannerPath(runId, `/state?pairingId=${pairingId}`)));
+      if (accepts(lifetime) && version === stateVersion.current) updateState(nextState);
+    } catch (e) { failed(e, lifetime); }
   };
   const reconnectSeen = useRef(false);
   const url = session && runId && pairingId && token ? socketPath(runId, new URLSearchParams({ role: "emulator", pairingId, token })) : null;
   const { connection, send } = useReaderSocket(url, frame => {
-    if (frame.type === "state") updateState(frame.state);
+    if (!authorized.current) return;
+    if (frame.type === "state") { updateState(frame.state); void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "roster-changed") { void refreshRoster(); void refreshHistory(); }
     else if (frame.type === "scan") {
       setResult(frame.scan);
@@ -102,7 +170,7 @@ export function ScannerEmulator() {
     void refreshRoster(); void refreshHistory();
     if (reconnectSeen.current && pendingRef.current) void recover(pendingRef.current);
     reconnectSeen.current = true;
-  });
+  }, code => { if (code === 1008) clearAccess(); else void verifyAccess(); });
   useEffect(() => {
     if (!pending || result?.status === "outcome-unknown") return;
     const timeout = setTimeout(() => setResult(current => current?.scanId === pending.scanId && !["boarded", "rejected", "not-received"].includes(current.status)
@@ -110,12 +178,14 @@ export function ScannerEmulator() {
     return () => clearTimeout(timeout);
   }, [pending?.scanId, connection, result?.status]);
   const load = async (passengerLegId: string) => {
+    const lifetime = generation.current;
     setBusy(true); setError(""); setSelected(passengerLegId);
     try {
       const issuedPass = issuedPassSchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/passes/${passengerLegId}`)));
+      if (!accepts(lifetime, true)) return;
       setLoaded({ issuedPass, rawPayload: issuedPass.rawPayload });
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    } catch (e) { failed(e, lifetime); }
+    finally { if (accepts(lifetime)) setBusy(false); }
   };
   const scan = () => {
     if (!loaded || !state?.armId || !state.canScan || connection !== "Connected" || pendingRef.current) return;
@@ -130,14 +200,16 @@ export function ScannerEmulator() {
     }
   };
   const fault = async (kind: string) => {
+    const lifetime = generation.current;
     setBusy(true); setError("");
     try {
       const reply = scannerFaultReplySchema.parse(await request(scannerPath(runId, `/pairings/${pairingId}/faults`),
         { fault: kind, ...(selectedId ? { passengerLegId: selectedId } : {}) }));
+      if (!accepts(lifetime, true)) return;
       if ("rawPayload" in reply) setLoaded({ issuedPass: reply.issuedPass, rawPayload: reply.rawPayload, fault: kind });
       else setError("The next committed result will be hidden. Recover that original scan to confirm boarding.");
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    } catch (e) { failed(e, lifetime); }
+    finally { if (accepts(lifetime)) setBusy(false); }
   };
   const pairing = state?.pairing ?? roster?.pairing;
   const pass = loaded?.issuedPass;

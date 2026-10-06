@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { MAIN, start, snapshot, openPnr, seat, control, openGate, ready } from './helpers';
+import { MAIN, start, snapshot, openPnr, seat, control, openGate, ready, holdNextRequest } from './helpers';
 import { scannerHistorySchema } from '@airline/contracts/scanner';
 import { decodePdf417 } from '../support/pdf417-decoder';
 
@@ -59,6 +59,29 @@ test('a paired emulator presents an issued pass and both tabs show its original 
   await gate.screenshot({ path: testInfo.outputPath('paired-gate.png'), fullPage: true });
 });
 
+test('a pass load released after replacement cannot restore the previous emulator credential', async ({ page: gate }) => {
+  await start(gate);
+  await openGate(gate);
+  const popup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const emulator = await popup;
+  await expect(emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true })).toBeVisible();
+  const held = await holdNextRequest(emulator, '**/scanner/pairings/*/passes/*');
+  await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+  await held.started;
+  const replacementPopup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Replace emulator', exact: true }).click();
+  const replacement = await replacementPopup;
+  await expect(replacement.getByText('Connected', { exact: true })).toBeVisible();
+  await expect(emulator.getByText(/This pairing expired/)).toBeVisible();
+  const completed = emulator.waitForResponse(r => r.url().includes('/passes/') && r.request().method() === 'GET');
+  held.release();
+  expect((await completed).ok()).toBe(true);
+  await expect(emulator.getByRole('img', { name: 'PDF417 for loaded boarding pass', exact: true })).toHaveCount(0);
+  await expect(emulator.getByLabel('Loaded issuance', { exact: true })).toHaveCount(0);
+  await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+});
+
 test('live roster changes preserve the loaded issuance until Load latest replaces it', async ({ page: gate }) => {
   await start(gate, true);
   await openGate(gate);
@@ -85,7 +108,7 @@ test('live roster changes preserve the loaded issuance until Load latest replace
   await openGate(gate); await ready(gate);
   await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
   await openPnr(gate, 'LAB100');
-  await seat(gate, 'Maya Rios', '21A');
+  await seat(gate, 'Maya Rios', '20C');
   await expect(emulator.getByText('Newer pass available', { exact: true })).toBeVisible();
   await expect(emulator.getByLabel('Loaded seat', { exact: true })).toHaveText('20A');
   await expect(emulator.getByLabel('Loaded issuance', { exact: true })).toHaveText(oldReference!);
@@ -99,7 +122,7 @@ test('live roster changes preserve the loaded issuance until Load latest replace
   await expect(gate.getByRole('status', { name: 'Scanner result' })).toContainText('DOCUMENT_OUTDATED');
   expect((await snapshot(gate)).state.passengerLegs.find(p => p.id === 'pax-001-leg-102')!.boarded).toBe(false);
   await emulator.getByRole('button', { name: 'Load latest', exact: true }).click();
-  await expect(emulator.getByLabel('Loaded seat', { exact: true })).toHaveText('21A');
+  await expect(emulator.getByLabel('Loaded seat', { exact: true })).toHaveText('20C');
   const newPayload = await emulator.getByLabel('Loaded decoded payload', { exact: true }).textContent();
   expect(newPayload).not.toBe(oldPayload);
   expect(await emulator.getByLabel('Loaded issuance', { exact: true }).textContent()).not.toBe(oldReference);
