@@ -8,6 +8,9 @@ final counts, fingerprints and command outcomes. Existing green checks provide
 regression evidence. Preserved failed probes establish changed behavior before
 repair; they do not replace independent review of the finished tree.
 
+The [local acceptance result](../../.scratch/boarding-pass-scanner/acceptance/current.md)
+links the checked manifest and independent review reports after ticket closure.
+
 ## Reproduce
 
 Use the pinned wrapper from the repository root:
