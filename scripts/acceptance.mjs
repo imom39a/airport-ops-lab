@@ -3,18 +3,19 @@ import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, readFile, readdir, lstat, writeFile } from 'node:fs/promises';
 import { createWriteStream, lstatSync, realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { terminateProcessTree } from './process-tree.mjs';
 
 const root = realpathSync(process.cwd());
 let interruptedSignal;
 let activeChild;
+let termination;
 const signalExit = () => interruptedSignal === 'SIGINT' ? 130 : 143;
 function forwardSignal(signal) {
   interruptedSignal ??= signal;
-  if (activeChild?.pid) {
-    try {
-      if (process.platform === 'win32') activeChild.kill(signal);
-      else process.kill(-activeChild.pid, signal);
-    } catch (error) { if (error.code !== 'ESRCH') process.stderr.write(`Cannot forward ${signal}: ${error.message}\n`); }
+  if (activeChild?.pid && !termination) {
+    termination = terminateProcessTree(activeChild, signal).catch((error) => {
+      process.stderr.write(`Cannot terminate ${signal} process tree: ${error.message}\n`);
+    });
   }
 }
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => forwardSignal(signal));
@@ -134,6 +135,7 @@ async function run(planPath, outPath) {
     if (interruptedSignal) break;
     checks.push(await executeCheck(check, out));
   }
+  if (termination) await termination;
   const finalSource = await inputFingerprint(plan.sourceInputs);
   const finalRequirements = await inputFingerprint(plan.requirementInputs);
   const criteria = await criterionEvidence(plan.criteria);
@@ -212,7 +214,7 @@ async function verify(planPath, manifestPath, reviewsPath, tickets) {
   const reviewers = [];
   for (const axis of ['Standards', 'Spec']) {
     const review = reviewFile.reviews.find((item) => item.axis === axis);
-    if (!review || !nonempty(review.reviewer) || review.findings !== 0 || review.unresolvedFindings !== 0 || review.sourceFingerprint !== source.fingerprint) fail(`Missing, unresolved or stale ${axis} review.`);
+    if (!review || !nonempty(review.reviewer) || review.findings !== 0 || review.unresolvedFindings !== 0 || review.sourceFingerprint !== manifest.sourceFingerprint || review.requirementFingerprint !== manifest.requirementFingerprint || review.planDigest !== manifest.planDigest) fail(`Missing, unresolved or stale ${axis} review.`);
     reviewers.push(review.reviewer);
     const bytes = await readFile(repoPath(review.reportPath));
     if (!(await lstat(repoPath(review.reportPath))).isFile() || !bytes.toString('utf8').trim()) fail(`Empty ${axis} review report.`);
@@ -239,6 +241,7 @@ try {
   if (command === 'run') await run(flags['--plan'], flags['--out']);
   else await verify(flags['--plan'], flags['--manifest'], flags['--reviews'], flags['--tickets']);
 } catch (error) {
+  if (termination) await termination;
   process.stderr.write(`Acceptance failed: ${error.message}\n`);
   process.exitCode = interruptedSignal ? signalExit() : 1;
 }

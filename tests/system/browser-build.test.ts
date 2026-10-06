@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, type TestContext } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const cli = fileURLToPath(new URL('../../scripts/browser-build.mjs', import.meta.url));
 
@@ -21,8 +23,14 @@ async function fixture(t: TestContext) {
   // Only the fixture builder runs. Negative probes never build the real UI.
   await writeFile(join(bin, 'pnpm'), `#!/usr/bin/env node
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 if (process.argv[2] !== 'build') process.exit(2);
 if (process.env.BROWSER_FIXTURE_FAIL) process.exit(9);
+if (process.env.BROWSER_FIXTURE_HOLD) {
+  const detached = spawn(process.execPath, ['-e', 'process.send("ready"); process.disconnect(); setInterval(() => {}, 1000);'], { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  detached.once('message', () => process.stdout.write('DETACHED_READY:' + detached.pid + '\\n'));
+  await new Promise(() => setInterval(() => {}, 1000));
+}
 let count = 0;
 try { count = Number(readFileSync('build-count', 'utf8')); } catch {}
 writeFileSync('build-count', String(count + 1));
@@ -36,7 +44,7 @@ writeFileSync('apps/workstation/dist/assets/ui.js', 'synthetic-fixture-ui');
   const run = (command: string, extraEnv: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, [cli, command, '--receipt', receipt, '--root', root], { env: { ...env, ...extraEnv }, encoding: 'utf8' });
   const prepare = run('prepare');
   assert.equal(prepare.status, 0, prepare.stderr);
-  return { root, receipt, run, count: () => readFile(join(root, 'build-count'), 'utf8') };
+  return { root, bin, receipt, env, run, count: () => readFile(join(root, 'build-count'), 'utf8') };
 }
 
 test('prepared browser assets can be reused across cohorts without another build', async t => {
@@ -112,3 +120,69 @@ test('the browser server rejects an explicitly invalid receipt before creating t
   assert.match(result.stderr, /Prepared browser build is invalid/);
   assert.ok(!result.stdout.includes('Browser acceptance service ready'));
 });
+
+for (const [target, signal] of [
+  ['build', 'SIGINT'], ['build', 'SIGTERM'],
+  ['runner', 'SIGINT'], ['runner', 'SIGTERM'],
+] as const) {
+  test(`canceling browser ${target} with ${signal} also stops detached descendants`, { skip: process.platform === 'win32' }, async t => {
+    const lab = await fixture(t);
+    let arguments_ = [cli, 'prepare', '--receipt', lab.receipt, '--root', lab.root];
+    if (target === 'runner') {
+      const scripts = join(lab.root, 'scripts');
+      const playwright = join(lab.root, 'node_modules/@playwright/test');
+      await mkdir(scripts, { recursive: true });
+      await mkdir(playwright, { recursive: true });
+      for (const name of ['test-e2e.mjs', 'process-tree.mjs']) {
+        await writeFile(join(scripts, name), await readFile(new URL(`../../scripts/${name}`, import.meta.url)));
+      }
+      await writeFile(join(playwright, 'package.json'), JSON.stringify({ exports: { './cli': './cli.mjs' } }));
+      const fixtureCLI = (await readFile(join(lab.bin, 'pnpm'), 'utf8')).replace("process.argv[2] !== 'build'", "process.argv[2] !== 'test'");
+      await writeFile(join(playwright, 'cli.mjs'), fixtureCLI);
+      arguments_ = [join(scripts, 'test-e2e.mjs'), '--list'];
+    }
+    const command = spawn(process.execPath, arguments_, {
+      cwd: lab.root,
+      env: { ...lab.env, BROWSER_FIXTURE_HOLD: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let descendant: number | undefined;
+    let output = '';
+    command.stderr.resume();
+    t.after(() => {
+      command.kill('SIGKILL');
+      if (descendant) {
+        try { process.kill(descendant, 'SIGKILL'); }
+        catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
+      }
+    });
+    const completed = once(command, 'close');
+    await new Promise<void>((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error('Fixture descendant did not become ready.')), 10000);
+      command.stdout.on('data', chunk => {
+        output += String(chunk);
+        const match = /DETACHED_READY:(\d+)/.exec(output);
+        if (match) {
+          descendant = Number(match[1]);
+          clearTimeout(deadline);
+          resolve();
+        }
+      });
+      command.once('error', error => { clearTimeout(deadline); reject(error); });
+    });
+    assert.ok(descendant);
+    command.kill(signal);
+    const [code] = await completed;
+    assert.equal(code, signal === 'SIGINT' ? 130 : 143);
+    if (target === 'build') await assert.rejects(readFile(lab.receipt), { code: 'ENOENT' });
+    let alive = true;
+    for (let probe = 0; probe < 100 && alive; probe++) {
+      try { process.kill(descendant, 0); await delay(20); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+        alive = false;
+      }
+    }
+    assert.equal(alive, false, `Detached fixture ${descendant} survived cancellation.`);
+  });
+}
