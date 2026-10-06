@@ -57,6 +57,12 @@ parallel module work, integration, and independent acceptance. The parent agent
 checks real API responses, SQLite records, browser behavior, and the packaged
 service before closing each ticket. Routine decisions use delegated approval.
 
+For agent implementation and review, follow the
+[execution workflow](docs/agents/execution-workflow.md). Start with
+`scripts/agent-env.sh --doctor` and run commands through that wrapper. Acceptance
+plans bind criteria to current source, command logs and separate review reports.
+The browser suite shares one verified build across fresh scenario fixtures.
+
 ## Verified baseline
 
 The complete two-workstation Normal departure reaches 96 accepted and boarded

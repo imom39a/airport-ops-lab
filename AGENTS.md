@@ -3,6 +3,9 @@
 Read README.md before changing project scope. This project supports internal
 experiments with airline operations demos and AI and agent workflows.
 
+For implementation, review or ticket closure, read docs/agents/execution-workflow.md.
+Run repository commands through scripts/agent-env.sh to select the pinned tools.
+
 Before designing a workflow, read the relevant capture in context/source-captures/.
 Check screenshots when text omits image content. Distinguish source claims,
 design assumptions, and confirmed requirements.
