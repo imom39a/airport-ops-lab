@@ -28,7 +28,11 @@
     "@types/node": "24.19.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "typescript": "7.0.2"
+    "@types/ws": "8.18.2",
+    "bcbp": "6.0.2",
+    "boarding-pass-kit": "2.3.5",
+    "typescript": "7.0.2",
+    "zxing-wasm": "3.1.4"
   },
   "dependencies": {
     "tsx": "4.23.15"
