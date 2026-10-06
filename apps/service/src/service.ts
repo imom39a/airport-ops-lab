@@ -4,8 +4,8 @@ import {
   type ServerResponse,
 } from "node:http";
 import { randomUUID } from "node:crypto";
-import { readFileSync, existsSync, statSync } from "node:fs";
-import { resolve, extname } from "node:path";
+import { serveUi } from "./static-ui.js";
+import { resolve } from "node:path";
 import {
   parseCommand,
   presetSchema,
@@ -65,6 +65,7 @@ export interface ServiceConfig {
   origin?: string;
   staffPasswordHash?: string;
   staticDir?: string;
+  platformStaticDir?: string;
   now?: () => number;
   schedulerIntervalMs?: number;
   secureCookies?: boolean;
@@ -1143,33 +1144,8 @@ export async function createService(config: ServiceConfig = {}) {
           "The service is pausing runs for shutdown.",
         );
       if (!path.startsWith("/api/")) {
-        const dir = resolve(config.staticDir ?? "apps/workstation/dist"),
-          candidate = resolve(dir, `.${decodeURIComponent(path)}`);
-        const file =
-          candidate.startsWith(dir + "/") &&
-          existsSync(candidate) &&
-          statSync(candidate).isFile()
-            ? candidate
-            : resolve(dir, "index.html");
-        if (existsSync(file)) {
-          const types: Record<string, string> = {
-            ".html": "text/html; charset=utf-8",
-            ".js": "text/javascript",
-            ".css": "text/css",
-            ".svg": "image/svg+xml",
-            ".png": "image/png",
-          };
-          res.writeHead(200, {
-            "Content-Type": types[extname(file)] ?? "application/octet-stream",
-          });
-          res.end(readFileSync(file));
-          return;
-        }
-        throw new HttpError(
-          404,
-          "NOT_FOUND",
-          "The workstation build is not available.",
-        );
+        serveUi(req, res, path, { legacy: config.staticDir, platform: config.platformStaticDir });
+        return;
       }
       const callback = path.match(/^\/api\/v1\/source-callbacks\/([a-zA-Z0-9_-]{1,160})$/);
       if (callback && req.method === "POST") {

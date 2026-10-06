@@ -17,7 +17,7 @@ async function filesIn(directory, relative = '', excludeGenerated = false) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   const files = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (excludeGenerated && ['node_modules', 'dist', '.git'].includes(entry.name)) continue;
+    if (excludeGenerated && ['node_modules', 'dist', 'storybook-static', '.git'].includes(entry.name)) continue;
     const path = join(relative, entry.name);
     if (entry.isSymbolicLink()) throw new Error(`Cannot certify a browser build with a symbolic link: ${path}`);
     if (entry.isDirectory()) files.push(...await filesIn(join(directory, entry.name), path, excludeGenerated));
@@ -52,10 +52,14 @@ async function sourceFingerprint(root) {
 }
 
 async function assetFingerprint(root) {
-  const directory = join(root, 'apps/workstation/dist');
-  const files = await filesIn(directory);
-  if (!files.includes('index.html')) throw new Error('Browser production assets are missing index.html.');
-  return hashFiles(directory, files);
+  const files = [];
+  for (const output of ['apps/workstation/dist', 'apps/platform-ui/dist', 'packages/ui/storybook-static']) {
+    const directory = join(root, output);
+    const assets = await filesIn(directory);
+    if (!assets.includes('index.html')) throw new Error(`Browser production assets for ${output} are missing index.html.`);
+    files.push(...assets.map(file => join(output, file)));
+  }
+  return hashFiles(root, files);
 }
 
 function buildEnvironment() {
@@ -67,7 +71,7 @@ function buildEnvironment() {
 export async function verifyBuildReceipt(receiptPath, root = process.cwd()) {
   const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
   const actual = {
-    version: 1,
+    version: 2,
     root: await realpath(root),
     node: process.version,
     environment: buildEnvironment(),
@@ -98,7 +102,7 @@ export async function prepareBuildReceipt(receiptPath, root = process.cwd()) {
       build.on('close', code => code === 0 && !interrupted ? resolveBuild() : reject(new Error('Browser verification requires a passing production build.')));
     });
     if (source !== await sourceFingerprint(root)) throw new Error('Sources changed during the browser build; prepare a fresh build.');
-    const receipt = { version: 1, root: await realpath(root), node: process.version, environment, source, assets: await assetFingerprint(root) };
+    const receipt = { version: 2, root: await realpath(root), node: process.version, environment, source, assets: await assetFingerprint(root) };
     await mkdir(dirname(receiptPath), { recursive: true });
     await writeFile(receiptPath, JSON.stringify(receipt) + '\n');
   } finally {
