@@ -1,12 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { harness, testOrigin, testPassword } from "./helpers.js";
+import { harness, LabClient, testOrigin, testPassword } from "./helpers.js";
 import { sourceLab, sourceProfile, provisionSource, eventually } from "../support/source-lab.js";
 import { createService } from "../../apps/service/src/server.js";
 import { hashStaffPassword } from "../../apps/service/src/auth.js";
 import { snapshotProvider } from "../support/snapshot-provider.js";
 import { randomUUID } from "node:crypto";
 import { stationBoardEnvelopeSchema } from "../../packages/contracts/src/station-board.js";
+
+async function resumeSession(client: LabClient, service: Awaited<ReturnType<typeof createService>>) {
+  const address = service.server.address();
+  if (!address || typeof address === "string") throw new Error("The restarted HTTP service is not listening.");
+  const resumed = await LabClient.create(`http://127.0.0.1:${address.port}`);
+  resumed.cookie = client.cookie;
+  resumed.csrf = client.csrf;
+  return resumed;
+}
 
 test("the same employee station read serves emulator and independent backend flights without schema administration", async () => {
   const h = await harness();
@@ -114,6 +123,48 @@ test("arrival validity survives hidden diversion fields on the board and exact d
   } finally { await x.dispose(); }
 });
 
+test("hidden cancellation and actual facts still exclude completed movements from upcoming without disclosing them", async () => {
+  const x = await sourceLab({ capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } }, fields: ["scheduledDeparture", "estimatedDeparture", "gate", "scheduledArrival", "estimatedArrival", "arrivalGate"] } }, { now: () => Date.parse("2026-10-05T03:30:00.000Z") });
+  try {
+    const departure = { kind: "flightLeg", airline: "LAB", station: "JFK", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { operatingCarrier: "LAB", operatingFlightNumber: "748", originDate: "2026-10-04", departureStation: "JFK", arrivalStation: "BOS", scheduledDeparture: "2026-10-04T16:00:00.000Z", estimatedDeparture: "2026-10-04T17:00:00.000Z", gate: "B12" } };
+    const arrival = { ...departure, station: "BOS", data: { ...departure.data, departureStation: "BOS", arrivalStation: "JFK", scheduledArrival: "2026-10-04T18:00:00.000Z", estimatedArrival: "2026-10-04T18:20:00.000Z", arrivalGate: "B7" } };
+    const facts = [
+      { ...departure, externalId: "masked-canceled-departure", data: { ...departure.data, movementStatus: "canceled" } },
+      { ...departure, externalId: "masked-completed-departure", data: { ...departure.data, actualDeparture: "2026-10-04T17:10:00.000Z" } },
+      { ...arrival, externalId: "masked-canceled-arrival", data: { ...arrival.data, movementStatus: "canceled" } },
+      { ...arrival, externalId: "masked-completed-arrival", data: { ...arrival.data, actualArrival: "2026-10-04T18:30:00.000Z" } },
+      { ...arrival, externalId: "masked-confirmed-diversion", data: { ...arrival.data, movementStatus: "diverted", actualArrival: "2026-10-04T18:30:00.000Z", actualArrivalStation: "JFK" } },
+      { ...departure, externalId: "masked-open-departure" },
+      { ...arrival, externalId: "masked-open-arrival" },
+      { ...arrival, externalId: "masked-unconfirmed-diversion", data: { ...arrival.data, movementStatus: "diverted", actualArrival: "2026-10-04T18:30:00.000Z", actualArrivalStation: "BUF" } },
+    ];
+    for (const record of facts) await x.control({ record });
+    await x.create();
+    const upcoming = await x.c.request(`${x.root}/station-board?station=JFK&mode=upcoming&hours=2`);
+    assert.equal(upcoming.status, 200, JSON.stringify(upcoming.body));
+    const visible = upcoming.body.rows.filter((row: any) => row.reference.externalId.startsWith("masked-"));
+    assert.deepEqual(visible.map((row: any) => row.reference.externalId).sort(), ["masked-open-arrival", "masked-open-departure", "masked-unconfirmed-diversion"]);
+    assert.ok(visible.every((row: any) => row.group === "overdue"));
+    const calendar = await x.c.request(`${x.root}/station-board?station=JFK&date=2026-10-04`);
+    assert.equal(calendar.status, 200);
+    const retained = calendar.body.rows.filter((row: any) => row.reference.externalId.startsWith("masked-"));
+    assert.equal(retained.length, 8);
+    for (const row of retained) {
+      assert.equal(row.movement.status, null);
+      assert.equal(row.movement.actual, null);
+      const detail = await x.c.request(`${x.root}/station-board/flights/${row.reference.recordId}?station=JFK&namespace=${row.reference.namespace}&contextId=${row.reference.contextId}`);
+      assert.equal(detail.status, 200);
+      assert.equal(detail.body.movement.movement.status, null);
+      assert.equal(detail.body.movement.movement.actual, null);
+      assert.equal(JSON.stringify(detail.body).includes("BUF"), false);
+    }
+    const inspection = await x.control();
+    assert.equal(inspection.records.find((record: any) => record.externalId === "masked-canceled-departure").data.movementStatus, "canceled");
+    assert.equal(inspection.records.find((record: any) => record.externalId === "masked-completed-arrival").data.actualArrival, "2026-10-04T18:30:00.000Z");
+    assert.deepEqual(inspection.effects, []);
+  } finally { await x.dispose(); }
+});
+
 test("destination visibility cannot confer an undeclared origin movement collection even when the employee has both stations", async () => {
   const x = await sourceLab({ capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } } } }, { scope: { stations: ["JFK", "BOS"] } });
   try {
@@ -216,6 +267,69 @@ test("a newer explicit destination correction retires prior station membership a
   } finally { await x.dispose(); }
 });
 
+test("destination revision fences survive a complete gap resync and restart while a new source epoch can reset revisions", async () => {
+  const x = await sourceLab({ capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } } } });
+  let restarted: Awaited<ReturnType<typeof createService>> | undefined;
+  try {
+    const original = { externalId: "resync-destination-correction", kind: "flightLeg", airline: "LAB", station: "BOS", revision: 1, observedAt: "2026-10-04T10:00:00.000Z", data: { operatingCarrier: "LAB", operatingFlightNumber: "746", originDate: "2026-10-04", departureStation: "BOS", arrivalStation: "JFK", scheduledArrival: "2026-10-04T17:00:00.000Z" } };
+    await x.control({ record: original });
+    const active = await x.create();
+    const path = `${x.root}/station-board?station=JFK&date=2026-10-04&direction=arrivals`;
+    const initial = await x.c.request(path), reference = initial.body.rows[0].reference;
+    const detailPath = `${x.root}/station-board/flights/${reference.recordId}?station=JFK&namespace=${reference.namespace}&contextId=${reference.contextId}`;
+    const syncPath = `${x.root}/connections/${active.connection.id}/sync`;
+    await x.control({ record: { ...original, revision: 2, data: { ...original.data, arrivalStation: "ATL" } } });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(path)).body.rows.length, 0);
+    assert.equal((await x.c.request(detailPath)).status, 404);
+    await x.control({ record: { ...original, externalId: "gap-driver", station: "JFK", data: { ...original.data, departureStation: "JFK", arrivalStation: "BOS" } }, delivery: "gap" });
+    const gap = await x.c.request(syncPath, {});
+    assert.equal(gap.status, 409);
+    assert.equal(gap.body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(path)).body.rows.length, 0);
+    await x.h.close();
+    restarted = await createService({ databasePath: x.h.databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), integrationProfiles: [x.profile] });
+    await new Promise<void>((resolve) => restarted!.server.listen(0, "127.0.0.1", resolve));
+    x.c = await resumeSession(x.c, restarted);
+    assert.equal((await x.c.request(path)).body.rows.length, 0);
+    await x.control({ record: original });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    const stale = await x.c.request(path);
+    assert.equal(stale.status, 200);
+    assert.equal(stale.body.rows.length, 0);
+    assert.equal((await x.c.request(detailPath)).status, 404);
+    assert.equal((await x.control()).records.find((record: any) => record.externalId === original.externalId).revision, 1);
+    await x.control({ record: { ...original, revision: 3 } });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    const returned = await x.c.request(path);
+    assert.equal(returned.body.rows[0].reference.recordId, reference.recordId);
+    assert.equal(returned.body.rows[0].source.revision, 3);
+    await x.control({ record: { ...original, revision: 4, data: { ...original.data, arrivalStation: "ATL" } }, delivery: "gap" });
+    const correctionGap = await x.c.request(syncPath, {});
+    assert.equal(correctionGap.status, 409);
+    assert.equal(correctionGap.body.error.code, "SOURCE_GAP");
+    await x.control({ delivery: "normal" });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(path)).body.rows.length, 0);
+    await x.control({ record: { ...original, revision: 3 } });
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    assert.equal((await x.c.request(path)).body.rows.length, 0);
+    assert.equal((await x.c.request(detailPath)).status, 404);
+    await x.control({ reset: true, record: original });
+    const reset = await x.c.request(syncPath, {});
+    assert.equal(reset.status, 409);
+    assert.equal(reset.body.error.code, "SOURCE_RESET");
+    assert.equal((await x.c.request(syncPath, {})).status, 200);
+    const freshEpoch = await x.c.request(path);
+    assert.equal(freshEpoch.body.rows.length, 1);
+    assert.equal(freshEpoch.body.rows[0].reference.recordId, reference.recordId);
+    assert.equal(freshEpoch.body.rows[0].source.revision, 1);
+    assert.deepEqual((await x.control()).effects, []);
+  } finally { if (restarted) await restarted.close(); await x.dispose(); }
+});
+
 test("partial inventory distinguishes omissions and invalid mappings from explicit destination corrections", async () => {
   const provider = await snapshotProvider();
   const h = await harness({ integrationProfiles: [sourceProfile(provider.base, { id: "partial-destination", adapterId: "snapshot-inventory", namespace: "partial-destination-account", secrets: { primary: "independent-inventory-secret" }, capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "unknown", arrivals: "complete" } } } })] });
@@ -255,6 +369,59 @@ test("partial inventory distinguishes omissions and invalid mappings from explic
     assert.equal((await c.request(detailPath)).status, 200);
     assert.deepEqual((await provider.control()).effects, []);
   } finally { await h.dispose(); await provider.close(); }
+});
+
+test("unordered complete captures remove ordinary omissions and permit a later current observation without inventing revision or completion", async () => {
+  const provider = await snapshotProvider();
+  const profiles = [sourceProfile(provider.base, { id: "unordered-complete", adapterId: "snapshot-inventory", namespace: "unordered-complete-account", secrets: { primary: "independent-inventory-secret" }, capabilities: ["flight.read"], stationBoard: { stations: { JFK: { timeZone: "America/New_York", departures: "complete", arrivals: "complete" } }, fields: ["operatingCarrier", "operatingFlightNumber", "departureStation", "arrivalStation", "gate"] } })];
+  const h = await harness({ integrationProfiles: profiles });
+  let restarted: Awaited<ReturnType<typeof createService>> | undefined;
+  try {
+    const inbound = { key: "unordered-inbound", category: "flight", carrier: "LAB", airport: "BOS", origin: "BOS", destination: "JFK", flightNo: "994" };
+    const ordinary = { key: "unordered-ordinary", category: "flight", carrier: "LAB", airport: "JFK", origin: "JFK", destination: "BOS", flightNo: "995", stand: "Z5" };
+    await provider.control({ publication: { publicationId: "partial-initial", coverage: "partial", inventory: [inbound, ordinary] } });
+    let c = await h.client();
+    const scope = await provisionSource(c);
+    const connection = (await c.request(`${scope.root}/connections`, { profileId: "unordered-complete" })).body;
+    const syncPath = `${scope.root}/connections/${connection.id}/sync`;
+    assert.equal((await c.request(syncPath, {})).status, 200);
+    assert.equal((await c.request(`${scope.root}/connections/${connection.id}/activate`, {})).status, 200);
+    const path = `${scope.root}/station-board?station=JFK&date=2026-10-04`;
+    const initial = await c.request(path);
+    assert.equal(initial.body.rows.length, 2);
+    const details = initial.body.rows.map((row: any) => `${scope.root}/station-board/flights/${row.reference.recordId}?station=JFK&namespace=${row.reference.namespace}&contextId=${row.reference.contextId}`);
+    await provider.control({ publication: { publicationId: "complete-correction-and-omission", coverage: "complete", inventory: [{ ...inbound, destination: "ATL" }] } });
+    assert.equal((await c.request(syncPath, {})).status, 200);
+    const corrected = await c.request(path);
+    assert.equal(corrected.body.rows.length, 0);
+    assert.equal(corrected.body.coverage.state, "complete");
+    for (const detail of details) assert.equal((await c.request(detail)).status, 404);
+    await provider.control({ publication: { publicationId: "complete-empty", coverage: "complete", inventory: [] } });
+    assert.equal((await c.request(syncPath, {})).status, 200);
+    assert.equal((await c.request(path)).body.rows.length, 0);
+    await h.close();
+    restarted = await createService({ databasePath: h.databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), integrationProfiles: profiles });
+    await new Promise<void>((resolve) => restarted!.server.listen(0, "127.0.0.1", resolve));
+    c = await resumeSession(c, restarted);
+    assert.equal((await c.request(path)).body.rows.length, 0);
+    for (const detail of details) assert.equal((await c.request(detail)).status, 404);
+    await provider.control({ publication: { publicationId: "current-return-without-ordering", coverage: "partial", inventory: [inbound] } });
+    assert.equal((await c.request(syncPath, {})).status, 200);
+    const returned = await c.request(`${scope.root}/station-board?station=JFK&mode=upcoming&direction=arrivals&hours=2`);
+    assert.equal(returned.body.rows.length, 1);
+    assert.equal(returned.body.rows[0].reference.externalId, inbound.key);
+    assert.equal(returned.body.rows[0].group, "time-unavailable");
+    assert.equal(returned.body.rows[0].source.revision, null);
+    assert.equal(returned.body.rows[0].source.observedAt, null);
+    assert.equal(returned.body.rows[0].source.ordering, "none");
+    assert.equal(returned.body.rows[0].movement.actual, null);
+    assert.equal(returned.body.rows[0].movement.status, null);
+    assert.equal(returned.body.coverage.state, "partial");
+    assert.equal(returned.body.coverage.bindings[0].ready, false);
+    const inspection = await provider.control();
+    assert.deepEqual(inspection.effects, []);
+    assert.equal(inspection.requests.some((request: any) => request.path.startsWith("/changes")), false);
+  } finally { if (restarted) await restarted.close(); await h.dispose(); await provider.close(); }
 });
 
 test("the paused emulator advertises exact available passenger workflows without using service time as its search clock", async () => {
@@ -432,12 +599,14 @@ test("accepted partial captures retain omitted flights through pending refresh a
     const flightA = { key: "retained-A", category: "flight", carrier: "LAB", airport: "JFK", origin: "JFK", destination: "BOS", flightNo: "991", stand: "Z2" };
     const flightB = { ...flightA, key: "current-B", flightNo: "992", stand: "Z3" };
     await provider.control({ publication: { publicationId: "partial-A", coverage: "partial", inventory: [flightA] } });
-    const c = await h.client(), scope = await provisionSource(c);
+    let c = await h.client();
+    const scope = await provisionSource(c);
     const connection = (await c.request(`${scope.root}/connections`, { profileId: "partial-lifecycle" })).body;
     const syncPath = `${scope.root}/connections/${connection.id}/sync`;
     assert.equal((await c.request(syncPath, {})).status, 200);
     assert.equal((await c.request(`${scope.root}/connections/${connection.id}/activate`, {})).status, 200);
-    const employee = await h.client(), employeeId = (await employee.request("/session")).body.actorId;
+    let employee = await h.client();
+    const employeeId = (await employee.request("/session")).body.actorId;
     await c.request(`/platform/tenants/${scope.tenant.id}/memberships`, { actorId: employeeId, role: "member" });
     await c.request(`${scope.root}/grants`, { actorId: employeeId, role: "observer", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] });
     const path = `${scope.root}/station-board?station=JFK&date=2026-10-04&direction=departures`;
@@ -462,10 +631,11 @@ test("accepted partial captures retain omitted flights through pending refresh a
     const page = await employee.request(`${path}&limit=1`);
     assert.equal(page.body.collection.complete, false);
     const oldPage = `${path}&limit=1&cursor=${encodeURIComponent(page.body.collection.nextCursor)}`;
-    const port = new URL(h.base).port;
     await h.close();
     restarted = await createService({ databasePath: h.databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), integrationProfiles: profiles });
-    await new Promise<void>((resolve) => restarted!.server.listen(Number(port), "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => restarted!.server.listen(0, "127.0.0.1", resolve));
+    c = await resumeSession(c, restarted);
+    employee = await resumeSession(employee, restarted);
     const recovered = await employee.request(path);
     assert.equal(recovered.status, 200);
     assert.deepEqual(recovered.body.rows.map((row: any) => row.reference.externalId).sort(), ["current-B", "retained-A"]);

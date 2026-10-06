@@ -6,7 +6,7 @@ import { HttpError, canonical } from "./auth.js";
 import type { Store } from "./store.js";
 
 export interface StationReadSource {
-  records: Array<ConnectedRecord & { movementScope?: { departures?: string; arrivals?: string }; arrivalActualValid?: boolean }>;
+  records: Array<ConnectedRecord & { movementScope?: { departures?: string; arrivals?: string }; arrivalActualValid?: boolean; upcomingEligible?: { departures: boolean; arrivals: boolean } }>;
   generation: number;
   stations: Array<{ code: string; timeZone: string | null }>;
   clock: { basis: "simulation" | "service"; time: string; state: "paused" | "running" };
@@ -76,7 +76,7 @@ export function stationBoard(ctx: IntegrationContext, source: StationReadSource,
         const clock = localClock(scheduled, station.timeZone);
         if (clock < query.startTime || clock >= query.endTime) continue;
       }
-      if (query.mode === "upcoming" && (actual || data.movementStatus === "canceled" || effective && Date.parse(effective) >= Date.parse(interval.end!))) continue;
+      if (query.mode === "upcoming" && (record.upcomingEligible?.[direction] === false || actual || data.movementStatus === "canceled" || effective && Date.parse(effective) >= Date.parse(interval.end!))) continue;
       const group = query.mode === "upcoming" ? !effective ? "time-unavailable" : Date.parse(effective) < Date.parse(interval.start!) ? "overdue" : "upcoming" : scheduleDate ? "dated" : "date-unavailable";
       rows.push({
         reference: { workspaceId: ctx.workspaceId, namespace: record.provenance.namespace, recordId: record.id, externalId: record.externalId, contextId, ...(source.runId ? { runId: source.runId } : {}) },

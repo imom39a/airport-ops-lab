@@ -72,7 +72,10 @@ An optional `stationBoard.fields` list restricts canonical movement facts in thi
 read surface. Verified collection placement remains separate from the disclosed
 fields. Arrival validity uses mapped destination evidence before those fields
 are hidden. Hidden diversion fields cannot establish an actual at the scheduled
-destination. This list cannot expose private passenger attributes. The controlled
+destination. Original cancellation and valid actual gate facts also determine
+Upcoming eligibility before disclosure. Hiding them cannot restore a completed
+movement to Upcoming. Calendar and exact details retain their disclosure limits.
+This list cannot expose private passenger attributes. The controlled
 adapter declares scheduled, estimated and actual departure/arrival as gate
 observations. `actualTakeoff` and `actualLanding` have runway meanings.
 `arrivalGate` or `arrivalStand` supplies the arrival position; the departure gate
@@ -92,6 +95,13 @@ new out-of-scope facts. Stale corrections, invalid mappings and omitted partial
 inventory rows cannot establish that removal. A later valid observation back in
 scope retains the original source identity.
 
+Within an ordered source epoch, the destination revision fence survives complete
+resynchronization and service restart. A valid correction first received inside
+a complete capture is fenced before that capture replaces the old collection.
+A new ordered epoch resets prior fences. Complete captures still remove ordinary
+omissions. An unordered capture can restore a current observation while its
+upstream revision, occurrence time and completion facts remain unavailable.
+
 The emulator uses the same source identity and movement projection. A separate
 movement membership check permits a destination-scoped employee to view the
 filtered board while the original passenger run routes retain their full origin
@@ -109,7 +119,10 @@ Review probes also cover hidden diversion evidence, explicit destination
 corrections, pending partial ingestion, omitted-row retention, actual service
 restart, current grant revocation, failed and paused refresh, complete empty
 captures, and mixed ordered/unordered owners.
+Further review probes cover hidden completion eligibility, gap recovery, complete
+capture corrections, retained fences after restart, and ordered epoch reset.
 Failed initial probes live in `.scratch/station-board/red-01/` in the parent
 checkout. The review repair probes and their log index live in
 `.scratch/station-board/red-01-review/`. Acceptance uses the
 [ticket 01 plan](../agents/acceptance/station-board-01.json).
+Round 02 repair red/green logs live in `.scratch/station-board/red-01-review-02/`.
