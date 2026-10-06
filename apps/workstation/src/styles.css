@@ -2242,3 +2242,13 @@ fieldset { min-width: 0; max-width: 100%; border: 1px solid var(--border); borde
 .schema-form fieldset { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 14px; border: 1px solid var(--line, #dce2eb); padding: 14px; }
 .schema-form button { align-self: end; min-height: 40px; }
 @media (max-width: 850px) { .schema-form { grid-template-columns: 1fr; } .customer-schema-workbench .sheet { padding: 16px; } .schema-toolbar label { width: 100%; } }
+
+.client-strip { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 20px 0 76px; padding: 10px 16px; border-bottom: 1px solid var(--line, #ddd); background: var(--panel, #fff); }
+.client-strip > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; min-width: 0; }
+.client-strip code { font-size: 13px; letter-spacing: .03em; }
+.client-strip span { color: var(--muted, #666); font-size: 12px; }
+.naming-setup { margin: 16px auto; width: min(1100px, calc(100% - 32px)); padding: 20px; }
+.naming-setup .platform-form { margin: 20px 0; padding: 16px; border: 1px solid var(--line, #ddd); border-radius: 8px; }
+.naming-setup h3, .naming-setup .platform-form p { grid-column: 1 / -1; margin: 0; }
+.naming-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+@media (max-width: 760px) { .client-strip { margin: 0; padding: 10px; align-items: flex-start; } .client-strip > div { flex-direction: column; gap: 4px; } .naming-setup { padding: 12px; } .naming-setup .platform-form { grid-template-columns: minmax(0, 1fr); } .naming-setup input, .naming-setup select { width: 100%; min-width: 0; } }

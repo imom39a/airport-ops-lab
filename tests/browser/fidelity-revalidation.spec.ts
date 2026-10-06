@@ -11,14 +11,15 @@ import { MAIN, password, start, snapshot, openPnr, seat, control, openGate, read
 
 // A fresh authority keeps these extra staff stories inside the real sign-in limit.
 // It uses the same built UI, credentials, admission rules, and HTTP implementation.
-const origin = 'http://127.0.0.1:4373';
+const port = Number(process.env.OPS_E2E_FIDELITY_PORT ?? 4373);
+const origin = `http://127.0.0.1:${port}`;
 test.use({ baseURL: origin });
 let service: Awaited<ReturnType<typeof createService>>;
 let directory: string;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'airline-fidelity-browser-'));
   service = await createService({ databasePath: join(directory, 'operations.sqlite'), origin, staffPasswordHash: hashStaffPassword(password), staticDir: 'apps/workstation/dist' });
-  service.server.listen(4373, '127.0.0.1');
+  service.server.listen(port, '127.0.0.1');
   await once(service.server, 'listening');
 });
 test.afterAll(async () => { await service?.close(); if (directory) await rm(directory, { recursive: true, force: true }); });

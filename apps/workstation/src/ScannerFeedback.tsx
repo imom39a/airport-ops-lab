@@ -10,6 +10,7 @@ export function ScannerResult({ result, recover, busy = false }: {
 }) {
   if (!result) return null;
   const pass = result.issuedPass;
+  const client = "clientAttribution" in result ? result.clientAttribution : undefined;
   const message = "message" in result ? result.message : result.error?.message ?? result.receipt?.outcome.message ??
     (result.status === "received" ? "The original presentation is saved. Boarding is not yet confirmed."
       : result.status === "validating" ? "Checking the presented issuance and boarding prerequisites."
@@ -25,6 +26,7 @@ export function ScannerResult({ result, recover, busy = false }: {
     {pass && <><p>{pass.passenger.givenName} {pass.passenger.familyName} · issued seat {pass.seat ?? "—"}</p>
       <small>Presented flight · {pass.flight.displayFlight} · {pass.flight.originDate}</small></>}
     <small>Original scan · {result.scanId}</small>
+    {client && <small>Client · {client.code}{client.friendlyLabel ? ` · ${client.friendlyLabel}` : ""}</small>}
     {recover && <button disabled={busy} onClick={recover}>Recover original scan</button>}
   </div>;
 }
@@ -44,6 +46,14 @@ function Attempt({ scan, recover, busy }: { scan: ScannerAttempt; recover: (scan
       <div><dt>Pairing</dt><dd>{scan.pairingId}</dd></div>
       <div><dt>Scan</dt><dd>{scan.scanId}</dd></div>
       <div><dt>Operation</dt><dd>{scan.operationId ?? "No boarding request"}</dd></div>
+      {scan.clientAttribution && <>
+        <div><dt>Client code</dt><dd>{scan.clientAttribution.code}</dd></div>
+        {scan.clientAttribution.friendlyLabel && <div><dt>Client label</dt><dd>{scan.clientAttribution.friendlyLabel}</dd></div>}
+        <div><dt>Client profile</dt><dd>{scan.clientAttribution.profileId}</dd></div>
+        <div><dt>Client station</dt><dd>{scan.clientAttribution.station}</dd></div>
+        {scan.clientAttribution.servicePositionId && <div><dt>Service position</dt><dd>{scan.clientAttribution.servicePositionId}</dd></div>}
+        <div><dt>Client association</dt><dd>{scan.clientAttribution.associationId} · revision {scan.clientAttribution.associationRevision}</dd></div>
+      </>}
     </dl>
     {(scan.error || scan.receipt) && <p>{scan.error?.code ?? scan.receipt?.outcome.code} · {scan.error?.message ?? scan.receipt?.outcome.message}</p>}
     <details><summary>Original decoded payload</summary><pre className="reader-payload">{scan.rawPayload}</pre></details>

@@ -1,3 +1,4 @@
+import { ClientNamingSetup, ClientNamingStrip, useClientNaming } from "./ClientNaming";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Home,
@@ -32,6 +33,7 @@ export function App() {
 function WorkstationApp() {
   const desk = useDesk();
   const platform = usePlatform(desk);
+  const [showNaming, setShowNaming] = useState(false);
   const [importedPending, setImportedPending] = useState(false);
   const { snapshot, session } = desk;
   const [screen, setScreen] = useState("home"),
@@ -47,6 +49,7 @@ function WorkstationApp() {
     [reason, setReason] = useState(""),
     [partyResults, setPartyResults] = useState<PartyResult[]>([]),
     [partyRun, setPartyRun] = useState("");
+  const naming = useClientNaming(desk, screen === "workspaces" ? "" : snapshot ? desk.runContext?.workspaceId ?? desk.runContext?.id ?? "" : platform.workspaceId, JSON.stringify([desk.runContext?.role, desk.runContext?.airlines, desk.runContext?.stations, desk.runContext?.capabilities]));
   const holdButton = useRef<HTMLButtonElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const previousRun = useRef("");
@@ -159,7 +162,7 @@ function WorkstationApp() {
   const completed = desk.completedOperation;
   const localError = desk.error && !(desk.receipt?.outcome.status === "rejected" &&
     desk.error === desk.receipt.outcome.message && completed?.receipt.operationId === desk.receipt.operationId &&
-    inCurrentTask(completed.envelope.command, completed.envelope.payload));
+    inCurrentTask(completed.envelope.command, completed.envelope.payload)) ? desk.error : "";
   const role =
     session?.memberships.find((m) => m.runId === snapshot?.runId)?.role ??
     (snapshot?.run.kind === "visitor" ? "visitor-agent" : "");
@@ -169,10 +172,17 @@ function WorkstationApp() {
     originalSimScan?.command === "boardPassenger" && originalSimScan.payload.readerId === desk.workstation?.readerId;
   const scannerBoardingActive = screen === "gate" && gateTab === "Boarding" && !readerHasUnconfirmedSimScan;
   const scanner = useGateReader(desk, scannerBoardingActive, flight?.id ?? "", readonly);
+  const previousNaming = useRef<string | null>(null);
+  useEffect(() => {
+    const capture = naming.association?.captureReference ?? null;
+    if (previousNaming.current && capture !== previousNaming.current) void scanner.pause();
+    previousNaming.current = capture;
+  }, [naming.association?.captureReference]);
   const station =
     desk.workstation?.station ?? flight?.departureStation ?? "JFK";
   const stationZone = state?.stations.find((s) => s.code === station)?.timeZone;
   const criticalDisabled =
+    naming.blocked ||
     importedPending ||
     desk.busy ||
     !desk.workstation ||
@@ -403,6 +413,8 @@ function WorkstationApp() {
           }}>Sign out</button>
         </div>
       </header>
+      <ClientNamingStrip naming={naming} onSetup={() => setShowNaming(true)} workLocation={`${station} · ${screen === "gate" && flight ? `Gate ${flight.gate}` : screen === "lobby" ? "Lobby" : "Home"}`} />
+      {showNaming && <ClientNamingSetup key={desk.runContext?.workspaceId ?? desk.runContext?.id ?? platform.workspaceId} naming={naming} readOnly={readonly} onClose={() => setShowNaming(false)} />}
       <nav className="rail" aria-label="Workspaces" inert={showControls}>
         {[
           { id: "home", label: "Home", Icon: Home },
@@ -460,7 +472,7 @@ function WorkstationApp() {
           (desk.uncertain && !localRecovery) ||
           desk.freshness !== "Current" ||
           snapshot.run.status !== "active") && (
-          <div className="notice" role="status">
+          <div className="notice" role={localError ? "alert" : "status"}>
             <b>
               {desk.uncertain
                 ? "Result not confirmed"
