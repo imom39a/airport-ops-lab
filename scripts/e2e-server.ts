@@ -7,7 +7,10 @@ import { createService } from "../apps/service/src/server.ts";
 import { hashStaffPassword } from "../apps/service/src/auth.ts";
 import { createControlledProvider } from "../apps/controlled-provider/src/provider.ts";
 
-const build = spawn("pnpm", ["build"], { stdio: "inherit" });
+const receipt = process.env.OPS_E2E_BUILD_RECEIPT;
+const build = receipt
+  ? spawn(process.execPath, ["scripts/browser-build.mjs", "verify", "--receipt", receipt], { stdio: "inherit" })
+  : spawn("pnpm", ["build"], { stdio: "inherit" });
 await new Promise<void>((resolve, reject) => {
   build.on("error", reject);
   build.on("exit", (code) =>
@@ -15,7 +18,9 @@ await new Promise<void>((resolve, reject) => {
       ? resolve()
       : reject(
           new Error(
-            "Browser verification requires a passing production build.",
+            receipt
+              ? "Prepared browser build is invalid. Run pnpm test:e2e again to prepare current sources and assets."
+              : "Browser verification requires a passing production build.",
           ),
         ),
   );

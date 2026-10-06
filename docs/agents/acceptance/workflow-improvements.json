@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "name": "Agent workflow improvements",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "production-build",
+      "argv": [
+        "pnpm",
+        "build"
+      ]
+    },
+    {
+      "id": "automated",
+      "argv": [
+        "pnpm",
+        "test"
+      ]
+    },
+    {
+      "id": "generated-contracts",
+      "argv": [
+        "node",
+        "--import",
+        "tsx",
+        "scripts/generate-customer-contracts.ts",
+        "--check"
+      ]
+    },
+    {
+      "id": "browser-discovery",
+      "argv": [
+        "pnpm",
+        "test:e2e",
+        "--list",
+        "--reporter=line"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "pnpm",
+        "test:e2e"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "transition.review",
+      "checkIds": [
+        "automated",
+        "production-build"
+      ],
+      "proofPaths": [
+        "docs/agents/execution-workflow.md",
+        "CODING_STANDARDS.md",
+        "AGENTS.md"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/01-transition-review.md",
+        "checkboxText": "Review guidance covers immediate, deferred, pending, retry, restart, revocation and weaker-provider paths."
+      }
+    },
+    {
+      "id": "transition.delay",
+      "checkIds": [
+        "browser",
+        "automated"
+      ],
+      "proofPaths": [
+        "tests/browser/helpers.ts",
+        "tests/browser/customer-schema-audit.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/01-transition-review.md",
+        "checkboxText": "A reusable browser helper controls an in-flight request and the permission regression checks submitted intent and visible authority."
+      }
+    },
+    {
+      "id": "transition.provider",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "docs/agents/execution-workflow.md",
+        "tests/api/provider-party-pending.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/01-transition-review.md",
+        "checkboxText": "The workflow directs new provider acceptance to independent mandatory-fact and effect-count probes."
+      }
+    },
+    {
+      "id": "evidence.execution",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/acceptance.mjs",
+        "tests/system/acceptance.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/02-checked-evidence.md",
+        "checkboxText": "The runner records actual check results and rejects changed source or requirements during execution."
+      }
+    },
+    {
+      "id": "evidence.integrity",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/acceptance.mjs",
+        "tests/system/acceptance.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/02-checked-evidence.md",
+        "checkboxText": "Verification rejects missing or failed checks, changed plans, changed source, edited logs and incomplete or stale reviews."
+      }
+    },
+    {
+      "id": "evidence.closure",
+      "checkIds": [
+        "automated"
+      ],
+      "proofPaths": [
+        "docs/agents/execution-workflow.md",
+        "docs/agents/issue-tracker.md",
+        "tests/system/acceptance.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/02-checked-evidence.md",
+        "checkboxText": "Exact criterion and ticket coverage is checked before closure; reviewer judgment remains explicit."
+      }
+    },
+    {
+      "id": "browser.reuse",
+      "checkIds": [
+        "browser",
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/test-e2e.mjs",
+        "scripts/e2e-server.ts",
+        "tests/system/browser-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/03-one-browser-build.md",
+        "checkboxText": "A full browser invocation builds production assets once while each cohort retains isolated databases and providers."
+      }
+    },
+    {
+      "id": "browser.freshness",
+      "checkIds": [
+        "browser",
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/browser-build.mjs",
+        "scripts/e2e-server.ts",
+        "tests/system/browser-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/03-one-browser-build.md",
+        "checkboxText": "Stale source, altered assets or invalid supplied receipts stop acceptance; direct invocations still prepare their own build."
+      }
+    },
+    {
+      "id": "browser.discovery",
+      "checkIds": [
+        "browser-discovery",
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/test-e2e.mjs",
+        "tests/system/browser-build.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/03-one-browser-build.md",
+        "checkboxText": "Listing browser stories does not build assets or start test services."
+      }
+    },
+    {
+      "id": "runtime.selection",
+      "checkIds": [
+        "environment",
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/agent-env.sh",
+        "tests/system/agent-env.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/04-pinned-tools.md",
+        "checkboxText": "The wrapper reads repository pins, selects matching installed Node and verifies pnpm for nested commands."
+      }
+    },
+    {
+      "id": "runtime.boundary",
+      "checkIds": [
+        "environment",
+        "automated"
+      ],
+      "proofPaths": [
+        "scripts/agent-env.sh",
+        "tests/system/agent-env.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/04-pinned-tools.md",
+        "checkboxText": "Commands preserve arguments, working directory, exits and signals; unavailable tools fail without downloads or global changes."
+      }
+    },
+    {
+      "id": "runtime.navigation",
+      "checkIds": [
+        "environment",
+        "production-build"
+      ],
+      "proofPaths": [
+        "AGENTS.md",
+        "docs/agents/execution-workflow.md"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-workflow-improvements/issues/04-pinned-tools.md",
+        "checkboxText": "Repository guidance directs future implementation, review and ticket closure through the pinned runtime and execution workflow."
+      }
+    }
+  ]
+}
