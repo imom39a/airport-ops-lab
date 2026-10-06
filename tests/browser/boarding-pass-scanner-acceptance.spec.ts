@@ -1,11 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { start, openGate, holdNextRequest, snapshot, invite, control, ready, password, MAIN } from './helpers';
 import { hashStaffPassword } from '../../apps/service/src/auth';
 import { startProcess } from '../system/process';
-import { scannerHistorySchema } from '@airline/contracts/scanner';
+import { scannerHistorySchema, scannerRecoveryReplySchema } from '@airline/contracts/scanner';
 import { decodePdf417 } from '../support/pdf417-decoder';
 
 test('reset discards a held pass load and the old emulator cannot redirect into the replacement run', async ({ page: gate, browser }) => {
@@ -280,4 +280,106 @@ test('pausing one desk preserves another paired reader and shared boarding does 
     const history = scannerHistorySchema.parse(await (await owner.request.get(`/api/v1/runs/${(await snapshot(owner)).runId}/scanner/pairings/${firstId}/history`)).json());
     expect(history.current).toHaveLength(0);
   } finally { await second.context.close(); }
+});
+
+test('a delayed older history recovery cannot replace a newer unknown presentation or its original envelope', async ({ page: gate }, info) => {
+  await start(gate, true); await control(gate, 'boarding-open'); await openGate(gate); await ready(gate);
+  const popup = gate.waitForEvent('popup');
+  await gate.getByRole('button', { name: 'Open emulator', exact: true }).click();
+  const emulator = await popup;
+  await expect(emulator.getByText('Connected', { exact: true })).toBeVisible();
+  await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
+  const before = await snapshot(gate), pairingId = new URL(emulator.url()).searchParams.get('pairingId')!;
+  const historyPath = `/api/v1/runs/${before.runId}/scanner/pairings/${pairingId}/history`;
+  const boardedBefore = before.state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded).length;
+  await emulator.getByText('Faults · facilitator controls', { exact: true }).click();
+  await emulator.getByRole('button', { name: 'Load wrong-flight pass', exact: true }).click();
+  await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+  for (const reader of [gate, emulator]) await expect(reader.getByRole('status', { name: 'Scanner result' })).toContainText('WRONG_FLIGHT');
+  const older = scannerHistorySchema.parse(await (await gate.request.get(historyPath)).json()).current[0]!;
+  expect(older.status).toBe('rejected');
+  expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(boardedBefore);
+
+  let release!: () => void, reached!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const started = new Promise<void>(resolve => { reached = resolve; });
+  let olderReply: unknown;
+  const delivered = gate.waitForResponse(response => response.url().endsWith('/scanner/recover') && response.request().postDataJSON()?.scanId === older.scanId);
+  await gate.route('**/scanner/recover', async route => {
+    expect(route.request().postDataJSON()).toEqual({ pairingId, scanId: older.scanId, armId: older.armId, rawPayload: older.rawPayload });
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    olderReply = await response.json();
+    const parsed = scannerRecoveryReplySchema.parse(olderReply);
+    expect(parsed.admission).toBe('admitted');
+    if (parsed.admission === 'admitted') expect(parsed.scan.scanId).toBe(older.scanId);
+    reached(); await held;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  try {
+    await gate.getByText('Current reader history · 1', { exact: true }).click();
+    const olderRow = gate.locator(`details[data-scan-id="${older.scanId}"]`);
+    await olderRow.locator('summary').first().click();
+    await olderRow.getByRole('button', { name: `Recover original scan ${older.scanId.slice(0, 8)}`, exact: true }).click();
+    await started;
+
+    await emulator.getByRole('button', { name: 'Load pass for Avery Chen, seat 1C', exact: true }).click();
+    await expect(emulator.getByRole('region', { name: 'Loaded boarding pass' })).toContainText('Avery Chen');
+    await expect(emulator.getByLabel('Loaded issuance', { exact: true })).not.toHaveText(older.issuedPass!.issuedReference);
+    const rawPayload = await emulator.getByLabel('Loaded decoded payload', { exact: true }).textContent();
+    const issuedReference = await emulator.getByLabel('Loaded issuance', { exact: true }).textContent();
+    await emulator.getByRole('button', { name: 'Hide next boarding reply', exact: true }).click();
+    await emulator.getByRole('button', { name: 'Scan loaded pass', exact: true }).click();
+    for (const reader of [gate, emulator]) await expect(reader.getByRole('status', { name: 'Scanner result' })).toContainText('Outcome unknown');
+    const unknown = scannerHistorySchema.parse(await (await gate.request.get(historyPath)).json()).current.find(row => row.status === 'outcome-unknown')!;
+    expect(unknown.scanId).not.toBe(older.scanId);
+    expect(unknown.rawPayload).toBe(rawPayload);
+    expect(unknown.issuedPass?.issuedReference).toBe(issuedReference);
+    expect(unknown.receipt).toBeNull();
+    const originalReceipt = await (await gate.request.get(`/api/v1/runs/${before.runId}/operations/${unknown.operationId}`)).json();
+    expect(originalReceipt.outcome.status).toBe('committed');
+    expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(boardedBefore + 1);
+    const heldProof = info.outputPath('held-older-and-newer-unknown.json');
+    await writeFile(heldProof, JSON.stringify({ older, olderReply, unknown, originalReceipt }, null, 2));
+    await info.attach('held-older-and-newer-unknown', { contentType: 'application/json', path: heldProof });
+
+    release(); await (await delivered).finished();
+    await gate.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    for (const reader of [gate, emulator]) {
+      const result = reader.getByRole('status', { name: 'Scanner result' });
+      await expect(result).toContainText('Outcome unknown');
+      await expect(result).toHaveAttribute('data-scan-id', unknown.scanId);
+      await expect(result.getByRole('button', { name: 'Recover original scan', exact: true })).toBeEnabled();
+    }
+    await expect(emulator.getByLabel('Loaded issuance', { exact: true })).toHaveText(issuedReference!);
+    await expect(emulator.getByLabel('Loaded decoded payload', { exact: true })).toHaveText(rawPayload!);
+    await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
+    const recoveredResponse = gate.waitForResponse(response => response.url().endsWith('/scanner/recover') && response.request().postDataJSON()?.scanId === unknown.scanId);
+    await gate.getByRole('status', { name: 'Scanner result' }).getByRole('button', { name: 'Recover original scan', exact: true }).click();
+    const response = await recoveredResponse;
+    expect(response.request().postDataJSON()).toEqual({ pairingId, scanId: unknown.scanId, armId: unknown.armId, rawPayload });
+    const recovered = scannerRecoveryReplySchema.parse(await response.json());
+    expect(recovered.admission).toBe('admitted');
+    if (recovered.admission === 'admitted') {
+      expect(recovered.scan.status).toBe('boarded');
+      expect(recovered.scan.operationId).toBe(unknown.operationId);
+      expect(recovered.scan.receipt).toEqual(originalReceipt);
+    }
+    for (const reader of [gate, emulator]) {
+      const result = reader.getByRole('status', { name: 'Scanner result' });
+      await expect(result).toContainText('Boarded');
+      await expect(result).toHaveAttribute('data-scan-id', unknown.scanId);
+      await expect(result).toHaveAttribute('data-operation-id', unknown.operationId!);
+    }
+    const replay = await gate.evaluate(async ({ runId, envelope }) => {
+      const session = await (await fetch('/api/v1/session')).json();
+      return (await fetch(`/api/v1/runs/${runId}/scanner/recover`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrfToken }, body: JSON.stringify(envelope) })).json();
+    }, { runId: before.runId, envelope: { pairingId, scanId: unknown.scanId, armId: unknown.armId, rawPayload } });
+    const replayed = scannerRecoveryReplySchema.parse(replay);
+    expect(replayed).toEqual(recovered);
+    expect((await snapshot(gate)).state.passengerLegs.filter(p => p.flightLegId === MAIN && p.boarded)).toHaveLength(boardedBefore + 1);
+    const recoveryProof = info.outputPath('original-recovery-and-replay.json');
+    await writeFile(recoveryProof, JSON.stringify({ recovered, replayed }, null, 2));
+    await info.attach('original-recovery-and-replay', { contentType: 'application/json', path: recoveryProof });
+  } finally { release(); }
 });

@@ -62,6 +62,8 @@ Replacing a pairing retains its reader's unresolved slot.
 
 Select Recover original scan to reconcile the original attempt and operation.
 A repeated recovery returns the same receipt without another boarding effect.
+Recovering an older history row keeps a newer unresolved scan in the current
+feedback, with its own original recovery still available.
 A proven absent presentation returns Not received only after the service fences
 its original ingress. Arm again and make a new deliberate Scan when the context
 is still valid. Use fresh pairing when that context expired. Each deliberate
@@ -86,6 +88,9 @@ does not scan it; select Scan loaded pass afterward.
 | Load outdated pass | A retained superseded issuance rejects with DOCUMENT_OUTDATED. First create a newer pass through a seat change. |
 | Load malformed payload | Exact malformed input stays in rejection history without a boarding operation. |
 | Hide next boarding reply | The next committed effect is real, but its outward result stays unknown until original receipt recovery. |
+
+Rejected presentations leave Hide next boarding reply armed for the next
+committed presentation.
 
 The same-seat supersession fixture belongs to controlled test run creation.
 It does not add an employee reissue command or reinterpret reprint.

@@ -64,7 +64,7 @@ container and volume afterward. Production test-barrier flags remain inert.
 | 26–27 | Independent API failed output still boards its issuance; public reprint preserves complete pass response and barcode bytes. |
 | 28–35 | Browser WebSocket-to-authority receipt/count, exact input, duplicate rejection and both-tab reasons; independent browser other desk sees live boarding without a fabricated local scan result. |
 | 36–40 | API durable Received, one unresolved slot through replacement, unchanged redelivery and altered identity rejection; process before-ACK and before-dispatch barriers retain original identity. |
-| 41–42 | Browser hidden reply remains unknown while public boarding commits; original recovery matches the correlated receipt. Other desk status never supplies that receipt. |
+| 41–42 | Browser hidden reply remains unknown while public boarding commits. Independent browser holds an older history recovery response until a newer hidden scan is unknown, then checks both tabs retain its identity, exact recovery envelope and original committed receipt. Recovery replay preserves one boarding effect. |
 | 43–44 | API Not received fences absent admission; delayed ingress rejects without history or boarding. An operation 404 alone does not establish absence. |
 | 45–46 | Process crashes after admission, before command dispatch and after command commit; recovery retains original scan/operation/context and produces one effect. |
 | 47–48 | Browser disconnect/reconnect/lifecycle disables new input and recovers the original presentation. Independent browser flight change keeps old input in the original context. |
@@ -80,7 +80,7 @@ container and volume afterward. Production test-barrier flags remain inert.
 | --- | --- |
 | scanner.acceptance.01 | Paired browser files plus API effect/receipt checks, live roster and all four faults. |
 | scanner.acceptance.02 | Paired lifecycle, independent close/signout/flight/reset/other desk cases, API slots/replacement/reconnect and process restart. |
-| scanner.acceptance.03 | Public admission fences and grant loss, held successful response red/green, lost-reply receipt and crash barriers, exact operation and effect assertions. |
+| scanner.acceptance.03 | Public admission fences and grant loss, held successful pass and older recovery response red/green, lost-reply receipt and crash barriers, exact operation and effect assertions. |
 | scanner.acceptance.04 | Controlled fixture descriptor, process setup and same-seat paired browser story. |
 | scanner.acceptance.05 | Profile fixtures, fixture generator check, independent parser/decoder and exact displayed-image bytes. |
 | scanner.acceptance.06 | Scanner container evidence and existing baseline container recovery, production build and browser results. |
