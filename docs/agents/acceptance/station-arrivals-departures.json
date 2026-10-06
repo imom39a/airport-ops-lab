@@ -30,7 +30,7 @@
     "docs/agents/execution-workflow.md",
     "docs/agents/issue-tracker.md"
   ],
-  "name": "Station arrivals and departures \u2014 integrated acceptance",
+  "name": "Station arrivals and departures — integrated acceptance",
   "checks": [
     {
       "id": "environment",
@@ -106,6 +106,18 @@
           "proofPaths": [
             "tests/api/station-board.test.ts"
           ]
+        },
+        {
+          "id": "station.contract.fields",
+          "setup": "Known diversion, cancellation and actual gate facts are limited by an approved movement field disclosure profile.",
+          "action": "Read calendar, upcoming and exact details under the limits.",
+          "expected": "Hidden facts never create a false destination actual or upcoming completed/canceled movement; hidden values remain undisclosed.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
         }
       ]
     },
@@ -158,6 +170,18 @@
           "proofPaths": [
             "tests/api/station-board.test.ts"
           ]
+        },
+        {
+          "id": "station.scope.correction",
+          "setup": "An authorized inbound observation has a newer explicit destination correction in a live change or full capture.",
+          "action": "Resynchronize in the same source epoch, restart, then deliver an older observation; separately declare a new ordered epoch.",
+          "expected": "The prior station row and detail remain withdrawn and older facts cannot restore them; out-of-scope facts stay undisclosed, while a genuinely new ordered epoch may reset revisions.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
         }
       ]
     },
@@ -204,6 +228,18 @@
           "setup": "More than one page matches and the authorized source generation can change.",
           "action": "Read a bounded first page, continue it, then reuse a cursor after source replacement.",
           "expected": "Incomplete pages do not claim a finished collection; a stale generation cursor cannot return another context.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/station-board.test.ts"
+          ]
+        },
+        {
+          "id": "station.partial.lifecycle",
+          "setup": "An observation-only partial inventory supplies A, then holds a capture containing B and omitting A.",
+          "action": "Complete the held capture, restart, revoke access, fail or pause refresh, then publish a complete empty inventory.",
+          "expected": "Partial omission retains A and B with unavailable chronology and read-only limits; current access remains enforced, recovery limits stay visible, and only the complete inventory establishes removal.",
           "checkIds": [
             "checks"
           ],
