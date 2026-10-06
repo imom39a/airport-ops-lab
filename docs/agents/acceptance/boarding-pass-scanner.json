@@ -263,7 +263,8 @@
         "production-build"
       ],
       "proofPaths": [
-        "tests/api/scanner.test.ts"
+        "tests/api/scanner.test.ts",
+        ".scratch/boarding-pass-scanner/tdd/red-held-response.log"
       ],
       "ticket": {
         "path": ".scratch/boarding-pass-scanner/issues/02-reader-service.md",
