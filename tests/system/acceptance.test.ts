@@ -27,8 +27,8 @@ async function fixture(t: TestContext, exitCode = 0) {
   async function manifest() { return JSON.parse(await readFile(join(cwd, 'reports/run/manifest.json'), 'utf8')); }
   async function saveManifest(value: unknown) { await writeFile(join(cwd, 'reports/run/manifest.json'), JSON.stringify(value)); }
   async function reviews() {
-    const sourceFingerprint = (await manifest()).sourceFingerprint;
-    const reviews = ['Standards', 'Spec'].map((axis) => ({ axis, reviewer: `${axis} reviewer`, reportPath: `reports/${axis}.md`, sourceFingerprint, findings: 0, unresolvedFindings: 0, reportDigest: sha(`${axis} review complete.\n`) }));
+    const { sourceFingerprint, requirementFingerprint, planDigest } = await manifest();
+    const reviews = ['Standards', 'Spec'].map((axis) => ({ axis, reviewer: `${axis} reviewer`, reportPath: `reports/${axis}.md`, sourceFingerprint, requirementFingerprint, planDigest, findings: 0, unresolvedFindings: 0, reportDigest: sha(`${axis} review complete.\n`) }));
     await Promise.all(reviews.map((review) => writeFile(join(cwd, review.reportPath), `${review.axis} review complete.\n`)));
     await writeFile(join(cwd, 'reports/reviews.json'), JSON.stringify({ version: 1, reviews }));
     return reviews;
@@ -107,7 +107,7 @@ test('missing proof files, criterion identity and missing logs cannot verify', a
 });
 
 test('each independent review must exist, cover current source and have no unresolved findings', async (t) => {
-  for (const mutation of ['missing', 'unresolved', 'same-reviewer', 'stale', 'empty', 'tampered']) {
+  for (const mutation of ['missing', 'unresolved', 'same-reviewer', 'stale', 'missing-plan', 'missing-requirements', 'empty', 'tampered']) {
     const f = await fixture(t);
     assert.equal(f.run().status, 0);
     const reviews = await f.reviews();
@@ -115,6 +115,8 @@ test('each independent review must exist, cover current source and have no unres
     if (mutation === 'unresolved') reviews[1].unresolvedFindings = 1;
     if (mutation === 'same-reviewer') reviews[1].reviewer = reviews[0].reviewer;
     if (mutation === 'stale') reviews[1].sourceFingerprint = 'stale';
+    if (mutation === 'missing-plan') reviews[1].planDigest = '';
+    if (mutation === 'missing-requirements') reviews[1].requirementFingerprint = '';
     if (mutation === 'empty') await writeFile(join(f.cwd, reviews[1].reportPath), '');
     if (mutation === 'tampered') await writeFile(join(f.cwd, reviews[1].reportPath), 'edited');
     await writeFile(join(f.cwd, 'reports/reviews.json'), JSON.stringify({ version: 1, reviews }));
@@ -237,4 +239,55 @@ test('SIGINT and SIGTERM reach the check process group, stop later checks and pr
     await f.reviews();
     assert.match(f.verify().stderr, /was interrupted/);
   }
+});
+
+test('reviews bind requirements and criterion plan as well as unchanged source', async (t) => {
+  for (const change of ['requirements', 'criteria'] as const) {
+    const f = await fixture(t);
+    assert.equal(f.run().status, 0);
+    await f.reviews();
+    const original = await f.manifest();
+    if (change === 'requirements') await writeFile(join(f.cwd, 'docs/spec.md'), 'Changed requirement needing a new review.\n');
+    else {
+      f.plan.criteria.push({ ...f.plan.criteria[0], id: 'A-2', ticket: { path: 'tickets/A.md', checkboxText: 'Another criterion needing review' } });
+      await f.savePlan();
+    }
+    assert.equal(f.run().status, 0);
+    assert.equal((await f.manifest()).sourceFingerprint, original.sourceFingerprint);
+    const stale = f.verify();
+    assert.equal(stale.status, 1, `Old ${change} review must fail after a rerun`);
+    assert.match(stale.stderr, /stale Standards review/);
+    await f.reviews();
+    assert.equal(f.verify().status, 0);
+  }
+});
+
+test('cancellation terminates a detached grandchild group before writing the failed manifest', { timeout: 10_000 }, async (t) => {
+  const f = await fixture(t);
+  const grandchildCode = "process.on('SIGTERM',()=>{require('node:fs').writeFileSync('detached-stopped','SIGTERM');process.exit(0)});console.log('detached ready');setInterval(()=>{},1000)";
+  const childCode = `const child=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchildCode)}],{detached:true,stdio:'inherit'});process.on('SIGTERM',()=>{});child.on('exit',()=>process.exit(0));setInterval(()=>{},1000)`;
+  f.plan.checks[0].argv = [process.execPath, '-e', childCode];
+  f.plan.checks.push({ id: 'must-not-start', argv: [process.execPath, '-e', "require('node:fs').writeFileSync('second-started','bad')"] });
+  await f.savePlan();
+  const child = spawn(process.execPath, [cli, 'run', '--plan', 'plan.json', '--out', 'reports/run'], { cwd: f.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { if (child.exitCode === null) child.kill('SIGKILL'); });
+  let stdout = '';
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+  const exited = new Promise<number | null>((settle) => child.on('exit', settle));
+  await new Promise<void>((settle, reject) => {
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString();
+      if (stdout.includes('detached ready')) settle();
+    });
+    child.on('error', reject);
+    child.on('exit', () => reject(new Error(`Exited before detached readiness: ${stderr}`)));
+  });
+  child.kill('SIGTERM');
+  assert.equal(await exited, 143, stderr);
+  assert.equal(await readFile(join(f.cwd, 'detached-stopped'), 'utf8'), 'SIGTERM');
+  await assert.rejects(readFile(join(f.cwd, 'second-started')));
+  assert.equal((await f.manifest()).interruptedSignal, 'SIGTERM');
+  await f.reviews();
+  assert.match(f.verify().stderr, /was interrupted/);
 });
