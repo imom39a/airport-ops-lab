@@ -4,6 +4,12 @@ Date: 2026-10-05. Status: research and design proposal.
 Public sources accessed on 2026-10-05. This note does not approve a live airline
 integration, assert certification, or change application behavior.
 
+The user locked the fixed and NOMAD 14-character formats on 2026-10-05 and
+invoked to-spec. The [naming specification](../specifications/workstation-and-mobile-naming.md)
+owns the selected feature scope, and the
+[accepted naming decision](../adr/0010-fixed-width-client-names.md) records the
+formats. This research note retains the evidence and earlier design reasoning.
+
 Recommendation: retain operating context for web and mobile. Make physical
 workstation enrollment optional. Separate service positions, managed endpoints,
 and flight/reader bindings. Give positions readable names and all records
