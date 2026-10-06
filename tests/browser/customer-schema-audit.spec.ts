@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { password, workspaceTask } from "./helpers";
+import { holdNextRequest, password, workspaceTask } from "./helpers";
 
 async function openFields(page: Page) {
   await page.goto("/");
@@ -49,21 +49,13 @@ test("original local save survives access replacement and access restoration", a
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).toBeVisible();
   const original = await page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find(key => key.startsWith("customer-edit:"))!)!);
   // Keep the first permission save in flight while the administrator drafts the next change.
-  let releaseGrant!: () => void;
-  const heldGrant = new Promise<void>(resolve => { releaseGrant = resolve; });
-  let grantStarted!: () => void;
-  const startedGrant = new Promise<void>(resolve => { grantStarted = resolve; });
-  await page.route("**/customer-schema/grants", async route => {
-    grantStarted();
-    await heldGrant;
-    await route.continue();
-  }, { times: 1 });
+  const grant = await holdNextRequest(page, "**/customer-schema/grants");
   await page.getByRole("checkbox", { name: "Customer fields: ai", exact: true }).uncheck();
   await page.getByRole("button", { name: "Save field permissions", exact: true }).click();
-  await startedGrant;
+  await grant.started;
   const previewRight = page.getByRole("checkbox", { name: "Preview authorized schema data", exact: true });
   await previewRight.uncheck();
-  releaseGrant();
+  grant.release();
   await expect(page.getByRole("button", { name: "Save field permissions", exact: true })).toBeEnabled();
   await expect(previewRight).not.toBeChecked();
   await expect(page.getByRole("button", { name: "Recover original save", exact: true })).toBeVisible();
