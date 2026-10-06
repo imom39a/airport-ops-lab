@@ -590,7 +590,12 @@
       "proofPaths": [
         "tests/browser/workstation-naming.spec.ts",
         "tests/system/workstation-naming-restart.test.ts",
-        "tests/browser/recovery.spec.ts"
+        "tests/browser/recovery.spec.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
+        "tests/api/workstation-naming.test.ts",
+        "tests/api/scanner.test.ts"
       ],
       "ticket": {
         "path": ".scratch/workstation-naming/issues/02-employee-naming.md",
@@ -600,15 +605,18 @@
         {
           "id": "naming.ui.02.browser-lifecycle",
           "setup": "A fixed browser and portable browser have authorized named profiles and active work; a Gate reader has been explicitly paired and armed.",
-          "action": "Refresh, reset/rejoin the synthetic run, sign out and sign in with current access; also clear client storage.",
-          "expected": "The same permitted profile/name is restored through refresh/reset/revalidation without reviving actor/session or expired scanner access. Clearing storage produces an unregistered client until explicit authorized association.",
+          "action": "Refresh, reset/rejoin the synthetic run, sign out and sign in under current access, including a new private-demo actor; clear a local display hint, then explicitly forget or clear all site data including cookies.",
+          "expected": "The same permitted profile/name is restored through refresh/reset/revalidation without reviving actor/session or expired scanner access. An inaccessible old private-demo hint exposes no old name. Clearing a local hint alone retains the durable association; explicit forget or clearing all site data produces an unregistered client until authorized setup.",
           "checkIds": [
             "browser",
             "checks"
           ],
           "proofPaths": [
             "tests/browser/workstation-naming.spec.ts",
-            "tests/system/workstation-naming-restart.test.ts"
+            "tests/system/workstation-naming-restart.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "tests/browser/boarding-pass-scanner-acceptance.spec.ts"
           ],
           "storyIds": [
             34,
@@ -622,13 +630,15 @@
         {
           "id": "naming.ui.02.portable-movement",
           "setup": "One NOMAD profile has current grants for two synthetic stations and several gates, but not a third station.",
-          "action": "Change the current assignment across authorized stations/gates and attempt the forbidden station.",
+          "action": "Change the current assignment across authorized stations/gates through the browser, inspect its allowed station choices, and attempt the forbidden assignment through the public API.",
           "expected": "The NOMAD code/profile ID stay constant; the strip displays actual new station/location separately. Prohibited movement rejects without broadening access or changing the confirmed assignment.",
           "checkIds": [
-            "browser"
+            "browser",
+            "checks"
           ],
           "proofPaths": [
-            "tests/browser/workstation-naming.spec.ts"
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming.test.ts"
           ],
           "storyIds": [
             29,
@@ -640,13 +650,16 @@
         {
           "id": "naming.ui.02.shared-tabs",
           "setup": "Two tabs intentionally share a profile association and another participant uses a separate browser/profile.",
-          "action": "Choose different flights, work modes and reader contexts in the two tabs; update profile metadata; explicitly associate the other permitted browser.",
+          "action": "Inspect distinct tab operating registrations and captured pending requests; update shared profile metadata and explicitly associate another permitted browser. Use accepted scanner boundary tests for distinct reader ownership.",
           "expected": "Shared profile metadata is consistent, while tab-specific flight/reader/pending contexts remain independent. One tab cannot silently retarget another or infer physical equality between browsers.",
           "checkIds": [
-            "browser"
+            "browser",
+            "checks"
           ],
           "proofPaths": [
-            "tests/browser/workstation-naming.spec.ts"
+            "tests/browser/workstation-naming.spec.ts",
+            "tests/api/workstation-naming-attribution.test.ts",
+            "tests/api/scanner.test.ts"
           ],
           "storyIds": [
             3,
