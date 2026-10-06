@@ -35,6 +35,8 @@ import {
 import { operationalHistory } from "./history.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
 import { syntheticSource } from "./synthetic-source.js";
+import { ScannerRuntime } from "./scanner.js";
+import { scannerPhaseBarrier } from "./scanner-phase.js";
 import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
 import {
   canonical,
@@ -674,6 +676,7 @@ export async function createService(config: ServiceConfig = {}) {
         "expireHistory",
       ];
       const authorize = (effectiveRole: Role) => {
+        tenancy.runAccess(runId, s, true);
         if (effectiveRole === "observer")
           throw new HttpError(403, "FORBIDDEN", "Observers can read this run.");
         if (
@@ -959,6 +962,21 @@ export async function createService(config: ServiceConfig = {}) {
       return result;
     });
   }
+  const scanner = new ScannerRuntime(store, {
+    now,
+    snapshot: (runId) => authority.snapshot(runId),
+    execute: (runId, s, envelope) => command(runId, s, currentAccess(s, runId), envelope),
+    lookup: (runId, actorId, operationId) => authority.lookup(runId, actorId, operationId),
+    phase: scannerPhaseBarrier(),
+    authorize: (runId, s, operate) => {
+      const role = currentAccess(s, runId, operate);
+      const access = tenancy.runAccess(runId, s, operate);
+      if (operate && role === "observer")
+        throw new HttpError(403, "FORBIDDEN", "Observers cannot operate a reader.");
+      return { role, tenantId: access.tenantId, workspaceId: access.id };
+    },
+  });
+  authority.onPersistedState = (runId, state, simulationTime) => scanner.captureIssuances(runId, state, simulationTime);
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", origin),
@@ -1480,7 +1498,7 @@ export async function createService(config: ServiceConfig = {}) {
         role = membership(runId, s);
       if (
         req.method !== "GET" &&
-        !["commands", "rejoin"].includes(route) &&
+        !["commands", "rejoin"].includes(route) && !route.startsWith("scanner/") &&
         authority.metadata(runId).status !== "active"
       )
         throw new HttpError(
@@ -1489,6 +1507,12 @@ export async function createService(config: ServiceConfig = {}) {
           "This run was reset. Join its replacement before making changes.",
         );
       if (route !== "events") activity(runId);
+      if (route.startsWith("scanner/")) {
+        const input = req.method === "GET" ? undefined : await body(req);
+        const result = await scanner.http(runId, s, route.slice(8), req.method ?? "GET", url, input);
+        json(res, result.status, result.body);
+        return;
+      }
       if (route === "context" && req.method === "GET") {
         json(res, 200, runContext(runId, s));
         return;
@@ -2165,6 +2189,7 @@ export async function createService(config: ServiceConfig = {}) {
       });
     }
   });
+  scanner.attach(server, origin, auth);
   const timer = setInterval(() => {
     if (closing) return;
     store.run(
@@ -2230,6 +2255,7 @@ export async function createService(config: ServiceConfig = {}) {
   let closePromise: Promise<void> | undefined;
   const shutdown = async () => {
     closing = true;
+    scanner.close();
     customerSchemas.close();
     await integrations.close();
     clearInterval(timer);

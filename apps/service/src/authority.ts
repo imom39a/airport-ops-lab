@@ -138,6 +138,7 @@ export class Authority {
   queues = new Map<string, Promise<unknown>>();
   anchors = new Map<string, { wall: number; simulation: number }>();
   onCommit: (runId: string) => void = () => {};
+  onPersistedState: (runId: string, state: OperationalState, simulationTime: string) => void = () => {};
   constructor(
     readonly store: Store,
     readonly now: () => number = Date.now,
@@ -297,6 +298,7 @@ export class Authority {
         kind === "staff" ? "facilitator" : "visitor-agent",
       );
       this.occupancy(id, state);
+      this.onPersistedState(id, state, clock.simulationTime);
     });
     return this.snapshot(id);
   }
@@ -433,6 +435,7 @@ export class Authority {
         );
       if (changes.updates.some((update) => update.collection === "seats"))
         this.occupancy(id, state!);
+      if (state) this.onPersistedState(id, state, clock.simulationTime);
       if (eventType === "run.replaced")
         event.run = {
           id,
@@ -479,7 +482,7 @@ export class Authority {
       return event;
     });
   }
-  lookup(id: string, actorId: string, operationId: string) {
+  lookup(id: string, actorId: string, operationId: string): Receipt | undefined {
     const receipt = this.store.get(
       "SELECT receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
       id,
