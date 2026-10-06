@@ -12,6 +12,7 @@
     "tsconfig.json",
     "playwright.config.ts",
     ".nvmrc",
+    ".githooks",
     "Dockerfile",
     ".dockerignore"
   ],
