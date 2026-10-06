@@ -64,7 +64,12 @@ test('a forced multi-beat interruption completes the original fixed target and r
   server.child.kill('SIGSTOP'); await delay(10);
   let intent = read<{ target: string; result: string } | undefined>(path, 'SELECT target,result FROM intents WHERE operation_id=?', envelope.operationId);
   for (let attempt = 0; intent && JSON.parse(intent.result).length === 0 && attempt < 20; attempt++) {
-    server.child.kill('SIGCONT'); await delay(2); server.child.kill('SIGSTOP'); await delay(10);
+    server.child.kill('SIGCONT');
+    // A service response proves the resumed process received CPU time. A short
+    // timer only measures the test runner's schedule under parallel checks.
+    const checkpoint = await client.request(`/runs/${client.runId}/snapshot`, undefined, { signal: AbortSignal.timeout(10000) });
+    assert.equal(checkpoint.status, 200);
+    server.child.kill('SIGSTOP'); await delay(10);
     intent = read<{ target: string; result: string } | undefined>(path, 'SELECT target,result FROM intents WHERE operation_id=?', envelope.operationId);
   }
   assert.ok(intent, 'This test must interrupt an accepted unfinished intent.');
