@@ -13,13 +13,14 @@ import {
   type OperationalState,
   type Receipt,
   type Role,
+  associationInputSchema,
 } from "@airline/contracts";
 import { createFlightPreview, commitFlightPreview } from "@airline/domain";
 import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
-import { ClientNamingRuntime, namingCookieName, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
+import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
 import {
   seedTraining,
@@ -282,9 +283,10 @@ export async function createService(config: ServiceConfig = {}) {
       if (!live || live.expires <= now()) throw new HttpError(401, "SESSION_REQUIRED", "Sign in before using client naming.");
       const tenantId = tenancy.workspace(workspaceId).tenant_id;
       const canNamingAdmin = tenancy.tenantAdmin(tenantId, live.actor_id);
-      return { ...tenancy.access(workspaceId, live, canNamingAdmin ? "admin" : "read"), canNamingAdmin };
+      return { ...tenancy.access(workspaceId, live, "read"), canNamingAdmin,
+        ...(canNamingAdmin ? { administrationStations: tenancy.access(workspaceId, live, "admin").stations } : {}) };
     };
-    return { access: current(), authorize: current };
+    return { access: current(), authorize: current, browserBootstrapKey: digest(`${s.token_hash}:${workspaceId}`) };
   }
   function integrationContext(
     s: Session,
@@ -1256,18 +1258,29 @@ export async function createService(config: ServiceConfig = {}) {
         if (route === "client-naming" || route.startsWith("client-naming/")) {
           const namingRoute = route.slice("client-naming".length).replace(/^\//, "");
           if (namingRoute === "" && req.method === "GET") { json(res, 200, clientNaming.registry(namingContext(s, workspaceId))); return; }
+          if (namingRoute === "browser-reference" && req.method === "GET") {
+            const reference = namingBrowserCookie(req, workspaceId);
+            const view = clientNaming.browserReference(namingContext(s, workspaceId), reference, reference ? undefined : namingAssociationCookie(req, workspaceId));
+            if (!reference) res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId)}=${view.browserReferenceId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+            json(res, 200, view); return;
+          }
+          if (namingRoute === "associations/forget" && req.method === "POST") {
+            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId), reference = namingBrowserCookie(req, workspaceId);
+            if (!reference) throw new HttpError(409, "NAMING_BROWSER_REFERENCE_REQUIRED", "Initialize this browser reference before forgetting an association.");
+            const receipt = clientNaming.forget(ctx, input, reference);
+            json(res, 201, receipt); return;
+          }
           if (namingRoute === "positions" && req.method === "POST") {
             const input = await body(req); const live = auth(req);
             json(res, 201, clientNaming.createPosition(namingContext(live, workspaceId), input)); return;
           }
           if (namingRoute === "profiles" && req.method === "POST") { const input = await body(req); const live = auth(req); json(res, 201, clientNaming.createProfile(namingContext(live, workspaceId), input)); return; }
           if (namingRoute === "associations" && req.method === "POST") {
-            const input = await body(req); const live = auth(req), ctx = namingContext(live, workspaceId);
-            const existing = namingAssociationCookie(req, workspaceId);
-            if (!clientNaming.originalAssociation(ctx, input.operationId) && ((existing && input.associationId !== existing) || (!existing && input.associationId))) throw new HttpError(409, "NAMING_ASSOCIATION_CHANGED", "Use this browser's current association and revision before replacing it.");
-            const receipt = clientNaming.associate(ctx, input);
-            const association = receipt.value as import("../../../packages/contracts/src/client-naming.ts").ClientAssociation;
-            res.setHeader("Set-Cookie", `${namingCookieName(workspaceId)}=${association.associationId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+            const input = associationInputSchema.parse(await body(req)); const live = auth(req), ctx = namingContext(live, workspaceId);
+            if (!ctx.access.canOperate) throw new HttpError(403, "NAMING_OPERATE_REQUIRED", "A current airport agent role is required for client setup.");
+            const reference = namingBrowserCookie(req, workspaceId);
+            if (!reference) throw new HttpError(409, "NAMING_BROWSER_REFERENCE_REQUIRED", "Initialize this browser reference before setup.");
+            const receipt = clientNaming.associate(ctx, input, reference);
             json(res, 201, receipt); return;
           }
           const namingAction = namingRoute.match(/^(profiles|positions)\/([^/]+)\/(update|retire)$/);
