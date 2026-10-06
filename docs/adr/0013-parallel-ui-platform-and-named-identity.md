@@ -28,6 +28,10 @@ principal adapter supplies current validity to existing synchronous checks.
 Disable cached-cookie and secondary session authority initially. Public identity,
 revocation, restart and transition probes must establish this contract before
 write-workflow migration. Keep provider-specific details outside domain modules.
+Restrict live auth to login/session/logout with coordinated single-row operations;
+perform schema and operator lifecycle work before serving under the writer lease.
+This contains asynchronous auth transaction ownership until richer account flows
+need a revised integration contract.
 
 Keep module availability, actor permissions, adapter capability and rollout as
 separate decisions. Evaluate rollout server-side through OpenFeature and expose

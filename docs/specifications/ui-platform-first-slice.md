@@ -91,6 +91,14 @@ contracts for subsequent migrations without rewriting operational workflows.
   cookie session caching and secondary session storage disabled initially. Use
   same-origin HttpOnly cookies, Secure on HTTPS, explicit origin checks, durable
   login rate limits and the existing operational API's CSRF protection.
+- Restrict live auth endpoints to username sign-in, session retrieval and logout.
+  Use explicitly coordinated single-row runtime database operations without
+  asynchronous multi-statement auth transactions on the shared connection.
+  Complete migrations before listening; provisioning/lifecycle runs offline under
+  the writer lease. Do not add asynchronous database-writing hooks. Confirm
+  canonical session deletion before reporting successful logout. Prove concurrent
+  auth and legacy operational activity; revise this ownership contract before
+  enabling richer live account endpoints later.
 - Maintain a durable named-user-to-actor mapping independent of device sessions.
   Existing memberships, grants, audit records and receipts retain actor identity.
   Anonymous demo sessions cannot authenticate the product shell. Named sessions
