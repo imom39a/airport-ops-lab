@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   createInitialState,
   STATION_MOVEMENT_PROGRAM,
+  FLIGHT_MOVEMENT_SEQUENCE,
   transition,
   chooseBackgroundSeat,
   currentReadiness,
@@ -986,7 +987,7 @@ export class Authority {
       }
     } else if (w.kind === "flight-movement") {
       const f = s.state.flights.find((flight) => flight.id === w.payload.flightLegId);
-      const field = { "gate-departure": "actualDeparture", takeoff: "actualTakeoff", landing: "actualLanding", "gate-arrival": "actualArrival" }[w.payload.milestone as "gate-departure" | "takeoff" | "landing" | "gate-arrival"] as "actualDeparture" | "actualTakeoff" | "actualLanding" | "actualArrival";
+      const field = FLIGHT_MOVEMENT_SEQUENCE.find((movement) => movement.milestone === w.payload.milestone)!.field;
       if (f && !f[field] && f.movementStatus !== "canceled") {
         if (w.payload.station && w.payload.station !== f.arrivalStation) status = "blocked";
         else {

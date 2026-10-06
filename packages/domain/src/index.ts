@@ -21,6 +21,15 @@ import {
 } from "@airline/contracts";
 import { extendStationFixture, STATION_FIXTURE_ID, STATION_FLIGHT_LIMIT } from "./station-scenario.ts";
 export { STATION_MOVEMENT_PROGRAM } from "./station-scenario.ts";
+export const FLIGHT_MOVEMENT_SEQUENCE = [
+  { milestone: "gate-departure", field: "actualDeparture" },
+  { milestone: "takeoff", field: "actualTakeoff" },
+  { milestone: "landing", field: "actualLanding" },
+  { milestone: "gate-arrival", field: "actualArrival" },
+] as const satisfies readonly {
+  milestone: Extract<CommandEnvelope, { command: "observeFlightMovement" }>["payload"]["milestone"];
+  field: keyof Pick<Flight, "actualDeparture" | "actualTakeoff" | "actualLanding" | "actualArrival">;
+}[];
 export interface TransitionContext {
   runId: string;
   actorId: string;
@@ -1030,10 +1039,8 @@ export function transition(
             reject("ARRIVAL_STATION_REQUIRED", "Record the actual arrival station.");
         } else if (payload.station || payload.gate)
           reject("MOVEMENT_CONTEXT_INVALID", "Station and gate context belong to gate arrival.");
-        const fields = ["actualDeparture", "actualTakeoff", "actualLanding", "actualArrival"] as const;
-        const milestones = ["gate-departure", "takeoff", "landing", "gate-arrival"] as const;
-        const field = fields[milestones.indexOf(payload.milestone)]!;
-        const instants = fields.map((name) => name === field ? payload.observedAt : f[name]).filter((value): value is string => !!value);
+        const field = FLIGHT_MOVEMENT_SEQUENCE.find((movement) => movement.milestone === payload.milestone)!.field;
+        const instants = FLIGHT_MOVEMENT_SEQUENCE.map(({ field: name }) => name === field ? payload.observedAt : f[name]).filter((value): value is string => !!value);
         if (instants.some((value, index) => index > 0 && Date.parse(value) < Date.parse(instants[index - 1]!)))
           reject("MOVEMENT_CHRONOLOGY_INVALID", "Gate and runway observations must follow their physical order.");
         f[field] = payload.observedAt;
