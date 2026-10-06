@@ -68,7 +68,7 @@ container and volume afterward. Production test-barrier flags remain inert.
 | 43–44 | API Not received fences absent admission; delayed ingress rejects without history or boarding. An operation 404 alone does not establish absence. |
 | 45–46 | Process crashes after admission, before command dispatch and after command commit; recovery retains original scan/operation/context and produces one effect. |
 | 47–48 | Browser disconnect/reconnect/lifecycle disables new input and recovers the original presentation. Independent browser flight change keeps old input in the original context. |
-| 49–53 | Browser all four facilitator controls and real outcomes; API real wrong-flight/superseded samples, malformed history and lost committed reply. |
+| 49–53 | Both browser files cover all four facilitator controls and real outcomes; API real wrong-flight/superseded samples, malformed history and lost committed reply. |
 | 54–57 | Browser Current/Previous pairing; API original raw history; independent API external/tampered/empty presentations and deferred Gate change; container preserves malformed and uncertain/committed history. |
 | 58–61 | Independent browser held-load reset plus explicit invited join/pair/arm; grant-loss held successful response; API original-run authorization/reset/deferred work; old run input never moves to replacement. |
 | 62–66 | Profile/contract/PDF417 API tests, independently generated frozen fixtures, separately maintained parser, independent image decoder, explicit unsupported forms and external fixture rejection without an operation. |
