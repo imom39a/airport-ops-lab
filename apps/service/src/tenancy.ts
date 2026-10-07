@@ -266,16 +266,17 @@ export class Tenancy {
         : this.capabilities(grant?.role ?? "administrator", grant?.capabilities),
     };
   }
-  context(s: TenantSession): PlatformContext {
+  context(s: TenantSession, includePublicDemo = true): PlatformContext {
     const tenants = this.store.all(
       "SELECT t.id,t.name,m.role FROM tenants t JOIN tenant_memberships m ON m.tenant_id=t.id WHERE m.actor_id=? AND m.revoked=0",
       s.actor_id,
     ) as PlatformContext["tenants"];
-    const workspaces: WorkspaceContext[] = this.deployment.mode === "shared" ? [this.access(DEMO_WORKSPACE, s)] : [];
+    const workspaces: WorkspaceContext[] = includePublicDemo && this.deployment.mode === "shared" ? [this.access(DEMO_WORKSPACE, s)] : [];
     for (const w of this.store.all(
       "SELECT w.id FROM operational_workspaces w JOIN tenant_memberships m ON m.tenant_id=w.tenant_id WHERE m.actor_id=? AND m.revoked=0",
       s.actor_id,
     )) {
+      if (!includePublicDemo && w.id === DEMO_WORKSPACE) continue;
       try {
         workspaces.push(
           this.access(
@@ -293,7 +294,7 @@ export class Tenancy {
     return {
       operator: !!s.staff,
       tenants: [
-        ...(this.deployment.mode === "shared" ? [{ id: DEMO_TENANT, name: "Airline Ops Lab", role: "visitor" as const }] : []),
+        ...(includePublicDemo && this.deployment.mode === "shared" ? [{ id: DEMO_TENANT, name: "Airline Ops Lab", role: "visitor" as const }] : []),
         ...tenants,
       ],
       workspaces,

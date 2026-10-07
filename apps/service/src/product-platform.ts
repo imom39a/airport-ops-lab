@@ -1,0 +1,131 @@
+import type { IncomingMessage } from "node:http";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { OpenFeature, InMemoryProvider, NOOP_PROVIDER, type Provider, type EvaluationContext } from "@openfeature/server-sdk";
+import { z } from "zod";
+import type { ProductBootstrap, ProductModuleAdmission, ProductModuleDecision, ProductWorkspace } from "@airline/contracts";
+import { digest, HttpError } from "./auth.js";
+import { ProductIdentity, type ProductPrincipal } from "./product-identity.js";
+import { Tenancy, DEMO_WORKSPACE, type WorkspaceAccess } from "./tenancy.js";
+
+const moduleOverride = z.strictObject({ available: z.boolean().optional(), enabled: z.boolean().optional() });
+const configuration = z.strictObject({ stationBoard: z.strictObject({
+  available: z.boolean().default(true), enabled: z.boolean().default(false),
+  tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}),
+}).default({ available: true, enabled: false, tenants: {} }) });
+type Configuration = z.infer<typeof configuration>;
+export interface ProductPlatformConfig {
+  /** Operator-owned JSON, atomically replaced. Never an HTTP input. */
+  configurationPath?: string;
+  /** External OpenFeature provider seam; the server still owns availability and grants. */
+  rolloutProvider?: Provider;
+}
+export const STATION_UI_FLAG = "ui.station-board";
+// The SDK only offers process-wide clear/close. Replacing this service's provider
+// releases its resources without touching another live service. Reuse idle domains.
+const idleDomains: string[] = [];
+
+class ConfigurationProvider extends InMemoryProvider {
+  constructor(private readonly readConfiguration: () => Promise<Configuration>) { super({}); }
+  override async resolveBooleanEvaluation(key: string, defaultValue: boolean, context?: EvaluationContext) {
+    if (key !== STATION_UI_FLAG) return { value: defaultValue, reason: "DEFAULT" };
+    const config = (await this.readConfiguration()).stationBoard;
+    const tenant = typeof context?.tenantId === "string" ? config.tenants[context.tenantId] : undefined;
+    return { value: tenant?.enabled ?? config.enabled, reason: tenant?.enabled === undefined ? "STATIC" : "TARGETING_MATCH" };
+  }
+}
+
+/** Product realm ownership. Legacy demo credentials and default context never enter. */
+export class ProductPlatform {
+  private readonly domain = idleDomains.pop() ?? `airline-product-${randomUUID()}`;
+  private readonly flags = OpenFeature.getClient(this.domain);
+  private closed = false;
+  private constructor(private readonly identity: ProductIdentity, private readonly tenancy: Tenancy, private readonly config: ProductPlatformConfig) {}
+  static async create(identity: ProductIdentity, tenancy: Tenancy, config: ProductPlatformConfig = {}) {
+    const platform = new ProductPlatform(identity, tenancy, config);
+    try {
+      await platform.readConfiguration(); // Invalid deployment configuration fails before listening.
+      await OpenFeature.setProviderAndWait(platform.domain, config.rolloutProvider ?? new ConfigurationProvider(() => platform.readConfiguration()));
+      return platform;
+    } catch (error) { await platform.close(); throw error; }
+  }
+  async close() {
+    if (this.closed) return;
+    this.closed = true;
+    await OpenFeature.setProviderAndWait(this.domain, NOOP_PROVIDER);
+    idleDomains.push(this.domain);
+  }
+  private async readConfiguration(): Promise<Configuration> {
+    if (!this.config.configurationPath) return configuration.parse({});
+    try {
+      const content = await readFile(this.config.configurationPath, "utf8");
+      if (Buffer.byteLength(content) > 65536) throw new Error("Configuration too large.");
+      return configuration.parse(JSON.parse(content));
+    } catch {
+      throw new HttpError(503, "PLATFORM_CONFIGURATION_UNAVAILABLE", "Application availability cannot be confirmed. Try again or contact your operator.");
+    }
+  }
+  private current(principal: ProductPrincipal, workspaceId: string): WorkspaceAccess {
+    if (this.closed) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+    const actor = this.identity.assertCurrent(principal);
+    if (workspaceId === DEMO_WORKSPACE) throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "A current workspace grant is required.");
+    return this.tenancy.access(workspaceId, actor, "read");
+  }
+  private accessRevision(access: WorkspaceAccess) { return digest(JSON.stringify(access)); }
+  private async decisions(principal: ProductPrincipal, workspaceId: string): Promise<{ workspace: ProductWorkspace; access: WorkspaceAccess }> {
+    const access = this.current(principal, workspaceId), captured = this.accessRevision(access);
+    const config = await this.readConfiguration();
+    const flag = await this.flags.getBooleanDetails(STATION_UI_FLAG, false, { targetingKey: principal.actorId, tenantId: access.tenantId, workspaceId });
+    if (flag.errorCode) throw new HttpError(503, "MODULE_ROLLOUT_UNAVAILABLE", "Application availability cannot be confirmed. Try again.");
+    const latestConfig = await this.readConfiguration();
+    const current = this.current(principal, workspaceId);
+    if (this.accessRevision(current) !== captured || JSON.stringify(config) !== JSON.stringify(latestConfig))
+      throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    const available = config.stationBoard.tenants[current.tenantId]?.available ?? config.stationBoard.available;
+    const authorized = !!current.capabilities?.includes("flight.read");
+    const rollout = flag.value;
+    const module: ProductModuleDecision = {
+      id: "station-board", available, authorized, rollout,
+      status: !authorized ? "denied" : !available ? "unavailable" : !rollout ? "withdrawn" : "ready",
+      revision: digest(JSON.stringify({ available, authorized, rollout })),
+    };
+    const { actorId: _actor, canAdmin: _admin, canOperate: _operate, ...view } = current;
+    return { workspace: { ...view, modules: [module] }, access: current };
+  }
+  async bootstrap(req: IncomingMessage): Promise<ProductBootstrap> {
+    const principal = await this.identity.admit(req);
+    const configurationBefore = await this.readConfiguration();
+    const initial = this.tenancy.context(this.identity.assertCurrent(principal), false);
+    const workspaces: ProductWorkspace[] = [];
+    // Each invocation receives its own actor/tenant/workspace context.
+    for (const workspace of initial.workspaces) workspaces.push((await this.decisions(principal, workspace.id)).workspace);
+    const configurationAfter = await this.readConfiguration();
+    const current = this.tenancy.context(this.identity.assertCurrent(principal), false);
+    if (JSON.stringify(configurationBefore) !== JSON.stringify(configurationAfter)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Application availability changed. Refresh the current view.");
+    if (digest(JSON.stringify(initial)) !== digest(JSON.stringify(current))) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    const session = this.identity.view(principal);
+    return { ...session, tenants: current.tenants, workspaces, revision: digest(JSON.stringify({ actorId: principal.actorId, tenants: current.tenants, workspaces })) };
+  }
+  async module(req: IncomingMessage, workspaceId: string, moduleId: string): Promise<ProductModuleAdmission> {
+    const principal = await this.identity.admit(req);
+    const admitted = await this.admit(principal, workspaceId, moduleId);
+    return admitted.view;
+  }
+  /** Shared admission for subsequent product read APIs. Revalidate after domain IO. */
+  async admit(principal: ProductPrincipal, workspaceId: string, moduleId = "station-board") {
+    this.current(principal, workspaceId);
+    if (moduleId !== "station-board") throw new HttpError(404, "MODULE_NOT_FOUND", "This application is unavailable.");
+    const { workspace, access } = await this.decisions(principal, workspaceId);
+    const module = workspace.modules[0]!;
+    if (!module.authorized) throw new HttpError(403, "MODULE_ACCESS_DENIED", "Your current access does not include this application.");
+    if (!module.available) throw new HttpError(404, "MODULE_UNAVAILABLE", "This application is not available in this workspace.");
+    if (!module.rollout) throw new HttpError(404, "MODULE_WITHDRAWN", "This application is not enabled in this workspace.");
+    const view: ProductModuleAdmission = { contractVersion: 1, workspace, module, revision: digest(JSON.stringify({ workspace, module })) };
+    return { principal, access, view };
+  }
+  async revalidate(admission: Awaited<ReturnType<ProductPlatform["admit"]>>) {
+    const latest = await this.admit(admission.principal, admission.access.id, admission.view.module.id);
+    if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    return latest;
+  }
+}

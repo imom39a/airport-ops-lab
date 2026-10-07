@@ -1,0 +1,22 @@
+import { productBootstrapSchema, productModuleAdmissionSchema } from "@airline/contracts";
+export class PlatformError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}
+async function request(path: string, signal?: AbortSignal, body?: unknown): Promise<unknown> {
+  let response: Response;
+  try { response = await fetch(path, { method: body === undefined ? "GET" : "POST", credentials: "same-origin", signal, headers: body === undefined ? undefined : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); }
+  catch (error) { if (signal?.aborted) throw error; throw new PlatformError(0, "NETWORK_UNAVAILABLE", "The application could not connect. Try again."); }
+  const value = await response.json().catch(() => null);
+  if (!response.ok) throw new PlatformError(response.status, value?.error?.code ?? "REQUEST_FAILED", value?.error?.message ?? "The application could not complete this request. Try again.");
+  if (value === null) throw new PlatformError(502, "RESPONSE_UNAVAILABLE", "The application returned an unreadable response. Try again.");
+  return value;
+}
+function decode<T>(parse: (value: unknown) => T, value: unknown): T {
+  try { return parse(value); } catch { throw new PlatformError(502, "RESPONSE_UNAVAILABLE", "The application returned an unreadable response. Try again."); }
+}
+export const productApi = {
+  bootstrap: async (signal?: AbortSignal) => decode(productBootstrapSchema.parse, await request("/api/v1/app/bootstrap", signal)),
+  login: (username: string, password: string) => request("/api/auth/sign-in/username", undefined, { username, password }),
+  logout: () => request("/api/auth/sign-out", undefined, {}),
+  module: async (workspaceId: string, moduleId: string, signal?: AbortSignal) => decode(productModuleAdmissionSchema.parse, await request(`/api/v1/app/workspaces/${encodeURIComponent(workspaceId)}/modules/${encodeURIComponent(moduleId)}`, signal)),
+};

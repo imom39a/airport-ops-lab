@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -7,6 +7,8 @@ import { createService } from "../apps/service/src/server.ts";
 import { hashStaffPassword } from "../apps/service/src/auth.ts";
 import { createControlledProvider } from "../apps/controlled-provider/src/provider.ts";
 import { snapshotProvider } from "../tests/support/snapshot-provider.ts";
+import { provisionPlatformFixture, grantPlatformFixture } from "../tests/support/product-platform-fixture.js";
+import { productSecret } from "../tests/support/product-identity.js";
 
 const receipt = process.env.OPS_E2E_BUILD_RECEIPT;
 const build = receipt
@@ -79,11 +81,16 @@ await inventoryProvider.control({ publication: { publicationId: "station-flat-A"
   { key: "client-flat-in", category: "flight", carrier: "LAB", airport: "BOS", origin: "BOS", destination: "JFK", flightNo: "902", stand: "ORIGIN-F91" },
 ] } });
 const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } };
+const platformAccounts = provisionPlatformFixture(join(directory, "operations.sqlite"), origin);
+const platformConfigPath = join(directory, "platform.json");
+await writeFile(platformConfigPath, JSON.stringify({ stationBoard: { enabled: true } }));
 const service = await createService({
   databasePath: join(directory, "operations.sqlite"),
   origin,
   staffPasswordHash: hashStaffPassword(password),
   staticDir: "apps/workstation/dist",
+  productIdentity: { secret: productSecret },
+  productPlatform: { configurationPath: platformConfigPath },
   integrationProfiles: [
     // Preserve the operational default; Station stories select their profiles explicitly.
     {
@@ -108,6 +115,20 @@ const service = await createService({
     { ...stationProfile, id: "browser-connector-flat", label: "Client flat station observations", namespace: "client-flat-account", baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secrets: { primary: "independent-inventory-secret" }, stations: ["JFK"], stationBoard: connectorStationBoard, freshnessMs: 2000 },
   ],
 });
+// Seed through HTTP before advertising the final ready origin.
+service.server.listen(0, "127.0.0.1");
+await once(service.server, "listening");
+const setupAddress = service.server.address();
+if (!setupAddress || typeof setupAddress === "string") throw new Error("No fixture setup listener.");
+const platformFixture = await grantPlatformFixture(`http://127.0.0.1:${setupAddress.port}`, origin, password, platformAccounts[0]!.actorId);
+const platformWorkspaces = platformFixture.workspaces;
+await writeFile(platformConfigPath, JSON.stringify({ stationBoard: { enabled: true, tenants: {
+  [platformWorkspaces.unavailable!.tenantId]: { available: false },
+  [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
+} } }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, configurationPath: platformConfigPath }));
+service.server.closeAllConnections();
+await new Promise<void>(resolve => service.server.close(() => resolve()));
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );

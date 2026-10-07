@@ -8,8 +8,9 @@ import { terminateProcessTree } from './process-tree.mjs';
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
 const args = process.argv.slice(2);
-const isolatedFiles = ['saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
-const isolatedFileRequest = args.length === 1 && isolatedFiles.includes(args[0].split(/[\\/]/).at(-1));
+const isolatedFiles = ['platform-ui.spec.ts', 'saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
+const requestedFilesOnly = args.length > 0 && args.every(arg => /(?:^|[\\/])[\w-]+\.spec\.ts$/.test(arg));
+const isolatedFileRequest = requestedFilesOnly && args.some(arg => isolatedFiles.includes(arg.split(/[\\/]/).at(-1)));
 let child;
 let interrupted = false;
 let cancellation = Promise.resolve();
@@ -49,7 +50,7 @@ async function preparedEnvironment() {
     if (!interrupted) process.exitCode = code;
     return undefined;
   }
-  return { ...process.env, OPS_E2E_BUILD_RECEIPT: receipt };
+  return { ...process.env, OPS_E2E_BUILD_RECEIPT: receipt, OPS_E2E_PRODUCT_FIXTURE: join(buildDirectory, 'product-fixture.json') };
 }
 
 try {
@@ -63,7 +64,7 @@ try {
       if (!interrupted) process.exitCode = code;
     }
   } else {
-    const baseline = isolatedFileRequest ? [] : (await readdir('tests/browser'))
+    const baseline = isolatedFileRequest ? args.filter(arg => !isolatedFiles.includes(arg.split(/[\\/]/).at(-1))) : (await readdir('tests/browser'))
       .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
       .sort()
       .map(file => `tests/browser/${file}`);
@@ -71,7 +72,7 @@ try {
     for (const key of ['PLAYWRIGHT_JSON_OUTPUT_FILE', 'PLAYWRIGHT_JSON_OUTPUT_NAME', 'PLAYWRIGHT_JSON_OUTPUT_DIR']) {
       delete discoveryEnv[key];
     }
-    const discovery = await run([...(isolatedFileRequest ? args : isolatedFiles.map(file => `tests/browser/${file}`)), '--list', '--reporter=json'], {
+    const discovery = await run([...(isolatedFileRequest ? args.filter(arg => isolatedFiles.includes(arg.split(/[\\/]/).at(-1))) : isolatedFiles.map(file => `tests/browser/${file}`)), '--list', '--reporter=json'], {
       env: discoveryEnv,
       capture: true,
     });
@@ -88,11 +89,11 @@ try {
       }
       const stories = collectSpecs(report.suites);
       if (!stories.length) throw new Error('Playwright discovered no isolated browser stories.');
-      const counts = { saas: 0, ux: 0, scanner: 0, naming: 0, station: 0 };
+      const counts = { saas: 0, ux: 0, scanner: 0, naming: 0, station: 0, platform: 0 };
       const cohorts = [
         ...(baseline.length ? [['baseline', baseline]] : []),
         ...stories.map(spec => {
-          const kind = /station-(board|connected)/.test(spec.file) ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
+          const kind = spec.file.includes('platform-ui') ? 'platform' : /station-(board|connected)/.test(spec.file) ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
           return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
         }),
       ];

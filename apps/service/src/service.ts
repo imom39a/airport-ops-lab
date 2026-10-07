@@ -20,6 +20,7 @@ import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
+import { ProductPlatform, type ProductPlatformConfig } from "./product-platform.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
@@ -75,6 +76,7 @@ export interface ServiceConfig {
   /** RNG boundary for controlled service tests. Never configured by an HTTP request. */
   clientCodeCandidate?: () => string;
   productIdentity?: ProductIdentityConfig;
+  productPlatform?: ProductPlatformConfig;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -151,6 +153,7 @@ export async function createService(config: ServiceConfig = {}) {
   let clientNaming: ClientNamingRuntime;
   let stationBoards: StationBoardReader;
   let productIdentity: ProductIdentity | undefined;
+  let productPlatform: ProductPlatform | undefined;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
@@ -159,6 +162,7 @@ export async function createService(config: ServiceConfig = {}) {
     const identityConfig = config.productIdentity ?? productIdentityConfiguration();
     productIdentity = identityConfig ? await ProductIdentity.create(store, identityConfig, origin, now, !!config.secureCookies) : undefined;
     tenancy = new Tenancy(store, now, config.deployment, actorId => productIdentity?.actorExists(actorId) ?? false);
+    productPlatform = productIdentity ? await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }) : undefined;
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
@@ -186,6 +190,7 @@ export async function createService(config: ServiceConfig = {}) {
       return customerSchemas.activeRevision({ readContext: ctx, installation: { id: `${ctx.tenantId}:${environment}:${namespace}`, environment, namespace }, canAdmin: ctx.canAdmin, authorize: () => ctx.authorize() });
     });
   } catch (error) {
+    await productPlatform?.close();
     store.close();
     releaseLease();
     throw error;
@@ -1101,6 +1106,17 @@ export async function createService(config: ServiceConfig = {}) {
         if (!productIdentity) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
         if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
         await productIdentity.handle(req, res);
+        return;
+      }
+      if (path === "/api/v1/app/bootstrap" && req.method === "GET") {
+        if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        json(res, 200, await productPlatform.bootstrap(req));
+        return;
+      }
+      const productModule = path.match(/^\/api\/v1\/app\/workspaces\/([^/]+)\/modules\/([^/]+)$/);
+      if (productModule && req.method === "GET") {
+        if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        json(res, 200, await productPlatform.module(req, productModule[1]!, productModule[2]!));
         return;
       }
       if (path === "/api/v1/app/session" && req.method === "GET") {
@@ -2502,6 +2518,7 @@ export async function createService(config: ServiceConfig = {}) {
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
+    await productPlatform?.close();
     store.close();
     releaseLease();
   };

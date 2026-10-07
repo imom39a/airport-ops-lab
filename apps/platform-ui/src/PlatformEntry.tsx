@@ -1,15 +1,15 @@
-import { Button, Notice, StatusBadge } from "@airline/ui";
+import { Link, createBrowserRouter, RouterProvider, type LoaderFunctionArgs } from "react-router";
+import { Notice, Spinner } from "@airline/ui";
+import { platform } from "./platform/context";
+import { modules } from "./platform/modules";
+import { Shell } from "./platform/Shell";
+import { Overview } from "./platform/Overview";
+import { ModuleRoute, ModuleFailure } from "./platform/ModuleRoute";
 import styles from "./PlatformEntry.module.css";
 
-/** Supporting entry. The authorized shell replaces this readiness view. */
-export function PlatformEntry() {
-  return <main className={styles.canvas}>
-    <section className="w-full max-w-lg rounded-xl border border-border bg-surface p-7 shadow-sm">
-      <div className="mb-6 flex items-center justify-between"><span className="text-xs font-semibold tracking-widest text-subtle">AIRLINE OPS</span><StatusBadge>Platform preview</StatusBadge></div>
-      <h1 className="text-xl font-semibold tracking-tight">A shared operations workspace</h1>
-      <p className="mt-2 text-sm leading-6 text-subtle">A consistent foundation for authorized airline modules.</p>
-      <div className="mt-6"><Notice title="UI foundation ready">Named login and workspace access will be connected by the first platform slice.</Notice></div>
-      <div className="mt-6 flex gap-2"><Button variant="secondary" onClick={() => { location.href = "/"; }}>Open legacy workstation</Button><Button variant="ghost" onClick={() => { document.documentElement.dataset.theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; }}>Change theme</Button></div>
-    </section>
-  </main>;
-}
+function InitialLoad() { return <main className={styles.canvas}><Spinner label="Restoring your workspace" /></main>; }
+const router = createBrowserRouter([{
+  path: "/", Component: Shell, HydrateFallback: InitialLoad, loader: async () => { await platform.restore(); return null; },
+  children: [{ index: true, Component: Overview }, { path: "login", Component: Overview }, { path: "workspaces/:workspaceId", Component: Overview, loader: async ({ params }: LoaderFunctionArgs) => { await platform.ensureReady(); platform.select(params.workspaceId); return null; } }, ...modules.map(module => ({ path: `workspaces/:workspaceId/${module.path}`, Component: ModuleRoute, loader: ({ params, request }: LoaderFunctionArgs) => platform.module(params.workspaceId!, module.id, request.signal), errorElement: <ModuleFailure /> })), { path: "*", element: <Notice title="Page unavailable">Choose a workspace or return to the <Link to="/">overview</Link>.</Notice> }],
+}], { basename: "/app" });
+export function PlatformEntry() { return <RouterProvider router={router} />; }

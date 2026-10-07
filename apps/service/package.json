@@ -13,6 +13,7 @@
     "@airline/contracts": "workspace:*",
     "@airline/domain": "workspace:*",
     "@better-auth/kysely-adapter": "1.7.7",
+    "@openfeature/server-sdk": "1.23.0",
     "better-auth": "1.7.7",
     "ws": "8.22.0",
     "zod": "4.6.5"

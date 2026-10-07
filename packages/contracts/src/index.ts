@@ -1015,3 +1015,5 @@ export interface FlightPreview {
   departureUtc: string;
   arrivalUtc: string;
 }
+export type { ProductModuleId, ModuleStatus, ProductModuleDecision, ProductWorkspace, ProductBootstrap, ProductModuleAdmission } from "./product-platform.js";
+export { productBootstrapSchema, productModuleAdmissionSchema } from "./product-platform.js";
