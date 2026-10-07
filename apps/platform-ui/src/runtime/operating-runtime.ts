@@ -37,6 +37,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     this.stopDelivery();
     const withdrawn=error instanceof RequestError&&[401,403,404,409,410].includes(error.status);
     if(withdrawn){
+      this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
       this.scope.replace({...this.scope.capture().context,runId:null,sourceGeneration:null,visibilityVersion:null});
       this.registrations.clear();this.registering.clear();this.selection.clearContext();
     }
@@ -48,6 +49,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     try{const result=await this.get(`/runs?workspaceId=${encodeURIComponent(workspaceId)}`,operatingRunsSchema.parse,lease);if(this.isCurrent(lease))this.publish({runs:result.runs});}catch(failure){if(this.isCurrent(lease))this.fail(failure);throw failure;}
   }
   async attach(runId:string){
+    this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     const epoch=++this.requestEpoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
     this.scope.replace({...this.options.scope,runId,sourceGeneration:null,moduleId:null});
     const admission=this.scope.capture();this.publish({phase:"loading",view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
@@ -94,7 +96,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const request:Promise<boolean>=Promise.resolve().then(async()=>{try{
       const context=await this.get(this.path("/context"),operatingContextSchema.parse,lease);
       if(!this.isCurrent(lease))return false;
-      if(context.sourceGeneration!==lease.context.sourceGeneration||context.visibilityVersion!==lease.context.visibilityVersion||context.workspaceId!==lease.context.workspaceId||context.runRole!==this.state.context?.runRole){this.scope.replace({...lease.context,runId:null,sourceGeneration:null,visibilityVersion:null});this.registrations.clear();this.registering.clear();this.selection.clearContext();this.publish({phase:"blocked",view:null,context:null,workstation:null,runs:[],headSequence:0,connection:"Reconnecting",message:"The original run scope changed. Select and reload its current context."});this.stopDelivery();return false;}
+      if(context.sourceGeneration!==lease.context.sourceGeneration||context.visibilityVersion!==lease.context.visibilityVersion||context.workspaceId!==lease.context.workspaceId||context.runRole!==this.state.context?.runRole){this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);this.scope.replace({...lease.context,runId:null,sourceGeneration:null,visibilityVersion:null});this.registrations.clear();this.registering.clear();this.selection.clearContext();this.publish({phase:"blocked",view:null,context:null,workstation:null,runs:[],headSequence:0,connection:"Reconnecting",message:"The original run scope changed. Select and reload its current context."});this.stopDelivery();return false;}
       const snapshot=await this.get(this.path("/snapshot"),snapshotSchema.parse,lease);if(!this.isCurrent(lease))return false;
       this.publish({context});return this.install(snapshot);
     }catch(failure){if(this.isCurrent(lease))this.fail(failure);return false;}finally{if(this.refreshing===request)this.refreshing=undefined;}});this.refreshing=request;return request;
@@ -134,7 +136,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     feedback.started?.(original.envelope);
     try{
       const receipt=await this.post(this.path("/commands"),original.envelope,receiptSchema.parse,lease,original.naming,true);
-      this.options.originals.settle(original,receipt);
+      this.options.originals.settle(original,receipt,lease);
       if(this.isCurrent(lease)&&this.state.view){const view=mergeReceipt(this.state.view,receipt),headSequence=Math.max(this.state.headSequence,receipt.committedCursor.sequence);this.selection.reconcile(view.snapshot);this.publish({view,headSequence,connection:connectionFreshness(this.validatedHead,view.appliedSequence,headSequence),message:receipt.outcome.message});}
       if(receipt.outcome.status==="pending"){feedback.unconfirmed?.();return null;}
       if(receipt.outcome.status==="rejected")feedback.failed?.(receipt.outcome.message);
@@ -177,6 +179,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   dispose(){
     if(this.closed)return;
     this.closed=true;++this.requestEpoch;this.stopDelivery();this.scope.close();
+    this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     this.refreshing=undefined;this.registrations.clear();this.registering.clear();this.resources.clear();this.selection.clearContext();
     this.state={phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
     for(const listener of this.listeners)listener();this.listeners.clear();

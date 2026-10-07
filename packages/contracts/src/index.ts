@@ -1028,7 +1028,7 @@ export const operatingWorkstationsSchema=z.object({workstations:z.array(z.object
 export const workstationReplySchema=z.object({workstationId:id,readerId:id.optional(),workstation:workstationSchema,snapshot:snapshotSchema});
 export const runJoinSchema=z.object({runId:id,role:roleSchema,snapshot:snapshotSchema});
 export const originalRunResultSchema=z.object({actorId:id,workspaceId:id,runId:id,envelope:commandEnvelopeSchema,receipt:receiptSchema,clientAttribution:z.unknown().nullable()});
-/** One retained run-command protocol. Unknown original kinds remain opaque in storage. */
+/** Recognized v1 rows are read only to migrate their exact intent and interpretation. */
 export const retainedRunOperationSchema=z.object({
   kind:z.literal("run-command"),realm:z.enum(["named","demo"]),actorId:id,tenantId:id,workspaceId:id,runId:id,
   sourceGeneration:z.number().int().nonnegative(),envelope:commandEnvelopeSchema,
@@ -1039,4 +1039,16 @@ export const retainedRunOperationSchema=z.object({
   if(receipt&&(receipt.runId!==record.runId||receipt.operationId!==record.envelope.operationId||receipt.command!==record.envelope.command))context.addIssue({code:"custom",message:"The retained result does not match its original."});
   if(record.state==="pending"&&receipt?.outcome.status!=="pending"||record.state==="terminal"&&(!receipt||receipt.outcome.status==="pending"))context.addIssue({code:"custom",message:"The retained state does not match its result."});
 });
-export const retainedRunIndexSchema=z.array(retainedRunOperationSchema);
+export const legacyRetainedRunIndexSchema=z.array(retainedRunOperationSchema);
+/** Storage contains intent and a bounded result, never protected receipt observations. */
+export const retainedRunSummarySchema=z.object({
+  kind:z.literal("run-command"),realm:z.enum(["named","demo"]),actorId:id,tenantId:id,workspaceId:id,runId:id,
+  sourceGeneration:z.number().int().nonnegative(),envelope:commandEnvelopeSchema,
+  naming:z.object({associationId:id,captureReference:id}).strict().nullable(),
+  state:z.enum(["uncertain","pending","terminal"]),
+  outcome:z.object({status:z.enum(["committed","rejected","pending"])}).strict().optional(),
+}).strict().superRefine((record,context)=>{
+  if(record.state==="pending"&&record.outcome?.status!=="pending"||record.state==="terminal"&&(!record.outcome||record.outcome.status==="pending"))context.addIssue({code:"custom",message:"The retained state does not match its result."});
+});
+export const retainedRunIndexSchema=z.array(retainedRunSummarySchema);
+export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;

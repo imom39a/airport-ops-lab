@@ -1,4 +1,4 @@
-import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt } from "@airline/contracts";
+import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
 
 export type HomeSearchDraft = { q: string; station: string; date: string; kind: "all" | "flight" | "pnr" };
@@ -62,4 +62,4 @@ export interface OperatingRuntimeController {
   retireResources(moduleId: string): void;
   pauseSubscription(paused: boolean): void;
 }
-export type OriginalRunOperation = { kind: "run-command"; realm: "named" | "demo"; actorId: string; tenantId: string; workspaceId: string; runId: string; sourceGeneration: number; envelope: Envelope; naming: NamingCapture | null; state: "uncertain" | "pending" | "terminal"; receipt?: Receipt; message: string | null };
+export type OriginalRunOperation = Omit<RetainedRunSummary, "envelope"> & { envelope: Envelope; receipt?: Receipt; message: string | null };

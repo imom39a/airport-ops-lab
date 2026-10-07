@@ -6,6 +6,7 @@ import { OriginalOperations, type OriginalStorage } from "./originals";
 /** Derive lifetimes from the shell's canonical identity; do not fetch identity again. */
 export class OperatingHost {
   private identityKey = "";
+  private receiptScopeKey = "";
   private owner: OriginalOperations | null = null;
   private active: { key: string; workspaceId: string; runtime: OperatingRuntime } | null = null;
   constructor(private readonly options: { transport: OperationalTransport; captureIdentity: () => ContextLease; storage: OriginalStorage }) {}
@@ -17,6 +18,11 @@ export class OperatingHost {
       this.closeRuntime();
       this.identityKey = key;
       this.owner = identity.actorId ? new OriginalOperations({ realm: identity.realm, actorId: identity.actorId, transport: this.options.transport, capture: this.options.captureIdentity, storage: this.options.storage }) : null;
+    }
+    const receiptScopeKey = JSON.stringify(bootstrap?.workspaces.map(workspace => [this.workspaceKey(workspace), workspace.modules.find(module => module.id === "home")?.status]).sort());
+    if (receiptScopeKey !== this.receiptScopeKey) {
+      this.owner?.forgetReceipts();
+      this.receiptScopeKey = receiptScopeKey;
     }
     if (!this.active) return;
     const workspace = bootstrap?.workspaces.find(value => value.id === this.active!.workspaceId);

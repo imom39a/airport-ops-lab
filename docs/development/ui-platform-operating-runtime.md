@@ -150,7 +150,10 @@ Capture naming once before I/O in the fifth slot. The runtime freezes UUID,
 command body, actor, realm, workspace, run, source generation and naming, then
 writes the actor-owned session-storage record before sending the command. A
 storage failure prevents dispatch. Credentials and cookies are never stored in
-that record.
+that record. Storage contains only immutable command/naming intent, its exact
+actor/realm/resource pointers, uncertainty and a bounded authoritative outcome
+status. It excludes full receipts, private changes, rejected-context observations,
+replacement snapshots and arbitrary server feedback.
 
 A matched terminal receipt returns `Receipt`, including an authoritative rejected
 outcome. Pending or unconfirmed results return `null` and notify `unconfirmed`;
@@ -165,6 +168,14 @@ new UUID, borrows another workspace's authority or retargets the request. Pendin
 rejected and completed outcomes remain distinct. Unknown or malformed indexes
 stay byte-intact and show a recovery notice; they are not silently emptied or
 replaced.
+
+A recognized older index is sanitized on read without an HTTP request or effect.
+Its exact intent and pending/rejected/completed interpretation survive. Cached
+receipt bodies never become current observations after reload. A fresh authorized
+lookup can return the complete unchanged server receipt for a current consumer.
+Receipt/message memory retires with its creation lease, current workspace access,
+rollout or operating context; failed lookup cannot erase a previously confirmed
+terminal interpretation. Original recovery never resends a stored command.
 
 Session storage survives reload in that browser session; it is not a shared
 cross-device store. Server receipts and deferred intents remain in the retained

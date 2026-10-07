@@ -6,7 +6,7 @@ import styles from "./Originals.module.css";
 
 function Original({ record, owner }: { record: OriginalRunOperation; owner: OriginalOperations }) {
   const [resolving, setResolving] = useState(false);
-  const rejected = record.receipt?.outcome.status === "rejected";
+  const rejected = record.outcome?.status === "rejected";
   const completed = record.state === "terminal";
   async function resolve() {
     setResolving(true);

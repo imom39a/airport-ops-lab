@@ -732,3 +732,188 @@ test("a returned older native snapshot cannot replace newer matched receipt fact
   const current=snapshotSchema.parse((await client.request(operating+"/runs/"+created.body.runId+"/snapshot")).body);assert.equal(current.state.flights.find(value=>value.id===flight.id)!.gate,"N26");assert.deepEqual(current.state.passengerLegs,created.body.state.passengerLegs);assert.deepEqual(current.state.seats,created.body.state.seats);
   assert.equal(originals.snapshot().length,1);assert.equal(originals.snapshot()[0]!.state,"terminal");assert.deepEqual(originals.snapshot()[0]!.receipt,receipt);
 });
+
+test("named recovery storage keeps exact originals but no protected check-in or reset observations through lookup withdrawal and reload", async t => {
+  let enabled = true;
+  const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...rolloutProvider,
+    async resolveBooleanEvaluation(key, value) {
+      return { value: key === "ui.home" ? enabled : key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
+    },
+  };
+  const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t, [], provider);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const runId = created.body.runId, root = operating + "/runs/" + runId;
+  const identity = new OperationalContext({ realm: "named", actorId, credentialReference: headers["X-CSRF-Token"], tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+  const requests: { method: string; path: string }[] = [];
+  const transport = createOperationalTransport({
+    realm: "named", origin: client.base, csrfToken: () => headers["X-CSRF-Token"],
+    fetch: (url, init) => {
+      requests.push({ method: init?.method ?? "GET", path: new URL(String(url)).pathname });
+      return fetch(url, { ...init, headers: { ...init?.headers, Cookie: client.cookie, Origin: testOrigin } });
+    },
+  });
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  const key = "airline-original-runs-v1:named:" + actorId;
+  const originals = new OriginalOperations({ realm: "named", actorId, transport, capture: () => identity.capture(), storage });
+  const runtime = new OperatingRuntime({ scope: { ...identity.capture().context, tenantId, workspaceId }, transport, originals, storage });
+  t.after(() => runtime.dispose());
+  runtime.pauseSubscription(true);
+  await runtime.attach(runId);
+  assert.equal(runtime.snapshot().phase, "ready");
+  const before = runtime.snapshot().view!.snapshot;
+  const leg = before.state.passengerLegs.find(value => value.flightLegId === before.state.flights[0]!.id && !value.accepted && value.seat && !value.hold)!;
+  assert.ok(leg);
+  const checkIn = await runtime.command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision });
+  assert.ok(checkIn); assert.equal(checkIn.outcome.status, "committed");
+  const documentChange = checkIn.changes.updates.find(value => value.collection === "boardingDocuments")!;
+  assert.ok(documentChange && "token" in documentChange.entity, "The real check-in receipt must carry its protected document observation.");
+  const documentToken = "token" in documentChange.entity ? documentChange.entity.token : "";
+  assert.ok(documentToken);
+  assert.ok(checkIn.changes.updates.some(value => value.collection === "passengerLegs" && value.entity.id === leg.id));
+  const checkInOriginal = originals.snapshot().find(value => value.envelope.operationId === checkIn.operationId)!;
+  assert.deepEqual(checkInOriginal.receipt, checkIn, "Authorized party consumers still receive the exact complete receipt.");
+  const rejected = await runtime.command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: Number.MAX_SAFE_INTEGER });
+  assert.ok(rejected); assert.equal(rejected.outcome.status, "rejected");
+  assert.ok(rejected.outcome.context?.passengerLegs?.some(value => value.id === leg.id), "The actual rejection carries protected current traveller facts.");
+  const reset = await runtime.command("reset", { preset: "normal" });
+  assert.ok(reset); assert.equal(reset.outcome.status, "committed"); assert.equal(reset.outcome.code, "RUN_REPLACED");
+  assert.ok(reset.outcome.details?.snapshot, "The actual owner reset receipt includes the replacement private snapshot.");
+  const resetSnapshot = snapshotSchema.parse(reset.outcome.details!.snapshot);
+  assert.ok(resetSnapshot.state.passengers.length > 0);
+  const settlementRaw = storage.getItem(key)!;
+  assert.ok(settlementRaw);
+  const oldExport = await client.request(root + "/export");
+  assert.equal(oldExport.status, 200);
+  const checkInExport = oldExport.body.commands.find((value: { input: { operationId: string } }) => value.input.operationId === checkIn.operationId);
+  assert.deepEqual(checkInExport.outcome, checkIn);
+  const independent: unknown[] = [];
+  for (const receipt of [checkIn, rejected, reset]) {
+    const reply = await client.request(operating + "/originals/runs/" + runId + "/operations/" + receipt.operationId);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.body.receipt, receipt);
+    assert.deepEqual(reply.body.envelope, originals.snapshot().find(value => value.envelope.operationId === receipt.operationId)!.envelope);
+    assert.equal(reply.body.actorId, actorId); assert.equal(reply.body.workspaceId, workspaceId);
+    independent.push(reply.body);
+  }
+  const db = new DatabaseSync(lab.databasePath, { readOnly: true });
+  t.after(() => db.close());
+  const effects = () => ({
+    receipts: db.prepare("SELECT operation_id,receipt FROM receipts WHERE run_id=? ORDER BY operation_id").all(runId),
+    intents: db.prepare("SELECT operation_id,target,result FROM intents WHERE run_id=? ORDER BY operation_id").all(runId),
+    journal: db.prepare("SELECT sequence,event FROM journal WHERE run_id=? ORDER BY sequence").all(runId),
+    runs: db.prepare("SELECT id,state,clock,pending,sequence,status,replacement FROM runs WHERE id IN (?,?) ORDER BY id").all(runId, resetSnapshot.runId),
+  });
+  const baseline = effects(), start = requests.length;
+  enabled = false;
+  assert.equal(await runtime.refresh(), false);
+  assert.equal(runtime.snapshot().view, null);
+  const lookup = await originals.resolve(checkInOriginal);
+  assert.deepEqual(lookup, checkIn, "Current-authorized GET recovery returns the exact receipt even after Home rollout withdrawal.");
+  const lookupRaw = storage.getItem(key)!;
+  const narrowed = await client.request(platform + "/workspaces/" + workspaceId + "/grants", { actorId, role: "observer", airlines: ["LAB"], stations: ["JFK", "ATL", "BOS", "ORD", "LAX"], capabilities: ["flight.read"] }, { headers });
+  assert.equal(narrowed.status, 201);
+  await assert.rejects(originals.resolve(originals.snapshot().find(value => value.envelope.operationId === reset.operationId)!), error => error instanceof Error && "status" in error && error.status === 403);
+  const withdrawnRaw = storage.getItem(key)!;
+  const reloaded = new OriginalOperations({ realm: "named", actorId, transport, capture: () => identity.capture(), storage });
+  assert.equal(reloaded.problem(), null);
+  assert.equal(reloaded.snapshot().length, 3);
+  assert.deepEqual(reloaded.snapshot().map(value => value.envelope), originals.snapshot().map(value => value.envelope));
+  assert.ok(!requests.slice(start).some(value => value.method !== "GET"), "Withdrawal and recovery never resend any original or replacement UUID.");
+  assert.deepEqual(effects(), baseline, "Lookup, withdrawal and reload add no receipt, intent, journal or operational effect.");
+  const phases = { settlement: settlementRaw, authorizedLookup: lookupRaw, withdrawn: withdrawnRaw, reload: storage.getItem(key)! };
+  if (process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR) {
+    await writeFile(process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR + "/native-storage-facts.json", JSON.stringify({ actorId, tenantId, workspaceId, runId, checkIn, rejected, reset, independent, phases, requests: requests.slice(start), effectsUnchanged: true }, null, 2) + "\n");
+  }
+  t.diagnostic(JSON.stringify({ actualCheckIn: checkIn.outcome.status, protectedDocumentObserved: true, actualRejectedContext: true, actualResetSnapshot: true, authorizedLookupMatches: true, grantDenied403: true, exactOriginals: reloaded.snapshot().length, recoveryMethods: requests.slice(start).map(value => value.method), effectsUnchanged: true }));
+  for (const [phase, raw] of Object.entries(phases)) {
+    assert.equal(raw.includes(documentToken), false, phase + ": browser recovery storage must not retain protected boarding-document bytes.");
+    const records = JSON.parse(raw) as { receipt?: unknown; message?: unknown; outcome?: { status: string } }[];
+    assert.ok(records.every(value => value.receipt === undefined), phase + ": complete protected receipts belong to authorized transient memory only.");
+    assert.ok(records.every(value => value.message === undefined), phase + ": arbitrary server feedback is not immutable command intent.");
+    assert.deepEqual(records.map(value => value.outcome?.status), ["committed", "rejected", "committed"]);
+    assert.ok(!raw.includes(headers["X-CSRF-Token"])); assert.ok(!raw.includes(client.cookie));
+  }
+  assert.ok(reloaded.snapshot().every(value => value.receipt === undefined), "Reload never revives private observations from the safe recovery index.");
+  assert.ok(originals.snapshot().every(value => value.receipt === undefined), "Current protected lookup denial retires transient receipts for its workspace.");
+});
+
+test("recognized old native recovery indexes migrate exact outcomes without private observations while pending and opaque work stays fenced", async t => {
+  const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const runId = created.body.runId, root = operating + "/runs/" + runId;
+  const ws = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers });
+  assert.equal(ws.status, 201);
+  const snapshot = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const leg = snapshot.state.passengerLegs.find(value => value.flightLegId === snapshot.state.flights[0]!.id && !value.accepted && value.seat && !value.hold)!;
+  assert.ok(leg);
+  const checkIn = { operationId: randomUUID(), command: "checkIn" as const, workstationId: ws.body.workstationId, expected: { passengerLegRevision: leg.revision }, payload: { passengerLegId: leg.id } };
+  const rejected = { ...checkIn, operationId: randomUUID(), expected: { passengerLegRevision: Number.MAX_SAFE_INTEGER } };
+  const step = { operationId: randomUUID(), command: "step" as const, workstationId: ws.body.workstationId, expected: {}, payload: {} };
+  const committedReply = await client.request(root + "/commands", checkIn, { headers });
+  assert.equal(committedReply.status, 200); assert.equal(committedReply.body.outcome.status, "committed");
+  const rejectedReply = await client.request(root + "/commands", rejected, { headers });
+  assert.equal(rejectedReply.status, 409); assert.equal(rejectedReply.body.outcome.status, "rejected");
+  const pendingReply = await client.request(root + "/commands", step, { headers });
+  assert.equal(pendingReply.status, 202); assert.equal(pendingReply.body.outcome.status, "pending");
+  const legacy = [checkIn, rejected, step].map((envelope, index) => {
+    const receipt = [committedReply.body, rejectedReply.body, pendingReply.body][index]!;
+    return { kind: "run-command", realm: "named", actorId, tenantId, workspaceId, runId, sourceGeneration: 0, envelope, naming: null, state: receipt.outcome.status === "pending" ? "pending" : "terminal", receipt, message: receipt.outcome.message };
+  });
+  const key = "airline-original-runs-v1:named:" + actorId, legacyRaw = JSON.stringify(legacy);
+  const values = new Map<string, string>([[key, legacyRaw]]);
+  const writes: string[] = [], storage = { getItem: (name: string) => values.get(name) ?? null, setItem: (name: string, value: string) => { writes.push(name); values.set(name, value); } };
+  const identity = new OperationalContext({ realm: "named", actorId, credentialReference: headers["X-CSRF-Token"], tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+  const requests: { method: string; path: string }[] = [];
+  const transport = createOperationalTransport({ realm: "named", origin: client.base, csrfToken: () => headers["X-CSRF-Token"], fetch: (url, init) => { requests.push({ method: init?.method ?? "GET", path: new URL(String(url)).pathname }); return fetch(url, { ...init, headers: { ...init?.headers, Cookie: client.cookie, Origin: testOrigin } }); } });
+  const migrated = new OriginalOperations({ realm: "named", actorId, transport, capture: () => identity.capture(), storage });
+  assert.equal(migrated.problem(), null);
+  assert.equal(writes.filter(name => name === key).length, 1, "A recognized old index is sanitized before any currently authorized lookup.");
+  const safeRaw = storage.getItem(key)!;
+  assert.notEqual(safeRaw, legacyRaw);
+  assert.ok(!safeRaw.includes('"receipt"')); assert.ok(!safeRaw.includes('"message"')); assert.ok(!safeRaw.includes('"boardingDocuments"'));
+  assert.deepEqual(migrated.snapshot().map(value => value.envelope), [checkIn, rejected, step]);
+  assert.deepEqual(migrated.snapshot().map(value => value.outcome?.status), ["committed", "rejected", "pending"]);
+  assert.deepEqual(migrated.snapshot().map(value => value.state), ["terminal", "terminal", "pending"]);
+  assert.ok(migrated.snapshot().every(value => value.receipt === undefined));
+  assert.deepEqual(requests, [], "An index migration reads no private data and dispatches no request.");
+  const runtime = new OperatingRuntime({ scope: { ...identity.capture().context, tenantId, workspaceId }, transport, originals: migrated, storage });
+  t.after(() => runtime.dispose());
+  runtime.pauseSubscription(true); await runtime.attach(runId);
+  const beforeFence = requests.length;
+  let blocked = "";
+  assert.equal(await runtime.command("pause", {}, {}, { failed: message => { blocked = message; } }), null);
+  assert.match(blocked, /Resolve the original/); assert.equal(requests.length, beforeFence);
+  let terminal = await client.request(root + "/operations/" + step.operationId);
+  for (let count = 0; terminal.body.outcome.status === "pending" && count < 30; count++) terminal = await client.request(root + "/operations/" + step.operationId);
+  assert.equal(terminal.status, 200); assert.equal(terminal.body.outcome.status, "committed");
+  const db = new DatabaseSync(lab.databasePath, { readOnly: true });
+  t.after(() => db.close());
+  const effects = () => ({ receipts: db.prepare("SELECT operation_id,receipt FROM receipts WHERE run_id=? ORDER BY operation_id").all(runId), intents: db.prepare("SELECT operation_id,target,result FROM intents WHERE run_id=? ORDER BY operation_id").all(runId), journal: db.prepare("SELECT sequence,event FROM journal WHERE run_id=? ORDER BY sequence").all(runId), run: db.prepare("SELECT state,clock,pending,sequence FROM runs WHERE id=?").get(runId) });
+  const baseline = effects(), beforeLookup = requests.length;
+  const exact = await migrated.resolve(migrated.snapshot().find(value => value.envelope.operationId === step.operationId)!);
+  assert.deepEqual(exact, terminal.body);
+  assert.deepEqual(requests.slice(beforeLookup), [{ method: "GET", path: operating + "/originals/runs/" + runId + "/operations/" + step.operationId }]);
+  const reloaded = new OriginalOperations({ realm: "named", actorId, transport, capture: () => identity.capture(), storage });
+  assert.deepEqual(reloaded.snapshot().map(value => value.outcome?.status), ["committed", "rejected", "committed"]);
+  assert.ok(reloaded.snapshot().every(value => value.receipt === undefined));
+  const afterLookupRaw = storage.getItem(key)!;
+  const opaqueRaw = JSON.stringify([legacy[0], { kind: "future-opaque-original", opaqueReference: "do-not-interpret-or-partially-rewrite", realm: "named", actorId }]);
+  storage.setItem(key, opaqueRaw);
+  const writesBeforeOpaque = writes.filter(name => name === key).length;
+  const opaque = new OriginalOperations({ realm: "named", actorId, transport, capture: () => identity.capture(), storage });
+  assert.ok(opaque.problem()); assert.equal(opaque.snapshot().length, 0);
+  assert.equal(storage.getItem(key), opaqueRaw); assert.equal(writes.filter(name => name === key).length, writesBeforeOpaque);
+  const opaqueRuntime = new OperatingRuntime({ scope: { ...identity.capture().context, tenantId, workspaceId }, transport, originals: opaque, storage });
+  t.after(() => opaqueRuntime.dispose());
+  opaqueRuntime.pauseSubscription(true); await opaqueRuntime.attach(runId);
+  const beforeBlocked = requests.length;
+  assert.equal(await opaqueRuntime.command("pause"), null);
+  assert.equal(requests.length, beforeBlocked); assert.equal(storage.getItem(key), opaqueRaw); assert.equal(writes.filter(name => name === key).length, writesBeforeOpaque);
+  assert.deepEqual(effects(), baseline, "Migration, pending reconciliation, reload and unknown-index fencing change no receipt, intent, journal or state.");
+  if (process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR) await writeFile(process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR + "/legacy-index-facts.json", JSON.stringify({ legacy, legacyRaw, safeRaw, afterLookup: afterLookupRaw, opaqueRawPreserved: storage.getItem(key) === opaqueRaw, terminal: exact, migrationRequests: 0, recoveryRequests: requests.slice(beforeLookup, beforeLookup + 1), pendingBlockedWithoutIO: true, effectsUnchanged: true }, null, 2) + "\n");
+  t.diagnostic(JSON.stringify({ actualNativeStatuses: ["committed", "rejected", "pending"], recognizedMigrationWrites: 1, allExactEnvelopes: true, privateReceiptsRehydrated: false, pendingFencedWithoutIO: true, exactTerminalLookup: true, unknownBytesPreserved: true, effectsUnchanged: true }));
+});
