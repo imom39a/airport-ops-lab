@@ -1,0 +1,241 @@
+{
+  "version": 2,
+  "name": "UI platform migration 16: Migrate paired reader authority and its document",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-16-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-scanner.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-16-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-scanner.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "scanner.authority",
+      "behavior": "Scanner HTTP and socket admission use explicit matching realm and exact Gate credential, current run/grants and post-await upgrade/dispatch checks.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-16-public",
+        "ticket-16-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/browser/platform-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/16-scanner-document.md",
+        "checkboxText": "[scanner.authority] Scanner HTTP and socket admission use explicit matching realm and exact Gate credential, current run/grants and post-await upgrade/dispatch checks."
+      },
+      "cases": [
+        {
+          "id": "scanner.authority.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Scanner HTTP and socket admission use explicit matching realm and exact Gate credential, current run/grants and post-await upgrade/dispatch checks.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.authority.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scanner.document",
+      "behavior": "The separate migrated reader uses owned controls, exact pairing/context, roster, frozen pass/PDF417 bytes and explicit scan without legacy view/CSS or full shell.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-16-public",
+        "ticket-16-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/browser/platform-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/16-scanner-document.md",
+        "checkboxText": "[scanner.document] The separate migrated reader uses owned controls, exact pairing/context, roster, frozen pass/PDF417 bytes and explicit scan without legacy view/CSS or full shell."
+      },
+      "cases": [
+        {
+          "id": "scanner.document.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "The separate migrated reader uses owned controls, exact pairing/context, roster, frozen pass/PDF417 bytes and explicit scan without legacy view/CSS or full shell.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.document.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scanner.lifecycle",
+      "behavior": "Background, leave, close, reconnect, flight change, reset, logout and revocation retain distinct pair/arm/pause fences and reject held stale replies.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-16-public",
+        "ticket-16-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/browser/platform-scanner.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/16-scanner-document.md",
+        "checkboxText": "[scanner.lifecycle] Background, leave, close, reconnect, flight change, reset, logout and revocation retain distinct pair/arm/pause fences and reject held stale replies."
+      },
+      "cases": [
+        {
+          "id": "scanner.lifecycle.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Background, leave, close, reconnect, flight change, reset, logout and revocation retain distinct pair/arm/pause fences and reject held stale replies.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.lifecycle.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-16-public",
+            "ticket-16-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/browser/platform-scanner.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

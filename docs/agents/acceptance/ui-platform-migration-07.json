@@ -1,0 +1,241 @@
+{
+  "version": 2,
+  "name": "UI platform migration 07: Migrate bags, output and reservation history",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-07-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-desk.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-07-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-passenger.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "passenger.output",
+      "behavior": "Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "ticket-07-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.output] Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt."
+      },
+      "cases": [
+        {
+          "id": "passenger.output.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.output.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "passenger.bags",
+      "behavior": "Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "ticket-07-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.bags] Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects."
+      },
+      "cases": [
+        {
+          "id": "passenger.bags.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.bags.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "passenger.history",
+      "behavior": "Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "ticket-07-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.history] Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences."
+      },
+      "cases": [
+        {
+          "id": "passenger.history.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.history.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "ticket-07-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

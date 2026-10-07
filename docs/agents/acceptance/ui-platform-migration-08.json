@@ -1,0 +1,251 @@
+{
+  "version": 2,
+  "name": "UI platform migration 08: Migrate laboratory controls and Add Flight",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-08-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-lab.test.ts",
+        "tests/system/product-operations-lifecycle.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-08-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-lab.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "lab.roles",
+      "behavior": "Migrated named Lab preserves explicit eligible presets, invitation roles, run limits, reset and replacement rejoin without elevating observers or agents.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-08-public",
+        "ticket-08-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-lab.test.ts",
+        "tests/system/product-operations-lifecycle.test.ts",
+        "tests/browser/platform-lab.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/08-lab-controls.md",
+        "checkboxText": "[lab.roles] Migrated named Lab preserves explicit eligible presets, invitation roles, run limits, reset and replacement rejoin without elevating observers or agents."
+      },
+      "cases": [
+        {
+          "id": "lab.roles.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated named Lab preserves explicit eligible presets, invitation roles, run limits, reset and replacement rejoin without elevating observers or agents.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        },
+        {
+          "id": "lab.roles.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lab.clock",
+      "behavior": "Clock, milestones, output/delivery/reply/history faults and experiment export retain their original admission, durable targets and exact recovery.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-08-public",
+        "ticket-08-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-lab.test.ts",
+        "tests/system/product-operations-lifecycle.test.ts",
+        "tests/browser/platform-lab.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/08-lab-controls.md",
+        "checkboxText": "[lab.clock] Clock, milestones, output/delivery/reply/history faults and experiment export retain their original admission, durable targets and exact recovery."
+      },
+      "cases": [
+        {
+          "id": "lab.clock.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Clock, milestones, output/delivery/reply/history faults and experiment export retain their original admission, durable targets and exact recovery.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        },
+        {
+          "id": "lab.clock.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lab.flight",
+      "behavior": "Exact Add Flight preview collections, validity, changed-input fences and original commit recovery remain available, including Empty Lab.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-08-public",
+        "ticket-08-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-lab.test.ts",
+        "tests/system/product-operations-lifecycle.test.ts",
+        "tests/browser/platform-lab.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/08-lab-controls.md",
+        "checkboxText": "[lab.flight] Exact Add Flight preview collections, validity, changed-input fences and original commit recovery remain available, including Empty Lab."
+      },
+      "cases": [
+        {
+          "id": "lab.flight.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Exact Add Flight preview collections, validity, changed-input fences and original commit recovery remain available, including Empty Lab.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        },
+        {
+          "id": "lab.flight.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-08-public",
+            "ticket-08-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-lab.test.ts",
+            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-lab.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

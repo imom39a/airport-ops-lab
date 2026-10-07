@@ -1,0 +1,251 @@
+{
+  "version": 2,
+  "name": "UI platform migration 12: Migrate field projections and local capture",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-12-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-customer-schema.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-12-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "fields.projection",
+      "behavior": "Fields preserve current record kind, installations, catalog/mask budgets, search/cursors, typed unavailable states and authority/source-generation fences.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-12-public",
+        "ticket-12-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-customer-schema.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/12-customer-fields.md",
+        "checkboxText": "[fields.projection] Fields preserve current record kind, installations, catalog/mask budgets, search/cursors, typed unavailable states and authority/source-generation fences."
+      },
+      "cases": [
+        {
+          "id": "fields.projection.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Fields preserve current record kind, installations, catalog/mask budgets, search/cursors, typed unavailable states and authority/source-generation fences.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "fields.projection.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fields.capture",
+      "behavior": "All local type widgets, nullable/unset choices, approved staff targets, forms and separate export retain exact values and contribute no airline effect.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-12-public",
+        "ticket-12-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-customer-schema.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/12-customer-fields.md",
+        "checkboxText": "[fields.capture] All local type widgets, nullable/unset choices, approved staff targets, forms and separate export retain exact values and contribute no airline effect."
+      },
+      "cases": [
+        {
+          "id": "fields.capture.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "All local type widgets, nullable/unset choices, approved staff targets, forms and separate export retain exact values and contribute no airline effect.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "fields.capture.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fields.originals",
+      "behavior": "Local save conflicts, retained field policy, lost replies and revoke/restore recovery preserve original release, target, contribution and scope.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-12-public",
+        "ticket-12-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-customer-schema.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/12-customer-fields.md",
+        "checkboxText": "[fields.originals] Local save conflicts, retained field policy, lost replies and revoke/restore recovery preserve original release, target, contribution and scope."
+      },
+      "cases": [
+        {
+          "id": "fields.originals.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Local save conflicts, retained field policy, lost replies and revoke/restore recovery preserve original release, target, contribution and scope.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "fields.originals.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-12-public",
+            "ticket-12-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

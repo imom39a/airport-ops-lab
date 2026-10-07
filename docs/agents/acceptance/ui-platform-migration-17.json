@@ -1,0 +1,251 @@
+{
+  "version": 2,
+  "name": "UI platform migration 17: Migrate scanner originals, faults and crash recovery",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-17-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-scanner.test.ts",
+        "tests/system/product-scanner-restart.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-17-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-scanner-acceptance.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "scanner.originals",
+      "behavior": "Exact pairing/arm/scan/raw/envelope recovery, not-received fencing, histories and one unresolved reader slot survive lost replies without repeat boarding.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-17-public",
+        "ticket-17-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/system/product-scanner-restart.test.ts",
+        "tests/browser/platform-scanner-acceptance.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/17-scanner-recovery.md",
+        "checkboxText": "[scanner.originals] Exact pairing/arm/scan/raw/envelope recovery, not-received fencing, histories and one unresolved reader slot survive lost replies without repeat boarding."
+      },
+      "cases": [
+        {
+          "id": "scanner.originals.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Exact pairing/arm/scan/raw/envelope recovery, not-received fencing, histories and one unresolved reader slot survive lost replies without repeat boarding.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.originals.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scanner.faults",
+      "behavior": "All fault samples, unknown/malformed passes, superseded issuances and failed output/reprint retain exact independent profile/byte/effect meaning.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-17-public",
+        "ticket-17-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/system/product-scanner-restart.test.ts",
+        "tests/browser/platform-scanner-acceptance.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/17-scanner-recovery.md",
+        "checkboxText": "[scanner.faults] All fault samples, unknown/malformed passes, superseded issuances and failed output/reprint retain exact independent profile/byte/effect meaning."
+      },
+      "cases": [
+        {
+          "id": "scanner.faults.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "All fault samples, unknown/malformed passes, superseded issuances and failed output/reprint retain exact independent profile/byte/effect meaning.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.faults.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scanner.restart",
+      "behavior": "Both scanner crash gaps, retained legacy row upgrade and named account/session/grant revocation produce correct original evidence and zero unauthorized fresh effects.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-17-public",
+        "ticket-17-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-scanner.test.ts",
+        "tests/system/product-scanner-restart.test.ts",
+        "tests/browser/platform-scanner-acceptance.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/17-scanner-recovery.md",
+        "checkboxText": "[scanner.restart] Both scanner crash gaps, retained legacy row upgrade and named account/session/grant revocation produce correct original evidence and zero unauthorized fresh effects."
+      },
+      "cases": [
+        {
+          "id": "scanner.restart.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Both scanner crash gaps, retained legacy row upgrade and named account/session/grant revocation produce correct original evidence and zero unauthorized fresh effects.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        },
+        {
+          "id": "scanner.restart.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-17-public",
+            "ticket-17-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/product-scanner-restart.test.ts",
+            "tests/browser/platform-scanner-acceptance.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

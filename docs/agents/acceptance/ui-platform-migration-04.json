@@ -1,0 +1,189 @@
+{
+  "version": 2,
+  "name": "UI platform migration 04: Migrate workspace access administration",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-04-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-workspaces.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-04-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-administration.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "administration.access",
+      "behavior": "Migrated administration preserves tenant/workspace setup, memberships, bounded role/carrier/station/capability grants and invitation redemption without implicit operational elevation.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-04-public",
+        "ticket-04-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-workspaces.test.ts",
+        "tests/browser/platform-administration.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/04-workspace-administration.md",
+        "checkboxText": "[administration.access] Migrated administration preserves tenant/workspace setup, memberships, bounded role/carrier/station/capability grants and invitation redemption without implicit operational elevation."
+      },
+      "cases": [
+        {
+          "id": "administration.access.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated administration preserves tenant/workspace setup, memberships, bounded role/carrier/station/capability grants and invitation redemption without implicit operational elevation.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-04-public",
+            "ticket-04-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-workspaces.test.ts",
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "administration.access.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-04-public",
+            "ticket-04-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-workspaces.test.ts",
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "administration.transitions",
+      "behavior": "Independent grant/invitation drafts, current scope narrowing, revocation and return-to-desk context survive held replies and refresh.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-04-public",
+        "ticket-04-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-workspaces.test.ts",
+        "tests/browser/platform-administration.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/04-workspace-administration.md",
+        "checkboxText": "[administration.transitions] Independent grant/invitation drafts, current scope narrowing, revocation and return-to-desk context survive held replies and refresh."
+      },
+      "cases": [
+        {
+          "id": "administration.transitions.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Independent grant/invitation drafts, current scope narrowing, revocation and return-to-desk context survive held replies and refresh.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-04-public",
+            "ticket-04-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-workspaces.test.ts",
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "administration.transitions.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-04-public",
+            "ticket-04-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-workspaces.test.ts",
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

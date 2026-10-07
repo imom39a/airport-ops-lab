@@ -1,0 +1,341 @@
+{
+  "version": 2,
+  "name": "UI platform migration 21: Verify cross-module lifetimes and packaged recovery",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-21-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/product-migration-upgrade.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-21-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-migration-transitions.spec.ts"
+      ]
+    },
+    {
+      "id": "migration-container",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-ui-platform-migration-container.mjs",
+        "--receipt",
+        ".scratch/ui-platform-full-migration/container/receipt.json"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "integration.lifetimes",
+      "behavior": "Actor/workspace/run/source/grant/rollout changes withdraw old projections while same-context refresh retains newer drafts and separately authorized original recovery.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-21-public",
+        "ticket-21-browser",
+        "migration-container"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-migration-transitions.spec.ts",
+        "tests/system/product-migration-upgrade.test.ts",
+        "scripts/verify-ui-platform-migration-container.mjs",
+        ".scratch/ui-platform-full-migration/container/receipt.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/21-integration-portability.md",
+        "checkboxText": "[integration.lifetimes] Actor/workspace/run/source/grant/rollout changes withdraw old projections while same-context refresh retains newer drafts and separately authorized original recovery."
+      },
+      "cases": [
+        {
+          "id": "integration.lifetimes.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Actor/workspace/run/source/grant/rollout changes withdraw old projections while same-context refresh retains newer drafts and separately authorized original recovery.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        },
+        {
+          "id": "integration.lifetimes.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration.boundaries",
+      "behavior": "Every new module/document uses the shared library and public client seams, scoped CSS, accessible modern layouts, direct routes and contained failures.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-21-public",
+        "ticket-21-browser",
+        "migration-container"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-migration-transitions.spec.ts",
+        "tests/system/product-migration-upgrade.test.ts",
+        "scripts/verify-ui-platform-migration-container.mjs",
+        ".scratch/ui-platform-full-migration/container/receipt.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/21-integration-portability.md",
+        "checkboxText": "[integration.boundaries] Every new module/document uses the shared library and public client seams, scoped CSS, accessible modern layouts, direct routes and contained failures."
+      },
+      "cases": [
+        {
+          "id": "integration.boundaries.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Every new module/document uses the shared library and public client seams, scoped CSS, accessible modern layouts, direct routes and contained failures.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        },
+        {
+          "id": "integration.boundaries.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration.retained",
+      "behavior": "Old/new upgrade and backup restore preserve original ownership/receipts while unresolved provider/scanner authority stays explicitly fenced.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-21-public",
+        "ticket-21-browser",
+        "migration-container"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-migration-transitions.spec.ts",
+        "tests/system/product-migration-upgrade.test.ts",
+        "scripts/verify-ui-platform-migration-container.mjs",
+        ".scratch/ui-platform-full-migration/container/receipt.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/21-integration-portability.md",
+        "checkboxText": "[integration.retained] Old/new upgrade and backup restore preserve original ownership/receipts while unresolved provider/scanner authority stays explicitly fenced."
+      },
+      "cases": [
+        {
+          "id": "integration.retained.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Old/new upgrade and backup restore preserve original ownership/receipts while unresolved provider/scanner authority stays explicitly fenced.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        },
+        {
+          "id": "integration.retained.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "integration.container",
+      "behavior": "One actual current-source nonroot image verifies migrated entries/assets/404, named/demo operational representatives, persistent originals, restart, backup/restore, one writer and owned cleanup.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-21-public",
+        "ticket-21-browser",
+        "migration-container"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-migration-transitions.spec.ts",
+        "tests/system/product-migration-upgrade.test.ts",
+        "scripts/verify-ui-platform-migration-container.mjs",
+        ".scratch/ui-platform-full-migration/container/receipt.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/21-integration-portability.md",
+        "checkboxText": "[integration.container] One actual current-source nonroot image verifies migrated entries/assets/404, named/demo operational representatives, persistent originals, restart, backup/restore, one writer and owned cleanup."
+      },
+      "cases": [
+        {
+          "id": "integration.container.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "One actual current-source nonroot image verifies migrated entries/assets/404, named/demo operational representatives, persistent originals, restart, backup/restore, one writer and owned cleanup.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        },
+        {
+          "id": "integration.container.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-21-public",
+            "ticket-21-browser",
+            "migration-container"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-migration-transitions.spec.ts",
+            "tests/system/product-migration-upgrade.test.ts",
+            "scripts/verify-ui-platform-migration-container.mjs",
+            ".scratch/ui-platform-full-migration/container/receipt.json"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "version": 2,
+  "name": "UI platform migration 10: Migrate original source requests and evidence",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-10-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-10-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "sources.originals",
+      "behavior": "Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "ticket-10-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.originals] Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart."
+      },
+      "cases": [
+        {
+          "id": "sources.originals.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.originals.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources.deferred",
+      "behavior": "Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "ticket-10-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.deferred] Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited."
+      },
+      "cases": [
+        {
+          "id": "sources.deferred.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.deferred.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources.evidence",
+      "behavior": "Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "ticket-10-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.evidence] Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals."
+      },
+      "cases": [
+        {
+          "id": "sources.evidence.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.evidence.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "ticket-10-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

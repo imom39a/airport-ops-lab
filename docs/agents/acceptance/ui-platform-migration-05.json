@@ -1,0 +1,251 @@
+{
+  "version": 2,
+  "name": "UI platform migration 05: Migrate Home and the scoped operating runtime",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-05-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-desk.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-05-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "runtime.authority",
+      "behavior": "Named full-run reads, registration, presence, commands and ordered SSE enforce current canonical identity, full read scope, run membership and role without a public-demo default.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-05-public",
+        "ticket-05-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/05-home-runtime.md",
+        "checkboxText": "[runtime.authority] Named full-run reads, registration, presence, commands and ordered SSE enforce current canonical identity, full read scope, run membership and role without a public-demo default."
+      },
+      "cases": [
+        {
+          "id": "runtime.authority.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Named full-run reads, registration, presence, commands and ordered SSE enforce current canonical identity, full read scope, run membership and role without a public-demo default.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "runtime.authority.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "runtime.delivery",
+      "behavior": "Scoped runtime preserves monotonic snapshots, complete transaction replay, original receipt merges and stale/context replacement fences without overwriting newer intent.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-05-public",
+        "ticket-05-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/05-home-runtime.md",
+        "checkboxText": "[runtime.delivery] Scoped runtime preserves monotonic snapshots, complete transaction replay, original receipt merges and stale/context replacement fences without overwriting newer intent."
+      },
+      "cases": [
+        {
+          "id": "runtime.delivery.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Scoped runtime preserves monotonic snapshots, complete transaction replay, original receipt merges and stale/context replacement fences without overwriting newer intent.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "runtime.delivery.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "home.parity",
+      "behavior": "Migrated Home preserves exact flight/PNR/passenger retrieval, applied filters, caches, reservation picker, context and authorized destinations.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-05-public",
+        "ticket-05-browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/05-home-runtime.md",
+        "checkboxText": "[home.parity] Migrated Home preserves exact flight/PNR/passenger retrieval, applied filters, caches, reservation picker, context and authorized destinations."
+      },
+      "cases": [
+        {
+          "id": "home.parity.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated Home preserves exact flight/PNR/passenger retrieval, applied filters, caches, reservation picker, context and authorized destinations.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "home.parity.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-05-public",
+            "ticket-05-browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

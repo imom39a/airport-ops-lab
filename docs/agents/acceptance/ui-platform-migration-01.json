@@ -1,0 +1,173 @@
+{
+  "version": 2,
+  "name": "UI platform migration 01: Expand the reusable operational client",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-01-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "client.expansion",
+      "behavior": "Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-01-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
+        "checkboxText": "[client.expansion] Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies."
+      },
+      "cases": [
+        {
+          "id": "client.expansion.preserved",
+          "setup": "Existing legacy public operating/recovery fixtures use the expanded client seam.",
+          "action": "Execute existing operational public journeys and inspect exact envelopes, per-person feedback and delivery cursor.",
+          "expected": "Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
+          ]
+        },
+        {
+          "id": "client.expansion.isolation",
+          "setup": "A client context uses an explicitly selected realm and lifetime.",
+          "action": "Use the public client export with cancellation/context replacement and inspect transmitted requests and installed results.",
+          "expected": "No view/service imports or implicit realm selection; original intent and receipt-versus-cursor meaning remain preserved.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "client.regression",
+      "behavior": "The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-01-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
+        "checkboxText": "[client.regression] The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys."
+      },
+      "cases": [
+        {
+          "id": "client.regression.preserved",
+          "setup": "Existing legacy public operating/recovery fixtures use the expanded client seam.",
+          "action": "Execute existing operational public journeys and inspect exact envelopes, per-person feedback and delivery cursor.",
+          "expected": "The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
+          ]
+        },
+        {
+          "id": "client.regression.isolation",
+          "setup": "A client context uses an explicitly selected realm and lifetime.",
+          "action": "Use the public client export with cancellation/context replacement and inspect transmitted requests and installed results.",
+          "expected": "No view/service imports or implicit realm selection; original intent and receipt-versus-cursor meaning remain preserved.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
