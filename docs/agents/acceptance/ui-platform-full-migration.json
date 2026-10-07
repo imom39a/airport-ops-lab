@@ -564,9 +564,9 @@
         },
         {
           "id": "controls.boundaries.transition",
-          "setup": "Retain the temporary source tree while adding a second HTML document entry, scanner leaf and CSS Module with nested selectors.",
-          "action": "Import the shared stylesheet from the actual scanner document and then its leaf; attempt a custom global stylesheet and positive-scope escapes in negation, relational and selector-list branches; retry genuinely scoped nesting and keyframes.",
-          "expected": "The actual document alone may import shared global UI styles; folder names and leaf components confer no global privilege. Global escapes reject; every positive local branch, locally nested rule and scoped keyframe passes as new files appear.",
+          "setup": "Retain the temporary source tree while adding a second HTML document entry, scanner leaf and CSS Module with nested selectors and animation declarations.",
+          "action": "Import the shared stylesheet from the actual scanner document and then its leaf; attempt a custom global stylesheet, positive-scope escapes in negation, relational and selector-list branches, and global keyframe names with whitespace and vendor spellings; retry genuinely scoped nesting and ordinary or explicit local keyframe names with standard, vendor and mixed-case at-rules.",
+          "expected": "The actual document alone may import shared global UI styles; folder names and leaf components confer no global privilege. Global selectors and global animation names exit 1 with ownership reasons; every positive local branch, locally nested rule and local keyframe with its animation references exits 0 across supported at-rule spellings as new files appear.",
           "checkIds": [
             "environment",
             "checks",

@@ -124,11 +124,13 @@ function checkStyles(file, source) {
   const css = postcss.parse(source, { from: file });
   const scopes = new Map();
   css.walkAtRules(rule => {
+    // Match the CSS Modules keyframe transform, including vendor spellings.
+    if (/keyframes$/i.test(rule.name) && /^\s*:global\s*\((.+)\)\s*$/.test(rule.params)) fail(file, 'Global keyframe names belong to the shared UI stylesheet; use local keyframes in a CSS Module.');
     if (['import', 'tailwind', 'theme', 'source', 'font-face'].includes(rule.name) || rule.name === 'layer' && rule.params === 'base') fail(file, 'Do not escape a CSS Module with a global feature rule.');
   });
   css.walkRules(rule => {
     // CSS Modules also scope keyframe names; animation steps are not selectors.
-    if (rule.parent.type === 'atrule' && /keyframes$/.test(rule.parent.name)) return;
+    if (rule.parent.type === 'atrule' && /keyframes$/i.test(rule.parent.name)) return;
     let parent = rule.parent;
     while (parent && parent.type !== 'rule') parent = parent.parent;
     const parentScope = scopes.get(parent) ?? unscoped;

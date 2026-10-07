@@ -125,6 +125,46 @@ test("the UI boundary CLI permits shared globals only at actual document entries
   }
 });
 
+test("the UI boundary CLI keeps CSS Module animation names local across keyframe spellings", async t => {
+  const { put, check } = await fixture(t);
+  await put("apps/platform-ui/scanner.html", '<script type="module" src="/src/scanner/main.tsx"></script>');
+  await put("apps/platform-ui/src/scanner/main.tsx", 'import "@airline/ui/styles.css"; import { Reader } from "./Reader";');
+  await put("apps/platform-ui/src/scanner/Reader.tsx", 'import styles from "./Reader.module.css"; export const Reader = {};');
+  const stylesheet = "apps/platform-ui/src/scanner/Reader.module.css";
+  const steps = "{ from { opacity: .5; } to { opacity: 1; } }";
+  const animation = ".reader { animation: pending 1s; animation-name: pending; }";
+  await put(stylesheet, `@keyframes pending ${steps} ${animation}`);
+  const local = check();
+  assert.equal(local.status, 0, local.stderr);
+
+  for (const declaration of [
+    "@keyframes :global(pending)",
+    "@keyframes \t:global \t( pending )",
+    "@-webkit-keyframes :global(pending)",
+    "@-moz-keyframes \t:global \t( pending )",
+  ]) {
+    await t.test(`rejects ${declaration}`, async () => {
+      await put(stylesheet, `${declaration} ${steps} ${animation}`);
+      const rejected = check();
+      assert.equal(rejected.status, 1, `${declaration}\n${rejected.stdout}${rejected.stderr}`);
+      assert.match(rejected.stderr, /Global keyframe names belong to the shared UI stylesheet/);
+    });
+  }
+  for (const declaration of [
+    "@keyframes pending",
+    "@-webkit-keyframes pending",
+    "@keyframes \t:local \t( pending )",
+    "@KeYfRaMeS pending",
+    "@-WebKit-KeYfRaMeS \t:local \t( pending )",
+  ]) {
+    await t.test(`permits ${declaration}`, async () => {
+      await put(stylesheet, `${declaration} ${steps} ${animation}`);
+      const allowed = check();
+      assert.equal(allowed.status, 0, `${declaration}\n${allowed.stderr}`);
+    });
+  }
+});
+
 test("the UI boundary CLI rejects iframe composition and keeps server and styling code out of browser clients", async t => {
   const { put, check } = await fixture(t);
   const file = "apps/platform-ui/src/modules/passenger-desk/Passenger.tsx";
