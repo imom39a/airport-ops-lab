@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { ProductBootstrap, ProductModuleAdmission, ProductWorkspace } from "@airline/contracts";
+import type { ProductBootstrap, ProductModuleAdmission, ProductModuleId, ProductWorkspace } from "@airline/contracts";
 import { PlatformError, productApi } from "./api";
 export interface PlatformState {
   phase: "loading" | "signed-out" | "ready" | "failed" | "unavailable";
@@ -10,7 +10,7 @@ export interface PlatformState {
   message?: string;
   generation: number;
 }
-export interface ModuleResult { admission?: ProductModuleAdmission; problem?: string; status?: "denied" | "unavailable" | "failed"; generation: number }
+export interface ModuleResult { moduleId: ProductModuleId; admission?: ProductModuleAdmission; problem?: string; status?: "denied" | "unavailable" | "failed"; generation: number }
 /** Shell request epochs are separate from module mount identity and local intent. */
 class PlatformContext {
   private state: PlatformState = { phase: "loading", checking: false, ending: false, generation: 0 };
@@ -61,23 +61,23 @@ class PlatformContext {
     try { await productApi.logout(); if (this.state.generation === generation) this.publish({ phase: "signed-out", checking: false, ending: false, generation }); }
     catch { if (this.state.generation === generation) this.publish({ phase: "signed-out", checking: false, ending: false, generation, message: "Your session could not be ended. Retry signing out before leaving this workstation." }); }
   }
-  async module(workspaceId: string, moduleId: string, signal: AbortSignal): Promise<ModuleResult> {
+  async module(workspaceId: string, moduleId: ProductModuleId, signal: AbortSignal): Promise<ModuleResult> {
     await this.ensureReady();
-    if (this.state.phase !== "ready") return { generation: this.state.generation };
-    if (!this.state.bootstrap?.workspaces.some(workspace => workspace.id === workspaceId)) return { generation: this.state.generation, status: "denied", problem: "Your current access does not include this workspace." };
+    if (this.state.phase !== "ready") return { moduleId, generation: this.state.generation };
+    if (!this.state.bootstrap?.workspaces.some(workspace => workspace.id === workspaceId)) return { moduleId, generation: this.state.generation, status: "denied", problem: "Your current access does not include this workspace." };
     if (this.state.workspaceId !== workspaceId) this.select(workspaceId);
     const generation = this.state.generation, request = new AbortController(); this.requests.add(request);
     const abort = () => request.abort(); signal.addEventListener("abort", abort, { once: true });
     try {
       const admission = await productApi.module(workspaceId, moduleId, request.signal);
-      if (generation !== this.state.generation || request.signal.aborted) return { generation };
+      if (generation !== this.state.generation || request.signal.aborted) return { moduleId, generation };
       const bootstrap = this.state.bootstrap!;
       this.publish({ ...this.state, bootstrap: { ...bootstrap, workspaces: bootstrap.workspaces.map(workspace => workspace.id === workspaceId ? admission.workspace : workspace) } });
-      return { admission, generation };
+      return { moduleId, admission, generation };
     } catch (error) {
-      if (generation !== this.state.generation || request.signal.aborted) return { generation };
-      if (error instanceof PlatformError && error.status === 401) { this.fail(error, generation); return { generation }; }
-      return { generation, status: error instanceof PlatformError && error.status === 403 ? "denied" : error instanceof PlatformError && [404, 503].includes(error.status) ? "unavailable" : "failed", problem: error instanceof Error ? error.message : "The application could not connect. Try again." };
+      if (generation !== this.state.generation || request.signal.aborted) return { moduleId, generation };
+      if (error instanceof PlatformError && error.status === 401) { this.fail(error, generation); return { moduleId, generation }; }
+      return { moduleId, generation, status: error instanceof PlatformError && error.status === 403 ? "denied" : error instanceof PlatformError && [404, 503].includes(error.status) ? "unavailable" : "failed", problem: error instanceof Error ? error.message : "The application could not connect. Try again." };
     } finally { this.requests.delete(request); signal.removeEventListener("abort", abort); }
   }
 }

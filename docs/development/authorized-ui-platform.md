@@ -68,10 +68,12 @@ remain outside this slice.
 
 React Router Data Mode owns bookmarks and module admission. The browser registry
 contains literal lazy imports with route, navigation, permission and rollout
-metadata. The shell owns identity, workspace context, refresh, theme and failure
-recovery. Features import shared controls from `@airline/ui` and obtain the
-current workspace through `useModuleContext`. They own local operational data and
-interaction intent.
+metadata. The matched route carries its compiled module ID through admission.
+That descriptor selects the cached lazy component, current server decision and
+loading/failure labels. The shell owns identity, workspace context, refresh,
+theme and failure recovery. Features import shared controls from `@airline/ui`
+and obtain the current workspace through `useModuleContext`. They own local
+operational data and interaction intent.
 
 Workspace replacement and logout abort old reads and advance the shell context.
 Protected projections disappear before the replacement is installed. Background
@@ -80,6 +82,11 @@ Current policy changes replace the module context. An unchanged workspace
 authority preserves the module mount identity and local filters. A failed module
 asset remains inside its boundary. Reload retries the compiled asset while
 restoring identity and current access through the server.
+
+Theme persistence is optional. Storage reads and writes can fail without
+interrupting login or workspace access. The current document retains its applied
+light/dark choice across login and shell mounts; a fresh document falls back to
+light when storage cannot be read.
 
 The Station entry is a contained read-only placeholder until the next delivery
 connects existing emulator and connected station readers. The shell does not
@@ -91,8 +98,9 @@ The API probes exercise scoped bootstrap, independent policy values, tenant
 overrides, current revocation after an external flag evaluation, configuration
 failure and service lifecycle isolation. Browser stories exercise built login,
 deep links, distinct states, direct denial, returned old replies, logout,
-revocation and a failed actual module asset. Synthetic browser accounts are
-provisioned offline and granted through the public administration API.
+revocation, denied optional theme storage and a failed actual module asset.
+Synthetic browser accounts are provisioned offline and granted through the public
+administration API.
 
 `pnpm test:e2e tests/browser/platform-ui.spec.ts` isolates stories in fresh
 services while sharing one verified production build. Explicit groups of files

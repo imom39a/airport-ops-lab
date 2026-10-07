@@ -182,3 +182,41 @@ test("a same-context access refresh does not invalidate an admitted module load"
   await expect(page.getByRole("heading", { name: "Station Board", exact: true, level: 1 })).toBeVisible();
   await expect(page.locator("main")).toContainText("North station desk");
 });
+
+async function exerciseDeniedThemeStorage(page: Page, method: "getItem" | "setItem") {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(({ method, key }) => {
+    const original = Storage.prototype[method];
+    Object.defineProperty(Storage.prototype, method, {
+      configurable: true,
+      value: function (...args: string[]) {
+        if (args[0] === key) throw new DOMException("Theme storage is unavailable.", "SecurityError");
+        return Reflect.apply(original, this, args);
+      },
+    });
+  }, { method, key: "airline-platform-theme" });
+  await page.goto("/app/");
+  await expect(page.getByRole("heading", { name: "Welcome back", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("textbox", { name: "Username", exact: true }).fill(platformEmployee.username);
+  await page.getByLabel("Password", { exact: true }).fill(platformEmployee.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Alex Morgan", { exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Use light theme", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await selectWorkspace(page, "North Air · North station desk");
+  await page.getByRole("link", { name: "Station Board", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Station Board", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(errors).toEqual([]);
+}
+
+test("denied optional theme storage getItem preserves login and in-memory toggling", async ({ page }) => {
+  await exerciseDeniedThemeStorage(page, "getItem");
+});
+test("denied optional theme storage setItem preserves login and in-memory toggling", async ({ page }) => {
+  await exerciseDeniedThemeStorage(page, "setItem");
+});

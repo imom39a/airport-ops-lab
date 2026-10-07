@@ -5,20 +5,24 @@ import { platform, usePlatform, workspaceContextKey, type ModuleResult } from ".
 import { ActiveModuleContext } from "./module-context";
 import { modules } from "./modules";
 
-class ModuleBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class ModuleBoundary extends Component<{ children: ReactNode; label: string }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? <ModuleFailure /> : this.props.children; }
+  render() { return this.state.failed ? <ModuleFailure label={this.props.label} /> : this.props.children; }
 }
-export function ModuleFailure() { return <section><h1 className="mb-4 text-xl font-semibold">Station Board could not be opened</h1><Notice tone="danger" title="Application load failed">Try opening the application again. Your session and workspace are still available.</Notice><div className="mt-5 flex gap-3"><Button onClick={() => location.reload()}>Retry application</Button><Link to="/">Return to overview</Link></div></section>; }
-const StationBoard = lazy(modules[0].load);
+export function ModuleFailure({ label }: { label: string }) { return <section><h1 className="mb-4 text-xl font-semibold">{label} could not be opened</h1><Notice tone="danger" title="Application load failed">Try opening the application again. Your session and workspace are still available.</Notice><div className="mt-5 flex gap-3"><Button onClick={() => location.reload()}>Retry application</Button><Link to="/">Return to overview</Link></div></section>; }
+// Cache component identities once. Current access refreshes must not remount them.
+const compiledModules = modules.map(module => ({ ...module, Component: lazy(module.load) }));
 export function ModuleRoute() {
   const result = useLoaderData<ModuleResult>(), state = usePlatform(), { workspaceId } = useParams();
   const workspace = state.bootstrap?.workspaces.find(value => value.id === workspaceId);
   if (result.problem) return <Notice tone={result.status === "denied" ? "danger" : "warning"} title={result.status === "denied" ? "Application access denied" : result.status === "unavailable" ? "Application unavailable" : "Application request failed"}>{result.problem}<div className="mt-3"><Button variant="secondary" onClick={() => location.reload()}>Try again</Button></div></Notice>;
-  if (!workspace || workspace.id !== state.workspaceId || !result.admission) return <Notice tone="warning" title="Workspace access changed">Choose an authorized workspace to continue.</Notice>;
-  const decision = workspace.modules.find(value => value.id === "station-board");
+  if (!workspace || workspace.id !== state.workspaceId || !result.admission || result.admission.workspace.id !== workspace.id) return <Notice tone="warning" title="Workspace access changed">Choose an authorized workspace to continue.</Notice>;
+  const module = compiledModules.find(value => value.id === result.moduleId);
+  if (!module || result.admission.module.id !== module.id) return <Notice tone="warning" title="Application unavailable">Choose an available application from your workspace.</Notice>;
+  const decision = workspace.modules.find(value => value.id === module.id);
   if (decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current workspace access does not include this application. Choose another workspace or contact your administrator.</Notice>;
   const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace);
-  return <ActiveModuleContext.Provider value={{ workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey}><Suspense fallback={<Spinner label="Opening Station Board" />}><StationBoard /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
+  const Module = module.Component;
+  return <ActiveModuleContext.Provider value={{ workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
 }
