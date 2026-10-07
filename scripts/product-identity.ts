@@ -5,6 +5,7 @@ import { ProductIdentity, productIdentityConfiguration } from "../apps/service/s
 import { deploymentConfig } from "../apps/service/src/deployment-config.js";
 import { Tenancy } from "../apps/service/src/tenancy.js";
 import { StationRuns } from "../apps/service/src/station-runs.js";
+import { DeploymentOperators } from "../apps/service/src/deployment-operators.js";
 
 async function readInput() {
   if (process.stdin.isTTY) throw new Error("Supply account JSON through protected standard input. Passwords cannot be passed as command arguments.");
@@ -21,8 +22,10 @@ async function readInput() {
 async function main() {
   const [action, flag, username, ...rest] = process.argv.slice(2);
   const observer = action === "assign-observer";
-  if (!action || !["create", "reset", "disable", "enable", "revoke", "assign-observer"].includes(action) || flag !== "--username" || !username || (observer ? rest.length !== 2 || rest[0] !== "--run-id" || !rest[1] : rest.length !== 0))
-    throw new Error("Usage: product-identity <create|reset|disable|enable|revoke> --username <username>; assign-observer --username <username> --run-id <run-id>. Create/reset read JSON from standard input.");
+  const operator = ["assign-operator", "revoke-operator", "operator-audit"].includes(action ?? "");
+  const bootstrap = action === "bootstrap-tenant-admin";
+  if (!action || !["create", "reset", "disable", "enable", "revoke", "assign-observer", "assign-operator", "revoke-operator", "operator-audit", "bootstrap-tenant-admin"].includes(action) || flag !== "--username" || !username || (observer ? rest.length !== 2 || rest[0] !== "--run-id" || !rest[1] : rest.length !== 0))
+    throw new Error("Usage: product-identity <create|reset|disable|enable|revoke|assign-operator|revoke-operator|operator-audit|bootstrap-tenant-admin> --username <username>; assign-observer --username <username> --run-id <run-id>. Create/reset read JSON from standard input.");
   const configuration = productIdentityConfiguration();
   if (!configuration) throw new Error("Enable product identity and configure its persistent secret before provisioning.");
   const databasePath = resolve(process.env.OPS_DATABASE_PATH ?? "data/airline-ops.sqlite");
@@ -40,7 +43,19 @@ async function main() {
     store.run("INSERT OR IGNORE INTO metadata VALUES('deployment',?)", expected);
     const identity = await ProductIdentity.create(store, configuration, process.env.OPS_ORIGIN ?? "http://localhost:4317");
     let result;
-    if (observer) {
+    if (operator) {
+      const account = identity.account(username);
+      if (!account) throw new Error("Provision this named account before assigning deployment authority.");
+      if (action === "assign-operator" && !account.enabled) throw new Error("Enable this named account before assigning deployment authority.");
+      const operators = new DeploymentOperators(store, Date.now, actorId => identity.actorExists(actorId));
+      result = action === "operator-audit" ? operators.history() : operators.assign(account.actorId, action === "revoke-operator");
+    } else if (bootstrap) {
+      const account = identity.account(username);
+      if (!account) throw new Error("Provision this named account before assigning tenant administration.");
+      if (!account.enabled) throw new Error("Enable this named account before assigning tenant administration.");
+      const tenancy = new Tenancy(store, Date.now, deployment, actorId => identity.actorExists(actorId));
+      result = tenancy.provisionDedicatedAdministrator(account.actorId);
+    } else if (observer) {
       const account = identity.account(username);
       if (!account) throw new Error("Provision this named account before assigning a run observer.");
       if (!account.enabled) throw new Error("Enable this named account before assigning a run observer.");

@@ -77,7 +77,9 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-administration.spec.ts"
+        "tests/browser/platform-administration.spec.ts",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-station.spec.ts"
       ]
     }
   ],
@@ -93,7 +95,6 @@
       ],
       "proofPaths": [
         "tests/api/product-operations-authority.test.ts",
-        "tests/system/product-operations-lifecycle.test.ts",
         "tests/browser/platform-administration.spec.ts"
       ],
       "ticket": {
@@ -103,36 +104,44 @@
       "cases": [
         {
           "id": "authority.realms.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Named application routes select canonical credentials exclusively; demo-only and invalid mixed cookies cannot authenticate them or supply actor identity.",
+          "setup": "Enabled global administration; an offline assigned named operator has zero workspace grants and no demo cookie.",
+          "action": "Use native browser login, open /app/administration and create a tenant; inspect exact named POST, current context and tenant audit through public HTTP.",
+          "expected": "Canonical bootstrap CSRF is used on the named path; one tenant appears with exact named actor attribution; no legacy operational request, fake workspace or staff grant supplies it.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
             "ticket-03-browser"
           ],
           "proofPaths": [
-            "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
             "tests/browser/platform-administration.spec.ts"
           ]
         },
         {
           "id": "authority.realms.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "An ordinary named session, valid demo staff cookie and absent or invalid native credential.",
+          "action": "Read named context and attempt tenant creation with demo-only or invalid mixed credentials, then with a valid ordinary native credential.",
+          "expected": "Demo credentials never supply named actor admission; valid ordinary login creates no operator, membership, workspace or run grant.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
-            "ticket-03-browser"
+            "ticket-03-public"
           ],
           "proofPaths": [
-            "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/api/product-operations-authority.test.ts"
+          ]
+        },
+        {
+          "id": "authority.realms.own-csrf",
+          "setup": "An enabled named operator and a valid unrelated demo staff credential.",
+          "action": "Submit tenant create with wrong Origin and demo/wrong CSRF, then with canonical own CSRF.",
+          "expected": "Wrong origin/token denies without effects; correct named submission creates one tenant attributed to the named actor and gives the unrelated demo actor no membership.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/api/product-operations-authority.test.ts"
           ]
         }
       ]
@@ -158,35 +167,72 @@
       "cases": [
         {
           "id": "authority.operator.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Offline named operator assignment and dedicated bootstrap are explicit, audited and revocable; ordinary login creates no operator, membership or run grant.",
+          "setup": "Explicit offline named operator in an isolated shared store.",
+          "action": "Assign, inspect offline audit, restart, create a tenant natively, stop service, revoke and restart.",
+          "expected": "Durable audited grant enables the actual named effect; revocation blocks new creation while independently established tenant administration remains.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
-            "ticket-03-browser"
+            "ticket-03-public"
           ],
           "proofPaths": [
             "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/system/product-operations-lifecycle.test.ts"
           ]
         },
         {
           "id": "authority.operator.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Dedicated configured tenant and ordinary named account without grants.",
+          "action": "Bootstrap offline, restart, repeat active assignment, explicitly revoke/demote all administrators and retry initial bootstrap.",
+          "expected": "First assignment grants only configured tenant administration with one attributable audit; active same-actor repeat is idempotent; durable spent marker forbids revocation/demotion recovery or another subject.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/system/product-operations-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "authority.operator.writer-lease",
+          "setup": "Writable service already owns the isolated store.",
+          "action": "Run offline operator assignment/revocation and dedicated bootstrap against that same live store.",
+          "expected": "Second writer fails without changing grants or audits.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/system/product-operations-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "authority.operator.admission",
+          "setup": "Named operator with default disabled global rollout, then explicit enabled/withdrawn/unavailable configuration.",
+          "action": "Drive native create, gated /platform/view and protected audit boundaries; inspect independent shell /platform/context and prior tenant.",
+          "expected": "Default/withdrawn/unavailable module blocks new effects and private module projections/audit; independent shell grant discovery retains prior tenant, flags grant no role and do not erase offline authority.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/api/product-operations-authority.test.ts"
+          ]
+        },
+        {
+          "id": "authority.operator.browser-admission",
+          "setup": "Fresh isolated browser operator or ordinary account, with global administration default disabled then explicitly configured.",
+          "action": "Open direct /app/administration and vary current module availability/rollout while the view is open.",
+          "expected": "Only currently eligible configured global module mounts; zero workspace grants are supported; ordinary login and withdrawn entry have no create capability or retained protected audit.",
+          "checkIds": [
+            "environment",
+            "checks",
             "ticket-03-browser"
           ],
           "proofPaths": [
-            "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
             "tests/browser/platform-administration.spec.ts"
           ]
         }
@@ -213,35 +259,155 @@
       "cases": [
         {
           "id": "authority.current.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Shared application contexts retain the exact admitted credential and revalidate current authority after I/O and before transactional effects or protected delivery.",
+          "setup": "Exact canonical original-device reference with a second same-actor device still valid.",
+          "action": "Restore through the server interface, sign out original, attempt mismatched actor/realm and original restore after a fresh login.",
+          "expected": "Only exact current canonical device restores a staff-zero actor; another valid session cannot replace or revive the original.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
-            "ticket-03-browser"
+            "ticket-03-public"
           ],
           "proofPaths": [
-            "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/api/product-operations-authority.test.ts"
           ]
         },
         {
           "id": "authority.current.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold original tenant effect revalidation or protected audit admission at external OpenFeature I/O.",
+          "action": "Revoke the original credential, withdraw rollout or revoke tenant membership, release barrier, and submit a separate fresh intent where eligible.",
+          "expected": "Original credential loss returns 401 with zero tenant; withdrawal returns MODULE_WITHDRAWN with zero tenant; grant change returns VIEW_REPLACEMENT_REQUIRED without protected audit; a valid second device plus demo staff never repairs original admission.",
           "checkIds": [
             "environment",
             "checks",
-            "ticket-03-public",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/api/product-operations-authority.test.ts"
+          ]
+        },
+        {
+          "id": "authority.current.lifecycle",
+          "setup": "Explicit offline dedicated assignment and operator grant with public named access.",
+          "action": "Restart and inspect exact membership/audit; then revoke offline operator and retry native tenant creation.",
+          "expected": "Restart preserves original actor attribution and spent bootstrap; revocation changes current capability without erasing independent tenant administration.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-public"
+          ],
+          "proofPaths": [
+            "tests/system/product-operations-lifecycle.test.ts"
+          ]
+        },
+        {
+          "id": "authority.current.credential-replacement",
+          "setup": "Hold an actual named returned reply while a new native device credential is installed for the same actor and unchanged workspace/module.",
+          "action": "Refresh canonical bootstrap, release old reply and drive a fresh current request.",
+          "expected": "Opaque bootstrap credential change invalidates old operational leases even when actor/workspace are equal; no stale protected result installs, and a fresh current request remains usable.",
+          "checkIds": [
+            "environment",
+            "checks",
             "ticket-03-browser"
           ],
           "proofPaths": [
-            "tests/api/product-operations-authority.test.ts",
-            "tests/system/product-operations-lifecycle.test.ts",
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.newer-intent",
+          "setup": "Hold an older successful tenant response and edit a newer tenant name in the same actor/credential/module context.",
+          "action": "Release original reply, refresh current grant discovery and inspect current context/audit.",
+          "expected": "Original tenant has one attributable effect; newer unsaved tenant name survives success and same-context grant discovery; uncertainty never triggers an automatic repeated POST.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.browser-revocation",
+          "setup": "An original named operator has actually created a tenant; hold its returned authorized tenant audit before browser delivery.",
+          "action": "Sign out, use native login for an ordinary different actor, release the original audit, then inspect the original actor's retained tenant through a separate fresh native login.",
+          "expected": "The exact old audit request is cancelled and cannot install under the ordinary actor; no old tenant/audit/action projects there and current named audit denies. The already committed original tenant remains under its original actor.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.dropped-delivery",
+          "setup": "A real original named tenant POST commits and returns 201 through route.fetch; its outward delivery is held while a newer tenant name is edited.",
+          "action": "Drop only the outward committed response, then refresh current tenants and inspect independent current context/audit plus actual POST envelopes.",
+          "expected": "The original submitted name remains explicitly uncertain independently of the newer draft; one attributable tenant/effect and one POST exist. No success, inferred resolution from a matching name or automatic retry occurs.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.outward-denial",
+          "setup": "Preserve actual server 201 bytes from a real named tenant effect; separately control its outward browser delivery as fixture 403 CONTROLLED_OUTWARD_DENIAL.",
+          "action": "Deliver that controlled denial, refresh the authorized view and compare exact independent current tenant/audit with original submitted envelope and newer input.",
+          "expected": "Decoded RequestError alone proves no absence or resolution: original uncertainty and newer draft survive, protected view remains current, one original effect/POST exists and no automatic retry occurs. This is browser delivery evidence, not a server post-commit denial claim.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.rollout-intent",
+          "setup": "Hold actual committed original tenant 201 bytes before browser delivery under current named operator admission.",
+          "action": "Withdraw rollout and refresh current access, release the cancelled old request, then explicitly restore current eligible admission and inspect retained original intent/context/audit.",
+          "expected": "Withdrawal cancels the exact old request and disposes private projections/actions; it does not undo the effect or forget actor/realm-owned original uncertainty. Only currently admitted original actor sees that uncertainty after restoration, with one attributable effect/POST and no success/resolution inference.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.confirmed-refresh-failure",
+          "setup": "Actual named ProductTenantCreated 201 is delivered and decoded under the current lease; only its following gated view read is dropped.",
+          "action": "Observe distinct connectivity feedback, inspect independent exact tenant audit and manually refresh the current view.",
+          "expected": "The confirmed original is never downgraded to uncertainty; manual read restores the authorized known result with one exact original POST/effect. Read/decode internals are not exposed in product copy and no resend/receipt contract is added.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts"
+          ]
+        },
+        {
+          "id": "authority.current.browser-unsent",
+          "setup": "Hold the actual original native tenant POST before continuing browser dispatch, retaining its exact name and canonical own CSRF.",
+          "action": "Sign out before release, verify exact original cancellation, log in natively again and independently confirm zero original tenant; then submit one different deliberate current tenant intent.",
+          "expected": "The ended credential never establishes the original effect or private projection and no automatic repeated POST occurs. Fresh current own CSRF permits only the distinct deliberate tenant, with exact actor audit and one actual committed effect.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-03-browser"
+          ],
+          "proofPaths": [
             "tests/browser/platform-administration.spec.ts"
           ]
         }

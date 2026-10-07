@@ -10,6 +10,7 @@ import { NodeSqliteDialect } from "@better-auth/kysely-adapter/node-sqlite-diale
 import { z } from "zod";
 import { HttpError } from "./auth.js";
 import type { Store } from "./store.js";
+import type { ProductCredentialReference } from "./credential-authority.js";
 
 export interface ProductIdentityConfig { secret: string }
 export interface ProductPrincipal { readonly sessionId: string; readonly userId: string; readonly actorId: string }
@@ -142,6 +143,22 @@ export class ProductIdentity {
     if (!session || session.user_id !== principal.userId || !Number.isFinite(expires) || expires <= this.now() || !directory?.enabled || directory.actor_id !== principal.actorId)
       throw new HttpError(401, "PRODUCT_SESSION_REQUIRED", "Your application session ended. Sign in again.");
     return { actor_id: principal.actorId, staff: 0 };
+  }
+
+  /** Internal durable pointer, captured only after canonical admission. */
+  reference(principal: ProductPrincipal): Readonly<ProductCredentialReference> {
+    this.assertCurrent(principal);
+    return Object.freeze({ realm: "product", actorId: principal.actorId, id: principal.sessionId });
+  }
+
+  /** Server-only restoration of a saved original; no alternate live actor session is selected. */
+  restore(reference: ProductCredentialReference): ProductPrincipal {
+    const session = this.store.get<{ user_id: string }>("SELECT user_id FROM product_auth_session WHERE id=?", reference.id);
+    if (!session) throw new HttpError(401, "PRODUCT_SESSION_REQUIRED", "The original application credential ended.");
+    const principal = Object.freeze({ sessionId: reference.id, userId: session.user_id, actorId: reference.actorId });
+    this.handles.add(principal);
+    this.assertCurrent(principal);
+    return principal;
   }
 
   view(principal: ProductPrincipal): ProductSessionView {

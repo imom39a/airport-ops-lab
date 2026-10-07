@@ -4,7 +4,8 @@ The named employee platform opens at `/app/`. It runs beside the workstation at
 `/` and paired reader at `/scanner`. One Node service serves both documents and
 their APIs from one origin. The platform has its own stylesheet, compact shared
 Radix controls, workspace shell and compiled module registry. Station Board is
-its first read-only module.
+its first read-only workspace module. Administration is a global module at
+`/app/administration`; it requires no selected workspace.
 
 This slice supports internal synthetic demonstrations and connected observations.
 Named login does not create a tenant, grant, staff role or public demo. Passenger
@@ -129,6 +130,54 @@ the [source lab workflow](tenant-and-source-lab.md). Grant the employee current
 membership and `flight.read` scope. It needs no synthetic run or observer
 assignment. The same Station module displays supplied observations. It preserves
 missing facts, source health and coverage rather than filling them from a demo.
+
+## Provision a named platform operator
+
+Stop the writer and create the named account with the existing offline account
+command. Assign deployment authority explicitly with the same protected
+configuration:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts assign-operator --username platform.operator
+```
+
+Enable the global presentation in the operator-owned platform JSON:
+
+```json
+{"workspaceAdmin":{"available":true,"enabled":true}}
+```
+
+Restart, sign in at `/app/` and open Administration. An operator with zero
+workspace grants can create a shared-deployment tenant. The operator becomes
+that tenant's initial administrator. The page shows current tenants and their
+attributable activity. Workspace, membership and invitation editors remain in
+their separate migration slice. Named login creates none of these roles.
+
+`ui.workspace-admin` rollout defaults off. Availability, rollout and current
+operator/tenant/workspace administration eligibility remain separate. Withdrawal
+removes the page's private projections and blocks new effects; it retains existing
+tenants and offline grants. The [identity guide](product-identity.md) covers grant
+revocation, audit and dedicated initial tenant administration. Existing dedicated
+tenant administration requires an explicit authorized membership grant; initial
+bootstrap does not adopt retained opaque actors or override their role decisions.
+
+The global host injects the public operational transport and context lease. Each
+named mutation supplies its own canonical bootstrap CSRF value. A new native
+credential replaces the lease even for the same actor and workspace. Refreshes
+with unchanged credentials and authority preserve local intent. Tenant creation
+does not have an original-operation receipt or automatic retry: review current
+tenants after an unconfirmed submission before making another deliberate request.
+
+Delivery loss or denial retains the original submitted name separately from a
+newer editable draft. This small intent record belongs to its actor and explicit
+credential realm. It survives disposal of the module view within the current
+browser document and appears only under current module admission. It stores no
+credential, draft or private projection and supplies no authority. A matching
+current tenant name does not resolve that original uncertainty. A delivered,
+decoded tenant result remains confirmed if its later context or audit read fails;
+the page reports that read failure separately. Document reload still uses current
+tenant discovery and deliberate review; this baseline action has no durable
+original receipt or resend protocol.
 
 ## Enable the module
 

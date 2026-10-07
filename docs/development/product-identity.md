@@ -38,6 +38,9 @@ scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product
 scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts disable --username station.reader
 scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts enable --username station.reader
 scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts revoke --username station.reader
+scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts assign-operator --username platform.operator
+scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts revoke-operator --username platform.operator
+scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts operator-audit --username platform.operator
 ```
 
 Create input supplies `name`, `email` and `password` through standard input.
@@ -48,6 +51,28 @@ arguments, tracked files or shell history. Input is bounded to 4 KiB. Passwords
 have 12–128 characters. Usernames have 3–30 letters, digits, underscores or dots
 and normalize to lowercase. Names have 1–100 characters. Work email is required.
 Public signup and email reset delivery are disabled.
+
+Deployment operator assignment is a separate durable grant. Assignment requires
+an enabled named account. Revocation works for a disabled account too. It changes
+no password, device session, tenant membership, workspace grant or run membership.
+The offline audit records each assignment and revocation with its target actor.
+Audit history retains its latest 1,000 mutations; current grants have an independent
+lifetime. The CLI still requires the writer lease for audit inspection.
+
+A dedicated deployment receives initial named tenant administration explicitly:
+
+```sh
+scripts/agent-env.sh node --env-file-if-exists=.env --import tsx scripts/product-identity.ts bootstrap-tenant-admin --username platform.operator
+```
+
+This command uses the configured dedicated tenant and creates no deployment
+operator or operational grant. It records `membership.provisioned-offline` with
+the `offline-provisioning` audit actor. Repeating an active initial assignment
+does not add another mutation. Once administration has been provisioned, the
+command cannot restore a revoked grant or select another administrator. Use
+explicit authorized tenant administration for subsequent changes. Named login
+never invokes bootstrap. The separate shared-password demo wrapper retains its
+established compatibility behavior.
 
 Create prints the actor ID needed by existing authorized membership/grant APIs.
 The actor remains a valid grant subject while signed out. Duplicate username or
@@ -84,6 +109,47 @@ tenant/workspace/resource policy. A product cookie cannot select a legacy actor,
 and an anonymous cookie cannot open product APIs. The existing operational CSRF,
 stream, receipt and scanner protection paths retain their own checks.
 
+`CredentialAuthorities` supplies explicit product and legacy adapters to shared
+application handlers. Each adapter keeps the exact admitted credential and actor
+through body, policy and domain waits. Product current checks always return
+`staff: 0`. Mutation checks use that realm's origin and CSRF value. The internal
+saved reference contains realm, actor and canonical credential ID. It is neither
+a bearer token nor a browser projection. Server workers restore only their saved
+original reference through the identity facade. No public authenticate-by-ID
+endpoint, copied session or search for another live actor session is provided.
+Deferred source and scanner consumers apply their own current scope, ownership,
+mandatory facts and original recovery contracts when adopting this seam.
+
+Named administration starts under `/api/v1/app/operations/platform`. The
+`context` endpoint supplies authenticated shell grant discovery without a public
+demo default. Administrative entry, tenant creation and audit reads additionally
+require global `workspace-admin` admission outside a workspace. Its server-owned
+availability and OpenFeature `ui.workspace-admin` rollout remain separate from
+operator and tenant roles. The static configuration defaults rollout to disabled.
+Enable it explicitly for the deployment:
+
+```json
+{ "workspaceAdmin": { "available": true, "enabled": true } }
+```
+
+Configure this in the same operator-owned platform JSON used for Station. An
+external OpenFeature provider supplies rollout when configured; the local
+configuration still owns availability. Tenant effects retain their original
+credential through module admission and body reads, then revalidate admission
+before the synchronous transaction. Withdrawal blocks new effects and protected
+audit delivery. It does not delete an existing tenant or offline grant.
+The feature's `/platform/view` read also requires this admission before returning
+its typed tenant projection; it does not use ungated shell discovery for module
+data installation.
+
+Canonical bootstrap also returns typed global module decisions. The compiled
+client registry distinguishes global administration from workspace Station entry.
+The administration view receives a realm-specific operational transport and a
+shared context lease. The opaque canonical CSRF value identifies the native
+credential's lifetime in that lease; no database session ID reaches the browser.
+Changing that credential invalidates old replies even when actor and workspace
+remain equal. Current access refreshes preserve newer same-context form intent.
+
 Runtime auth uses single-row operations on the existing SQLite connection with
 asynchronous multi-statement transactions disabled. Account lifecycle uses
 synchronous transactions offline. Revisit this ownership contract before adding
@@ -92,4 +158,7 @@ live signup, account administration or OAuth/OIDC flows.
 Public proof lives in the product identity API and lifecycle tests. It includes
 multiple devices, logout, recovery, disable/enable/revoke, writer contention,
 grant subjects, realm isolation, durable rate limits, bounded uploads and abrupt
-process restart. It does not establish named-user scanner or command acceptance.
+process restart. The operation-authority and lifecycle probes cover named tenant
+creation, explicit offline administration, strict realms and held policy checks.
+They do not establish the migrated administration UI, deferred source consumers,
+scanner or complete operational command acceptance.

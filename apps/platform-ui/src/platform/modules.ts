@@ -1,3 +1,7 @@
-import type { ProductModuleId } from "@airline/contracts";
 /** A compiled allowlist. No URL or server response can inject module code. */
-export const modules = [{ id: "station-board" as ProductModuleId, label: "Station Board", path: "station-board", permission: "flight.read", rolloutKey: "ui.station-board", load: () => import("../modules/station-board") }] as const;
+export const modules = [
+  { scope: "workspace", id: "station-board", label: "Station Board", path: "station-board", permission: "flight.read", rolloutKey: "ui.station-board", load: () => import("../modules/station-board") },
+  { scope: "global", id: "workspace-admin", label: "Administration", path: "administration", permission: "administration.access", rolloutKey: "ui.workspace-admin", load: () => import("../modules/administration") },
+] as const;
+export const workspaceModules = modules.filter(module => module.scope === "workspace");
+export const globalModules = modules.filter(module => module.scope === "global");

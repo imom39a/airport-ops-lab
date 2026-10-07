@@ -129,7 +129,7 @@ await writeFile(platformConfigPath, JSON.stringify({ stationBoard: { enabled: tr
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
 service = await createService(serviceConfig);

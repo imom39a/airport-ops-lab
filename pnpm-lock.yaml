@@ -63,6 +63,9 @@ importers:
       '@airline/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@airline/operational-client':
+        specifier: workspace:*
+        version: link:../../packages/operational-client
       '@airline/ui':
         specifier: workspace:*
         version: link:../../packages/ui

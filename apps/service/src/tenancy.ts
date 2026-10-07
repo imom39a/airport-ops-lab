@@ -177,6 +177,35 @@ export class Tenancy {
       this.audit(tenantId, null, s.actor_id, "membership.bootstrap", s.actor_id);
     });
   }
+  /** Explicit offline initial grant. Named login never calls this method. */
+  provisionDedicatedAdministrator(actorId: string) {
+    if (this.deployment.mode !== "dedicated") throw new Error("Initial tenant administration requires the configured dedicated deployment.");
+    this.requireActor(actorId);
+    const tenantId = this.deployment.tenantId;
+    const marker = `named-tenant-bootstrap:${tenantId}`;
+    const assigned = this.store.get("SELECT value FROM metadata WHERE key=?", marker)?.value;
+    if (assigned) {
+      const membership = this.store.get("SELECT role,revoked FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", tenantId, actorId);
+      if (assigned === actorId && membership?.role === "tenant-admin" && !membership.revoked)
+        return { action: "bootstrap-tenant-admin", actorId, tenantId, role: "tenant-admin", status: "already-provisioned" };
+      throw new Error("Initial administration was already provisioned. Use explicit tenant administration to change existing grants.");
+    }
+    if (this.store.get("SELECT 1 FROM tenant_memberships WHERE tenant_id=? AND role='tenant-admin' LIMIT 1", tenantId))
+      throw new Error("Initial administration was already provisioned. Use explicit tenant administration to change existing grants.");
+    this.store.transaction(() => {
+      this.store.run("INSERT INTO metadata VALUES(?,?)", marker, actorId);
+      this.store.run("INSERT INTO tenant_memberships VALUES(?,?,?,0) ON CONFLICT(tenant_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0", tenantId, actorId, "tenant-admin");
+      this.audit(tenantId, null, "offline-provisioning", "membership.provisioned-offline", actorId);
+    });
+    return { action: "bootstrap-tenant-admin", actorId, tenantId, role: "tenant-admin", status: "provisioned" };
+  }
+  auditEntries(tenantId: string, actorId: string) {
+    this.requireAdmin(tenantId, actorId);
+    return { entries: this.store.all(
+      "SELECT workspace_id AS workspaceId,actor_id AS actorId,action,subject,created FROM tenant_audit WHERE tenant_id=? ORDER BY created DESC,rowid DESC LIMIT 100",
+      tenantId,
+    ) };
+  }
   access(
     workspaceId: string,
     s: TenantSession,
@@ -301,19 +330,25 @@ export class Tenancy {
     };
   }
   createTenant(s: TenantSession, input: unknown) {
+    return this.createTenantAuthorized(s, input, () => {
+      if (!s.staff) throw new HttpError(403, "OPERATOR_REQUIRED", "Configured platform operator access is required.");
+      return s;
+    });
+  }
+  /** One tenant-creation effect shared by explicit demo and named operator authority. */
+  createTenantAuthorized(s: TenantSession, input: unknown, authorizeOperator: () => TenantSession) {
     if (this.deployment.mode === "dedicated")
       throw new HttpError(403, "DEDICATED_PROVISIONING_FIXED", "This deployment serves its configured customer tenant.");
-    if (!s.staff)
-      throw new HttpError(
-        403,
-        "OPERATOR_REQUIRED",
-        "Configured platform operator access is required.",
-      );
+    const current = () => {
+      if (authorizeOperator().actor_id !== s.actor_id) throw new HttpError(409, "ACTOR_CHANGED", "The admitted actor changed. Start a new request.");
+    };
+    current();
     const b = tenantInputSchema.parse(input),
       id = randomUUID(),
       actorId = b.administratorActorId ?? s.actor_id;
     this.requireActor(actorId);
     this.store.transaction(() => {
+      current();
       this.store.run(
         "INSERT INTO tenants VALUES(?,?,?)",
         id,

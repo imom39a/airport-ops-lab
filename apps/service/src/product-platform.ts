@@ -3,16 +3,19 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { OpenFeature, InMemoryProvider, NOOP_PROVIDER, type Provider, type EvaluationContext } from "@openfeature/server-sdk";
 import { z } from "zod";
-import type { ProductBootstrap, ProductModuleAdmission, ProductModuleDecision, ProductWorkspace } from "@airline/contracts";
+import type { ProductBootstrap, ProductGlobalModuleAdmission, ProductModuleAdmission, ProductModuleDecision, ProductWorkspace } from "@airline/contracts";
 import { digest, HttpError } from "./auth.js";
 import { ProductIdentity, type ProductPrincipal } from "./product-identity.js";
-import { Tenancy, DEMO_WORKSPACE, type WorkspaceAccess } from "./tenancy.js";
+import { Tenancy, DEMO_WORKSPACE, type TenantSession, type WorkspaceAccess } from "./tenancy.js";
+import type { CredentialAuthority } from "./credential-authority.js";
 
 const moduleOverride = z.strictObject({ available: z.boolean().optional(), enabled: z.boolean().optional() });
 const configuration = z.strictObject({ stationBoard: z.strictObject({
   available: z.boolean().default(true), enabled: z.boolean().default(false),
   tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}),
-}).default({ available: true, enabled: false, tenants: {} }) });
+}).default({ available: true, enabled: false, tenants: {} }),
+  workspaceAdmin: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false) }).default({ available: true, enabled: false }),
+});
 type Configuration = z.infer<typeof configuration>;
 export interface ProductPlatformConfig {
   /** Operator-owned JSON, atomically replaced. Never an HTTP input. */
@@ -21,6 +24,11 @@ export interface ProductPlatformConfig {
   rolloutProvider?: Provider;
 }
 export const STATION_UI_FLAG = "ui.station-board";
+export const ADMINISTRATION_UI_FLAG = "ui.workspace-admin";
+export interface AdministrationAdmission {
+  credential: CredentialAuthority;
+  view: ProductGlobalModuleAdmission;
+}
 // The SDK only offers process-wide clear/close. Replacing this service's provider
 // releases its resources without touching another live service. Reuse idle domains.
 const idleDomains: string[] = [];
@@ -28,6 +36,7 @@ const idleDomains: string[] = [];
 class ConfigurationProvider extends InMemoryProvider {
   constructor(private readonly readConfiguration: () => Promise<Configuration>) { super({}); }
   override async resolveBooleanEvaluation(key: string, defaultValue: boolean, context?: EvaluationContext) {
+    if (key === ADMINISTRATION_UI_FLAG) return { value: (await this.readConfiguration()).workspaceAdmin.enabled, reason: "STATIC" };
     if (key !== STATION_UI_FLAG) return { value: defaultValue, reason: "DEFAULT" };
     const config = (await this.readConfiguration()).stationBoard;
     const tenant = typeof context?.tenantId === "string" ? config.tenants[context.tenantId] : undefined;
@@ -40,9 +49,9 @@ export class ProductPlatform {
   private readonly domain = idleDomains.pop() ?? `airline-product-${randomUUID()}`;
   private readonly flags = OpenFeature.getClient(this.domain);
   private closed = false;
-  private constructor(private readonly identity: ProductIdentity, private readonly tenancy: Tenancy, private readonly config: ProductPlatformConfig) {}
-  static async create(identity: ProductIdentity, tenancy: Tenancy, config: ProductPlatformConfig = {}) {
-    const platform = new ProductPlatform(identity, tenancy, config);
+  private constructor(private readonly identity: ProductIdentity, private readonly tenancy: Tenancy, private readonly config: ProductPlatformConfig, private readonly isOperator: (actorId: string) => boolean) {}
+  static async create(identity: ProductIdentity, tenancy: Tenancy, config: ProductPlatformConfig = {}, isOperator: (actorId: string) => boolean = () => false) {
+    const platform = new ProductPlatform(identity, tenancy, config, isOperator);
     try {
       await platform.readConfiguration(); // Invalid deployment configuration fails before listening.
       await OpenFeature.setProviderAndWait(platform.domain, config.rolloutProvider ?? new ConfigurationProvider(() => platform.readConfiguration()));
@@ -84,7 +93,7 @@ export class ProductPlatform {
     const available = config.stationBoard.tenants[current.tenantId]?.available ?? config.stationBoard.available;
     const authorized = !!current.capabilities?.includes("flight.read");
     const rollout = flag.value;
-    const module: ProductModuleDecision = {
+    const module: ProductModuleDecision<"station-board"> = {
       id: "station-board", available, authorized, rollout,
       status: !authorized ? "denied" : !available ? "unavailable" : !rollout ? "withdrawn" : "ready",
       revision: digest(JSON.stringify({ available, authorized, rollout })),
@@ -96,15 +105,19 @@ export class ProductPlatform {
     const principal = await this.identity.admit(req);
     const configurationBefore = await this.readConfiguration();
     const initial = this.tenancy.context(this.identity.assertCurrent(principal), false);
+    const initialAdministration = this.currentNamedAdministration(principal);
     const workspaces: ProductWorkspace[] = [];
     // Each invocation receives its own actor/tenant/workspace context.
     for (const workspace of initial.workspaces) workspaces.push((await this.decisions(principal, workspace.id)).workspace);
+    const administration = await this.administrationDecision(() => this.currentNamedAdministration(principal));
     const configurationAfter = await this.readConfiguration();
     const current = this.tenancy.context(this.identity.assertCurrent(principal), false);
     if (JSON.stringify(configurationBefore) !== JSON.stringify(configurationAfter)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Application availability changed. Refresh the current view.");
     if (digest(JSON.stringify(initial)) !== digest(JSON.stringify(current))) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    if (digest(JSON.stringify(initialAdministration)) !== digest(JSON.stringify(this.currentNamedAdministration(principal)))) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Administration access changed. Refresh the current view.");
     const session = this.identity.view(principal);
-    return { ...session, tenants: current.tenants, workspaces, revision: digest(JSON.stringify({ actorId: principal.actorId, tenants: current.tenants, workspaces })) };
+    const globalModules = [administration.module];
+    return { ...session, tenants: current.tenants, workspaces, globalModules, revision: digest(JSON.stringify({ actorId: principal.actorId, tenants: current.tenants, workspaces, globalModules })) };
   }
   async module(req: IncomingMessage, workspaceId: string, moduleId: string): Promise<ProductModuleAdmission> {
     const principal = await this.identity.admit(req);
@@ -126,6 +139,46 @@ export class ProductPlatform {
   async revalidate(admission: Awaited<ReturnType<ProductPlatform["admit"]>>) {
     const latest = await this.admit(admission.principal, admission.access.id, admission.view.module.id);
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    return latest;
+  }
+  private currentAdministration(credential: CredentialAuthority) {
+    if (this.closed) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+    if (credential.reference.realm !== "product") throw new HttpError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to the application before continuing.");
+    return this.administrationEligibility(credential.current());
+  }
+  private currentNamedAdministration(principal: ProductPrincipal) {
+    if (this.closed) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+    return this.administrationEligibility(this.identity.assertCurrent(principal));
+  }
+  private administrationEligibility(actor: TenantSession) {
+    const context = this.tenancy.context(actor, false), operator = this.isOperator(actor.actor_id);
+    return { actorId: actor.actor_id, context, operator,
+      authorized: operator || context.tenants.some(tenant => tenant.role === "tenant-admin") || context.workspaces.some(workspace => workspace.role === "administrator") };
+  }
+  private async administrationDecision(readCurrent: () => ReturnType<ProductPlatform["currentAdministration"]>): Promise<ProductGlobalModuleAdmission> {
+    const captured = readCurrent(), revision = digest(JSON.stringify(captured));
+    const config = (await this.readConfiguration()).workspaceAdmin;
+    const flag = await this.flags.getBooleanDetails(ADMINISTRATION_UI_FLAG, false, { targetingKey: captured.actorId, realm: "product" });
+    if (flag.errorCode) throw new HttpError(503, "MODULE_ROLLOUT_UNAVAILABLE", "Application availability cannot be confirmed. Try again.");
+    const latestConfig = (await this.readConfiguration()).workspaceAdmin, current = readCurrent();
+    if (revision !== digest(JSON.stringify(current)) || JSON.stringify(config) !== JSON.stringify(latestConfig))
+      throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Administration access changed. Refresh the current view.");
+    const module: ProductModuleDecision<"workspace-admin"> = { id: "workspace-admin", available: config.available, authorized: current.authorized, rollout: flag.value,
+      status: !current.authorized ? "denied" : !config.available ? "unavailable" : !flag.value ? "withdrawn" : "ready",
+      revision: digest(JSON.stringify({ revision, available: config.available, authorized: current.authorized, rollout: flag.value })) };
+    return { contractVersion: 1, scope: "global", module, revision: digest(JSON.stringify({ module, revision })) };
+  }
+  /** Global administrative entry has no default workspace and grants no role. */
+  async admitAdministration(credential: CredentialAuthority): Promise<AdministrationAdmission> {
+    const view = await this.administrationDecision(() => this.currentAdministration(credential));
+    if (!view.module.authorized) throw new HttpError(403, "MODULE_ACCESS_DENIED", "Your current access does not include administration.");
+    if (!view.module.available) throw new HttpError(404, "MODULE_UNAVAILABLE", "Administration is not available.");
+    if (!view.module.rollout) throw new HttpError(404, "MODULE_WITHDRAWN", "Administration is not enabled.");
+    return { credential, view };
+  }
+  async revalidateAdministration(admission: AdministrationAdmission) {
+    const latest = await this.admitAdministration(admission.credential);
+    if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Administration access changed. Refresh the current view.");
     return latest;
   }
 }

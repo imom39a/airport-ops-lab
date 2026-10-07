@@ -1,8 +1,8 @@
 import { Component, Suspense, lazy, type ReactNode } from "react";
 import { Link, useLoaderData, useParams } from "react-router";
 import { Button, Notice, Spinner } from "@airline/ui";
-import { platform, usePlatform, workspaceContextKey, type ModuleResult } from "./context";
-import { ActiveModuleContext } from "./module-context";
+import { platform, usePlatform, workspaceContextKey, type GlobalModuleResult, type ModuleResult } from "./context";
+import { ActiveGlobalModuleContext, ActiveModuleContext } from "./module-context";
 import { modules } from "./modules";
 
 class ModuleBoundary extends Component<{ children: ReactNode; label: string }, { failed: boolean }> {
@@ -22,7 +22,18 @@ export function ModuleRoute() {
   if (!module || result.admission.module.id !== module.id) return <Notice tone="warning" title="Application unavailable">Choose an available application from your workspace.</Notice>;
   const decision = workspace.modules.find(value => value.id === module.id);
   if (decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current workspace access does not include this application. Choose another workspace or contact your administrator.</Notice>;
-  const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace);
+  const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace, state.bootstrap!.csrfToken);
   const Module = module.Component;
   return <ActiveModuleContext.Provider value={{ workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
+}
+
+/** Global modules use their admitted actor and module scope, without a workspace. */
+export function GlobalModuleRoute() {
+  const result = useLoaderData<GlobalModuleResult>(), state = usePlatform(), bootstrap = state.bootstrap;
+  const module = compiledModules.find(value => value.scope === "global" && value.id === result.moduleId);
+  const decision = bootstrap?.globalModules.find(value => value.id === result.moduleId);
+  if (result.problem) return <Notice tone={result.status === "denied" ? "danger" : "warning"} title={result.status === "denied" ? "Application access denied" : result.status === "unavailable" ? "Application unavailable" : "Application request failed"}>{result.problem}</Notice>;
+  if (!bootstrap || !module || !result.admission || result.admission.scope !== "global" || result.admission.module.id !== module.id || decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current access does not include this application. Refresh access or contact your administrator.</Notice>;
+  const contextKey = JSON.stringify(["named", bootstrap.identity.actorId, bootstrap.csrfToken, module.id]), Module = module.Component;
+  return <ActiveGlobalModuleContext.Provider value={{ moduleId: result.moduleId, identity: bootstrap.identity, contextKey, scopeRevision: decision.revision, operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
 }

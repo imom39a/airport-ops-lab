@@ -4,12 +4,12 @@ import { platform } from "./platform/context";
 import { modules } from "./platform/modules";
 import { Shell } from "./platform/Shell";
 import { Overview } from "./platform/Overview";
-import { ModuleRoute, ModuleFailure } from "./platform/ModuleRoute";
+import { GlobalModuleRoute, ModuleRoute, ModuleFailure } from "./platform/ModuleRoute";
 import styles from "./PlatformEntry.module.css";
 
 function InitialLoad() { return <main className={styles.canvas}><Spinner label="Restoring your workspace" /></main>; }
 const router = createBrowserRouter([{
   path: "/", Component: Shell, HydrateFallback: InitialLoad, loader: async () => { await platform.restore(); return null; },
-  children: [{ index: true, Component: Overview }, { path: "login", Component: Overview }, { path: "workspaces/:workspaceId", Component: Overview, loader: async ({ params }: LoaderFunctionArgs) => { await platform.ensureReady(); platform.select(params.workspaceId); return null; } }, ...modules.map(module => ({ path: `workspaces/:workspaceId/${module.path}`, Component: ModuleRoute, loader: ({ params, request }: LoaderFunctionArgs) => platform.module(params.workspaceId!, module.id, request.signal), errorElement: <ModuleFailure label={module.label} /> })), { path: "*", element: <Notice title="Page unavailable">Choose a workspace or return to the <Link to="/">overview</Link>.</Notice> }],
+  children: [{ index: true, Component: Overview }, { path: "login", Component: Overview }, { path: "workspaces/:workspaceId", Component: Overview, loader: async ({ params }: LoaderFunctionArgs) => { await platform.ensureReady(); platform.select(params.workspaceId); return null; } }, ...modules.map(module => module.scope === "workspace" ? ({ path: `workspaces/:workspaceId/${module.path}`, Component: ModuleRoute, loader: ({ params, request }: LoaderFunctionArgs) => platform.module(params.workspaceId!, module.id, request.signal), errorElement: <ModuleFailure label={module.label} /> }) : ({ path: module.path, Component: GlobalModuleRoute, loader: ({ request }: LoaderFunctionArgs) => platform.globalModule(module.id, request.signal), errorElement: <ModuleFailure label={module.label} /> })), { path: "*", element: <Notice title="Page unavailable">Choose an application or return to the <Link to="/">overview</Link>.</Notice> }],
 }], { basename: "/app" });
 export function PlatformEntry() { return <RouterProvider router={router} />; }

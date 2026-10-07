@@ -1,4 +1,5 @@
-import { productBootstrapSchema, productModuleAdmissionSchema } from "@airline/contracts";
+import { productBootstrapSchema, productGlobalModuleAdmissionSchema, productModuleAdmissionSchema } from "@airline/contracts";
+import type { ContextLease, OperationalTransport } from "@airline/operational-client";
 export class PlatformError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
@@ -19,4 +20,5 @@ export const productApi = {
   login: (username: string, password: string) => request("/api/auth/sign-in/username", undefined, { username, password }),
   logout: () => request("/api/auth/sign-out", undefined, {}),
   module: async (workspaceId: string, moduleId: string, signal?: AbortSignal) => decode(productModuleAdmissionSchema.parse, await request(`/api/v1/app/workspaces/${encodeURIComponent(workspaceId)}/modules/${encodeURIComponent(moduleId)}`, signal)),
+  globalModule: (transport: OperationalTransport, context: ContextLease, signal: AbortSignal) => transport.request({ method: "GET", path: "/platform/admission", context, signal, decode: productGlobalModuleAdmissionSchema.parse }),
 };

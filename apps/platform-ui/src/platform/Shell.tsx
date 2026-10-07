@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Link, Outlet, useNavigate } from "react-router";
 import { Button, Label, Select, Notice, Spinner } from "@airline/ui";
 import { platform, usePlatform } from "./context";
-import { modules } from "./modules";
+import { globalModules, workspaceModules } from "./modules";
 import { Login } from "./Login";
 import { ThemeButton } from "./ThemeButton";
 import styles from "../PlatformEntry.module.css";
@@ -24,7 +24,7 @@ export function Shell() {
   return <div className={styles.shell}><aside className={styles.sidebar} aria-label="Application navigation">
     <Link to="/" className={styles.brand}><span className={styles.brandMark} aria-hidden="true">↗</span>Airline Ops</Link>
     <div className="mt-7"><Label htmlFor="workspace">Workspace</Label><Select id="workspace" aria-label="Workspace" value={active?.id} options={options} placeholder="Choose a workspace" onValueChange={value => { platform.select(value); navigate(`/workspaces/${encodeURIComponent(value)}`); }} disabled={!options.length} className="mt-2 w-full" /></div>
-    <nav className="mt-7 space-y-1"><Link to={active ? `/workspaces/${active.id}` : "/"} className={styles.navLink}>Overview</Link>{active && modules.filter(module => active.modules.some(decision => decision.id === module.id && decision.status === "ready")).map(module => <Link key={module.id} to={`/workspaces/${active.id}/${module.path}`} className={styles.navLink}>{module.label}</Link>)}</nav>
+    <nav className="mt-7 space-y-1"><Link to={active ? `/workspaces/${active.id}` : "/"} className={styles.navLink}>Overview</Link>{active && workspaceModules.filter(module => active.modules.some(decision => decision.id === module.id && decision.status === "ready")).map(module => <Link key={module.id} to={`/workspaces/${active.id}/${module.path}`} className={styles.navLink}>{module.label}</Link>)}{globalModules.filter(module => bootstrap.globalModules.some(decision => decision.id === module.id && decision.status === "ready")).map(module => <Link key={module.id} to={`/${module.path}`} className={styles.navLink}>{module.label}</Link>)}</nav>
     <div className="mt-auto pt-7"><a href="/" className={styles.legacy}>Legacy workstation ↗</a><div className="mt-5 border-t border-border pt-5"><p className="text-sm font-medium">{bootstrap.identity.name}</p><p className="mt-1 text-xs text-subtle">@{bootstrap.identity.username}</p><Button variant="ghost" className="mt-3 w-full justify-start" onClick={() => void platform.logout()}>Sign out</Button></div></div>
   </aside><div className={styles.body}><header className={styles.header}><span className="text-xs text-subtle">{active ? `${bootstrap.tenants.find(tenant => tenant.id === active.tenantId)?.name} / ${active.name}` : "Operations workspace"}</span><div className="flex items-center gap-2">{state.checking && <Spinner label="Checking access" />}<Button variant="ghost" disabled={state.checking} onClick={() => void platform.refresh()}>Refresh access</Button><ThemeButton /></div></header><main className={styles.content}>{state.message && <div className="mb-6"><Notice tone="warning" title="Access changed">{state.message}</Notice></div>}<Outlet /></main></div></div>;
 }

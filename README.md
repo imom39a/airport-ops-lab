@@ -48,6 +48,8 @@ the independent connector proof.
 The named employee UI platform opens at `/app/` beside the existing workstation.
 It uses an authorized workspace shell, compiled lazy modules, shared Radix
 controls and a separate stylesheet. Its first module is read-only Station Board.
+Global Administration at `/app/administration` allows an explicitly provisioned
+named platform operator to create a tenant without workspace or demo access.
 Use the [UI platform guide](docs/development/ui-platform.md) to configure the
 persistent auth secret, provision accounts offline, apply explicit membership,
 workspace/run grants and enable the server-owned rollout. Login grants no staff
@@ -60,7 +62,7 @@ links the checked plan and local accepted evidence selection.
 | Path | Responsibility |
 | --- | --- |
 | `apps/workstation/` | React employee UI and facilitator controls |
-| `apps/platform-ui/` | Named employee shell and compiled read-only feature modules |
+| `apps/platform-ui/` | Named employee shell and compiled workspace/global feature modules |
 | `apps/service/` | Node API, run access, SQLite authority, clock, scheduler, and SSE |
 | `apps/controlled-provider/` | Optional independent synthetic HTTP provider for adapter conformance |
 | `packages/domain/` | Pure operational rules and synthetic generation |

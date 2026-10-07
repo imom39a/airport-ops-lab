@@ -21,6 +21,9 @@ import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
 import { ProductPlatform, type ProductPlatformConfig } from "./product-platform.js";
+import { CredentialAuthorities } from "./credential-authority.js";
+import { DeploymentOperators } from "./deployment-operators.js";
+import { PlatformApplication } from "./platform-application.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
@@ -158,6 +161,7 @@ export async function createService(config: ServiceConfig = {}) {
   let stationRuns: StationRuns;
   let productIdentity: ProductIdentity | undefined;
   let productPlatform: ProductPlatform | undefined;
+  let deploymentOperators: DeploymentOperators;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
@@ -166,7 +170,8 @@ export async function createService(config: ServiceConfig = {}) {
     const identityConfig = config.productIdentity ?? productIdentityConfiguration();
     productIdentity = identityConfig ? await ProductIdentity.create(store, identityConfig, origin, now, !!config.secureCookies) : undefined;
     tenancy = new Tenancy(store, now, config.deployment, actorId => productIdentity?.actorExists(actorId) ?? false);
-    productPlatform = productIdentity ? await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }) : undefined;
+    deploymentOperators = new DeploymentOperators(store, now, actorId => productIdentity?.actorExists(actorId) ?? false);
+    productPlatform = productIdentity ? await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }, actorId => deploymentOperators.has(actorId)) : undefined;
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
@@ -201,6 +206,8 @@ export async function createService(config: ServiceConfig = {}) {
     throw error;
   }
   let closing = false;
+  const credentials = new CredentialAuthorities(store, productIdentity, origin, now);
+  const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const schedulerFailures = new Set<string>();
   const streams = new Map<
     string,
@@ -287,17 +294,7 @@ export async function createService(config: ServiceConfig = {}) {
       );
   }
   function platformContext(s: Session) {
-    const context = tenancy.context(s);
-    return {
-      ...context,
-      workspaces: context.workspaces.map((w) => ({
-        ...w,
-        sourceGeneration:
-          w.mode === "demo"
-            ? 0
-            : integrations.getSourceContext(w.id).generation,
-      })),
-    };
+    return platformApplication.context(credentials.legacy(s));
   }
   function namingContext(s: Session, workspaceId: string): NamingContext {
     const current = () => {
@@ -1084,6 +1081,37 @@ export async function createService(config: ServiceConfig = {}) {
         await productIdentity.handle(req, res);
         return;
       }
+      if (path.startsWith("/api/v1/app/operations/")) {
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        const credential = await credentials.product(req);
+        if (req.method !== "GET") credential.assertMutation(req);
+        if (path === "/api/v1/app/operations/platform/context" && req.method === "GET") {
+          json(res, 200, platformApplication.context(credential)); return;
+        }
+        if (!path.startsWith("/api/v1/app/operations/platform/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
+        if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        const admission = await productPlatform.admitAdministration(credential);
+        if (path === "/api/v1/app/operations/platform/admission" && req.method === "GET") {
+          json(res, 200, admission.view); return;
+        }
+        if (path === "/api/v1/app/operations/platform/view" && req.method === "GET") {
+          json(res, 200, platformApplication.context(credential)); return;
+        }
+        if (path === "/api/v1/app/operations/platform/tenants" && req.method === "POST") {
+          const input = await body(req);
+          await productPlatform.revalidateAdministration(admission);
+          credential.assertMutation(req);
+          json(res, 201, platformApplication.createTenant(credential, input)); return;
+        }
+        if (path === "/api/v1/app/operations/platform/operator-audit" && req.method === "GET") {
+          json(res, 200, platformApplication.operatorAudit(credential)); return;
+        }
+        const tenantAudit = path.match(/^\/api\/v1\/app\/operations\/platform\/tenants\/([^/]+)\/audit$/);
+        if (tenantAudit && req.method === "GET") {
+          json(res, 200, platformApplication.tenantAudit(credential, tenantAudit[1]!)); return;
+        }
+        throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
+      }
       if (path === "/api/v1/app/bootstrap" && req.method === "GET") {
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
         json(res, 200, await productPlatform.bootstrap(req));
@@ -1228,9 +1256,10 @@ export async function createService(config: ServiceConfig = {}) {
         return;
       }
       if (path === "/api/v1/platform/tenants" && req.method === "POST") {
+        const credential = credentials.legacy(s);
         const input = await body(req);
-        auth(req);
-        json(res, 201, tenancy.createTenant(s, input));
+        credential.assertMutation(req);
+        json(res, 201, platformApplication.createTenant(credential, input));
         return;
       }
       if (
@@ -1284,12 +1313,7 @@ export async function createService(config: ServiceConfig = {}) {
           return;
         }
         if (route === "audit" && req.method === "GET") {
-          json(res, 200, {
-            entries: store.all(
-              "SELECT workspace_id AS workspaceId,actor_id AS actorId,action,subject,created FROM tenant_audit WHERE tenant_id=? ORDER BY created DESC,rowid DESC LIMIT 100",
-              tenantId,
-            ),
-          });
+          json(res, 200, platformApplication.tenantAudit(credentials.legacy(s), tenantId));
           return;
         }
         throw new HttpError(

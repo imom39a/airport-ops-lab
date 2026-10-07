@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { Notice, StatusBadge } from "@airline/ui";
 import { usePlatform } from "./context";
-import { modules } from "./modules";
+import { workspaceModules as modules } from "./modules";
 import styles from "../PlatformEntry.module.css";
 
 export function Overview() {

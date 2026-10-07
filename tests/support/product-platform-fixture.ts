@@ -5,12 +5,17 @@ import { spawnSync } from "node:child_process";
 
 export const platformEmployee = { username: "platform.reader", name: "Alex Morgan", email: "alex@example.invalid", password: "Synthetic-platform-browser-password-2026" };
 export const emptyEmployee = { ...platformEmployee, username: "platform.empty", name: "Jamie Chen", email: "jamie@example.invalid" };
+export const administrationEmployee = { ...platformEmployee, username: "platform.operator", name: "Taylor Reed", email: "taylor@example.invalid" };
 
 /** Explicit synthetic setup through offline identity and public tenant APIs. */
 export function provisionPlatformFixture(databasePath: string, origin: string) {
-  return [platformEmployee, emptyEmployee].map(employee => {
+  return [platformEmployee, emptyEmployee, administrationEmployee].map(employee => {
     const created = identityCommand(databasePath, "create", employee, employee.username, { OPS_ORIGIN: origin, OPS_AUTH_SECRET: productSecret });
     assert.equal(created.status, 0, created.stderr);
+    if (employee.username === administrationEmployee.username) {
+      const assigned = identityCommand(databasePath, "assign-operator", undefined, employee.username, { OPS_ORIGIN: origin, OPS_AUTH_SECRET: productSecret });
+      assert.equal(assigned.status, 0, assigned.stderr);
+    }
     return JSON.parse(created.stdout) as { actorId: string; username: string };
   });
 }
