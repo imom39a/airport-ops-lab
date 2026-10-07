@@ -4,6 +4,7 @@ import { employee, identityCommand, ProductClient, productLab } from "../support
 import { LabClient } from "../api/helpers.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { productAdministrationContextSchema, productTenantAuditSchema } from "@airline/contracts";
 
 const platform = "/api/v1/app/operations/platform";
 const dedicated = { mode: "dedicated" as const, tenantId: "named-dedicated-customer", tenantName: "Named Dedicated Customer" };
@@ -124,4 +125,108 @@ test("initial tenant bootstrap stays spent after administrators are explicitly d
   client.base = await lab.start({ deployment: dedicated });
   assert.equal((await client.session()).status, 200);
   assert.deepEqual((await client.request(`${platform}/context`)).body.tenants, [{ id: dedicated.tenantId, name: dedicated.tenantName, role: "member" }]);
+});
+
+test("spent dedicated bootstrap rejects a different enabled named subject before and after administrator demotion", async (t) => {
+  const lab = await productLab(); t.after(() => lab.dispose());
+  const secondEmployee = { ...employee, username: "second.administrator", email: "second@example.invalid", name: "Synthetic Second Administrator" };
+  const originalAccount = identityCommand(lab.databasePath, "create", employee, employee.username, dedicatedEnvironment);
+  const secondAccount = identityCommand(lab.databasePath, "create", secondEmployee, secondEmployee.username, dedicatedEnvironment);
+  assert.equal(originalAccount.status, 0, originalAccount.stderr);
+  assert.equal(secondAccount.status, 0, secondAccount.stderr);
+  const originalActorId = JSON.parse(originalAccount.stdout).actorId;
+  const secondActorId = JSON.parse(secondAccount.stdout).actorId;
+  assert.notEqual(secondActorId, originalActorId);
+  const initial = identityCommand(lab.databasePath, "bootstrap-tenant-admin", undefined, employee.username, dedicatedEnvironment);
+  assert.equal(initial.status, 0, initial.stderr);
+  assert.equal(JSON.parse(initial.stdout).status, "provisioned");
+
+  const configuration = await administrationConfiguration(lab);
+  const original = new ProductClient(await lab.start({ deployment: dedicated, ...configuration }));
+  const second = new ProductClient(original.base);
+  assert.equal((await original.login()).status, 200);
+  assert.equal((await second.login(secondEmployee.username)).status, 200);
+  const originalSession = await original.session(), secondSession = await second.session();
+  assert.equal(originalSession.status, 200);
+  assert.equal(secondSession.status, 200, "The second account is actually enabled and can use its own native credential.");
+  assert.equal(originalSession.body.identity.actorId, originalActorId);
+  assert.equal(secondSession.body.identity.actorId, secondActorId);
+
+  async function context(client: ProductClient) {
+    const response = await client.request(`${platform}/context`);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    return productAdministrationContextSchema.parse(response.body);
+  }
+  async function audit() {
+    const response = await original.request(`${platform}/tenants/${dedicated.tenantId}/audit`);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    return productTenantAuditSchema.parse(response.body);
+  }
+  async function noSecondAuthority() {
+    const current = await context(second);
+    assert.deepEqual(current, { operator: false, deploymentMode: "dedicated", tenants: [], workspaces: [] });
+    const denied = await second.request(`${platform}/tenants/${dedicated.tenantId}/audit`);
+    assert.equal(denied.status, 403);
+    assert.equal("entries" in denied.body, false, "Rejection exposes no protected audit projection to the second subject.");
+    return current;
+  }
+  async function rejectSecondBootstrap(phase: string) {
+    const rejected = identityCommand(lab.databasePath, "bootstrap-tenant-admin", undefined, secondEmployee.username, dedicatedEnvironment);
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, /Initial administration was already provisioned/);
+    assert.doesNotMatch(rejected.stderr, /Another authority process owns/, "The service writer is stopped; this proves spent bootstrap rather than lease exclusion.");
+    t.diagnostic(JSON.stringify({ phase, subjectActorId: secondActorId, cli: { action: "bootstrap-tenant-admin", status: rejected.status, stdout: rejected.stdout, stderr: rejected.stderr } }));
+  }
+  async function restart() {
+    original.base = second.base = await lab.start({ deployment: dedicated, ...configuration });
+    assert.equal((await original.session()).status, 200);
+    const restored = await second.session();
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.identity.actorId, secondActorId);
+  }
+
+  const originalContext = await context(original), originalAudit = await audit();
+  assert.deepEqual(originalContext, { operator: false, deploymentMode: "dedicated", tenants: [{ id: dedicated.tenantId, name: dedicated.tenantName, role: "tenant-admin" }], workspaces: [] });
+  assert.deepEqual(originalAudit.entries.map(entry => [entry.action, entry.actorId, entry.subject]), [["membership.provisioned-offline", "offline-provisioning", originalActorId]]);
+  await noSecondAuthority();
+  await lab.stop();
+  await rejectSecondBootstrap("original-administrator-active");
+  await restart();
+  assert.deepEqual(await context(original), originalContext, "Another enabled subject cannot replace or alter the original administrator grant.");
+  assert.deepEqual(await audit(), originalAudit, "Rejected initial provisioning creates no tenant audit mutation.");
+  await noSecondAuthority();
+
+  const administrator = await LabClient.create(original.base); await administrator.staff();
+  const administratorActorId = (await administrator.request("/session")).body.actorId;
+  assert.equal((await administrator.request(`/platform/tenants/${dedicated.tenantId}/memberships`, { actorId: originalActorId, role: "member" })).status, 201);
+  assert.equal((await administrator.request(`/platform/tenants/${dedicated.tenantId}/memberships`, { actorId: administratorActorId, role: "member" })).status, 201);
+  const demotedContext = await context(original);
+  assert.deepEqual(demotedContext, { ...originalContext, tenants: [{ id: dedicated.tenantId, name: dedicated.tenantName, role: "member" }] });
+  assert.equal((await original.request(`${platform}/tenants/${dedicated.tenantId}/audit`)).status, 403);
+  await lab.stop();
+  await rejectSecondBootstrap("all-initial-administrators-demoted");
+  await restart();
+  assert.deepEqual(await context(original), demotedContext, "The later explicit member decision survives the rejected command and restart.");
+  assert.equal((await original.request(`${platform}/tenants/${dedicated.tenantId}/audit`)).status, 403);
+  await noSecondAuthority();
+
+  // Explicit public fixture setup restores only the original subject's audit authority.
+  // The spent initial named bootstrap is never used to recover either subject's role.
+  const auditAdministrator = await LabClient.create(original.base); await auditAdministrator.staff();
+  const auditAdministratorActorId = (await auditAdministrator.request("/session")).body.actorId;
+  assert.notEqual(auditAdministratorActorId, administratorActorId);
+  assert.equal((await auditAdministrator.request(`/platform/tenants/${dedicated.tenantId}/memberships`, { actorId: originalActorId, role: "tenant-admin" })).status, 201);
+  assert.deepEqual(await context(original), originalContext);
+  const finalAudit = await audit();
+  assert.deepEqual(finalAudit.entries.map(entry => [entry.action, entry.actorId, entry.subject]), [
+    ["membership.granted", auditAdministratorActorId, originalActorId],
+    ["membership.bootstrap", auditAdministratorActorId, auditAdministratorActorId],
+    ["membership.granted", administratorActorId, administratorActorId],
+    ["membership.granted", administratorActorId, originalActorId],
+    ["membership.bootstrap", administratorActorId, administratorActorId],
+    ["membership.provisioned-offline", "offline-provisioning", originalActorId],
+  ], "Every mutation has its original public actor attribution; rejected bootstrap adds no effect for the second subject.");
+  assert.deepEqual(finalAudit.entries.at(-1), originalAudit.entries[0], "The original offline attribution and recorded event are retained exactly.");
+  assert.ok(finalAudit.entries.every(entry => entry.actorId !== secondActorId && entry.subject !== secondActorId));
+  t.diagnostic(JSON.stringify({ phase: "authorized-final-native-audit", originalActorId, secondActorId, secondContext: await noSecondAuthority(), audit: finalAudit }));
 });

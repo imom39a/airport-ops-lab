@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
-import { digest, HttpError } from "./auth.js";
+import { HttpError } from "./auth.js";
 import type { Store } from "./store.js";
 import type { TenantSession } from "./tenancy.js";
 import { ProductIdentity, type ProductPrincipal } from "./product-identity.js";
@@ -26,13 +26,6 @@ export class CredentialAuthorities {
     private readonly origin: string,
     private readonly now: () => number,
   ) {}
-
-  legacySession(request: IncomingMessage): LegacySession | undefined {
-    const token = request.headers.cookie?.split(";").map(value => value.trim()).find(value => value.startsWith("ops_session="))?.slice(12);
-    if (!token) return undefined;
-    const session = this.store.get<LegacySession>("SELECT * FROM sessions WHERE token_hash=?", digest(token));
-    return session && session.expires > this.now() ? session : undefined;
-  }
 
   legacy(session: LegacySession): CredentialAuthority {
     const reference = Object.freeze({ realm: "legacy" as const, actorId: session.actor_id, id: session.token_hash });
