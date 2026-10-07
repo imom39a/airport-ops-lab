@@ -1,0 +1,314 @@
+{
+  "version": 2,
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "name": "UI platform migration foundations: operational client and owned controls",
+  "criteria": [
+    {
+      "id": "client.expansion",
+      "behavior": "Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-01-client",
+        "foundations-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts",
+        "apps/workstation/src/client-state.test.ts",
+        "tests/client/operational-transport.test.ts",
+        "scripts/check-ui-boundaries.mjs",
+        "packages/operational-client/src/index.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
+        "checkboxText": "[client.expansion] Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies."
+      },
+      "cases": [
+        {
+          "id": "client.expansion.preserved",
+          "setup": "The retained workstation imports the public operational-client package. Existing receipt, delivery, history and scan fixtures use the same exported reducers.",
+          "action": "Run the focused reducer and existing browser recovery journeys, then check public package boundaries and imports.",
+          "expected": "The package exposes state, envelopes, protocol types and transport through its root export. Package sources import no application, service, legacy view, CSS or UI primitives. Legacy journeys retain their original receipt and delivery meaning.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-client",
+            "foundations-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts",
+            "apps/workstation/src/client-state.test.ts",
+            "scripts/check-ui-boundaries.mjs",
+            "packages/operational-client/src/index.ts"
+          ]
+        },
+        {
+          "id": "client.expansion.isolation",
+          "setup": "An independent HTTP fixture accepts an exact named command and holds already received reply bytes. A second fixture holds an in-flight demo reply. Each request captures an explicit realm and context lease. Another independent named mutation HTTP fixture rejects absent or demo CSRF and records an effect only with its product-session token.",
+          "action": "Replace the named workspace after returned bytes arrive, cancel the demo request after dispatch, replace a credential while asynchronous response decoding waits, refresh an unchanged context, and attempt a named request using a demo context. Inspect actual paths, bodies, naming headers and installed results. Submit named writes with missing, wrong-realm and correct product CSRF tokens and inspect each exact header and body.",
+          "expected": "Changed-context, canceled and late-decoded replies install no result and do not classify the original as an authoritative rejection. The exact dispatched intent and naming stay unchanged. An unchanged context accepts its original receipt. A mismatched realm dispatches no request and a named rejection never retries through demo routes. Named and demo transports each require their own CSRF callback. Only the correct named product token permits an effect; missing and demo tokens reject without effects or fallback.",
+          "checkIds": [
+            "ticket-01-client"
+          ],
+          "proofPaths": [
+            "tests/client/operational-transport.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "client.regression",
+      "behavior": "The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-01-client",
+        "foundations-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts",
+        "apps/workstation/src/client-state.test.ts",
+        "tests/client/operational-transport.test.ts",
+        "tests/client/party-sequence.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
+        "checkboxText": "[client.regression] The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys."
+      },
+      "cases": [
+        {
+          "id": "client.regression.preserved",
+          "setup": "A snapshot is behind a fast receipt and another desk journal event. Existing browser fixtures exercise delayed and lost operational replies through the retained workstation, which now consumes public package exports.",
+          "action": "Merge the receipt, apply ordered transactions, resolve original browser requests and observe per-person results and context refreshes.",
+          "expected": "A receipt updates authoritative entities without skipping the delivery cursor or regressing output. Gaps and changed run generations resync. Original uncertainty and newer unsaved intent remain intact in the existing public recovery journeys.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-01-client",
+            "foundations-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/transport-recovery.spec.ts",
+            "tests/browser/fidelity-revalidation.spec.ts",
+            "apps/workstation/src/client-state.test.ts"
+          ]
+        },
+        {
+          "id": "client.regression.isolation",
+          "setup": "The public party controller has three synthetic travellers with captured revisions. An independent HTTP fixture holds the first reply and commits the second command while dropping its reply.",
+          "action": "Mutate caller selection while the first command waits. Release it, inspect exact submitted check-in envelopes and per-person rows, then fetch the second original operation receipt through the public transport and reconcile it.",
+          "expected": "Commands remain sequential and use the original traveller identities and revisions. The lost second reply stays Unconfirmed; the third stays Not attempted. Recovery updates only the second original row and sends no new command. Transport cancellation and context replacement cannot install a stale result.",
+          "checkIds": [
+            "ticket-01-client"
+          ],
+          "proofPaths": [
+            "tests/client/party-sequence.test.ts",
+            "tests/client/operational-transport.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "controls.interaction",
+      "behavior": "Owned shared controls and catalog cover real form, choice, tab, pending, disabled, feedback and light/dark portal behavior with keyboard focus.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "foundations-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/browser/ui-controls.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/02-owned-controls.md",
+        "checkboxText": "[controls.interaction] Owned shared controls and catalog cover real form, choice, tab, pending, disabled, feedback and light/dark portal behavior with keyboard focus."
+      },
+      "cases": [
+        {
+          "id": "controls.interaction.public",
+          "setup": "Build the actual platform and synthetic Foundation/Workflows catalog stories through the verified browser-build receipt; open the rendered catalog in a fresh browser.",
+          "action": "Use labeled controls, required native submission, FormData and reset; focus forwarded refs; toggle mixed and disabled choices; navigate manual tabs; switch document theme and open a Select portal; use the worklist at 320 pixels.",
+          "expected": "Required empty input blocks submission; exact submitted single/multiple values and native defaults survive reset; refs focus actual controls; disabled choices cannot be selected; arrow focus alone does not activate manual tabs; themed portals and reachable actions retain local horizontal scrolling.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "foundations-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/ui-controls.spec.ts"
+          ]
+        },
+        {
+          "id": "controls.interaction.transition",
+          "setup": "Open the catalog controlled Dialog without a Radix trigger, with explicit current input and return-target refs; retain the sample save promise until the visible completion action.",
+          "action": "Submit with the keyboard, observe busy disabled submit button and retained focus, complete the held promise, then reopen under a dark short viewport and scroll the actual dialog body before Escape.",
+          "expected": "Requested input receives focus; the pending submit button stays disabled and busy while the held sample remains pending; completion closes and returns focus to the current trigger; the short body scrolls while the close control remains reachable; Escape restores focus. Authorization and airline effects belong to callers and are outside these synthetic controls.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "foundations-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/ui-controls.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "controls.boundaries",
+      "behavior": "Public UI/client/module imports and positively scoped feature styles remain enforced for every new runtime, module and scanner entry.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-02-public"
+      ],
+      "proofPaths": [
+        "tests/system/ui-boundaries.test.ts",
+        "scripts/check-ui-boundaries.mjs"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/02-owned-controls.md",
+        "checkboxText": "[controls.boundaries] Public UI/client/module imports and positively scoped feature styles remain enforced for every new runtime, module and scanner entry."
+      },
+      "cases": [
+        {
+          "id": "controls.boundaries.public",
+          "setup": "Create fresh temporary source trees with actual HTML module-script entries and new public client/runtime/module/scanner files; invoke the real ui:boundaries CLI with --root.",
+          "action": "Check allowed public exports, local implementation imports and scoped styles; replace them with private client/UI/module imports, raw Radix imports, application/service/Node/style dependencies and iframe composition through supported AST import forms.",
+          "expected": "Allowed composition exits 0; each forbidden dependency or iframe exits 1 with its ownership reason, including newly created client sources and browser/runtime/scanner paths. The pure UI library never gains authentication, domain or operational-client imports.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-02-public"
+          ],
+          "proofPaths": [
+            "tests/system/ui-boundaries.test.ts",
+            "scripts/check-ui-boundaries.mjs"
+          ]
+        },
+        {
+          "id": "controls.boundaries.transition",
+          "setup": "Retain the temporary source tree while adding a second HTML document entry, scanner leaf and CSS Module with nested selectors.",
+          "action": "Import the shared stylesheet from the actual scanner document and then its leaf; attempt a custom global stylesheet and positive-scope escapes in negation, relational and selector-list branches; retry genuinely scoped nesting and keyframes.",
+          "expected": "The actual document alone may import shared global UI styles; folder names and leaf components confer no global privilege. Global escapes reject; every positive local branch, locally nested rule and scoped keyframe passes as new files appear.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-02-public"
+          ],
+          "proofPaths": [
+            "tests/system/ui-boundaries.test.ts",
+            "scripts/check-ui-boundaries.mjs"
+          ]
+        }
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "ticket-01-client",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/client/operational-transport.test.ts",
+        "tests/client/party-sequence.test.ts",
+        "apps/workstation/src/client-state.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-02-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ui-boundaries.test.ts"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    },
+    {
+      "id": "foundations-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/fidelity-revalidation.spec.ts",
+        "tests/browser/ui-controls.spec.ts"
+      ]
+    }
+  ]
+}
