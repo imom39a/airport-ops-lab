@@ -17,7 +17,9 @@ function returnDestination(state: PlatformState) {
   const target = state.returnTarget;
   if (!target) return undefined;
   const workspace = state.bootstrap?.workspaces.find(value => value.id === target.workspaceId);
-  return { path: `/workspaces/${encodeURIComponent(target.workspaceId)}/station-board`, label: "Return to Station Board", available: workspace?.modules.some(module => module.id === target.moduleId && module.status === "ready") ?? false };
+  const module = compiledModules.find(value => value.scope === "workspace" && value.id === target.moduleId);
+  if (!module) return undefined;
+  return { path: `/workspaces/${encodeURIComponent(target.workspaceId)}/${module.path}`, label: `Return to ${module.label}`, available: workspace?.modules.some(module => module.id === target.moduleId && module.status === "ready") ?? false };
 }
 export function ModuleRoute() {
   const result = useLoaderData<ModuleResult>(), state = usePlatform(), { workspaceId } = useParams();
@@ -30,7 +32,7 @@ export function ModuleRoute() {
   if (decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current workspace access does not include this application. Choose another workspace or contact your administrator.</Notice>;
   const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace, state.bootstrap!.csrfToken);
   const Module = module.Component;
-  return <ActiveModuleContext.Provider value={{ workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
+  return <ActiveModuleContext.Provider value={{ runtime: platform.operatingHost.forWorkspace(workspace), workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
 }
 
 /** Global modules use their admitted actor and module scope, without a workspace. */

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { ProductAdministrationWorkspace, ProductBootstrap, ProductGlobalModuleAdmission, ProductGlobalModuleId, ProductInvitationAdmission, ProductModuleAdmission, ProductWorkspaceModuleId, ProductWorkspace } from "@airline/contracts";
 import { createOperationalTransport, OperationalContext, RequestError, StaleContextError } from "@airline/operational-client";
 import { PlatformError, productApi } from "./api";
+import { OperatingHost } from "../runtime/host";
 export interface PlatformState {
   phase: "loading" | "signed-out" | "ready" | "failed" | "unavailable";
   bootstrap?: ProductBootstrap;
@@ -27,6 +28,8 @@ class PlatformContext {
   private operationalScope?: { scope: "workspace"; moduleId: ProductWorkspaceModuleId; workspaceId: string } | { scope: "global"; moduleId: ProductGlobalModuleId; purpose?: "invitation-redemption"; tenantId?: string; workspaceId?: string; sourceGeneration?: number; viewRevision?: string };
   readonly operations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
   readonly transport = createOperationalTransport({ realm: "named", csrfToken: () => this.state.bootstrap?.csrfToken ?? "" });
+  readonly identityOperations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+  readonly operatingHost = new OperatingHost({ transport: this.transport, captureIdentity: () => this.identityOperations.capture(), storage: window.sessionStorage });
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   private publish(state: PlatformState) {
@@ -36,6 +39,8 @@ class PlatformContext {
     this.operations.replace({ realm: "named", actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null,
       tenantId: workspace?.tenantId ?? (scope?.scope === "global" && bootstrap?.tenants.some(tenant => tenant.id === scope.tenantId) ? scope.tenantId! : null), workspaceId: workspace?.id ?? null, runId: null, installationId: null, sourceGeneration: scope?.scope === "global" && workspace ? scope.sourceGeneration ?? workspace.sourceGeneration : workspace?.sourceGeneration ?? null,
       visibilityVersion: global ? JSON.stringify([global.revision, workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null, scope?.scope === "global" ? scope.viewRevision ?? null : null]) : (workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null), moduleId: scope?.scope === "global" && scope.purpose ? `${scope.moduleId}:${scope.purpose}` : scope?.moduleId ?? null });
+    this.identityOperations.replace({ realm: "named", actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+    this.operatingHost.reconcile(bootstrap, state.workspaceId);
     this.state = state; for (const listener of this.listeners) listener();
   }
   private advance() { for (const request of this.requests) request.abort(); this.requests.clear(); return this.state.generation + 1; }

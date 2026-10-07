@@ -21,9 +21,10 @@ import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
 import { ProductPlatform, type ProductPlatformConfig } from "./product-platform.js";
-import { CredentialAuthorities } from "./credential-authority.js";
+import { CredentialAuthorities, type CredentialAuthority } from "./credential-authority.js";
 import { DeploymentOperators } from "./deployment-operators.js";
 import { PlatformApplication } from "./platform-application.js";
+import { OperatingApplication } from "./operating-application.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import type { DeploymentConfig } from "./deployment-config.js";
@@ -208,13 +209,16 @@ export async function createService(config: ServiceConfig = {}) {
   let closing = false;
   const credentials = new CredentialAuthorities(store, productIdentity, origin, now);
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
+  const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
   const schedulerFailures = new Set<string>();
   const streams = new Map<
     string,
     Set<{
       res: ServerResponse;
       actorId: string;
-      sessionHash: string;
+      credential: CredentialAuthority;
+      revalidate: () => Promise<unknown>;
+      draining?: boolean;
       workstationId?: string;
       workspaceVersion?: number;
       cursor: number;
@@ -237,37 +241,7 @@ export async function createService(config: ServiceConfig = {}) {
     return s && s.expires > now() ? s : undefined;
   }
   function membership(runId: string, s: Session, movementsOnly = false): Role {
-    const r = authority.metadata(runId);
-    if (
-      r.status === "active" &&
-      ((r.kind === "visitor" &&
-        (now() - r.activity >= 3600000 || now() - r.created >= 86400000)) ||
-        (r.kind === "staff" && r.retained_until <= now()))
-    ) {
-      store.run("UPDATE runs SET status=? WHERE id=?", "expired", runId);
-      r.status = "expired";
-    }
-    if (r.status === "expired" || r.retained_until <= now())
-      throw new HttpError(403, "RUN_EXPIRED", "This run has expired.");
-    const m = store.get(
-      "SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0",
-      runId,
-      s.actor_id,
-    );
-    if (!m)
-      throw new HttpError(
-        403,
-        "RUN_SCOPE_REQUIRED",
-        "Join this run before opening it.",
-      );
-    const workspace = movementsOnly ? tenancy.runMovementAccess(runId, s) : tenancy.runAccess(runId, s);
-    if (workspace.id !== DEMO_WORKSPACE) {
-      if (workspace.role === "observer" || workspace.role === "administrator")
-        return "observer";
-      if (workspace.role === "airport-agent" && m.role === "facilitator")
-        return "airport-agent";
-    }
-    return m.role as Role;
+    return operatingApplication.membership(credentials.legacy(s), runId, movementsOnly);
   }
   function auth(req: IncomingMessage): Session {
     const s = session(req);
@@ -296,17 +270,13 @@ export async function createService(config: ServiceConfig = {}) {
   function platformContext(s: Session) {
     return platformApplication.context(credentials.legacy(s));
   }
-  function namingContext(s: Session, workspaceId: string): NamingContext {
-    const current = () => {
-      const live = store.get<Session>("SELECT * FROM sessions WHERE token_hash=?", s.token_hash);
-      if (!live || live.expires <= now()) throw new HttpError(401, "SESSION_REQUIRED", "Sign in before using client naming.");
-      const tenantId = tenancy.workspace(workspaceId).tenant_id;
-      const canNamingAdmin = tenancy.tenantAdmin(tenantId, live.actor_id);
-      return { ...tenancy.access(workspaceId, live, "read"), canNamingAdmin,
-        ...(canNamingAdmin ? { administrationStations: tenancy.access(workspaceId, live, "admin").stations } : {}) };
-    };
-    return { access: current(), authorize: current, browserBootstrapKey: digest(`${s.token_hash}:${workspaceId}`) };
+  function currentNamingContext(credential: CredentialAuthority, workspaceId: string): NamingContext {
+    const current=()=>{const live=credential.current(),tenantId=tenancy.workspace(workspaceId).tenant_id,canNamingAdmin=tenancy.tenantAdmin(tenantId,live.actor_id);
+      return {...tenancy.access(workspaceId,live,"read"),canNamingAdmin,...(canNamingAdmin?{administrationStations:tenancy.access(workspaceId,live,"admin").stations}:{})};};
+    const realm=credential.reference.realm==="legacy"?"":credential.reference.realm+":";
+    return {access:current(),authorize:current,browserBootstrapKey:digest(realm+credential.reference.id+":"+workspaceId)};
   }
+  function namingContext(s: Session, workspaceId: string): NamingContext { return currentNamingContext(credentials.legacy(s), workspaceId); }
   function integrationContext(
     s: Session,
     workspaceId: string,
@@ -413,63 +383,11 @@ export async function createService(config: ServiceConfig = {}) {
     return { value: { state: "known", value: datum } as FieldValue, provenance: record.provenance };
   }
   function createScopedRun(
-    preset: Parameters<Authority["create"]>[0],
-    kind: "visitor" | "staff",
-    s: Session,
-    workspaceId: string,
-    imported?: Omit<TrainingImport, "syntheticFlightId">,
+    preset: Parameters<Authority["create"]>[0], kind: "visitor" | "staff", s: Session, workspaceId: string, imported?: Omit<TrainingImport, "syntheticFlightId">,
   ) {
-    const snap = authority.create(
-      preset,
-      kind,
-      s.actor_id,
-      imported
-        ? (state) => seedTraining(state, imported.importedFlight)
-        : scannerFixture.enabled && preset === "normal" && workspaceId === DEMO_WORKSPACE
-          ? (state) => ({ state: scannerFixture.prepare(state) })
-          : undefined,
-    );
-    tenancy.attachRun(snap.runId, workspaceId);
-    if (imported)
-      store.run(
-        "INSERT INTO training_imports VALUES(?,?)",
-        snap.runId,
-        JSON.stringify({
-          ...imported,
-          syntheticFlightId: snap.state.flights[0]!.id,
-        }),
-      );
-    tenancy.runAccess(snap.runId, s, true);
-    return snap;
+    return operatingApplication.createScoped(preset, kind, credentials.legacy(s), workspaceId, imported);
   }
-  function runContext(runId: string, s: Session) {
-    const access = tenancy.runAccess(runId, s),
-      row = store.get(
-        "SELECT value FROM training_imports WHERE run_id=?",
-        runId,
-      );
-    let training;
-    if (row) {
-      const imported = JSON.parse(row.value) as TrainingImport;
-      const overlay = integrations.snapshot(integrationContext(s, access.id));
-      const currentExternalFlight = overlay.records.find((r) => r.id === imported.importedFlight.id) ?? null;
-      training = {
-        ...imported,
-        currentExternalFlight,
-        overlayReady: overlay.ready,
-        comparison: trainingComparison(imported, currentExternalFlight, authority.snapshot(runId).state),
-      };
-    }
-    return {
-      ...access,
-      workspaceId: access.id,
-      sourceGeneration:
-        access.mode === "demo"
-          ? 0
-          : integrations.getSourceContext(access.id).generation,
-      ...(training ? { training } : {}),
-    };
-  }
+  function runContext(runId: string, s: Session) { return operatingApplication.context(credentials.legacy(s), runId); }
   function sessionView(s: Session) {
     return {
       expectedOrigin: origin,
@@ -504,26 +422,7 @@ export async function createService(config: ServiceConfig = {}) {
         }),
     };
   }
-  function currentAccess(s: Session, runId: string, active = false): Role {
-    const live = store.get<Session>(
-      "SELECT * FROM sessions WHERE token_hash=?",
-      s.token_hash,
-    );
-    if (!live || live.expires <= now())
-      throw new HttpError(
-        401,
-        "SESSION_REQUIRED",
-        "Your session expired. Sign in again before continuing.",
-      );
-    const role = membership(runId, live);
-    if (active && authority.metadata(runId).status !== "active")
-      throw new HttpError(
-        409,
-        "RUN_REPLACED",
-        "This run was reset. Join its replacement before making changes.",
-      );
-    return role;
-  }
+  function currentAccess(s: Session, runId: string, active = false): Role { return operatingApplication.currentAccess(credentials.legacy(s), runId, active); }
   function activity(id: string) {
     store.run(
       "UPDATE runs SET activity=? WHERE id=? AND status=?",
@@ -532,12 +431,14 @@ export async function createService(config: ServiceConfig = {}) {
       "active",
     );
   }
-  function drain(
+  async function drain(
     runId: string,
     client: {
       res: ServerResponse;
       actorId: string;
-      sessionHash: string;
+      credential: CredentialAuthority;
+      revalidate: () => Promise<unknown>;
+      draining?: boolean;
       workstationId?: string;
       workspaceVersion?: number;
       cursor: number;
@@ -545,48 +446,15 @@ export async function createService(config: ServiceConfig = {}) {
       noticeDelay?: number;
     },
   ) {
-    const m = store.get(
-      "SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0",
-      runId,
-      client.actorId,
-    );
-    const run = store.get<RunMetadata>(
-      "SELECT id,status,retained_until,sequence FROM runs WHERE id=?",
-      runId,
-    );
-    const activeSession = store.get(
-      "SELECT expires FROM sessions WHERE token_hash=? AND actor_id=?",
-      client.sessionHash,
-      client.actorId,
-    );
-    if (client.res.destroyed || client.res.writableEnded) return;
+    if(client.draining || client.res.destroyed || client.res.writableEnded) return;
+    client.draining=true;
     try {
-      const access = tenancy.runAccess(runId, {
-        actor_id: client.actorId,
-        staff: 0,
-      });
-      if (
-        client.workspaceVersion !== undefined &&
-        access.visibilityVersion !== client.workspaceVersion
-      ) {
-        client.res.end();
-        return;
-      }
-    } catch {
-      client.res.end();
-      return;
-    }
-    if (
-      !run ||
-      !activeSession ||
-      activeSession.expires <= now() ||
-      !m ||
-      run.status === "expired" ||
-      run.retained_until <= now()
-    ) {
-      client.res.end();
-      return;
-    }
+      await client.revalidate();
+      if(client.res.destroyed||client.res.writableEnded)return;
+      operatingApplication.membership(client.credential,runId);
+      const access=tenancy.runAccess(runId,client.credential.current());
+      if(client.workspaceVersion!==undefined&&access.visibilityVersion!==client.workspaceVersion){client.res.end();return;}
+      const run=authority.metadata(runId);
     store.run(
       "DELETE FROM journal WHERE run_id=? AND created<?",
       runId,
@@ -632,6 +500,7 @@ export async function createService(config: ServiceConfig = {}) {
         break;
       }
     }
+    } catch { client.res.end(); } finally { client.draining=false; }
   }
   authority.onCommit = (runId) => {
     store.afterCommit(() => {
@@ -646,18 +515,19 @@ export async function createService(config: ServiceConfig = {}) {
     return { associationId: req.headers["x-client-association"]?.toString(),
       captureReference: req.headers["x-client-context"]?.toString(), browserReferenceId: namingBrowserCookie(req, workspaceId), requiredAssociationId: namingAssociationCookie(req, workspaceId) };
   }
-  function admitNaming(s: Session, workspaceId: string, captured: CapturedNamingContext): ClientAttribution | null {
+  function admitCurrentNaming(credential: CredentialAuthority, workspaceId: string, captured: CapturedNamingContext): ClientAttribution | null {
     const { associationId, captureReference, browserReferenceId } = captured;
     const requiredAssociationId = browserReferenceId
-      ? clientNaming.browserAssociation(namingContext(s, workspaceId), browserReferenceId)
-      : clientNaming.browserAssociation(namingContext(s, workspaceId)) ?? captured.requiredAssociationId;
+      ? clientNaming.browserAssociation(currentNamingContext(credential, workspaceId), browserReferenceId)
+      : clientNaming.browserAssociation(currentNamingContext(credential, workspaceId)) ?? captured.requiredAssociationId;
     if (!associationId && !captureReference && !requiredAssociationId) return null;
     if (!associationId || !captureReference)
       throw new HttpError(409, "CLIENT_CONTEXT_REQUIRED", "Refresh and submit this named client's captured context.");
     if (requiredAssociationId !== associationId)
       throw new HttpError(409, "NAMING_ASSOCIATION_CHANGED", "Submit the association explicitly attached to this browser.");
-    return clientNaming.admit(namingContext(s, workspaceId), associationId, captureReference);
+    return clientNaming.admit(currentNamingContext(credential, workspaceId), associationId, captureReference);
   }
+  function admitNaming(s: Session, workspaceId: string, captured: CapturedNamingContext) { return admitCurrentNaming(credentials.legacy(s), workspaceId, captured); }
   function namingInput(req: IncomingMessage, s: Session, workspaceId: string) {
     const captured = captureNaming(req, workspaceId);
     return () => admitNaming(s, workspaceId, captured);
@@ -682,343 +552,8 @@ export async function createService(config: ServiceConfig = {}) {
     operationalAttribution.save("simulator", runId, { contractVersion: 1, operationId: envelope.operationId,
       tenantId: access.tenantId, workspaceId: access.id, runId, actorId: s.actor_id, workstationId: envelope.workstationId, clientAttribution });
   }
-  async function command(
-    runId: string,
-    s: Session,
-    role: Role,
-    e: CommandEnvelope,
-    naming: () => ClientAttribution | null = () => null,
-  ): Promise<any> {
-    return authority.queue(runId, async () => {
-      role = currentAccess(s, runId);
-      const old = authority.existing(runId, s.actor_id, e);
-      if (old) return old;
-      const r = authority.metadata(runId);
-      if (r.status === "replaced")
-        throw new HttpError(
-          409,
-          "RUN_REPLACED",
-          "This run was reset. Explicitly join its replacement.",
-          { replacementRunId: r.replacement },
-        );
-      const ws = store.get(
-        "SELECT * FROM workstations WHERE id=? AND run_id=? AND actor_id=?",
-        e.workstationId,
-        runId,
-        s.actor_id,
-      );
-      if (!ws)
-        throw new HttpError(
-          403,
-          "WORKSTATION_REQUIRED",
-          "Register this workstation before acting.",
-        );
-      const controls = [
-        "pause",
-        "resume",
-        "setSpeed",
-        "step",
-        "advance",
-        "reset",
-      ];
-      const staff = [
-        "addFlight",
-        "changeGate",
-        "delayFlight",
-        "changeGateAndDelay",
-        "observeFlightMovement",
-        "failNextOutput",
-        "delayLiveDelivery",
-        "loseNextReply",
-        "expireHistory",
-      ];
-      const authorize = (effectiveRole: Role) => {
-        tenancy.runAccess(runId, s, true);
-        if (effectiveRole === "observer")
-          throw new HttpError(403, "FORBIDDEN", "Observers can read this run.");
-        if (
-          (controls.includes(e.command) &&
-            !["facilitator", "visitor-agent"].includes(effectiveRole)) ||
-          (staff.includes(e.command) && effectiveRole !== "facilitator")
-        )
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Your run role does not allow this action.",
-          );
-        if (["completePrintJob", "observeBagLoaded"].includes(e.command))
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "This observation belongs to a virtual device.",
-          );
-      };
-      authorize(role);
-      await authority.settle(runId, authority.currentTarget(runId));
-      // Settlement yields to IO. A still-valid session may now hold a weaker grant.
-      role = currentAccess(s, runId, true);
-      authorize(role);
-      const admit = () => saveSimulatorNaming(runId, s, e, naming());
-      if (controls.includes(e.command) && e.command !== "reset")
-        return authority.clockControl(runId, s.actor_id, role, e, admit);
-      if (e.command === "reset") {
-        const preset = (e.payload as any).preset ?? r.preset;
-        if (preset === "empty-lab" && role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Empty lab is available to staff.",
-          );
-        const receipt = store.transaction(() => {
-          if (r.kind === "visitor") {
-            const admission = digest(s.actor_id);
-            const hourly = store.get(
-              "SELECT COUNT(*) AS n FROM admissions WHERE admission_key=? AND created>?",
-              admission,
-              now() - 3600000,
-            )!.n;
-            if (hourly >= 5)
-              throw new HttpError(
-                429,
-                "RUN_LIMIT_REACHED",
-                "The visitor creation limit has been reached.",
-                { retryAfterSeconds: 3600 },
-              );
-            store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
-          }
-          const scope = tenancy.runAccess(runId, s, true);
-          const importedRow = store.get(
-            "SELECT value FROM training_imports WHERE run_id=?",
-            runId,
-          );
-          const next = createScopedRun(
-            preset,
-            r.kind,
-            s,
-            scope.id,
-            importedRow ? JSON.parse(importedRow.value) : undefined,
-          );
-          store.run(
-            "UPDATE runs SET status=?,replacement=?,retained_until=? WHERE id=?",
-            "replaced",
-            next.runId,
-            r.kind === "staff" ? r.retained_until : now() + 3600000,
-            runId,
-          );
-          const snap = authority.snapshot(runId);
-          const value: Receipt = {
-            schemaVersion: 1,
-            runId,
-            operationId: e.operationId,
-            command: e.command,
-            outcome: {
-              status: "committed",
-              code: "RUN_REPLACED",
-              message: "A fresh run is ready. Join it explicitly.",
-              details: { replacementRunId: next.runId, snapshot: next },
-            },
-            changes: blankChanges(),
-            committedCursor: snap.cursor,
-            simulationTime: snap.clock.simulationTime,
-            wallTime: new Date(now()).toISOString(),
-          };
-          authority.save(
-            runId,
-            snap.state,
-            { ...snap.clock, state: "paused" },
-            authority.pending(runId),
-            "run.replaced",
-            e.operationId,
-            blankChanges(),
-            // The owner receipt may include its new snapshot. Old subscribers
-            // receive only the fencing fact until they explicitly rejoin.
-            {
-              ...value.outcome,
-              details: { replacementRunId: next.runId },
-            },
-            { actorId: s.actor_id, envelope: e, value, admit },
-          );
-          return value;
-        });
-        authority.onCommit(runId);
-        return receipt;
-      }
-      if (
-        ["delayLiveDelivery", "loseNextReply", "expireHistory"].includes(
-          e.command,
-        )
-      ) {
-        const receipt = store.transaction(() => {
-          const target = (e.payload as any).workstationId;
-          if (
-            target &&
-            !store.get(
-              "SELECT id FROM workstations WHERE id=? AND run_id=?",
-              target,
-              runId,
-            )
-          )
-            throw new HttpError(
-              422,
-              "WORKSTATION_NOT_FOUND",
-              "Choose a workstation in this run.",
-            );
-          if (e.command === "delayLiveDelivery")
-            store.run(
-              "UPDATE workstations SET fault_delay=? WHERE id=?",
-              (e.payload as any).delayMs,
-              target,
-            );
-          if (e.command === "loseNextReply")
-            store.run(
-              "UPDATE workstations SET lose_reply=1 WHERE id=?",
-              target,
-            );
-          if (e.command === "expireHistory")
-            store.run("DELETE FROM journal WHERE run_id=?", runId);
-          const snap = authority.snapshot(runId);
-          const receipt: Receipt = {
-            schemaVersion: 1,
-            runId,
-            operationId: e.operationId,
-            command: e.command,
-            outcome: {
-              status: "committed",
-              code: "COMPLETED",
-              message: "The bounded transport exercise is armed.",
-            },
-            changes: blankChanges(),
-            committedCursor: snap.cursor,
-            simulationTime: snap.clock.simulationTime,
-            wallTime: new Date(now()).toISOString(),
-          };
-          authority.save(
-            runId,
-            snap.state,
-            snap.clock,
-            authority.pending(runId),
-            "operation.committed",
-            e.operationId,
-            blankChanges(),
-            receipt.outcome,
-            { actorId: s.actor_id, envelope: e, value: receipt, admit },
-          );
-          return receipt;
-        });
-        authority.onCommit(runId);
-        return receipt;
-      }
-      if (e.command === "addFlight") {
-        const row = store.get(
-          "SELECT * FROM previews WHERE id=? AND run_id=? AND actor_id=?",
-          (e.payload as any).previewId,
-          runId,
-          s.actor_id,
-        );
-        const snap = authority.snapshot(runId);
-        let result;
-        try {
-          if (!row) throw new Error("PREVIEW_NOT_FOUND");
-          result = commitFlightPreview(
-            snap.state,
-            JSON.parse(row.preview),
-            snap.clock.simulationTime,
-            new Date(now()).toISOString(),
-          );
-        } catch (error) {
-          result = {
-            state: snap.state,
-            changes: blankChanges(),
-            workIntents: [],
-            outcome: {
-              status: "rejected" as const,
-              code: error instanceof Error ? error.message : "PREVIEW_INVALID",
-              message:
-                "The preview cannot be committed. Create a fresh preview.",
-            },
-          };
-        }
-        const pending = authority.pending(runId);
-        if (result.outcome.status === "committed") {
-          const added = JSON.parse(row!.preview);
-          result.outcome.details = {
-            ...(result.outcome.details ?? {}),
-            preview: {
-              id: added.id,
-              input: added.input,
-              seed: added.seed,
-              versions: added.versions,
-              counts: added.counts,
-              schedule: added.schedule,
-              departureUtc: added.departureUtc,
-              arrivalUtc: added.arrivalUtc,
-              expiresAt: added.expiresAt,
-            },
-          };
-          for (const w of added.schedule)
-            pending.push({
-              id: w.workId,
-              kind: "check-in",
-              dueTime: w.dueTime,
-              timeBasis: "simulation",
-              order: pending.length,
-              status: "pending",
-              attempt: 0,
-              operationId: randomUUID(),
-              payload: { passengerLegId: w.passengerLegId },
-              workstationId: "simulator",
-            });
-          const flight = added.records.flights[0];
-          pending.push({
-            id: `${added.id}-boarding`,
-            kind: "boarding",
-            dueTime: new Date(
-              Date.parse(flight.estimatedDeparture) - 30 * 60000,
-            ).toISOString(),
-            timeBasis: "simulation",
-            order: pending.length,
-            status: "pending",
-            attempt: 0,
-            operationId: randomUUID(),
-            payload: { flightLegId: flight.id },
-            workstationId: "simulator",
-          });
-        }
-        const receipt: Receipt = {
-          schemaVersion: 1,
-          runId,
-          operationId: e.operationId,
-          command: e.command,
-          outcome: result.outcome,
-          changes: result.changes,
-          committedCursor: snap.cursor,
-          simulationTime: snap.clock.simulationTime,
-          wallTime: new Date(now()).toISOString(),
-        };
-        authority.save(
-          runId,
-          result.state,
-          snap.clock,
-          pending,
-          result.outcome.status === "committed"
-            ? "operation.committed"
-            : "operation.rejected",
-          e.operationId,
-          result.changes,
-          result.outcome,
-          { actorId: s.actor_id, envelope: e, value: receipt, admit },
-        );
-        authority.onCommit(runId);
-        return receipt;
-      }
-      const result = authority.operational(runId, s.actor_id, role, e, "employee", undefined, admit);
-      await authority.settle(
-        runId,
-        Date.parse(authority.clock(runId).simulationTime),
-        true,
-      );
-      return result;
-    });
+  async function command(runId: string, s: Session, _role: Role, e: CommandEnvelope, naming: () => ClientAttribution | null = () => null) {
+    return operatingApplication.command(runId, credentials.legacy(s), e, naming);
   }
   const scanner = new ScannerRuntime(store, {
     now,
@@ -1040,6 +575,716 @@ export async function createService(config: ServiceConfig = {}) {
     if (original) scanner.captureIssuances(runId, original, simulationTime);
     scanner.captureIssuances(runId, state, simulationTime);
   };
+  async function operatingHttp(req: IncomingMessage, res: ServerResponse, url: URL, path: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}) {
+    const s=credential.current();
+    if(req.method!=="GET") credential.assertMutation(req);
+      if (path === "/api/v1/runs" && req.method === "POST") {
+        const input = await body(req);
+        await revalidate(); credential.assertMutation(req);
+        await revalidate(); credential.current(); json(res, 201, operatingApplication.create(credential, input));
+        return;
+      }
+      if(path==="/api/v1/invitations/redeem"&&req.method==="POST") { const input=await body(req);await revalidate();credential.assertMutation(req);const joined=operatingApplication.redeem(credential,String(input.token));await revalidate();json(res,200,joined);return; }
+      const match = path.match(/^\/api\/v1\/runs\/([^/]+)(?:\/(.*))?$/);
+      if (!match)
+        throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
+      const runId = match[1]!,
+        route = match[2] ?? "",
+        role = operatingApplication.membership(credential, runId);
+      if (
+        req.method !== "GET" &&
+        !["commands", "rejoin"].includes(route) && !route.startsWith("scanner/") &&
+        authority.metadata(runId).status !== "active"
+      )
+        throw new HttpError(
+          409,
+          "RUN_REPLACED",
+          "This run was reset. Join its replacement before making changes.",
+        );
+      if (route !== "events") activity(runId);
+      if (route.startsWith("scanner/")) {
+        if (credential.reference.realm !== "legacy") throw new HttpError(404, "NOT_FOUND", "The scanner has its own document and authority adapter.");
+        const legacy=auth(req);
+        const input = req.method === "GET" ? undefined : await body(req);
+        const result = await scanner.http(runId, legacy, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, credential.current()).id));
+        operatingApplication.currentAccess(credential, runId);
+        tenancy.runAccess(runId, credential.current());
+        await revalidate(); credential.current(); json(res, result.status, result.body);
+        return;
+      }
+      if (route === "context" && req.method === "GET") {
+        await revalidate(); credential.current(); json(res, 200, operatingApplication.context(credential, runId));
+        return;
+      }
+      if (route === "imported-flight/apply" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "A facilitator must explicitly apply an imported change.",
+          );
+        const input = trainingApplyInputSchema.parse(await body(req));
+        await revalidate(); credential.assertMutation(req);
+        operatingApplication.currentAccess(credential, runId, true);
+        const request = canonical(input);
+        const prior = store.get(
+          "SELECT request,envelope FROM training_apply_requests WHERE run_id=? AND actor_id=? AND operation_id=?",
+          runId,
+          s.actor_id,
+          input.operationId,
+        );
+        if (prior && prior.request !== request)
+          throw new HttpError(
+            409,
+            "OPERATION_ID_REUSED",
+            "This operation identity names a different import request.",
+          );
+        let envelope: CommandEnvelope;
+        if (prior) envelope = JSON.parse(prior.envelope);
+        else {
+          const row = store.get(
+            "SELECT value FROM training_imports WHERE run_id=?",
+            runId,
+          );
+          if (!row)
+            throw new HttpError(
+              422,
+              "TRAINING_IMPORT_REQUIRED",
+              "This run has no pinned imported flight.",
+            );
+          const training = JSON.parse(row.value) as TrainingImport,
+            access = tenancy.runAccess(runId, credential.current(), true);
+          const current = integrations.captureTrainingFlight(
+            operatingApplication.integrationContext(credential, access.id),
+            training.importedFlight.id,
+          );
+          const change = importedChange(
+            training,
+            current.record,
+            authority.snapshot(runId).state,
+          );
+          envelope = parseCommand({ ...input, ...change });
+          store.transaction(() => {
+            if (authority.lookup(runId, s.actor_id, envelope.operationId))
+              throw new HttpError(409, "OPERATION_ID_REUSED", "This operation already names an original command.");
+            operatingApplication.saveNaming(runId, credential, envelope, admitCurrentNaming(credential, access.id, captureNaming(req, access.id)));
+            store.run("INSERT INTO training_apply_requests VALUES(?,?,?,?,?)", runId, s.actor_id, envelope.operationId, request, JSON.stringify(envelope));
+          });
+        }
+        const pinned = operationalAttribution.read("simulator", runId, s.actor_id, envelope.operationId)?.clientAttribution ?? null;
+        const receipt = await operatingApplication.command(runId, credential, envelope, () => pinned, revalidate);
+        await revalidate(); credential.current(); json(res,
+          receipt.outcome.status === "pending"
+            ? 202
+            : receipt.outcome.status === "rejected"
+              ? 422
+              : 200,
+          receipt,
+        );
+        return;
+      }
+      if ((route === "snapshot" || route === "") && req.method === "GET") {
+        await revalidate(); credential.current(); json(res, 200, authority.snapshot(runId));
+        return;
+      }
+      if (route === "history" && req.method === "GET") {
+        const before = url.searchParams.get("before");
+        if (
+          before !== null &&
+          (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))
+        )
+          throw new HttpError(
+            400,
+            "INVALID_CURSOR",
+            "Use the history page's earlier cursor.",
+          );
+        await revalidate(); credential.current(); json(res,
+          200,
+          operationalHistory(authority, runId, {
+            reservationId: url.searchParams.get("reservationId") ?? undefined,
+            flightLegId: url.searchParams.get("flightLegId") ?? undefined,
+            before: before === null ? undefined : Number(before),
+          }, (actorId, operationId) => operationalAttribution.read("simulator", runId, actorId, operationId)?.clientAttribution),
+        );
+        return;
+      }
+      if (route === "delivery/restore" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator controls delivery exercises.",
+          );
+        const b = await body(req);
+        await revalidate(); credential.assertMutation(req);
+        if (
+          !store.get(
+            "SELECT id FROM workstations WHERE id=? AND run_id=?",
+            b.workstationId,
+            runId,
+          )
+        )
+          throw new HttpError(
+            422,
+            "WORKSTATION_NOT_FOUND",
+            "Choose a workstation in this run.",
+          );
+        if (operatingApplication.currentAccess(credential, runId, true) !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator controls delivery exercises.",
+          );
+        store.run(
+          "UPDATE workstations SET fault_delay=0 WHERE id=?",
+          b.workstationId,
+        );
+        authority.onCommit(runId);
+        await revalidate(); credential.current(); json(res, 200, { status: "restored" });
+        return;
+      }
+      if (route === "rejoin" && req.method === "POST") {
+        const old = authority.metadata(runId);
+        if (old.status !== "replaced" || !old.replacement)
+          throw new HttpError(
+            422,
+            "REPLACEMENT_NOT_AVAILABLE",
+            "This run has no replacement to join.",
+          );
+        tenancy.runAccess(old.replacement, credential.current());
+        const next = authority.metadata(old.replacement);
+        if (next.status !== "active" || next.retained_until <= now())
+          throw new HttpError(
+            409,
+            "REPLACEMENT_NOT_AVAILABLE",
+            "The replacement is no longer active.",
+          );
+        const existing = store.get(
+          "SELECT role,revoked FROM memberships WHERE run_id=? AND actor_id=?",
+          next.id,
+          s.actor_id,
+        );
+        if (existing?.revoked)
+          throw new HttpError(
+            403,
+            "MEMBERSHIP_REVOKED",
+            "Your replacement run membership was revoked. Request a fresh facilitator invitation.",
+          );
+        store.run(
+          "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO NOTHING",
+          next.id,
+          s.actor_id,
+          role,
+        );
+        activity(next.id);
+        await revalidate();
+        const target = authority.metadata(next.id);
+        if (target.status !== "active" || target.retained_until <= now())
+          throw new HttpError(409, "REPLACEMENT_NOT_AVAILABLE", "The replacement is no longer active.");
+        // The original URL callback fences the old run. Private bytes belong to this target.
+        const deliveredRole = operatingApplication.membership(credential, next.id);
+        json(res, 200, {
+          runId: next.id,
+          role: deliveredRole,
+          snapshot: authority.snapshot(next.id),
+        });
+        return;
+      }
+      if (route === "presence" && req.method === "POST") {
+        await revalidate(); credential.assertMutation(req);
+        await revalidate(); credential.current(); json(res, 200, { status: "present" });
+        return;
+      }
+      if (route === "workstations" && req.method === "GET") {
+        await revalidate();credential.current();
+        json(res,200,{workstations:store.all("SELECT id AS workstationId,mode,reader_id AS readerId FROM workstations WHERE run_id=? AND actor_id=?",runId,s.actor_id)});return;
+      }
+      if (route === "workstations" && req.method === "POST") {
+        if (role === "observer")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Observers do not register operating devices.",
+          );
+        const b = await body(req),
+          mode = String(b.mode ?? "lobby").toLowerCase();
+        if (!["lobby", "gate"].includes(mode))
+          throw new HttpError(422, "INVALID_MODE", "Choose Lobby or Gate.");
+        const result = await authority.queue(runId, async () => {
+          await revalidate();
+          const effectiveRole = operatingApplication.currentAccess(credential, runId, true);
+          if (effectiveRole === "observer")
+            throw new HttpError(
+              403,
+              "FORBIDDEN",
+              "Observers do not register operating devices.",
+            );
+          const snap = authority.snapshot(runId);
+          if (snap.run.status !== "active")
+            throw new HttpError(
+              409,
+              "RUN_REPLACED",
+              "Register in the replacement run.",
+            );
+          if (!snap.state.stations.some((x) => x.code === (b.station ?? "JFK")))
+            throw new HttpError(
+              422,
+              "INVALID_STATION",
+              "Choose a supported station.",
+            );
+          const id = randomUUID(),
+            template =
+              mode === "gate"
+                ? snap.state.devices.find(
+                    (d) => d.type === "reader" && !d.workstationId,
+                  )
+                : undefined,
+            readerId =
+              mode === "gate" ? (template?.id ?? `reader-${id}`) : undefined;
+          const devices =
+            mode === "lobby"
+              ? snap.state.devices
+                  .filter((d) => d.type !== "reader")
+                  .map((d) => d.id)
+              : [readerId!];
+          const ws = {
+            id,
+            mode: mode as "lobby" | "gate",
+            station: b.station ?? "JFK",
+            deviceIds: devices,
+          };
+          snap.state.workstations.push(ws);
+          if (readerId) {
+            if (template) template.workstationId = id;
+            else
+              snap.state.devices.push({
+                id: readerId,
+                type: "reader",
+                state: "online",
+                bindingRevision: 1,
+                revision: 1,
+                workstationId: id,
+              });
+          }
+          store.transaction(() => {
+            store.run(
+              "INSERT INTO workstations(id,run_id,actor_id,mode,reader_id) VALUES(?,?,?,?,?)",
+              id,
+              runId,
+              s.actor_id,
+              mode,
+              readerId ?? null,
+            );
+            authority.save(
+              runId,
+              snap.state,
+              snap.clock,
+              authority.pending(runId),
+              "workstation.registered",
+              randomUUID(),
+              {
+                updates: [
+                  { collection: "workstations", entity: ws },
+                  ...(readerId
+                    ? [
+                        {
+                          collection: "devices" as const,
+                          entity: snap.state.devices.find(
+                            (d) => d.id === readerId,
+                          )!,
+                        },
+                      ]
+                    : []),
+                ],
+                tombstones: [],
+              },
+            );
+          });
+          authority.onCommit(runId);
+          return {
+            workstationId: id,
+            readerId,
+            workstation: ws,
+            snapshot: authority.snapshot(runId),
+          };
+        });
+        await revalidate(); credential.current(); json(res, 201, result);
+        return;
+      }
+      if (
+        (route === "search" ||
+          route === "search/flights" ||
+          route === "search/pnrs") &&
+        req.method === "GET"
+      ) {
+        const state = authority.snapshot(runId).state;
+        const q = (url.searchParams.get("q") ?? "").trim().toUpperCase();
+        const station = url.searchParams.get("station"),
+          date = url.searchParams.get("date");
+        const type = url.searchParams.get("type");
+        const flights = state.flights.filter(
+          (f) =>
+            (!q ||
+              f.displayFlight.toUpperCase().includes(q) ||
+              f.flightNumber === q.replace(/^LAB\s*/, "")) &&
+            (!station || f.departureStation === station) &&
+            (!date || (f.departureLocalDate ?? f.originDate) === date),
+        );
+        const passengers = state.passengers.filter((p) =>
+          p.familyName.toUpperCase().includes(q),
+        );
+        const reservations = state.reservations.filter(
+          (r) =>
+            r.locator.toUpperCase() === q ||
+            r.passengerIds.some((id) => passengers.some((p) => p.id === id)),
+        );
+        await revalidate(); credential.current(); json(res, 200, {
+          flights: type === "pnr" ? [] : flights,
+          reservations: type === "flight" ? [] : reservations,
+          passengers: type === "flight" ? [] : passengers,
+        });
+        return;
+      }
+      if (route === "commands" && req.method === "POST") {
+        const capturedNaming = captureNaming(req, tenancy.runAccess(runId, credential.current()).id);
+        let envelope: CommandEnvelope;
+        try {
+          envelope = parseCommand(await body(req));
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          throw new HttpError(
+            400,
+            "INVALID_COMMAND",
+            "The command fields do not match the supported contract.",
+          );
+        }
+        const result = await operatingApplication.command(runId, credential, envelope, () => admitCurrentNaming(credential, tenancy.runAccess(runId, credential.current()).id, capturedNaming), revalidate);
+        await revalidate(); credential.current();
+        const lost = store.get(
+          "SELECT lose_reply FROM workstations WHERE id=?",
+          envelope.workstationId,
+        )?.lose_reply;
+        if (
+          lost &&
+          result.outcome.status === "committed" &&
+          envelope.command !== "loseNextReply"
+        ) {
+          store.run(
+            "UPDATE workstations SET lose_reply=0 WHERE id=?",
+            envelope.workstationId,
+          );
+          // Sending headers first prevents a browser from transparently retrying a connection
+          // that disappeared before any response. The declared length then proves truncation.
+          const encoded = Buffer.from(JSON.stringify(result));
+          res.writeHead(200, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "Content-Length": encoded.length,
+            Connection: "close",
+          });
+          res.flushHeaders();
+          res.write(
+            encoded.subarray(0, Math.min(96, encoded.length - 1)),
+            () => {
+              const interrupt = setTimeout(() => res.destroy(), 50);
+              interrupt.unref();
+            },
+          );
+          return;
+        }
+        json(res,
+          result.outcome.status === "pending"
+            ? 202
+            : result.outcome.status === "committed"
+              ? 200
+              : ["STALE_CONTEXT", "OPERATION_ID_REUSED"].includes(
+                    result.outcome.code,
+                  )
+                ? 409
+                : 422,
+          result,
+        );
+        return;
+      }
+      const attributionRoute = route.match(/^operations\/([^/]+)\/client-attribution$/);
+      if (attributionRoute && req.method === "GET") {
+        const operationId = attributionRoute[1]!;
+        if (!authority.lookup(runId, s.actor_id, operationId))
+          throw new HttpError(404, "OPERATION_NOT_FOUND", "This operation has no recorded outcome.");
+        const original = store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId)
+          ?? store.get("SELECT envelope FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId);
+        const access = tenancy.runAccess(runId, credential.current());
+        await revalidate(); credential.current(); json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("simulator", runId, s.actor_id, operationId) ?? {
+          contractVersion: 1, operationId, runId, tenantId: access.tenantId, workspaceId: access.id,
+          actorId: s.actor_id, workstationId: JSON.parse(original!.envelope).workstationId, clientAttribution: null,
+        }));
+        return;
+      }
+      if (
+        (route.startsWith("operations/") || route.startsWith("receipts/")) &&
+        req.method === "GET"
+      ) {
+        const receipt = authority.lookup(
+          runId,
+          s.actor_id,
+          route.split("/")[1]!,
+        );
+        if (!receipt)
+          throw new HttpError(
+            404,
+            "OPERATION_NOT_FOUND",
+            "This operation has no recorded outcome.",
+          );
+        await revalidate(); credential.current(); json(res, receipt.outcome.status === "pending" ? 202 : 200, receipt);
+        return;
+      }
+      if (route === "invitations" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can invite participants.",
+          );
+        const b = await body(req);
+        await revalidate(); credential.assertMutation(req);
+        if (!["airport-agent", "observer"].includes(b.role))
+          throw new HttpError(
+            422,
+            "INVALID_ROLE",
+            "Choose airport-agent or observer.",
+          );
+        if (operatingApplication.currentAccess(credential, runId, true) !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can invite participants.",
+          );
+        const token = opaque(),
+          expiresAt = now() + 900000;
+        store.run(
+          "INSERT INTO invitations VALUES(?,?,?,?,0)",
+          digest(token),
+          runId,
+          b.role,
+          expiresAt,
+        );
+        await revalidate(); credential.current(); json(res, 201, {
+          token,
+          expiresAt: new Date(expiresAt).toISOString(),
+          runId,
+          role: b.role,
+        });
+        return;
+      }
+      if (route.startsWith("memberships/") && req.method === "DELETE") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can revoke membership.",
+          );
+        const actor = route.split("/")[1];
+        if (actor === s.actor_id)
+          throw new HttpError(
+            422,
+            "OWNER_MEMBERSHIP",
+            "The owner membership cannot be revoked.",
+          );
+        store.run(
+          "UPDATE memberships SET revoked=1 WHERE run_id=? AND actor_id=?",
+          runId,
+          actor,
+        );
+        for (const c of streams.get(runId) ?? [])
+          if (c.actorId === actor) c.res.end();
+        await revalidate(); credential.current(); json(res, 200, { status: "revoked" });
+        return;
+      }
+      if (route === "flights/preview" && req.method === "POST") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can add flights.",
+          );
+        const input = await body(req);
+        const preview = await authority.queue(runId, async () => {
+          await revalidate();
+          if (operatingApplication.currentAccess(credential, runId, true) !== "facilitator")
+            throw new HttpError(
+              403,
+              "FORBIDDEN",
+              "Only a facilitator can add flights.",
+            );
+          const snap = authority.snapshot(runId);
+          try {
+            const p = createFlightPreview(
+              input,
+              snap.state,
+              snap.clock.simulationTime,
+              {
+                previewId: randomUUID(),
+                wallTime: new Date(now()).toISOString(),
+              },
+            );
+            store.run(
+              "INSERT INTO previews VALUES(?,?,?,?,?)",
+              p.id,
+              runId,
+              s.actor_id,
+              Date.parse(p.expiresAt),
+              JSON.stringify(p),
+            );
+            return p;
+          } catch (error) {
+            const code =
+              error instanceof Error ? error.message : "PREVIEW_INVALID";
+            const messages: Record<string, string> = {
+              AMBIGUOUS_LOCAL_TIME:
+                "This local time occurs twice at the departure station. Choose an unambiguous time.",
+              NONEXISTENT_LOCAL_TIME:
+                "This local time does not exist at the departure station. Choose a time outside the clock change.",
+              INVALID_LOCAL_DATE: "Enter a valid calendar date.",
+              INVALID_LOCAL_TIME: "Enter a departure time in HH:MM format.",
+              FLIGHT_LIMIT_REACHED:
+                "This run already has three flights. Use an Empty lab run or reset.",
+              DIFFERENT_STATIONS_REQUIRED:
+                "Choose different departure and arrival stations.",
+              STATION_NOT_FOUND: "Choose one of the supported lab stations.",
+              DEPARTURE_TOO_SOON:
+                "Departure must be at least 45 simulation minutes ahead. Choose a later time.",
+              LAYOUT_NOT_FOUND:
+                "Choose the supported synthetic aircraft layout.",
+              MANIFEST_OVER_CAPACITY:
+                "The selected manifest exceeds the aircraft capacity.",
+              DUPLICATE_FLIGHT:
+                "This dated flight already exists. Choose another number, date, or route.",
+              PREVIEW_IDENTITY_COLLISION:
+                "The preview identities conflict with existing records. Create a fresh flight preview.",
+            };
+            throw new HttpError(
+              422,
+              messages[code] ? code : "PREVIEW_INVALID",
+              messages[code] ??
+                "Review the flight number, dates, stations, duration, layout, and manifest profile.",
+            );
+          }
+        });
+        await revalidate(); credential.current(); json(res, 201, {
+          ...preview,
+          previewId: preview.id,
+          flight: preview.records.flights[0],
+          validationFailures: [],
+        });
+        return;
+      }
+      if (route === "export" && req.method === "GET") {
+        if (role !== "facilitator")
+          throw new HttpError(
+            403,
+            "FORBIDDEN",
+            "Only a facilitator can export this run.",
+          );
+        const r = authority.record(runId);
+        await revalidate(); credential.current(); json(res, 200, {
+          schemaVersion: 1,
+          runId,
+          versions: authority.snapshot(runId).state.versions,
+          initialState: JSON.parse(r.initial_state),
+          commands: store
+            .all(
+              "SELECT actor_id,operation_id,envelope,receipt FROM receipts WHERE run_id=? ORDER BY created,rowid",
+              runId,
+            )
+            .map((row) => ({
+              input: JSON.parse(row.envelope),
+              outcome: JSON.parse(row.receipt),
+              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
+                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
+            })),
+          clockControls: store
+            .all("SELECT actor_id,operation_id,envelope,target FROM intents WHERE run_id=?", runId)
+            .map((row) => ({
+              input: JSON.parse(row.envelope),
+              target: row.target,
+              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
+                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
+            })),
+          pendingWork: authority.pending(runId),
+          finalSnapshot: authority.snapshot(runId),
+        });
+        return;
+      }
+      if (route === "events" && req.method === "GET") {
+        const raw =
+          url.searchParams.get("after") ??
+          req.headers["last-event-id"]?.toString().split(":").at(-1) ??
+          "0";
+        if (!/^\d+$/.test(raw))
+          throw new HttpError(
+            400,
+            "INVALID_CURSOR",
+            "Use the applied snapshot cursor.",
+          );
+        const workstationId =
+          url.searchParams.get("workstationId") ?? undefined;
+        if (
+          workstationId &&
+          !store.get(
+            "SELECT id FROM workstations WHERE id=? AND run_id=? AND actor_id=?",
+            workstationId,
+            runId,
+            s.actor_id,
+          )
+        )
+          throw new HttpError(
+            403,
+            "WORKSTATION_REQUIRED",
+            "Use your authorized workstation.",
+          );
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        });
+        res.write(": connected\n\n");
+        const client = {
+          res,
+          actorId: s.actor_id,
+          credential, revalidate,
+          workstationId,
+          workspaceVersion: tenancy.runAccess(runId, credential.current()).visibilityVersion,
+          cursor: Number(raw),
+          timer: undefined as unknown as ReturnType<typeof setInterval>,
+        };
+        let lastHeartbeat = now();
+        client.timer = setInterval(() => {
+          drain(runId, client);
+          if (
+            !res.writableEnded &&
+            !res.destroyed &&
+            now() - lastHeartbeat >= 15000
+          ) {
+            res.write(": heartbeat\n\n");
+            lastHeartbeat = now();
+          }
+        }, 250);
+        let bucket = streams.get(runId);
+        if (!bucket) {
+          bucket = new Set();
+          streams.set(runId, bucket);
+        }
+        bucket.add(client);
+        drain(runId, client);
+        res.on("close", () => {
+          clearInterval(client.timer);
+          bucket!.delete(client);
+        });
+        return;
+      }
+      throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
+  }
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", origin),
@@ -1087,6 +1332,39 @@ export async function createService(config: ServiceConfig = {}) {
         if (req.method !== "GET") credential.assertMutation(req);
         if (path === "/api/v1/app/operations/platform/context" && req.method === "GET") {
           json(res, 200, platformApplication.context(credential)); return;
+        }
+        if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
+        if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
+        if(path==="/api/v1/app/operations/runs"&&req.method==="GET"){
+          const workspaceId=url.searchParams.get("workspaceId");if(!workspaceId)throw new HttpError(403,"WORKSPACE_SCOPE_REQUIRED","Select an explicit workspace.");
+          const admission=await productPlatform.admitHome(credential,workspaceId);const result=operatingApplication.list(credential,workspaceId);await productPlatform.revalidateHome(admission);json(res,200,result);return;
+        }
+        if (path === "/api/v1/app/operations/runs" && req.method === "POST") {
+          const input = await body(req);
+          if (typeof input.workspaceId !== "string") throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select your explicitly granted workspace.");
+          const admission = await productPlatform.admitHome(credential, input.workspaceId);
+          credential.assertMutation(req);
+          const result = operatingApplication.create(credential, input);
+          await productPlatform.revalidateHome(admission);
+          operatingApplication.membership(credential, result.runId);
+          json(res, 201, result); return;
+        }
+        if (path.startsWith("/api/v1/app/operations/runs/") || path === "/api/v1/app/operations/invitations/redeem") {
+          const runId=path.match(/^\/api\/v1\/app\/operations\/runs\/([^/]+)/)?.[1];
+          let workspaceId: string;
+          if(runId) workspaceId=operatingApplication.context(credential,runId).workspaceId;
+          else {
+            // A bounded native invitation is consumed by the shared adapter after its own body admission.
+            const input=await body(req); const row=store.get("SELECT run_id FROM invitations WHERE token_hash=?",digest(String(input.token)));
+            if(!row) throw new HttpError(422,"INVITATION_INVALID","The invitation expired or was already used.");
+            workspaceId=tenancy.runAccess(row.run_id,credential.current()).id;
+            const admission=await productPlatform.admitHome(credential,workspaceId);credential.assertMutation(req);
+            const joined=operatingApplication.redeem(credential,String(input.token));await productPlatform.revalidateHome(admission);json(res,200,joined);return;
+          }
+          const admission=await productPlatform.admitHome(credential,workspaceId),stamp=operatingApplication.scopeStamp(credential,runId!);
+          const revalidate=async()=>{await productPlatform!.revalidateHome(admission);if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
+          await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate);return;
         }
         if (!path.startsWith("/api/v1/app/operations/platform/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
@@ -1584,830 +1862,8 @@ export async function createService(config: ServiceConfig = {}) {
           "This workspace route was not found.",
         );
       }
-      if (path === "/api/v1/runs" && req.method === "POST") {
-        const b = await body(req);
-        auth(req);
-        const preset = presetSchema.parse(b.preset ?? "normal");
-        if (b.kind !== undefined && !["visitor", "staff"].includes(b.kind))
-          throw new HttpError(
-            400,
-            "INVALID_RUN_KIND",
-            "Choose a visitor or staff run.",
-          );
-        const kind = b.kind === "staff" ? "staff" : "visitor";
-        if (preset === "empty-lab" && kind !== "staff")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Empty lab requires a staff run.",
-          );
-        const workspace = tenancy.access(
-          String(b.workspaceId ?? DEMO_WORKSPACE),
-          s,
-          "operate",
-        );
-        if (
-          (kind === "staff" || preset === "empty-lab") &&
-          !s.staff &&
-          workspace.id === DEMO_WORKSPACE
-        )
-          throw new HttpError(403, "FORBIDDEN", "Staff sign-in is required.");
-        if (workspace.mode === "connected")
-          throw new HttpError(
-            422,
-            "CONNECTED_RUN_UNAVAILABLE",
-            "Connected workspaces use their configured source instead of a synthetic run.",
-          );
-        let imported: Omit<TrainingImport, "syntheticFlightId"> | undefined;
-        if (workspace.mode === "training") {
-          if (typeof b.importRecordId !== "string")
-            throw new HttpError(
-              422,
-              "TRAINING_IMPORT_REQUIRED",
-              "Select an authorized source flight snapshot for training.",
-            );
-          const capture = integrations.captureTrainingFlight(
-            integrationContext(s, workspace.id),
-            b.importRecordId,
-          );
-          imported = {
-            importedFlight: capture.record,
-            sourceGeneration: capture.generation,
-          };
-        } else if (b.importRecordId !== undefined)
-          throw new HttpError(
-            422,
-            "TRAINING_MODE_REQUIRED",
-            "Flight imports belong to training workspaces.",
-          );
-        const admission = digest(s.actor_id);
-        let snap;
-        store.transaction(() => {
-          if (kind === "visitor") {
-            store.run(
-              "UPDATE runs SET status=? WHERE kind=? AND status=? AND (activity<=? OR created<=?)",
-              "expired",
-              "visitor",
-              "active",
-              now() - 3600000,
-              now() - 86400000,
-            );
-            const active = store.get(
-              "SELECT COUNT(*) AS n FROM memberships m JOIN runs r ON r.id=m.run_id WHERE m.actor_id=? AND r.kind=? AND r.status=?",
-              s.actor_id,
-              "visitor",
-              "active",
-            )!.n;
-            const global = store.get(
-              "SELECT COUNT(*) AS n FROM runs WHERE kind=? AND status=?",
-              "visitor",
-              "active",
-            )!.n;
-            const hourly = store.get(
-              "SELECT COUNT(*) AS n FROM admissions WHERE admission_key=? AND created>?",
-              admission,
-              now() - 3600000,
-            )!.n;
-            if (active >= 1 || global >= 20 || hourly >= 5)
-              throw new HttpError(
-                429,
-                "RUN_LIMIT_REACHED",
-                "The visitor run limit has been reached.",
-                { retryAfterSeconds: 3600 },
-              );
-            store.run("INSERT INTO admissions VALUES(?,?)", admission, now());
-          }
-          snap = createScopedRun(preset, kind, s, workspace.id, imported);
-        });
-        json(res, 201, snap);
-        return;
-      }
-      if (path === "/api/v1/invitations/redeem" && req.method === "POST") {
-        const b = await body(req);
-        auth(req);
-        const invitation = store.get(
-          "SELECT * FROM invitations WHERE token_hash=?",
-          digest(String(b.token)),
-        );
-        if (!invitation || invitation.used || invitation.expires <= now())
-          throw new HttpError(
-            422,
-            "INVITATION_INVALID",
-            "The invitation expired or was already used.",
-          );
-        tenancy.runAccess(invitation.run_id, s);
-        const r = authority.metadata(invitation.run_id);
-        if (r.status !== "active" || r.retained_until <= now())
-          throw new HttpError(
-            409,
-            "RUN_REPLACED",
-            "Request a new invitation for the current run.",
-          );
-        store.transaction(() => {
-          store.run(
-            "UPDATE invitations SET used=1 WHERE token_hash=?",
-            invitation.token_hash,
-          );
-          store.run(
-            "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",
-            r.id,
-            s.actor_id,
-            invitation.role,
-          );
-        });
-        activity(r.id);
-        json(res, 200, {
-          runId: r.id,
-          role: invitation.role,
-          snapshot: authority.snapshot(r.id),
-        });
-        return;
-      }
-      const match = path.match(/^\/api\/v1\/runs\/([^/]+)(?:\/(.*))?$/);
-      if (!match)
-        throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
-      const runId = match[1]!,
-        route = match[2] ?? "",
-        role = membership(runId, s);
-      if (
-        req.method !== "GET" &&
-        !["commands", "rejoin"].includes(route) && !route.startsWith("scanner/") &&
-        authority.metadata(runId).status !== "active"
-      )
-        throw new HttpError(
-          409,
-          "RUN_REPLACED",
-          "This run was reset. Join its replacement before making changes.",
-        );
-      if (route !== "events") activity(runId);
-      if (route.startsWith("scanner/")) {
-        const input = req.method === "GET" ? undefined : await body(req);
-        const result = await scanner.http(runId, s, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, s).id));
-        currentAccess(s, runId);
-        tenancy.runAccess(runId, s);
-        json(res, result.status, result.body);
-        return;
-      }
-      if (route === "context" && req.method === "GET") {
-        json(res, 200, runContext(runId, s));
-        return;
-      }
-      if (route === "imported-flight/apply" && req.method === "POST") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "A facilitator must explicitly apply an imported change.",
-          );
-        const input = trainingApplyInputSchema.parse(await body(req));
-        auth(req);
-        currentAccess(s, runId, true);
-        const request = canonical(input);
-        const prior = store.get(
-          "SELECT request,envelope FROM training_apply_requests WHERE run_id=? AND actor_id=? AND operation_id=?",
-          runId,
-          s.actor_id,
-          input.operationId,
-        );
-        if (prior && prior.request !== request)
-          throw new HttpError(
-            409,
-            "OPERATION_ID_REUSED",
-            "This operation identity names a different import request.",
-          );
-        let envelope: CommandEnvelope;
-        if (prior) envelope = JSON.parse(prior.envelope);
-        else {
-          const row = store.get(
-            "SELECT value FROM training_imports WHERE run_id=?",
-            runId,
-          );
-          if (!row)
-            throw new HttpError(
-              422,
-              "TRAINING_IMPORT_REQUIRED",
-              "This run has no pinned imported flight.",
-            );
-          const training = JSON.parse(row.value) as TrainingImport,
-            access = tenancy.runAccess(runId, s, true);
-          const current = integrations.captureTrainingFlight(
-            integrationContext(s, access.id),
-            training.importedFlight.id,
-          );
-          const change = importedChange(
-            training,
-            current.record,
-            authority.snapshot(runId).state,
-          );
-          envelope = parseCommand({ ...input, ...change });
-          store.transaction(() => {
-            if (authority.lookup(runId, s.actor_id, envelope.operationId))
-              throw new HttpError(409, "OPERATION_ID_REUSED", "This operation already names an original command.");
-            saveSimulatorNaming(runId, s, envelope, namingInput(req, s, access.id)());
-            store.run("INSERT INTO training_apply_requests VALUES(?,?,?,?,?)", runId, s.actor_id, envelope.operationId, request, JSON.stringify(envelope));
-          });
-        }
-        const pinned = operationalAttribution.read("simulator", runId, s.actor_id, envelope.operationId)?.clientAttribution ?? null;
-        const receipt = await command(runId, s, role, envelope, () => pinned);
-        json(
-          res,
-          receipt.outcome.status === "pending"
-            ? 202
-            : receipt.outcome.status === "rejected"
-              ? 422
-              : 200,
-          receipt,
-        );
-        return;
-      }
-      if ((route === "snapshot" || route === "") && req.method === "GET") {
-        json(res, 200, authority.snapshot(runId));
-        return;
-      }
-      if (route === "history" && req.method === "GET") {
-        const before = url.searchParams.get("before");
-        if (
-          before !== null &&
-          (!/^[1-9]\d*$/.test(before) || !Number.isSafeInteger(Number(before)))
-        )
-          throw new HttpError(
-            400,
-            "INVALID_CURSOR",
-            "Use the history page's earlier cursor.",
-          );
-        json(
-          res,
-          200,
-          operationalHistory(authority, runId, {
-            reservationId: url.searchParams.get("reservationId") ?? undefined,
-            flightLegId: url.searchParams.get("flightLegId") ?? undefined,
-            before: before === null ? undefined : Number(before),
-          }, (actorId, operationId) => operationalAttribution.read("simulator", runId, actorId, operationId)?.clientAttribution),
-        );
-        return;
-      }
-      if (route === "delivery/restore" && req.method === "POST") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator controls delivery exercises.",
-          );
-        const b = await body(req);
-        auth(req);
-        if (
-          !store.get(
-            "SELECT id FROM workstations WHERE id=? AND run_id=?",
-            b.workstationId,
-            runId,
-          )
-        )
-          throw new HttpError(
-            422,
-            "WORKSTATION_NOT_FOUND",
-            "Choose a workstation in this run.",
-          );
-        if (currentAccess(s, runId, true) !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator controls delivery exercises.",
-          );
-        store.run(
-          "UPDATE workstations SET fault_delay=0 WHERE id=?",
-          b.workstationId,
-        );
-        authority.onCommit(runId);
-        json(res, 200, { status: "restored" });
-        return;
-      }
-      if (route === "rejoin" && req.method === "POST") {
-        const old = authority.metadata(runId);
-        if (old.status !== "replaced" || !old.replacement)
-          throw new HttpError(
-            422,
-            "REPLACEMENT_NOT_AVAILABLE",
-            "This run has no replacement to join.",
-          );
-        tenancy.runAccess(old.replacement, s);
-        const next = authority.metadata(old.replacement);
-        if (next.status !== "active" || next.retained_until <= now())
-          throw new HttpError(
-            409,
-            "REPLACEMENT_NOT_AVAILABLE",
-            "The replacement is no longer active.",
-          );
-        const existing = store.get(
-          "SELECT role,revoked FROM memberships WHERE run_id=? AND actor_id=?",
-          next.id,
-          s.actor_id,
-        );
-        if (existing?.revoked)
-          throw new HttpError(
-            403,
-            "MEMBERSHIP_REVOKED",
-            "Your replacement run membership was revoked. Request a fresh facilitator invitation.",
-          );
-        store.run(
-          "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO NOTHING",
-          next.id,
-          s.actor_id,
-          role,
-        );
-        activity(next.id);
-        json(res, 200, {
-          runId: next.id,
-          role: existing?.role ?? role,
-          snapshot: authority.snapshot(next.id),
-        });
-        return;
-      }
-      if (route === "presence" && req.method === "POST") {
-        json(res, 200, { status: "present" });
-        return;
-      }
-      if (route === "workstations" && req.method === "POST") {
-        if (role === "observer")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Observers do not register operating devices.",
-          );
-        const b = await body(req),
-          mode = String(b.mode ?? "lobby").toLowerCase();
-        if (!["lobby", "gate"].includes(mode))
-          throw new HttpError(422, "INVALID_MODE", "Choose Lobby or Gate.");
-        const result = await authority.queue(runId, async () => {
-          const effectiveRole = currentAccess(s, runId, true);
-          if (effectiveRole === "observer")
-            throw new HttpError(
-              403,
-              "FORBIDDEN",
-              "Observers do not register operating devices.",
-            );
-          const snap = authority.snapshot(runId);
-          if (snap.run.status !== "active")
-            throw new HttpError(
-              409,
-              "RUN_REPLACED",
-              "Register in the replacement run.",
-            );
-          if (!snap.state.stations.some((x) => x.code === (b.station ?? "JFK")))
-            throw new HttpError(
-              422,
-              "INVALID_STATION",
-              "Choose a supported station.",
-            );
-          const id = randomUUID(),
-            template =
-              mode === "gate"
-                ? snap.state.devices.find(
-                    (d) => d.type === "reader" && !d.workstationId,
-                  )
-                : undefined,
-            readerId =
-              mode === "gate" ? (template?.id ?? `reader-${id}`) : undefined;
-          const devices =
-            mode === "lobby"
-              ? snap.state.devices
-                  .filter((d) => d.type !== "reader")
-                  .map((d) => d.id)
-              : [readerId!];
-          const ws = {
-            id,
-            mode: mode as "lobby" | "gate",
-            station: b.station ?? "JFK",
-            deviceIds: devices,
-          };
-          snap.state.workstations.push(ws);
-          if (readerId) {
-            if (template) template.workstationId = id;
-            else
-              snap.state.devices.push({
-                id: readerId,
-                type: "reader",
-                state: "online",
-                bindingRevision: 1,
-                revision: 1,
-                workstationId: id,
-              });
-          }
-          store.transaction(() => {
-            store.run(
-              "INSERT INTO workstations(id,run_id,actor_id,mode,reader_id) VALUES(?,?,?,?,?)",
-              id,
-              runId,
-              s.actor_id,
-              mode,
-              readerId ?? null,
-            );
-            authority.save(
-              runId,
-              snap.state,
-              snap.clock,
-              authority.pending(runId),
-              "workstation.registered",
-              randomUUID(),
-              {
-                updates: [
-                  { collection: "workstations", entity: ws },
-                  ...(readerId
-                    ? [
-                        {
-                          collection: "devices" as const,
-                          entity: snap.state.devices.find(
-                            (d) => d.id === readerId,
-                          )!,
-                        },
-                      ]
-                    : []),
-                ],
-                tombstones: [],
-              },
-            );
-          });
-          authority.onCommit(runId);
-          return {
-            workstationId: id,
-            readerId,
-            workstation: ws,
-            snapshot: authority.snapshot(runId),
-          };
-        });
-        json(res, 201, result);
-        return;
-      }
-      if (
-        (route === "search" ||
-          route === "search/flights" ||
-          route === "search/pnrs") &&
-        req.method === "GET"
-      ) {
-        const state = authority.snapshot(runId).state;
-        const q = (url.searchParams.get("q") ?? "").trim().toUpperCase();
-        const station = url.searchParams.get("station"),
-          date = url.searchParams.get("date");
-        const type = url.searchParams.get("type");
-        const flights = state.flights.filter(
-          (f) =>
-            (!q ||
-              f.displayFlight.toUpperCase().includes(q) ||
-              f.flightNumber === q.replace(/^LAB\s*/, "")) &&
-            (!station || f.departureStation === station) &&
-            (!date || (f.departureLocalDate ?? f.originDate) === date),
-        );
-        const passengers = state.passengers.filter((p) =>
-          p.familyName.toUpperCase().includes(q),
-        );
-        const reservations = state.reservations.filter(
-          (r) =>
-            r.locator.toUpperCase() === q ||
-            r.passengerIds.some((id) => passengers.some((p) => p.id === id)),
-        );
-        json(res, 200, {
-          flights: type === "pnr" ? [] : flights,
-          reservations: type === "flight" ? [] : reservations,
-          passengers: type === "flight" ? [] : passengers,
-        });
-        return;
-      }
-      if (route === "commands" && req.method === "POST") {
-        let envelope: CommandEnvelope;
-        try {
-          envelope = parseCommand(await body(req));
-        } catch (error) {
-          if (error instanceof HttpError) throw error;
-          throw new HttpError(
-            400,
-            "INVALID_COMMAND",
-            "The command fields do not match the supported contract.",
-          );
-        }
-        const result = await command(runId, s, role, envelope, namingInput(req, s, tenancy.runAccess(runId, s).id));
-        const lost = store.get(
-          "SELECT lose_reply FROM workstations WHERE id=?",
-          envelope.workstationId,
-        )?.lose_reply;
-        if (
-          lost &&
-          result.outcome.status === "committed" &&
-          envelope.command !== "loseNextReply"
-        ) {
-          store.run(
-            "UPDATE workstations SET lose_reply=0 WHERE id=?",
-            envelope.workstationId,
-          );
-          // Sending headers first prevents a browser from transparently retrying a connection
-          // that disappeared before any response. The declared length then proves truncation.
-          const encoded = Buffer.from(JSON.stringify(result));
-          res.writeHead(200, {
-            "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "no-store",
-            "Content-Length": encoded.length,
-            Connection: "close",
-          });
-          res.flushHeaders();
-          res.write(
-            encoded.subarray(0, Math.min(96, encoded.length - 1)),
-            () => {
-              const interrupt = setTimeout(() => res.destroy(), 50);
-              interrupt.unref();
-            },
-          );
-          return;
-        }
-        json(
-          res,
-          result.outcome.status === "pending"
-            ? 202
-            : result.outcome.status === "committed"
-              ? 200
-              : ["STALE_CONTEXT", "OPERATION_ID_REUSED"].includes(
-                    result.outcome.code,
-                  )
-                ? 409
-                : 422,
-          result,
-        );
-        return;
-      }
-      const attributionRoute = route.match(/^operations\/([^/]+)\/client-attribution$/);
-      if (attributionRoute && req.method === "GET") {
-        const operationId = attributionRoute[1]!;
-        if (!authority.lookup(runId, s.actor_id, operationId))
-          throw new HttpError(404, "OPERATION_NOT_FOUND", "This operation has no recorded outcome.");
-        const original = store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId)
-          ?? store.get("SELECT envelope FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?", runId, s.actor_id, operationId);
-        const access = tenancy.runAccess(runId, s);
-        json(res, 200, operationClientAttributionSchema.parse(operationalAttribution.read("simulator", runId, s.actor_id, operationId) ?? {
-          contractVersion: 1, operationId, runId, tenantId: access.tenantId, workspaceId: access.id,
-          actorId: s.actor_id, workstationId: JSON.parse(original!.envelope).workstationId, clientAttribution: null,
-        }));
-        return;
-      }
-      if (
-        (route.startsWith("operations/") || route.startsWith("receipts/")) &&
-        req.method === "GET"
-      ) {
-        const receipt = authority.lookup(
-          runId,
-          s.actor_id,
-          route.split("/")[1]!,
-        );
-        if (!receipt)
-          throw new HttpError(
-            404,
-            "OPERATION_NOT_FOUND",
-            "This operation has no recorded outcome.",
-          );
-        json(res, receipt.outcome.status === "pending" ? 202 : 200, receipt);
-        return;
-      }
-      if (route === "invitations" && req.method === "POST") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator can invite participants.",
-          );
-        const b = await body(req);
-        auth(req);
-        if (!["airport-agent", "observer"].includes(b.role))
-          throw new HttpError(
-            422,
-            "INVALID_ROLE",
-            "Choose airport-agent or observer.",
-          );
-        if (currentAccess(s, runId, true) !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator can invite participants.",
-          );
-        const token = opaque(),
-          expiresAt = now() + 900000;
-        store.run(
-          "INSERT INTO invitations VALUES(?,?,?,?,0)",
-          digest(token),
-          runId,
-          b.role,
-          expiresAt,
-        );
-        json(res, 201, {
-          token,
-          expiresAt: new Date(expiresAt).toISOString(),
-          runId,
-          role: b.role,
-        });
-        return;
-      }
-      if (route.startsWith("memberships/") && req.method === "DELETE") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator can revoke membership.",
-          );
-        const actor = route.split("/")[1];
-        if (actor === s.actor_id)
-          throw new HttpError(
-            422,
-            "OWNER_MEMBERSHIP",
-            "The owner membership cannot be revoked.",
-          );
-        store.run(
-          "UPDATE memberships SET revoked=1 WHERE run_id=? AND actor_id=?",
-          runId,
-          actor,
-        );
-        for (const c of streams.get(runId) ?? [])
-          if (c.actorId === actor) c.res.end();
-        json(res, 200, { status: "revoked" });
-        return;
-      }
-      if (route === "flights/preview" && req.method === "POST") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator can add flights.",
-          );
-        const input = await body(req);
-        const preview = await authority.queue(runId, async () => {
-          if (currentAccess(s, runId, true) !== "facilitator")
-            throw new HttpError(
-              403,
-              "FORBIDDEN",
-              "Only a facilitator can add flights.",
-            );
-          const snap = authority.snapshot(runId);
-          try {
-            const p = createFlightPreview(
-              input,
-              snap.state,
-              snap.clock.simulationTime,
-              {
-                previewId: randomUUID(),
-                wallTime: new Date(now()).toISOString(),
-              },
-            );
-            store.run(
-              "INSERT INTO previews VALUES(?,?,?,?,?)",
-              p.id,
-              runId,
-              s.actor_id,
-              Date.parse(p.expiresAt),
-              JSON.stringify(p),
-            );
-            return p;
-          } catch (error) {
-            const code =
-              error instanceof Error ? error.message : "PREVIEW_INVALID";
-            const messages: Record<string, string> = {
-              AMBIGUOUS_LOCAL_TIME:
-                "This local time occurs twice at the departure station. Choose an unambiguous time.",
-              NONEXISTENT_LOCAL_TIME:
-                "This local time does not exist at the departure station. Choose a time outside the clock change.",
-              INVALID_LOCAL_DATE: "Enter a valid calendar date.",
-              INVALID_LOCAL_TIME: "Enter a departure time in HH:MM format.",
-              FLIGHT_LIMIT_REACHED:
-                "This run already has three flights. Use an Empty lab run or reset.",
-              DIFFERENT_STATIONS_REQUIRED:
-                "Choose different departure and arrival stations.",
-              STATION_NOT_FOUND: "Choose one of the supported lab stations.",
-              DEPARTURE_TOO_SOON:
-                "Departure must be at least 45 simulation minutes ahead. Choose a later time.",
-              LAYOUT_NOT_FOUND:
-                "Choose the supported synthetic aircraft layout.",
-              MANIFEST_OVER_CAPACITY:
-                "The selected manifest exceeds the aircraft capacity.",
-              DUPLICATE_FLIGHT:
-                "This dated flight already exists. Choose another number, date, or route.",
-              PREVIEW_IDENTITY_COLLISION:
-                "The preview identities conflict with existing records. Create a fresh flight preview.",
-            };
-            throw new HttpError(
-              422,
-              messages[code] ? code : "PREVIEW_INVALID",
-              messages[code] ??
-                "Review the flight number, dates, stations, duration, layout, and manifest profile.",
-            );
-          }
-        });
-        json(res, 201, {
-          ...preview,
-          previewId: preview.id,
-          flight: preview.records.flights[0],
-          validationFailures: [],
-        });
-        return;
-      }
-      if (route === "export" && req.method === "GET") {
-        if (role !== "facilitator")
-          throw new HttpError(
-            403,
-            "FORBIDDEN",
-            "Only a facilitator can export this run.",
-          );
-        const r = authority.record(runId);
-        json(res, 200, {
-          schemaVersion: 1,
-          runId,
-          versions: authority.snapshot(runId).state.versions,
-          initialState: JSON.parse(r.initial_state),
-          commands: store
-            .all(
-              "SELECT actor_id,operation_id,envelope,receipt FROM receipts WHERE run_id=? ORDER BY created,rowid",
-              runId,
-            )
-            .map((row) => ({
-              input: JSON.parse(row.envelope),
-              outcome: JSON.parse(row.receipt),
-              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
-                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
-            })),
-          clockControls: store
-            .all("SELECT actor_id,operation_id,envelope,target FROM intents WHERE run_id=?", runId)
-            .map((row) => ({
-              input: JSON.parse(row.envelope),
-              target: row.target,
-              ...(operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)?.clientAttribution
-                ? { clientAttribution: operationalAttribution.read("simulator", runId, row.actor_id, row.operation_id)!.clientAttribution } : {}),
-            })),
-          pendingWork: authority.pending(runId),
-          finalSnapshot: authority.snapshot(runId),
-        });
-        return;
-      }
-      if (route === "events" && req.method === "GET") {
-        const raw =
-          url.searchParams.get("after") ??
-          req.headers["last-event-id"]?.toString().split(":").at(-1) ??
-          "0";
-        if (!/^\d+$/.test(raw))
-          throw new HttpError(
-            400,
-            "INVALID_CURSOR",
-            "Use the applied snapshot cursor.",
-          );
-        const workstationId =
-          url.searchParams.get("workstationId") ?? undefined;
-        if (
-          workstationId &&
-          !store.get(
-            "SELECT id FROM workstations WHERE id=? AND run_id=? AND actor_id=?",
-            workstationId,
-            runId,
-            s.actor_id,
-          )
-        )
-          throw new HttpError(
-            403,
-            "WORKSTATION_REQUIRED",
-            "Use your authorized workstation.",
-          );
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        });
-        res.write(": connected\n\n");
-        const client = {
-          res,
-          actorId: s.actor_id,
-          sessionHash: s.token_hash,
-          workstationId,
-          workspaceVersion: tenancy.runAccess(runId, s).visibilityVersion,
-          cursor: Number(raw),
-          timer: undefined as unknown as ReturnType<typeof setInterval>,
-        };
-        let lastHeartbeat = now();
-        client.timer = setInterval(() => {
-          drain(runId, client);
-          if (
-            !res.writableEnded &&
-            !res.destroyed &&
-            now() - lastHeartbeat >= 15000
-          ) {
-            res.write(": heartbeat\n\n");
-            lastHeartbeat = now();
-          }
-        }, 250);
-        let bucket = streams.get(runId);
-        if (!bucket) {
-          bucket = new Set();
-          streams.set(runId, bucket);
-        }
-        bucket.add(client);
-        drain(runId, client);
-        res.on("close", () => {
-          clearInterval(client.timer);
-          bucket!.delete(client);
-        });
-        return;
-      }
-      throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
+      await operatingHttp(req,res,url,path,credentials.legacy(s));
+      return;
     } catch (error) {
       if (res.headersSent) {
         res.end();

@@ -8,9 +8,11 @@ its first read-only workspace module. Administration is a global module at
 `/app/administration`; it requires no selected workspace.
 
 This slice supports internal synthetic demonstrations and connected observations.
-Named login does not create a tenant, grant, staff role or public demo. Passenger
-actions, operational streams and scanner sessions keep their existing legacy
-credentials until their own migration slices.
+Named login does not create a tenant, grant, staff role or public demo. Home uses the named operating API, shared run controller and independent original
+recovery at `/app/originals`. The [operating runtime guide](ui-platform-operating-runtime.md)
+explains its complete read scope, exact run selection, delivery and uncertainty
+contracts. Passenger Desk, Gate and scanner presentation remain with their own
+migration slices.
 
 ## Configure a persisted installation
 
@@ -32,7 +34,7 @@ these settings for the service and every offline account command:
 | `OPS_DATABASE_PATH` | The retained SQLite file; the service and CLI use the same path |
 | `OPS_ORIGIN` | Exact browser origin, including scheme, hostname and port |
 | `OPS_PRODUCT_PLATFORM_CONFIG_PATH` | Operator-owned module configuration outside assets |
-| `OPS_STAFF_PASSWORD_HASH` | Separate legacy local operator credential for administration |
+| `OPS_STAFF_PASSWORD_HASH` | Separate legacy facilitator/demo fixture credential |
 
 There is no enabled identity fallback secret. Generate the authentication secret
 with a secret manager or local secure random source. Do not put it in frontend
@@ -97,15 +99,18 @@ and an explicitly provisioned tenant administrator.
 1. Add the named actor as a tenant `member`.
 2. Create a `demo` or `training` workspace with explicit airline/station scope.
    For the Station preset, use airline `LAB` and stations `JFK,BOS,ATL,ORD`.
-3. For a retained synthetic-run fixture, authorize a separate lab operator as
-   a tenant member and `facilitator` over that exact workspace scope. Use its
-   explicit legacy actor ID. Named login does not create a run or a lab role.
+3. For a retained synthetic-run fixture, authorize a separate named lab operator
+   as a tenant member and `facilitator` over the whole workspace scope. Use the
+   provisioned actor ID and its intentional role-default capabilities. Enable
+   Home for this explicit operating duty; login alone supplies no run or lab role.
 4. Grant the employee `observer`, airline `LAB`, station `JFK`, and selected
    capability `flight.read`. Choosing no capabilities grants no source reads.
-5. Use that lab operator's retained staff-run API to create preset
-   `station-operations` and retain its run ID. The preset supplies coherent
-   synthetic movement records. Run creation remains a separate migration slice;
-   the native Administration page does not send users to an old view.
+5. Use that named lab operator's native `POST /api/v1/app/operations/runs` with
+   `{workspaceId,kind:"staff",preset:"station-operations"}` and retain its run ID.
+   Supply its canonical product cookie, configured Origin and current own CSRF
+   value. The preset supplies coherent synthetic movement records. Home admission
+   and the complete operating read scope must be current; Administration creates
+   no implicit run membership or facilitator duty.
 6. Stop the service fully. Assign this enabled employee as an observer of the
    retained run, then restart:
 
@@ -129,12 +134,13 @@ admission. Product and legacy credentials cannot substitute for one another.
 | `POST /tenants/:tenantId/workspaces` | `{name,mode:"demo",airlines:["LAB"],stations:["JFK","BOS","ATL","ORD"]}` |
 | `POST /workspaces/:workspaceId/grants` | `{actorId,role,airlines,stations,capabilities}`; omit capabilities only for intentional role defaults |
 
-The retained synthetic-run fixture uses `POST /api/v1/runs` with
-`{workspaceId,kind:"staff",preset:"station-operations"}` and that separately
-authorized lab operator's legacy cookie and CSRF value. The existing container
-verifier uses these public interfaces rather than private SQL. Legacy reference
-administration APIs remain compatible with retained data; explicit `/app/demo`
-administration presentation and named run creation remain later slices.
+The existing first-slice container verifier retains its separately authorized
+legacy fixture: `POST /api/v1/runs` with
+`{workspaceId,kind:"staff",preset:"station-operations"}` and that lab operator's
+legacy cookie and CSRF value. It uses public interfaces rather than private SQL.
+Native operating routes use the named credential exclusively and reuse the same
+application authority. Legacy reference APIs remain compatible with retained
+data; explicit `/app/demo` presentation remains a later migration slice.
 
 For a connected workspace, bind and activate an approved backend profile through
 the [source lab workflow](tenant-and-source-lab.md). Grant the employee current
@@ -220,7 +226,8 @@ in that record. A decoded save remains known when its following read fails.
 Entering Administration from Station retains that admitted Station destination.
 Return to Station Board opens fresh authorized data while retaining the original
 run and applied query. If its current access or availability is withdrawn, the
-page explains why return is unavailable. Home, Passenger Desk, Gate and explicit
+page explains why return is unavailable. Home now preserves its own exact run and
+task intent through the shared operating host. Passenger Desk, Gate and explicit
 demo return journeys remain with their later migration owners.
 
 ## Enable the module

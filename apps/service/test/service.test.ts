@@ -572,8 +572,9 @@ test("a revoked replacement membership cannot regain snapshot access through the
   }
 });
 
-test("an established stream closes when its original authenticated session expires", async () => {
+test("an established stream closes when its original authenticated session expires", async (t) => {
   let wall = Date.now();
+  let initialHeadTimer: ReturnType<typeof setTimeout> | undefined;
   const h = await lab({ now: () => wall, schedulerIntervalMs: 10 });
   const abort = new AbortController();
   try {
@@ -599,10 +600,24 @@ test("an established stream closes when its original authenticated session expir
       { headers: { Cookie: owner.cookie }, signal: abort.signal },
     );
     const reader = response.body!.getReader();
-    assert.match(
-      new TextDecoder().decode((await reader.read()).value),
-      /connected/,
-    );
+    const initial = await reader.read();
+    t.diagnostic(JSON.stringify({ stage: "initial", status: response.status, done: initial.done, chunk: new TextDecoder().decode(initial.value), wall }));
+    assert.match(new TextDecoder().decode(initial.value), /connected/);
+    const decoder = new TextDecoder();
+    let initialFrames = decoder.decode(initial.value, { stream: true });
+    const headFrame = () => initialFrames.split("\n\n").slice(0, -1).find(frame => frame.startsWith("event: delivery.status\n"));
+    const initialHeadDeadline = new Promise<never>((_, reject) => {
+      initialHeadTimer = setTimeout(() => reject(new Error("Initial authenticated delivery head was not received")), 1000);
+    });
+    while (!headFrame()) {
+      const part = await Promise.race([reader.read(), initialHeadDeadline]);
+      assert.equal(part.done, false, "Authenticated stream ended before its initial delivery head.");
+      initialFrames += decoder.decode(part.value, { stream: true });
+    }
+    clearTimeout(initialHeadTimer);
+    const head = JSON.parse(headFrame()!.split("\n").find(line => line.startsWith("data: "))!.slice(6));
+    assert.deepEqual(head, { schemaVersion: 1, runId: run.runId, headSequence: snapshot.cursor.sequence, delayMs: 0 });
+    t.diagnostic(JSON.stringify({ stage: "initial-head-barrier", head, wall }));
     wall += 86400000 + 1;
     const next = await shared.request(
       `/runs/${run.runId}/commands`,
@@ -623,12 +638,14 @@ test("an established stream closes when its original authenticated session expir
         ),
       ),
     ]);
+    t.diagnostic(JSON.stringify({ stage: "after-expiry", peerCommandStatus: next.status, done: closed.done, chunk: new TextDecoder().decode(closed.value), wall }));
     assert.equal(closed.done, true);
     assert.equal(
       (await owner.request(`/runs/${run.runId}/snapshot`)).status,
       401,
     );
   } finally {
+    clearTimeout(initialHeadTimer);
     abort.abort();
     await h.dispose();
   }

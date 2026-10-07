@@ -162,3 +162,12 @@ export const connectionPauseSchema = z.strictObject({
   ingestionPaused: z.boolean().optional(),
   dispatchPaused: z.boolean().optional(),
 });
+
+/** Canonical connected-record wire projection. Provider attributes retain genuine unknown metadata. */
+export const connectedRecordSchema = z.object({
+  id:z.string().min(1),externalId:z.string().min(1),kind:sourceRecordSchema.shape.kind,
+  airline:z.string(),station:z.string(),data:z.record(z.string(),z.unknown()),
+  relationships:z.record(z.string(),z.object({id:z.string(),kind:sourceRecordSchema.shape.kind,externalId:z.string(),namespace:z.string().optional()})).optional(),
+  operatingSubject:z.object({id:z.string(),operatingCarrier:z.string(),operatingFlightNumber:z.string(),originDate:z.string(),departureStation:z.string()}).optional(),
+  provenance:z.object({connectionId:z.string(),namespace:z.string(),configurationVersion:z.number().int(),mappingVersion:z.number().int(),sourceRevision:z.number().int(),sourceEpoch:z.string().optional(),sourceObservedAt:z.string(),sourceMetadata:sourceMetadataSchema.optional(),ingestedAt:z.string()}),
+});

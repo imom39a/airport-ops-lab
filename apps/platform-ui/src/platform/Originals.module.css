@@ -1,0 +1,8 @@
+.page { display: grid; gap: 1.5rem; max-width: 70rem; }
+.page h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -.03em; }
+.introduction { margin-top: .5rem; max-width: 45rem; color: var(--color-subtle); font-size: .875rem; line-height: 1.6; }
+.records { display: grid; gap: 1rem; }
+.metadata { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; font-size: .8125rem; }
+.metadata dt { color: var(--color-subtle); }
+.metadata dd { margin-top: .25rem; overflow-wrap: anywhere; }
+.message { font-size: .875rem; line-height: 1.6; }

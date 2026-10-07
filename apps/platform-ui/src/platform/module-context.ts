@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 import type { ProductAdministrationWorkspace, ProductGlobalModuleId, ProductWorkspace } from "@airline/contracts";
 import type { OperationalContext, OperationalTransport } from "@airline/operational-client";
-export interface ModuleContext { workspace: ProductWorkspace; actorId: string; contextKey: string; generation: number; refreshAccess: () => Promise<void> }
+import type { OperatingRuntimeController } from "../runtime/contracts";
+export interface ModuleContext { runtime: OperatingRuntimeController; workspace: ProductWorkspace; actorId: string; contextKey: string; generation: number; refreshAccess: () => Promise<void> }
 export const ActiveModuleContext = createContext<ModuleContext | undefined>(undefined);
 /** Public shell contract. Modules retain their own domain state. */
 export function useModuleContext() {

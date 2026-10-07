@@ -1,3 +1,4 @@
+import type { OperationalState } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
 import type {
   PlatformContext,
@@ -695,9 +696,13 @@ export class Tenancy {
   }
   runAccess(runId: string, s: TenantSession, operate = false) {
     const access = this.runMovementAccess(runId, s, operate);
+    const row = this.store.get("SELECT state FROM runs WHERE id=?", runId);
+    this.assertRunStateScope(access, row ? JSON.parse(row.state) : undefined);
+    return access;
+  }
+  /** The same whole-flight check also admits a generated run before its first insert. */
+  assertRunStateScope(access: WorkspaceAccess, state: Pick<OperationalState, "flights"> | undefined) {
     if (access.id !== DEMO_WORKSPACE) {
-      const row = this.store.get("SELECT state FROM runs WHERE id=?", runId);
-      const state = row ? JSON.parse(row.state) : undefined;
       for (const flight of state?.flights ?? []) {
         const airline = String(flight.displayFlight)
           .replace(/[0-9].*$/, "")
@@ -715,7 +720,6 @@ export class Tenancy {
           );
       }
     }
-    return access;
   }
   /** This permission permits only the separately filtered movement projection. */
   runMovementAccess(runId: string, s: TenantSession, operate = false) {

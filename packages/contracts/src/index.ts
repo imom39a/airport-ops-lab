@@ -1,3 +1,4 @@
+import { connectedRecordSchema } from "./integrations.js";
 import { z } from "zod";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
@@ -748,14 +749,14 @@ export const printJobSchema = z.strictObject({
   failureReason: str.optional(),
   failurePlanned: bool,
 });
-const reservationSchema = z.strictObject({
+export const reservationSchema = z.strictObject({
   id,
   locator: id,
   passengerIds: z.array(id),
   synthetic: z.literal(true),
   revision: rev,
 });
-const passengerSchema = z.strictObject({
+export const passengerSchema = z.strictObject({
   id,
   reservationId: id,
   givenName: id,
@@ -1016,4 +1017,26 @@ export interface FlightPreview {
   arrivalUtc: string;
 }
 export type { ProductModuleId, ProductWorkspaceModuleId, ProductGlobalModuleId, ModuleStatus, ProductModuleDecision, ProductWorkspace, ProductBootstrap, ProductModuleAdmission, ProductGlobalModuleAdmission, ProductInvitationAdmission, ProductAdministrationContext, ProductAdministrationWorkspace, ProductTenantCreated, ProductTenantAudit, ProductMembershipList, ProductGrantList, ProductCapabilityCatalog, ProductWorkspaceInvitation, ProductInvitationRedeemed } from "./product-platform.js";
-export { productBootstrapSchema, productModuleAdmissionSchema, productGlobalModuleAdmissionSchema, productInvitationAdmissionSchema, productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantCreatedSchema, productTenantAuditSchema, productOperatorAuditSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema } from "./product-platform.js";
+export { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmissionSchema, productGlobalModuleAdmissionSchema, productInvitationAdmissionSchema, productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantCreatedSchema, productTenantAuditSchema, productOperatorAuditSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema } from "./product-platform.js";
+
+const trainingFactsSchema=z.object({recordId:id.optional(),observedAt:z.string().optional(),flightLegId:id.optional(),gate:z.string().nullable(),aircraftId:z.string().nullable(),scheduledDeparture:z.string().nullable(),scheduledArrival:z.string().nullable(),estimatedDeparture:z.string().nullable(),estimatedArrival:z.string().nullable(),counts:z.object({booked:z.number().nullable(),accepted:z.number().nullable(),boarded:z.number().nullable(),bagsAccepted:z.number().optional(),bagsLoaded:z.number().optional()})});
+export const operatingContextSchema=z.object({id,workspaceId:id,tenantId:id,name:id,mode:z.enum(["demo","training","connected"]),role:z.enum(["visitor-agent","airport-agent","observer","facilitator","administrator"]),airlines:z.array(z.string()),stations:z.array(z.string()),capabilities:z.array(z.string()).optional(),visibilityVersion:z.number().int().nonnegative(),sourceGeneration:z.number().int().nonnegative(),runRole:roleSchema,canAdmin:z.boolean().optional(),canOperate:z.boolean().optional(),training:z.object({importedFlight:connectedRecordSchema,syntheticFlightId:id,sourceGeneration:z.number().int().nonnegative(),currentExternalFlight:connectedRecordSchema.nullable(),overlayReady:z.boolean(),comparison:z.object({imported:trainingFactsSchema,current:trainingFactsSchema.nullable(),synthetic:trainingFactsSchema.nullable()}).optional()}).optional()});
+export type OperatingContext=z.infer<typeof operatingContextSchema>;
+export const operatingRunsSchema=z.object({runs:z.array(z.object({runId:id,preset:presetSchema,status:z.enum(["active","replaced"]),role:roleSchema,createdAt:z.string()}))});
+export const operatingSearchSchema=z.object({flights:z.array(flightSchema),reservations:z.array(reservationSchema),passengers:z.array(passengerSchema)});
+export const operatingWorkstationsSchema=z.object({workstations:z.array(z.object({workstationId:id,mode:z.enum(["lobby","gate"]),readerId:z.string().nullable().optional()}))});
+export const workstationReplySchema=z.object({workstationId:id,readerId:id.optional(),workstation:workstationSchema,snapshot:snapshotSchema});
+export const runJoinSchema=z.object({runId:id,role:roleSchema,snapshot:snapshotSchema});
+export const originalRunResultSchema=z.object({actorId:id,workspaceId:id,runId:id,envelope:commandEnvelopeSchema,receipt:receiptSchema,clientAttribution:z.unknown().nullable()});
+/** One retained run-command protocol. Unknown original kinds remain opaque in storage. */
+export const retainedRunOperationSchema=z.object({
+  kind:z.literal("run-command"),realm:z.enum(["named","demo"]),actorId:id,tenantId:id,workspaceId:id,runId:id,
+  sourceGeneration:z.number().int().nonnegative(),envelope:commandEnvelopeSchema,
+  naming:z.object({associationId:id,captureReference:id}).strict().nullable(),
+  state:z.enum(["uncertain","pending","terminal"]),receipt:receiptSchema.optional(),message:z.string().nullable(),
+}).strict().superRefine((record,context)=>{
+  const receipt=record.receipt;
+  if(receipt&&(receipt.runId!==record.runId||receipt.operationId!==record.envelope.operationId||receipt.command!==record.envelope.command))context.addIssue({code:"custom",message:"The retained result does not match its original."});
+  if(record.state==="pending"&&receipt?.outcome.status!=="pending"||record.state==="terminal"&&(!receipt||receipt.outcome.status==="pending"))context.addIssue({code:"custom",message:"The retained state does not match its result."});
+});
+export const retainedRunIndexSchema=z.array(retainedRunOperationSchema);
