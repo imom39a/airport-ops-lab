@@ -15,6 +15,8 @@ demos, shared-password staff labs and invitation entry remain deliberate feature
 under the new demo entry. They select their demo credential realm explicitly.
 Both use migrated controls and modules. No realm fallback, copied session, hidden
 staff login, iframe or old view import supplies missing functionality.
+Retain the established named workspace/module URL structure and extend its child
+routes. Demo workspace/module routes add the explicit demo prefix.
 
 Deployment operators receive an explicit durable offline role. Tenant, workspace,
 run, field, naming and upstream-action grants stay separate. Login never creates
