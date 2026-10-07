@@ -462,15 +462,13 @@
       "id": "controls.interaction",
       "behavior": "Owned shared controls and catalog cover real form, choice, tab, pending, disabled, feedback and light/dark portal behavior with keyboard focus.",
       "checkIds": [
-        "browser",
-        "catalog",
-        "checks",
         "environment",
-        "ticket-02-public"
+        "checks",
+        "browser",
+        "catalog"
       ],
       "proofPaths": [
-        "tests/browser/ui-controls.spec.ts",
-        "tests/system/ui-boundaries.test.ts"
+        "tests/browser/ui-controls.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/02-owned-controls.md",
@@ -479,36 +477,32 @@
       "cases": [
         {
           "id": "controls.interaction.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Owned shared controls and catalog cover real form, choice, tab, pending, disabled, feedback and light/dark portal behavior with keyboard focus.",
+          "setup": "Build the actual platform and synthetic Foundation/Workflows catalog stories through the verified browser-build receipt; open the rendered catalog in a fresh browser.",
+          "action": "Use labeled controls, required native submission, FormData and reset; focus forwarded refs; toggle mixed and disabled choices; navigate manual tabs; switch document theme and open a Select portal; use the worklist at 320 pixels.",
+          "expected": "Required empty input blocks submission; exact submitted single/multiple values and native defaults survive reset; refs focus actual controls; disabled choices cannot be selected; arrow focus alone does not activate manual tabs; themed portals and reachable actions retain local horizontal scrolling.",
           "checkIds": [
-            "browser",
-            "catalog",
-            "checks",
             "environment",
-            "ticket-02-public"
+            "checks",
+            "browser",
+            "catalog"
           ],
           "proofPaths": [
-            "tests/browser/ui-controls.spec.ts",
-            "tests/system/ui-boundaries.test.ts"
+            "tests/browser/ui-controls.spec.ts"
           ]
         },
         {
           "id": "controls.interaction.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Open the catalog controlled Dialog without a Radix trigger, with explicit current input and return-target refs; retain the sample save promise until the visible completion action.",
+          "action": "Submit with the keyboard, observe busy disabled submit button and retained focus, complete the held promise, then reopen under a dark short viewport and scroll the actual dialog body before Escape.",
+          "expected": "Requested input receives focus; the pending submit button stays disabled and busy while the held sample remains pending; completion closes and returns focus to the current trigger; the short body scrolls while the close control remains reachable; Escape restores focus. Authorization and airline effects belong to callers and are outside these synthetic controls.",
           "checkIds": [
-            "browser",
-            "catalog",
-            "checks",
             "environment",
-            "ticket-02-public"
+            "checks",
+            "browser",
+            "catalog"
           ],
           "proofPaths": [
-            "tests/browser/ui-controls.spec.ts",
-            "tests/system/ui-boundaries.test.ts"
+            "tests/browser/ui-controls.spec.ts"
           ]
         }
       ]
@@ -517,15 +511,13 @@
       "id": "controls.boundaries",
       "behavior": "Public UI/client/module imports and positively scoped feature styles remain enforced for every new runtime, module and scanner entry.",
       "checkIds": [
-        "browser",
-        "catalog",
-        "checks",
         "environment",
+        "checks",
         "ticket-02-public"
       ],
       "proofPaths": [
-        "tests/browser/ui-controls.spec.ts",
-        "tests/system/ui-boundaries.test.ts"
+        "tests/system/ui-boundaries.test.ts",
+        "scripts/check-ui-boundaries.mjs"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/02-owned-controls.md",
@@ -534,36 +526,32 @@
       "cases": [
         {
           "id": "controls.boundaries.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Public UI/client/module imports and positively scoped feature styles remain enforced for every new runtime, module and scanner entry.",
+          "setup": "Create fresh temporary source trees with actual HTML module-script entries and new public client/runtime/module/scanner files; invoke the real ui:boundaries CLI with --root.",
+          "action": "Check allowed public exports, local implementation imports and scoped styles; replace them with private client/UI/module imports, raw Radix imports, application/service/Node/style dependencies and iframe composition through supported AST import forms.",
+          "expected": "Allowed composition exits 0; each forbidden dependency or iframe exits 1 with its ownership reason, including newly created client sources and browser/runtime/scanner paths. The pure UI library never gains authentication, domain or operational-client imports.",
           "checkIds": [
-            "browser",
-            "catalog",
-            "checks",
             "environment",
+            "checks",
             "ticket-02-public"
           ],
           "proofPaths": [
-            "tests/browser/ui-controls.spec.ts",
-            "tests/system/ui-boundaries.test.ts"
+            "tests/system/ui-boundaries.test.ts",
+            "scripts/check-ui-boundaries.mjs"
           ]
         },
         {
           "id": "controls.boundaries.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Retain the temporary source tree while adding a second HTML document entry, scanner leaf and CSS Module with nested selectors.",
+          "action": "Import the shared stylesheet from the actual scanner document and then its leaf; attempt a custom global stylesheet and positive-scope escapes in negation, relational and selector-list branches; retry genuinely scoped nesting and keyframes.",
+          "expected": "The actual document alone may import shared global UI styles; folder names and leaf components confer no global privilege. Global escapes reject; every positive local branch, locally nested rule and scoped keyframe passes as new files appear.",
           "checkIds": [
-            "browser",
-            "catalog",
-            "checks",
             "environment",
+            "checks",
             "ticket-02-public"
           ],
           "proofPaths": [
-            "tests/browser/ui-controls.spec.ts",
-            "tests/system/ui-boundaries.test.ts"
+            "tests/system/ui-boundaries.test.ts",
+            "scripts/check-ui-boundaries.mjs"
           ]
         }
       ]
@@ -3982,7 +3970,7 @@
           "id": "parity.feature.lo-10",
           "setup": "Frozen baseline feature LO-10 with its explicit permitted realm, scope and applicable transitions: I, P, R, S.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Reassign accepted passenger seat produces revised credential; old/same-seat/A\u2192B\u2192A issuance does not revive, boarded passenger cannot move.",
+          "expected": "Reassign accepted passenger seat produces revised credential; old/same-seat/A→B→A issuance does not revive, boarded passenger cannot move.",
           "checkIds": [
             "browser",
             "checks",
@@ -4090,7 +4078,7 @@
           "id": "parity.feature.do-04",
           "setup": "Frozen baseline feature DO-04 with its explicit permitted realm, scope and applicable transitions: I, D, P, R, V.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Accept one bag at explicit 0.1\u201323kg weight only after acceptance/before cutoff; quantity/weight/current revision refusal visible.",
+          "expected": "Accept one bag at explicit 0.1–23kg weight only after acceptance/before cutoff; quantity/weight/current revision refusal visible.",
           "checkIds": [
             "browser",
             "checks",
@@ -4414,7 +4402,7 @@
           "id": "parity.feature.rc-03",
           "setup": "Frozen baseline feature RC-03 with its explicit permitted realm, scope and applicable transitions: I, D, P, R, S, V.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Resume/pause; 1\u00d7/4\u00d7/8\u00d7 visitor speeds plus facilitator 16\u00d7; observers/airport-agent do not gain clock control.",
+          "expected": "Resume/pause; 1×/4×/8× visitor speeds plus facilitator 16×; observers/airport-agent do not gain clock control.",
           "checkIds": [
             "browser",
             "checks",
@@ -4486,7 +4474,7 @@
           "id": "parity.feature.rc-07",
           "setup": "Frozen baseline feature RC-07 with its explicit permitted realm, scope and applicable transitions: I, D, P, R, V.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Facilitator changes gate plus bounded 1\u2013180min delay on exact current flight/revision; invalidates binding/readiness; physical movement fence.",
+          "expected": "Facilitator changes gate plus bounded 1–180min delay on exact current flight/revision; invalidates binding/readiness; physical movement fence.",
           "checkIds": [
             "browser",
             "checks",
@@ -5782,7 +5770,7 @@
           "id": "parity.feature.cn-01",
           "setup": "Frozen baseline feature CN-01 with its explicit permitted realm, scope and applicable transitions: I, P, S, V.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Open Client setup from Home/Lobby/Gate/Station strip or Workspaces\u2192Client names; refresh exact permitted registry/current browser association.",
+          "expected": "Open Client setup from Home/Lobby/Gate/Station strip or Workspaces→Client names; refresh exact permitted registry/current browser association.",
           "checkIds": [
             "browser",
             "checks",
@@ -5872,7 +5860,7 @@
           "id": "parity.feature.cn-06",
           "setup": "Frozen baseline feature CN-06 with its explicit permitted realm, scope and applicable transitions: I, P, R, E.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Fixed position setup: actual station, terminal/location labels and explicit aliases, Gate/Lobby kind, P01\u2013P99; suggested X-padding has conflicts rather than truncation.",
+          "expected": "Fixed position setup: actual station, terminal/location labels and explicit aliases, Gate/Lobby kind, P01–P99; suggested X-padding has conflicts rather than truncation.",
           "checkIds": [
             "browser",
             "checks",
@@ -6214,7 +6202,7 @@
           "id": "parity.feature.sc-08",
           "setup": "Frozen baseline feature SC-08 with its explicit permitted realm, scope and applicable transitions: I, P, S, E.",
           "action": "Execute the actual migrated destination and its recorded public scenarios; compare baseline meaning and independent effects.",
-          "expected": "Frozen loaded issuance stays distinct from newer live roster/current seat; Newer pass/Load latest explicitly replaces; old same-seat or A\u2192B\u2192A never revives.",
+          "expected": "Frozen loaded issuance stays distinct from newer live roster/current seat; Newer pass/Load latest explicitly replaces; old same-seat or A→B→A never revives.",
           "checkIds": [
             "browser",
             "checks",
