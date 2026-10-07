@@ -114,6 +114,7 @@ const serviceConfig: ServiceConfig = {
     { ...stationProfile, id: "browser-station-unknown-zone", label: "Station unavailable zone", namespace: "station-unknown-zone", stations: ["JFK"], stationBoard: { stations: { JFK: { departures: "unknown", arrivals: "unknown" } } } },
     { ...stationProfile, id: "browser-connector-controlled", label: "Client controlled station source", namespace: "client-controlled-account", baseUrl: `http://127.0.0.1:${connectorProviderPort}`, stations: ["JFK"], stationBoard: connectorStationBoard },
     { ...stationProfile, id: "browser-connector-flat", label: "Client flat station observations", namespace: "client-flat-account", baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secrets: { primary: "independent-inventory-secret" }, stations: ["JFK"], stationBoard: connectorStationBoard, freshnessMs: 2000 },
+    { id: "browser-incomplete-inventory", label: "Incomplete inventory without station approval", namespace: "incomplete-inventory-account", tenantIds: ["*"], baseUrl: inventoryProvider.base, adapterId: "snapshot-inventory", secretRef: "primary", secrets: { primary: "independent-inventory-secret" }, capabilities: ["flight.read"], airlines: ["LAB"], stations: ["JFK"], pollIntervalMs: 1000, freshnessMs: 2000, maxRequestsPerMinute: 300 },
   ],
 };
 let service = await createService(serviceConfig);

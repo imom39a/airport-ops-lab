@@ -54,6 +54,10 @@ export interface IntegrationContext {
   stations: string[];
   capabilities?: string[];
   authorize: () => boolean;
+  /** Realm adapter admission, outside transactions and before effect/delivery. */
+  revalidate?: () => Promise<void>;
+  /** Bounded configuration/read projection; external originals retain their own purpose. */
+  sourceAdministrationOnly?: boolean;
   admitClient?: (operationId: string, destinations: ClientDestination[]) => void;
 }
 interface Connection {
@@ -331,6 +335,9 @@ export class IntegrationRuntime {
   private adapter(c: Connection, transport = (path: string, init?: RequestInit) => this.remote(c, path, init)) {
     return createObservationAdapter({ protocol: c.adapterId ?? "controlled-http", capabilities: c.capabilities, mappingVersion: c.mappingVersion, policyVersion: c.policyVersion, relationshipNamespaces: this.profiles.get(c.profileId)?.relationshipNamespaces }, transport);
   }
+  private observationAdapter(c: Connection, ctx: IntegrationContext) {
+    return this.adapter(c, (path, init) => this.remote(c, path, init, undefined, undefined, undefined, ctx.revalidate));
+  }
   private readable(c: Connection, kind: string, capabilities = c.ownedCapabilities ?? c.capabilities) {
     const reads = manifestFor(c.adapterId ?? "controlled-http").reads;
     return capabilities.some((capability) => reads[capability]?.includes(kind as any));
@@ -530,7 +537,8 @@ export class IntegrationRuntime {
   }
   private public(c: Connection) {
     const { secretRef, ...value } = c;
-    return this.safeData(c, value);
+    const environment = this.profiles.get(c.profileId)?.environment ?? "controlled";
+    return this.safeData(c, { ...value, installation: { id: `${c.tenantId}:${environment}:${c.namespace}`, environment, namespace: c.namespace } });
   }
   private check(ctx: IntegrationContext) {
     if (this.closing || !ctx.authorize())
@@ -544,6 +552,12 @@ export class IntegrationRuntime {
         "FORBIDDEN",
         "Connection administration requires administrator access.",
       );
+  }
+  /** Native configuration cannot hand over retained original dispatch authority. */
+  private requireConfigurationResume(c: Connection, ctx: IntegrationContext) {
+    if (!ctx.sourceAdministrationOnly) return;
+    if (this.parties.unresolved(c.id) || this.store.all("SELECT receipt FROM external_operations WHERE connection_id=?", c.id).some(row => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status)))
+      fail(409, "RECONCILIATION_REQUIRED", "Reconcile the exact original requests before resuming dispatch. Source administration cannot adopt their credentials.");
   }
   private scoped(ctx: IntegrationContext, id: string) {
     const c = this.connection(id);
@@ -596,6 +610,7 @@ export class IntegrationRuntime {
     profileOverride?: IntegrationProfile,
     secretRefOverride?: string,
     admitted?: () => void,
+    revalidate?: () => Promise<void>,
   ) {
     const p = profileOverride ?? this.profile(c);
     const expected = { ...c };
@@ -717,8 +732,10 @@ export class IntegrationRuntime {
       } finally {
         reader.releaseLock();
       }
+      await revalidate?.();
       return JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
     } catch (error) {
+      await revalidate?.();
       const latest = this.connection(c.id)!;
       c.usage = { ...latest.usage, failures: latest.usage.failures + 1 };
       const current = this.currentForEvidence(expected);
@@ -783,23 +800,38 @@ export class IntegrationRuntime {
     )
       return false;
     this.check(ctx);
+    const respond = async (status: number, value: unknown) => {
+      await ctx.revalidate?.();
+      this.check(ctx);
+      out(res, status, value);
+    };
+
     if (route === "retention") {
       this.admin(ctx);
       if (req.method === "POST") {
-        const value = await body(); this.admin(ctx);
+        const value = await body(); await ctx.revalidate?.(); this.admin(ctx);
         this.lifecycle.configure(ctx.workspaceId, value);
         this.bump(ctx.workspaceId, "retention.configured", null, ctx.actorId, ctx.workspaceId);
       } else if (req.method !== "GET") return false;
-      out(res, 200, { retention: this.lifecycle.retention(ctx.workspaceId), protectedClasses: ["unresolvedRequests", "operationIdentities", "currentRecords"] });
+      await respond(200, { retention: this.lifecycle.retention(ctx.workspaceId), protectedClasses: ["unresolvedRequests", "operationIdentities", "currentRecords"] });
       return true;
     }
     if (route === "audit" && req.method === "GET") {
       this.admin(ctx);
-      out(res, 200, { entries: this.store.all("SELECT created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100", ctx.workspaceId).map((row) => ({ ...row, details: JSON.parse(row.details) })) });
+      const entries = this.store.all("SELECT created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100", ctx.workspaceId).flatMap(row => {
+        if (!ctx.sourceAdministrationOnly) return [{ ...row, details: JSON.parse(row.details) }];
+        // This supporting read exposes source administration, not original recovery.
+        const connection = row.connectionId ? this.connection(row.connectionId) : undefined;
+        if (!connection || connection.tenantId !== ctx.tenantId || !/^(connection\.|source\.)/.test(row.code) ||
+          !connection.airlines.every(airline => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) ||
+          !connection.stations.every(station => ctx.stations.includes("*") || ctx.stations.includes(station))) return [];
+        return [this.safeData(connection, { ...row, details: JSON.parse(row.details) })];
+      });
+      await respond(200, { entries });
       return true;
     }
     if (route === "connections" && req.method === "GET") {
-      out(res, 200, {
+      await respond(200, {
         profiles: [...this.profiles.values()]
           .filter(
             (p) =>
@@ -808,7 +840,7 @@ export class IntegrationRuntime {
           .map((p) => ({
             id: p.id,
             label: p.label,
-            protocol: "controlled-http",
+            protocol: manifestFor(p.adapterId).protocol,
             namespace: p.namespace,
             capabilities: p.capabilities,
             airlines: p.airlines,
@@ -829,6 +861,7 @@ export class IntegrationRuntime {
     if (route === "connections" && req.method === "POST") {
       this.admin(ctx);
       const b = await body();
+      await ctx.revalidate?.();
       this.admin(ctx);
       const p = this.profiles.get(b.profileId);
       if (
@@ -893,15 +926,15 @@ export class IntegrationRuntime {
       c.configurationFingerprint = this.configurationFingerprint(c);
       this.save(c);
       this.bump(ctx.workspaceId, "connection.configured", c.id, ctx.actorId, c.id, { configurationFingerprint: c.configurationFingerprint });
-      out(res, 201, this.public(c));
+      await respond(201, this.public(c));
       return true;
     }
     if (route === "snapshot" && req.method === "GET") {
-      out(res, 200, this.snapshot(ctx));
+      await respond(200, this.snapshot(ctx));
       return true;
     }
     if (route === "events" && req.method === "GET") {
-      this.stream(req, res, ctx);
+      await this.stream(req, res, ctx);
       return true;
     }
     if (route === "operations" && req.method === "GET") {
@@ -918,22 +951,23 @@ export class IntegrationRuntime {
       const limit = Number(query.get("limit") ?? 100);
       if (!Number.isSafeInteger(after) || after < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) fail(400, "INVALID_OPERATION_CURSOR", "Use a valid operation cursor and limit from 1 to 100.");
       const page = this.unresolvedPage(ctx, after, limit);
-      out(res, 200, page);
+      await respond(200, page);
       return true;
     }
     const parts = route.split("/");
     if (parts[0] === "connections" && parts[1]) {
       let c = this.scoped(ctx, parts[1]);
       if (req.method === "GET" && parts[2] === "comparison") {
-        this.admin(ctx); out(res, 200, this.comparison(c)); return true;
+        this.admin(ctx); await respond(200, this.comparison(c)); return true;
       }
       if (req.method === "GET" && parts.length === 2) {
-        out(res, 200, this.public(c));
+        await respond(200, this.public(c));
         return true;
       }
       if (req.method !== "POST") return false;
       this.admin(ctx);
       const b = await body();
+      await ctx.revalidate?.();
       this.admin(ctx);
       c = this.scoped(ctx, parts[1]);
       if (parts[2] === "update") {
@@ -950,12 +984,13 @@ export class IntegrationRuntime {
         c = { ...c, profileId: p!.id, label: p!.label, namespace: p!.namespace, adapterId: p!.adapterId ?? "controlled-http", mappingVersion: p!.mappingVersion ?? 1, policyVersion: p!.policyVersion ?? 1, profileFingerprint: this.profileFingerprint(p!), secretRef: p!.secretRef, capabilities: narrow(b.capabilities, p!.capabilities, ctx.capabilities ?? ["*"]), airlines: narrow(b.airlines, p!.airlines, ctx.airlines), stations: narrow(b.stations, p!.stations, ctx.stations), configurationVersion: c.configurationVersion + 1, checkpoint: null, ready: false, health: { state: "unconfigured" } };
         c.configurationFingerprint = this.configurationFingerprint(c);
         this.store.transaction(() => { this.save(c); this.store.run("DELETE FROM source_records WHERE connection_id=?", c.id); this.bump(ctx.workspaceId, "connection.updated", c.id, ctx.actorId, c.id, { configurationVersion: c.configurationVersion, configurationFingerprint: c.configurationFingerprint }); });
-        out(res, 200, this.public(c)); return true;
+        await respond(200, this.public(c)); return true;
       }
       if (parts[2] === "test") {
         this.bump(ctx.workspaceId, "connection.test-started", c.id, ctx.actorId);
         const expected = { ...c };
-        await this.adapter(c).health();
+        await this.observationAdapter(c, ctx).health();
+        await ctx.revalidate?.();
         this.admin(ctx);
         const current = this.currentForEvidence(expected);
         if (!current)
@@ -971,11 +1006,12 @@ export class IntegrationRuntime {
         };
         this.save(current);
         this.bump(ctx.workspaceId, "connection.tested", current.id, ctx.actorId);
-        out(res, 200, { ok: true, connection: this.public(current) });
+        await respond(200, { ok: true, connection: this.public(current) });
         return true;
       }
       if (parts[2] === "pause") {
         const parsed = connectionPauseSchema.parse(b);
+        if (parsed.dispatchPaused === false) this.requireConfigurationResume(c, ctx);
         if (parsed.dispatchPaused === false) this.profile(c);
         if (parsed.dispatchPaused === false && c.generation > 0 && !this.bindings.all(c.workspaceId).some((binding) => binding.connectionId === c.id && ["flight.setGate", "acceptance.checkIn", "boarding.board"].includes(binding.capability))) fail(409, "DISPATCH_OWNER_FENCED", "A retired action owner must complete a new reviewed cutover before dispatch can resume.");
         Object.assign(c, parsed);
@@ -1000,7 +1036,7 @@ export class IntegrationRuntime {
           );
         this.save(c);
         this.bump(ctx.workspaceId, "connection.pause", c.id, ctx.actorId);
-        out(res, 200, this.public(c));
+        await respond(200, this.public(c));
         return true;
       }
       if (parts[2] === "rotate") {
@@ -1017,19 +1053,19 @@ export class IntegrationRuntime {
         c.configurationVersion++;
         this.save(c);
         this.bump(ctx.workspaceId, "connection.rotate", c.id, ctx.actorId);
-        out(res, 200, this.public(c));
+        await respond(200, this.public(c));
         return true;
       }
       if (parts[2] === "preview") {
         this.bump(ctx.workspaceId, "connection.previewed", c.id, ctx.actorId);
-        const preview = await this.preview(c);
+        const preview = await this.preview(c, ctx);
         this.admin(ctx);
-        out(res, 200, preview);
+        await respond(200, preview);
         return true;
       }
       if (parts[2] === "sync") {
         await this.sync(c, ctx);
-        out(res, 200, {
+        await respond(200, {
           connection: this.public(c),
           snapshot: this.snapshot(ctx),
         });
@@ -1037,7 +1073,7 @@ export class IntegrationRuntime {
       }
       if (parts[2] === "activate") {
         this.activate(c, ctx, b);
-        out(res, 200, {
+        await respond(200, {
           connection: this.public(c),
           snapshot: this.snapshot(ctx),
         });
@@ -1047,7 +1083,7 @@ export class IntegrationRuntime {
     if (route === "commands" && req.method === "POST") {
       const b = connectedCommandSchema.parse(await body());
       this.check(ctx);
-      out(res, 202, this.accept(ctx, b));
+      await respond(202, this.accept(ctx, b));
       return true;
     }
     if (parts[0] === "operations" && parts[1] && req.method === "GET") {
@@ -1068,7 +1104,7 @@ export class IntegrationRuntime {
     }
     if (["diagnostics", "export"].includes(route) && req.method === "GET") {
       this.admin(ctx);
-      out(res, 200, {
+      await respond(200, {
         workspaceId: ctx.workspaceId,
         limits: CONTROLLED_LAB_SOURCE_LIMITS,
         usage: { tenant: this.tenantUsage(ctx.tenantId) },
@@ -1162,9 +1198,12 @@ export class IntegrationRuntime {
       c.workspaceId,
     );
   }
-  private async preview(c: Connection) {
+  private async preview(c: Connection, ctx: IntegrationContext) {
     try {
-      const preview = await this.adapter(c).previewSnapshot();
+      const preview = await this.observationAdapter(c, ctx).previewSnapshot();
+      await ctx.revalidate?.();
+      this.admin(ctx);
+      if (!this.currentForEvidence(c)) fail(409, "SOURCE_CONFIGURATION_CHANGED", "Repeat the preview for the current source configuration.");
       const data = preview.snapshot;
       const snapshotOnly = manifestFor(c.adapterId).syncMode === "snapshot-only";
       const invalid = data.records.filter((r) => !this.allowed(c, r));
@@ -1180,6 +1219,9 @@ export class IntegrationRuntime {
         ...(snapshotOnly ? { publicationId: data.publicationId } : {}),
       });
     } catch (error) {
+      await ctx.revalidate?.();
+      this.admin(ctx);
+      if (!this.currentForEvidence(c)) fail(409, "SOURCE_CONFIGURATION_CHANGED", "Repeat the preview for the current source configuration.");
       if (error instanceof HttpError) throw error;
       this.quarantine(c, "SOURCE_SCHEMA_INVALID");
       fail(
@@ -1301,7 +1343,7 @@ export class IntegrationRuntime {
       const snapshotOnly = manifestFor(c.adapterId).syncMode === "snapshot-only";
       const observationAtStart = Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0);
       const bootstrap = snapshotOnly || !c.checkpoint || !c.ready;
-      const adapter = this.adapter(c);
+      const adapter = this.observationAdapter(c, ctx);
       const snapshot = bootstrap ? await adapter.snapshot() : undefined;
       const partialObservation = snapshot && !snapshot.complete && this.profiles.get(c.profileId)?.stationBoard && c.capabilities.every((capability) => manifestFor(c.adapterId).reads[capability]);
       if (snapshot && !snapshot.complete && !partialObservation)
@@ -1314,6 +1356,7 @@ export class IntegrationRuntime {
         ? { epoch: snapshot.epoch, cursor: snapshot.cursor }
         : c.checkpoint!;
       const changes = snapshotOnly ? { epoch: checkpoint.epoch, cursor: checkpoint.cursor, changes: [] } : await adapter.changes(checkpoint);
+      await ctx.revalidate?.();
       this.admin(ctx);
       const current = this.scoped(ctx, c.id);
       if (
@@ -1375,6 +1418,7 @@ export class IntegrationRuntime {
         ...(snapshot?.records ?? []),
         ...unique.map((e) => e.record),
       ];
+      if (current.active && !current.dispatchPaused && current.ownedCapabilities.some(capability => ["flight.setGate", "acceptance.checkIn", "boarding.board"].includes(capability))) this.requireConfigurationResume(current, ctx);
       this.store.transaction(() => {
         if (snapshotOnly && Number(this.store.get("SELECT revision FROM source_inventory_publications WHERE tenant_id=? AND namespace=?", c.tenantId, c.namespace)?.revision ?? 0) !== observationAtStart) fail(409, "SOURCE_CHECKPOINT_STALE", "Another workspace published a newer complete capture while this inventory request waited. Repeat the snapshot.");
         if (c.active && !snapshotOnly) {
@@ -1477,6 +1521,8 @@ export class IntegrationRuntime {
         this.bump(c.workspaceId, "source.synchronized", c.id, ctx.actorId, c.id, { checkpoint: c.checkpoint, configurationFingerprint: c.configurationFingerprint });
       });
     } catch (error) {
+      await ctx.revalidate?.();
+      this.check(ctx);
       if (!(error instanceof HttpError)) {
         const code = error instanceof AdapterError ? error.code : "SOURCE_SCHEMA_INVALID";
         this.quarantine(expected, code);
@@ -1544,6 +1590,7 @@ export class IntegrationRuntime {
     this.profile(c);
     this.adapter(c);
     const selected = this.bindings.selection(c, input);
+    if (!c.dispatchPaused && selected.some(capability => ["flight.setGate", "acceptance.checkIn", "boarding.board"].includes(capability))) this.requireConfigurationResume(c, ctx);
     const readiness = this.activationReadiness(c);
     if (selected.some(capability => !readiness.eligibleCapabilities.includes(capability)))
       fail(409, "SOURCE_NOT_READY", "Synchronize a healthy source that supports the selected capabilities before activation.");
@@ -1809,7 +1856,7 @@ export class IntegrationRuntime {
     const records = this.visibleRecords(ctx);
     const bindings = this.bindings.all(ctx.workspaceId).filter((binding) => (ctx.airlines.includes("*") || ctx.airlines.includes(binding.airline)) && (ctx.stations.includes("*") || ctx.stations.includes(binding.station)) && (!ctx.capabilities || ctx.capabilities.includes("*") || ctx.capabilities.includes(binding.capability))).map((binding) => {
       const owner = this.connection(binding.connectionId)!;
-      return { ...binding, namespace: this.safeData(owner, owner.namespace) as string, ready: owner.ready, health: owner.health, freshness: this.freshness(owner), dispatchPaused: owner.dispatchPaused, configurationFingerprint: owner.configurationFingerprint, mappingVersion: owner.mappingVersion, policyVersion: owner.policyVersion, available: binding.capability === "flight.setGate" ? this.actionAvailable(owner, ctx) : ["acceptance.checkIn", "boarding.board"].includes(binding.capability) ? this.partyAvailable(owner, ctx, binding.capability, binding.airline, binding.station) : owner.ready };
+      return { ...binding, namespace: this.safeData(owner, owner.namespace) as string, installation: { id: `${owner.tenantId}:${this.profiles.get(owner.profileId)?.environment ?? "controlled"}:${owner.namespace}`, environment: this.profiles.get(owner.profileId)?.environment ?? "controlled", namespace: owner.namespace }, ready: owner.ready, health: owner.health, freshness: this.freshness(owner), dispatchPaused: owner.dispatchPaused, configurationVersion: owner.configurationVersion, configurationFingerprint: owner.configurationFingerprint, mappingVersion: owner.mappingVersion, policyVersion: owner.policyVersion, available: binding.capability === "flight.setGate" ? this.actionAvailable(owner, ctx) : ["acceptance.checkIn", "boarding.board"].includes(binding.capability) ? this.partyAvailable(owner, ctx, binding.capability, binding.airline, binding.station) : owner.ready };
     });
     const visiblePrimary = bindings.find((binding) => binding.capability === "flight.read") ?? bindings.find((binding) => manifestFor(this.connection(binding.connectionId)!.adapterId).reads[binding.capability]);
     c = visiblePrimary ? this.connection(visiblePrimary.connectionId) : undefined;
@@ -1869,12 +1916,13 @@ export class IntegrationRuntime {
           anyActionAvailable,
       ).filter((cap) => !["acceptance.checkIn", "boarding.board"].includes(cap) || bindings.some((binding) => binding.capability === cap && binding.available)),
       canOperate: ctx.canOperate,
+      canAdmin: ctx.canAdmin,
       sourceHealth: c ? { ...c.health, ...this.freshness(c), backlog: this.pendingCount(ctx) + this.parties.pendingCount(ctx) } : { state: "unconfigured", ageMs: null, stale: true, backlog: 0 },
       ingestionPaused: c?.ingestionPaused ?? false,
       dispatchPaused: c?.dispatchPaused ?? true,
     };
   }
-  private stream(
+  private async stream(
     req: IncomingMessage,
     res: ServerResponse,
     ctx: IntegrationContext,
@@ -1882,7 +1930,8 @@ export class IntegrationRuntime {
     const url = new URL(req.url!, "http://localhost");
     const requested =
       url.searchParams.get("after") ?? req.headers["last-event-id"]?.toString();
-    const initial = this.snapshot(ctx);
+    await ctx.revalidate?.();
+    this.snapshot(ctx);
     if (requested && !/^([a-f0-9]{32}):\d+:\d+$/.test(requested))
       fail(400, "INVALID_CURSOR", "Use the complete authorized view cursor.");
     res.writeHead(200, {
@@ -1894,9 +1943,14 @@ export class IntegrationRuntime {
     let last = "";
     let lastStatus = "";
     let beat = this.now();
-    let timer: ReturnType<typeof setInterval>;
-    const send = () => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let draining = false, ended = false;
+    const send = async () => {
+      if (draining || ended) return;
+      draining = true;
       try {
+        await ctx.revalidate?.();
+        if (ended || res.destroyed) return;
         const snap = this.snapshot(ctx);
         const id = `${snap.cursor.viewId}:${snap.generation}:${snap.cursor.sequence}`;
         const status = {
@@ -1915,7 +1969,7 @@ export class IntegrationRuntime {
           const event = last ? "refreshed" : "snapshot";
           if (
             !res.write(
-              `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ snapshot: snap, operations: this.operationsFor(ctx), partyOperations: this.parties.list(ctx).operations })}\n\n`,
+              `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(ctx.sourceAdministrationOnly ? { snapshot: snap } : { snapshot: snap, operations: this.operationsFor(ctx), partyOperations: this.parties.list(ctx).operations })}\n\n`,
             )
           ) {
             end();
@@ -1940,18 +1994,20 @@ export class IntegrationRuntime {
         }
       } catch {
         end();
-      }
+      } finally { draining = false; }
     };
     const end = () => {
+      if (ended) return;
+      ended = true;
       clearInterval(timer);
       this.streams.delete(end);
       res.end();
     };
     this.streams.add(end);
-    timer = setInterval(send, 250);
+    timer = setInterval(() => { void send(); }, 250);
     timer.unref();
     res.on("close", end);
-    send();
+    await send();
   }
   private operationVisible(ctx: IntegrationContext, row: Record<string, any>) {
     const c = this.connection(row.connection_id);

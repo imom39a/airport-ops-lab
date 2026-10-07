@@ -8,6 +8,7 @@ export * from "./station-board.ts";
 export const SCHEMA_VERSION = 1 as const;
 export * from './platform.js';
 export * from './integrations.js';
+export * from './sources.js';
 export type Role =
   | "visitor-agent"
   | "airport-agent"

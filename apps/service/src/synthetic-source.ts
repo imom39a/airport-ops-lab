@@ -91,6 +91,6 @@ export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext, mov
     workspaceId: ctx.workspaceId, generation: 0, ready: snapshot.run.status === "active", connectionId: null, records,
     cursor: { generation: 0, sequence: snapshot.cursor.sequence, viewId: sourceIdentity(ctx.tenantId, namespace, "flightLeg", `${ctx.actorId}:${ctx.visibilityVersion ?? 0}`) },
     bindings: [], capabilities: (ctx.capabilities ?? Object.keys(manifest.reads)).filter((cap) => cap.endsWith(".read")),
-    canOperate: false, sourceHealth: { state: "healthy", ageMs: 0, maximumAgeMs: 60000, stale: false, backlog: 0 }, ingestionPaused: snapshot.clock.state !== "running", dispatchPaused: true,
+    canAdmin: false, canOperate: false, sourceHealth: { state: "healthy", ageMs: 0, maximumAgeMs: 60000, stale: false, backlog: 0 }, ingestionPaused: snapshot.clock.state !== "running", dispatchPaused: true,
   };
 }

@@ -2,7 +2,7 @@ import type { WorkspaceContext } from "./platform.js";
 import { z } from "zod";
 
 export const FULL_RUN_READ_CAPABILITIES = ["flight.read", "reservation.read", "entitlement.read", "passenger.read", "acceptance.read", "seat.read", "document.read", "output.read", "bag.read", "loading.read", "boarding.read", "closeout.read"] as const;
-export type ProductWorkspaceModuleId = "station-board" | "home";
+export type ProductWorkspaceModuleId = "station-board" | "home" | "sources";
 export type ProductGlobalModuleId = "workspace-admin";
 export type ProductModuleId = ProductWorkspaceModuleId | ProductGlobalModuleId;
 export type ModuleStatus = "ready" | "denied" | "unavailable" | "withdrawn";
@@ -47,7 +47,7 @@ export interface ProductInvitationAdmission {
 }
 const id = z.string().min(1).max(160);
 const decision = { available: z.boolean(), authorized: z.boolean(), rollout: z.boolean(), status: z.enum(["ready", "denied", "unavailable", "withdrawn"]), revision: id };
-export const productModuleDecisionSchema = z.object({ id: z.enum(["station-board", "home"]), ...decision });
+export const productModuleDecisionSchema = z.object({ id: z.enum(["station-board", "home", "sources"]), ...decision });
 export const productGlobalModuleDecisionSchema = z.object({ id: z.literal("workspace-admin"), ...decision });
 export const productWorkspaceSchema = z.object({
   id, tenantId: id, name: z.string().min(1).max(120), mode: z.enum(["demo", "training", "connected"]), role: z.enum(["observer", "airport-agent", "facilitator", "administrator"]),

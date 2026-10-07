@@ -78,6 +78,18 @@
         "test:e2e",
         "tests/browser/platform-sources.spec.ts"
       ]
+    },
+    {
+      "id": "ticket-09-development",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "exec",
+        "playwright",
+        "test",
+        "--config",
+        "tests/development/sources.config.ts"
+      ]
     }
   ],
   "criteria": [
@@ -88,11 +100,14 @@
         "environment",
         "checks",
         "ticket-09-public",
-        "ticket-09-browser"
+        "ticket-09-browser",
+        "ticket-09-development"
       ],
       "proofPaths": [
         "tests/api/product-sources.test.ts",
-        "tests/browser/platform-sources.spec.ts"
+        "tests/browser/platform-sources.spec.ts",
+        "tests/development/sources.spec.ts",
+        "tests/development/sources.config.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/09-source-administration.md",
@@ -101,9 +116,9 @@
       "cases": [
         {
           "id": "sources.views.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Migrated source views preserve exact owner, generation, observations, health, missing facts, weaker/partial inventory and current streams.",
+          "setup": "Provision synthetic named employees, explicit connected workspace grants and Sources rollout. Use independent controlled HTTP and snapshot-only inventory providers; keep the workspace without a simulator run. Include an observer and an explicitly empty capability grant.",
+          "action": "Use native catalogue, Test, Preview, Sync and Activate, then drive P09-01/03/04/08 through the compiled Sources view. Inspect exact owner/configuration vectors, source frames, public current-state reads and independent provider records, requests and effects.",
+          "expected": "Current observations preserve owner/generation/installation/namespace/configuration, honest health/freshness and provenance. Complete empty preview and inventory remain empty; partial inventory retains known facts. Missing dates, numbers, counts, checkpoints and replay stay unavailable. Connectivity cannot renew ingestion coverage.",
           "checkIds": [
             "environment",
             "checks",
@@ -117,18 +132,21 @@
         },
         {
           "id": "sources.views.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Retain original named device/context and actual returned source bytes while provider or browser delivery is held. Change the exact device credential, explicit grant, Sources rollout or source configuration; keep another valid named device and a valid independent legacy session. The dedicated development check uses the actual Vite/React entry, another native named fixture, dynamic ports and a temporary store.",
+          "action": "Exercise held native Preview/Sync and per-drain source stream checks in the public API probes, plus P09-04/05/08/13 current source lifetimes. Release the original barrier and inspect scoped native frames, current connection/records and independent provider facts. Mount the actual development Sources entry after native Sync/Activate, inspect one current stream and frames, navigate to Overview and remount, then compare exact records/owners and independent provider effects.",
+          "expected": "Revoked devices, narrowed grants, disabled rollout and replaced source evidence cannot install old protected data. Other legitimate devices keep their independent access; named source paths never fall back to legacy cookies. Real source polling updates no-run observations and preserves weaker-provider meaning; native source frames expose no original command wrappers. Each StrictMode effect setup owns a fresh controller; teardown closes the current stream, remount observes current source facts with one owned stream, and browser reads cause no configuration POST or provider operation.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-09-public",
-            "ticket-09-browser"
+            "ticket-09-browser",
+            "ticket-09-development"
           ],
           "proofPaths": [
             "tests/api/product-sources.test.ts",
-            "tests/browser/platform-sources.spec.ts"
+            "tests/browser/platform-sources.spec.ts",
+            "tests/development/sources.spec.ts",
+            "tests/development/sources.config.ts"
           ]
         }
       ]
@@ -153,9 +171,9 @@
       "cases": [
         {
           "id": "sources.administration.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Approved connection, test/preview/sync, credential and maintenance controls preserve independent drafts, safe failures and no browser adapter authority.",
+          "setup": "Start from a named administrator with exact tenant/workspace/carrier/station/capability grants and server-approved source profiles and credential references. Prepare two independent cards and approved controlled/flat provider installations.",
+          "action": "Drive P09-01/02/06/12 and the named preparation/scope/maintenance public API probes. Use the actual approved-profile control, Test/Preview/Sync, prepared scope/capabilities with real keyboard typing and caret edits, masked reference rotation and both independent maintenance axes. Inspect submitted bodies, exact current configuration and independent provider facts.",
+          "expected": "Only approved profiles, source-account references and current scopes are admitted. Preview/Test preserve ingestion state; sync remains explicit. Prepared/credential drafts and local errors remain independent per card. Accepted older replies preserve newer same-context input. Ingestion and dispatch pause remain distinct, and no configuration action becomes an airline command.",
           "checkIds": [
             "environment",
             "checks",
@@ -169,9 +187,9 @@
         },
         {
           "id": "sources.administration.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold actual HTTP request bodies, provider waits or returned configuration bytes with exact originating identity and source vectors retained. Submit a genuine legacy-realm unsent original through its public API; its old durable schema lacks a saved realm and user credential reference.",
+          "action": "Run the configuration body/credential/configuration revalidation probes and durable activation/post-provider-sync bridge probe, with P09-02/05/06/11/13 concurrent draft, device/workspace, owner replacement and committed reply delivery cases. Compare the original immutable row/body/destination and independent provider operations/effects before and after each native fence.",
+          "expected": "Current authority and source versions fence effects and protected results. Obsolete completion cannot overwrite newer intent or clear newer pending work. A committed dropped/denied configuration reply causes no automatic replay or invented receipt. Native09 resume/activation/sync reject unsafe unresolved-original wake-up with RECONCILIATION_REQUIRED before mutation; explicitly dispatch-paused ordinary ingestion remains lawful. Source10 owns supported original resumption/recovery.",
           "checkIds": [
             "environment",
             "checks",
@@ -205,9 +223,9 @@
       "cases": [
         {
           "id": "sources.review.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Reviewed activation, partial coverage, capability owner transfers and rollback preserve current comparison fences and installation identity.",
+          "setup": "Synchronize an inactive approved candidate beside existing independent flight/passenger owners. Include mapping-two and approved partial read-only inventory candidates with their actual installation, capture, coverage and recovery guarantees.",
+          "action": "Drive the public mapping-transfer/rollback probe and P09-03/07/08 Review, explicit eligible-capability selection, owner transfer and rollback. Inspect current comparison fingerprint/capture, the displayed active/candidate carrier and station scopes, every exact current comparison binding row, and selected transferred bindings, unrelated passenger records and independent provider operations/effects.",
+          "expected": "Review displays actual namespace/identity/coverage/scope/mapping/policy/health/recovery differences and eligibility. Explicit transfer changes only selected capability/carrier/station owners and creates a fresh generation; rollback uses another fresh review/generation. Independent owners remain intact. Weaker partial observations never gain unsupported operational/replay authority.",
           "checkIds": [
             "environment",
             "checks",
@@ -221,9 +239,9 @@
         },
         {
           "id": "sources.review.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold returned eligible comparison or outgoing activation with exact candidate/current owner/capture vectors. Change and restore relevant evidence or newer prepared intent, leave and return to the workspace, or replace the actual owner before releasing the original bytes.",
+          "action": "Drive P09-09/10/11/13 and public current review/configuration checks. Compare exact old/current fingerprints and state, release old barriers, then deliberately request a fresh comparison and activation. Preserve newer draft and pending-action ownership across each lifetime.",
+          "expected": "Old comparison/preview data cannot revive after an evidence/context epoch retires, even if values restore. Held activation rejects newer source capture before changing bindings. Newer same-context prepared/capability intent remains, obsolete completion cannot clear current pending Review/Preview, and only a deliberately fresh current review can authorize transfer.",
           "checkIds": [
             "environment",
             "checks",

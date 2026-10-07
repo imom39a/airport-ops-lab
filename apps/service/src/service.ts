@@ -1334,6 +1334,17 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, platformApplication.context(credential)); return;
         }
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        const sourceRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(connections(?:\/[^/]+(?:\/(?:comparison|update|test|preview|sync|activate|pause|rotate))?)?|snapshot|events|audit)$/);
+        if (sourceRoute) {
+          const workspaceId = sourceRoute[1]!, route = sourceRoute[2]!;
+          const admission = await productPlatform.admitSources(credential, workspaceId);
+          if (admission.access.mode === "demo") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "This workspace uses the simulator. Select a connected or training workspace to administer sources.");
+          const context = workspaceReadContext(admission.access, () => tenancy.access(workspaceId, credential.current(), "read"));
+          const revalidate = async () => { await productPlatform!.revalidateSources(admission); if (req.method !== "GET") credential.assertMutation(req); context.authorize(); };
+          await revalidate();
+          if (await integrations.handle(req, res, { ...context, revalidate, sourceAdministrationOnly: true }, route, () => body(req))) return;
+          throw new HttpError(404, "NOT_FOUND", "This source administration endpoint is unavailable.");
+        }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
         if(path==="/api/v1/app/operations/runs"&&req.method==="GET"){

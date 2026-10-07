@@ -32,7 +32,7 @@ export function ModuleRoute() {
   if (decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current workspace access does not include this application. Choose another workspace or contact your administrator.</Notice>;
   const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace, state.bootstrap!.csrfToken);
   const Module = module.Component;
-  return <ActiveModuleContext.Provider value={{ runtime: platform.operatingHost.forWorkspace(workspace), workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
+  return <ActiveModuleContext.Provider value={{ runtime: platform.operatingHost.forWorkspace(workspace), operations: platform.operations, transport: platform.transport, workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
 }
 
 /** Global modules use their admitted actor and module scope, without a workspace. */
