@@ -82,15 +82,6 @@
       ]
     },
     {
-      "id": "controls-browser",
-      "argv": [
-        "scripts/agent-env.sh",
-        "pnpm",
-        "test:e2e",
-        "tests/browser/ui-controls.spec.ts"
-      ]
-    },
-    {
       "id": "platform-api",
       "argv": [
         "scripts/agent-env.sh",
@@ -99,15 +90,6 @@
         "tsx",
         "--test",
         "tests/api/product-platform.test.ts"
-      ]
-    },
-    {
-      "id": "platform-browser",
-      "argv": [
-        "scripts/agent-env.sh",
-        "pnpm",
-        "test:e2e",
-        "tests/browser/platform-ui.spec.ts"
       ]
     },
     {
@@ -122,15 +104,6 @@
       ]
     },
     {
-      "id": "station-browser",
-      "argv": [
-        "scripts/agent-env.sh",
-        "pnpm",
-        "test:e2e",
-        "tests/browser/platform-station.spec.ts"
-      ]
-    },
-    {
       "id": "checks",
       "argv": [
         "scripts/agent-env.sh",
@@ -139,11 +112,14 @@
       ]
     },
     {
-      "id": "regression-browser",
+      "id": "browser",
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-station.spec.ts",
         "tests/browser/workstation.spec.ts",
         "tests/browser/boarding-pass-scanner.spec.ts",
         "tests/browser/station-board.spec.ts",
@@ -324,7 +300,7 @@
       "checkIds": [
         "ui-api",
         "catalog",
-        "controls-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/system/platform-ui-build.test.ts",
@@ -343,7 +319,7 @@
           "checkIds": [
             "ui-api",
             "catalog",
-            "controls-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/system/platform-ui-build.test.ts",
@@ -413,7 +389,7 @@
       "behavior": "Login, session restore, logout, workspace selection and distinct loading/empty/error states work in the built UI with no implicit public-demo membership.",
       "checkIds": [
         "platform-api",
-        "platform-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/api/product-platform.test.ts",
@@ -431,7 +407,7 @@
           "expected": "Identity restores, choices remain authorized, context changes visibly, and logout removes protected UI.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -445,7 +421,7 @@
           "expected": "Loading, empty, signed-out and unavailable/error states remain distinct with no privileged default flash.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -459,7 +435,7 @@
       "behavior": "Compiled module routes/navigation use separate server-owned availability, authorization and OpenFeature rollout decisions; direct links and product module admission enforce the current policy.",
       "checkIds": [
         "platform-api",
-        "platform-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/api/product-platform.test.ts",
@@ -477,7 +453,7 @@
           "expected": "Server decisions govern presentation and admission; rollout cannot elevate permissions or disable an unrelated authorized legacy read.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -491,7 +467,7 @@
       "behavior": "Held old-context responses, logout, revoked access and failed module loads cannot restore protected content or destroy shell recovery.",
       "checkIds": [
         "platform-api",
-        "platform-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/api/product-platform.test.ts",
@@ -509,7 +485,7 @@
           "expected": "The old response cannot restore A data or authenticated content.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -523,7 +499,7 @@
           "expected": "Protected content disappears and current policy is enforced.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -537,7 +513,7 @@
           "expected": "The contained failure preserves usable shell, identity and context recovery.",
           "checkIds": [
             "platform-api",
-            "platform-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-platform.test.ts",
@@ -551,7 +527,7 @@
       "behavior": "The same new module displays distinct emulator and independent connected-source flights with scoped station/date/upcoming filters, paging, refresh and exact details.",
       "checkIds": [
         "station-api",
-        "station-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/api/product-station.test.ts",
@@ -569,7 +545,7 @@
           "expected": "Source-owned records and original flight identities appear without screen-local fixtures or synthetic substitutions.",
           "checkIds": [
             "station-api",
-            "station-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-station.test.ts",
@@ -583,7 +559,7 @@
       "behavior": "Station and airline scope, unavailable facts, source/clock context and visibility versus departure authority remain accurate; revoked or obsolete reads do not reappear after context changes.",
       "checkIds": [
         "station-api",
-        "station-browser"
+        "browser"
       ],
       "proofPaths": [
         "tests/api/product-station.test.ts",
@@ -601,7 +577,7 @@
           "expected": "Only current authorized movement facts appear; unavailable/zone/source limits stay explicit and visibility grants no passenger operation.",
           "checkIds": [
             "station-api",
-            "station-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-station.test.ts",
@@ -615,7 +591,7 @@
           "expected": "No stale protected projection becomes visible or returns as an authorized completion.",
           "checkIds": [
             "station-api",
-            "station-browser"
+            "browser"
           ],
           "proofPaths": [
             "tests/api/product-station.test.ts",
@@ -630,9 +606,7 @@
       "checkIds": [
         "checks",
         "catalog",
-        "platform-browser",
-        "station-browser",
-        "regression-browser"
+        "browser"
       ],
       "proofPaths": [
         "scripts/check.mjs",
@@ -656,9 +630,7 @@
           "checkIds": [
             "checks",
             "catalog",
-            "platform-browser",
-            "station-browser",
-            "regression-browser"
+            "browser"
           ],
           "proofPaths": [
             "scripts/check.mjs",
