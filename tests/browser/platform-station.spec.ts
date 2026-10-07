@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { LabClient } from "../api/helpers.js";
 import { platformEmployee } from "../support/product-platform-fixture.js";
 import { readFile, writeFile, rename } from "node:fs/promises";
 
@@ -273,4 +274,138 @@ test("rollout withdrawal during a returned board removes the protected projectio
   await expect(page.getByRole("link", { name: "Station Board", exact: true })).toHaveCount(0);
   for (const path of ["?station=JFK", "/context?station=JFK", "/flights/old?station=JFK", "/runs"])
     expect((await page.request.get(`/api/v1/app/workspaces/${setup.workspaces.north.id}/station-board${path}`)).status()).toBe(404);
+});
+
+test("a resolved calendar day survives clock changes during refresh and navigation while Today, submission and rolling windows remain deliberate", async ({ page }, info) => {
+  const setup = await fixture(); await login(page);
+  const boardPath = `/api/v1/app/workspaces/${setup.workspaces.north.id}/station-board`, boardPattern = /\/api\/v1\/app\/workspaces\/[^/]+\/station-board\?/;
+  const firstReturned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await open(page);
+  const first = await firstReturned, initial = await first.json();
+  expect(new URL(first.url()).searchParams.get("date")).toBeNull();
+  expect(initial.query.date).toBe("2026-10-04");
+  expect(initial.clock.time).toBe("2026-10-04T17:15:00.000Z");
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-10-04");
+  await page.getByLabel("Station date", { exact: true }).fill("2026-11-01");
+
+  const origin = new URL(page.url()).origin, operator = await LabClient.create(origin, origin);
+  operator.cookie = setup.operator.cookie; operator.csrf = setup.operator.csrf; operator.runId = setup.station.runs.north;
+  await operator.register();
+  expect((await operator.advance("leg-621-20261101", "boarding-open")).outcome.status).toBe("committed");
+  const movedResponse = await page.request.get(`${boardPath}?runId=${setup.station.runs.north}&station=JFK`), moved = await movedResponse.json();
+  expect(movedResponse.status()).toBe(200);
+  expect(moved.clock.time).toBe("2026-11-01T05:00:00.000Z");
+  expect(moved.query.date).toBe("2026-11-01");
+  expect(moved.contextId).toBe(initial.contextId); expect(moved.generation).toBe(initial.generation);
+
+  for (const action of ["refresh", "remount"] as const) {
+    const held = await holdReply(page, boardPattern);
+    if (action === "refresh") await page.getByRole("button", { name: "Refresh board", exact: true }).click();
+    else {
+      await page.getByRole("link", { name: "Overview", exact: true }).click();
+      await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
+      await page.getByRole("link", { name: "Station Board", exact: true }).click();
+    }
+    const returned = await held.started;
+    const checked = page.waitForResponse(response => response.url().includes(`${boardPath}/context?`));
+    held.release();
+    const admission = await checked;
+    expect(returned.status).toBe(200); expect(admission.status()).toBe(200);
+    expect((await admission.json()).contextId).toBe(initial.contextId);
+    expect(returned.body.contextId).toBe(initial.contextId); expect(returned.body.generation).toBe(initial.generation);
+    expect(returned.body.clock.time).toBe("2026-11-01T05:00:00.000Z");
+    await expect(page.getByRole("button", { name: "Refresh board", exact: true })).toBeEnabled();
+    await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-11-01");
+    const oldFlightVisible = await page.getByRole("button", { name: "LAB102", exact: true }).isVisible(), newFlightVisible = await page.getByRole("button", { name: "LAB621", exact: true }).isVisible();
+    console.log(JSON.stringify({ action, requestDate: new URL(returned.url).searchParams.get("date"), appliedDate: returned.body.query.date, draftDate: await page.getByLabel("Station date", { exact: true }).inputValue(), clock: returned.body.clock.time, generation: returned.body.generation, sameContext: returned.body.contextId === initial.contextId, admissionStatus: admission.status(), oldFlightVisible, newFlightVisible }));
+    expect.soft(new URL(returned.url).searchParams.get("date"), `${action} sends the applied calendar day`).toBe("2026-10-04");
+    expect.soft(returned.body.query.date, `${action} retains the applied calendar day`).toBe("2026-10-04");
+    expect.soft(oldFlightVisible, `${action} retains October records`).toBe(true);
+    expect.soft(newFlightVisible, `${action} does not submit the November draft`).toBe(false);
+    await page.screenshot({ path: info.outputPath(`platform-station-clock-${action}.png`), fullPage: true });
+  }
+
+  let returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Get flights", exact: true }).click();
+  let response = await returned;
+  expect(new URL(response.url()).searchParams.get("date")).toBe("2026-11-01");
+  expect((await response.json()).query.date).toBe("2026-11-01");
+  await expect(page.getByRole("button", { name: "LAB621", exact: true })).toBeVisible();
+  await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
+  await page.getByRole("button", { name: "Get flights", exact: true }).click();
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await page.getByLabel("Station date", { exact: true }).fill("");
+  returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Refresh board", exact: true }).click(); response = await returned;
+  expect(new URL(response.url()).searchParams.get("date")).toBe("2026-10-04");
+  expect((await response.json()).query.date).toBe("2026-10-04");
+  await expect(page.getByRole("button", { name: "Refresh board", exact: true })).toBeEnabled();
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("");
+  returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Today", exact: true }).click(); response = await returned;
+  expect(new URL(response.url()).searchParams.get("date")).toBeNull();
+  expect((await response.json()).query.date).toBe("2026-11-01");
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-11-01");
+  await expect(page.getByRole("button", { name: "LAB621", exact: true })).toBeVisible();
+
+  await select(page, "Window", "Next 4 hours");
+  returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Get flights", exact: true }).click(); response = await returned;
+  const rolling = await response.json();
+  expect(rolling.query.mode).toBe("upcoming"); expect(rolling.query.date).toBeUndefined();
+  expect(rolling.coverage.interval).toEqual({ start: "2026-11-01T05:00:00.000Z", end: "2026-11-01T09:00:00.000Z" });
+  await expect(page.getByRole("button", { name: "Refresh board", exact: true })).toBeEnabled();
+  expect((await operator.advance("leg-622-20261101", "boarding-open")).outcome.status).toBe("committed");
+  returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Refresh board", exact: true }).click(); response = await returned;
+  const slid = await response.json();
+  expect(new URL(response.url()).searchParams.get("date")).toBeNull();
+  expect(slid.query.mode).toBe("upcoming"); expect(slid.query.date).toBeUndefined();
+  expect(slid.contextId).toBe(initial.contextId); expect(slid.generation).toBe(initial.generation);
+  expect(slid.clock.time).toBe("2026-11-01T06:00:00.000Z");
+  expect(slid.coverage.interval).toEqual({ start: "2026-11-01T06:00:00.000Z", end: "2026-11-01T10:00:00.000Z" });
+  await expect(page.getByRole("button", { name: "Refresh board", exact: true })).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("platform-station-clock-rolling.png"), fullPage: true });
+});
+
+test("an undated Today calendar view pages through its original wire query before refreshing the resolved date", async ({ page }, info) => {
+  const setup = await fixture(); await login(page); await open(page);
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  const boardPath = `/api/v1/app/workspaces/${setup.workspaces.north.id}/station-board`;
+  await select(page, "Page size", "5 flights");
+  const returned = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  const response = await returned, first = await response.json();
+  expect(new URL(response.url()).searchParams.get("date")).toBeNull();
+  expect(first.query.date).toBe("2026-10-04");
+  expect(first.query.limit).toBe(5); expect(first.collection.complete).toBe(false);
+  await expect(page.getByText("5 of 12 movements loaded · More pages remain", { exact: true })).toBeVisible();
+  const held = await holdReply(page, /\/station-board\?[^#]*cursor=/);
+  await page.getByRole("button", { name: "Load more flights", exact: true }).click();
+  const paged = await held.started;
+  console.log(JSON.stringify({ action: "undated Today cursor page", requestDate: new URL(paged.url).searchParams.get("date"), status: paged.status, error: paged.body.error?.code, appliedDate: first.query.date }));
+  if (paged.status === 200) {
+    const checked = page.waitForResponse(response => response.url().includes(`${boardPath}/context?`));
+    held.release();
+    const admission = await checked;
+    expect(admission.status()).toBe(200); expect((await admission.json()).contextId).toBe(first.contextId);
+  } else held.release();
+  expect(paged.status).toBe(200);
+  expect(new URL(paged.url).searchParams.get("date")).toBeNull();
+  expect(paged.body.query.date).toBe("2026-10-04");
+  await expect(page.getByText("10 of 12 movements loaded · More pages remain", { exact: true })).toBeVisible();
+  const lastReturned = page.waitForResponse(response => response.url().includes(`${boardPath}?`) && new URL(response.url()).searchParams.has("cursor"));
+  await page.getByRole("button", { name: "Load more flights", exact: true }).click();
+  const lastResponse = await lastReturned;
+  expect(lastResponse.status()).toBe(200); expect(new URL(lastResponse.url()).searchParams.get("date")).toBeNull();
+  expect((await lastResponse.json()).query.date).toBe("2026-10-04");
+  await expect(page.getByText("12 of 12 movements loaded · All pages loaded", { exact: true })).toBeVisible();
+  const refreshed = page.waitForResponse(response => response.url().includes(`${boardPath}?`));
+  await page.getByRole("button", { name: "Refresh board", exact: true }).click();
+  const refreshResponse = await refreshed;
+  expect(new URL(refreshResponse.url()).searchParams.get("date")).toBe("2026-10-04");
+  expect((await refreshResponse.json()).query.date).toBe("2026-10-04");
+  await expect(page.getByText("5 of 12 movements loaded · More pages remain", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("platform-station-undated-paging.png"), fullPage: true });
 });

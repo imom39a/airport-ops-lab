@@ -32,12 +32,14 @@ export function useStationBoard(context: ModuleContext) {
   const draftVersion = useRef(0), boardSequence = useRef(0), detailSequence = useRef(0), runSequence = useRef(0);
   const boardRequest = useRef<AbortController | undefined>(undefined), detailRequest = useRef<AbortController | undefined>(undefined), runRequest = useRef<AbortController | undefined>(undefined);
   const requested = useRef(applied), pending = useRef(false), blocked = useRef(false), previousContext = useRef(saved.current?.contextId);
+  // Cursors bind the exact wire query; refresh/remount use the resolved applied query.
+  const pageQuery = useRef<StationBoardRequest | undefined>(undefined);
   const automaticRun = useRef(true);
   current.current = context; latestDraft.current = draft; selectedRun.current = runId;
   const epoch = () => `${current.current.contextKey}:${current.current.generation}:${selectedRun.current ?? "connected"}`;
   const valid = (captured: string, controller: AbortController) => active.current && !controller.signal.aborted && captured === epoch();
   const closeDetail = () => { detailSequence.current++; detailRequest.current?.abort(); setDetail(null); setDetailLoading(false); };
-  const clear = () => { installed.current = null; setView(null); closeDetail(); };
+  const clear = () => { installed.current = null; pageQuery.current = undefined; setView(null); closeDetail(); };
   const fail = (failure: unknown) => {
     const problem = failure instanceof Error ? failure.message : "Station data could not be read.";
     if (failure instanceof StationError && [401, 403, 404, 409, 410].includes(failure.status)) {
@@ -66,23 +68,23 @@ export function useStationBoard(context: ModuleContext) {
       if (sequence !== boardSequence.current || !valid(captured, controller)) return;
       if (previousContext.current && previousContext.current !== next.contextId) saved.current = undefined;
       previousContext.current = next.contextId;
-      installed.current = next; setView(next); setApplied(next.query); requested.current = input;
+      installed.current = next; setView(next); setApplied(next.query); requested.current = next.query; pageQuery.current = input;
       let retainedDraft = latestDraft.current;
       if (updateDraft && version === draftVersion.current) {
         retainedDraft = { ...retainedDraft, station: next.query.station, date: next.query.date ?? retainedDraft.date };
         latestDraft.current = retainedDraft; setDraft(retainedDraft);
       }
-      remember(current.current.contextKey, { draft: retainedDraft, applied: input, runId: selected, contextId: next.contextId });
+      remember(current.current.contextKey, { draft: retainedDraft, applied: next.query, runId: selected, contextId: next.contextId });
     } catch (failure) { if (sequence === boardSequence.current && valid(captured, controller)) fail(failure); }
     finally { if (sequence === boardSequence.current && valid(captured, controller)) { pending.current = false; setLoading(false); } }
   };
   const loadMore = async () => {
-    const before = installed.current;
-    if (!before?.collection.nextCursor || pending.current) return;
+    const before = installed.current, paging = pageQuery.current;
+    if (!before?.collection.nextCursor || !paging || pending.current) return;
     boardRequest.current?.abort(); const controller = new AbortController(); boardRequest.current = controller;
     const sequence = ++boardSequence.current, captured = epoch(); pending.current = true; setLoading(true); setError("");
     try {
-      const next = await stationApi.board(before.workspaceId, { ...requested.current, cursor: before.collection.nextCursor }, before.runId, controller.signal);
+      const next = await stationApi.board(before.workspaceId, { ...paging, cursor: before.collection.nextCursor }, before.runId, controller.signal);
       if (sequence !== boardSequence.current || !valid(captured, controller)) return;
       install(next, requested.current, before.runId);
       if (next.contextId !== before.contextId || next.generation !== before.generation || next.collection.total !== before.collection.total || next.collection.matchedTotal !== before.collection.matchedTotal || next.collection.unavailableTotal !== before.collection.unavailableTotal || JSON.stringify(next.query) !== JSON.stringify(before.query)) throw changedStationContext();

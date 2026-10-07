@@ -91,6 +91,12 @@ intent cache preserves filters within the same authorized module context; it
 stores no operational projection. Remount reads the previous applied query and
 revalidates current data without submitting or replacing a newer unsaved draft.
 The first view and Today choose the server clock date. A cleared draft stays cleared.
+Once a calendar reply passes fresh admission, its server-resolved date becomes
+the applied date for refresh and remount. A later clock advance does not submit
+another day. Get flights submits the chosen date; Today deliberately resolves
+the current clock date again. Rolling queries retain their hours and slide with
+the current clock. Cursor pages keep the exact wire query of their first page;
+a refreshed calendar query uses the resolved applied date.
 
 The module owns abort controllers, board/detail/page sequences and its visible
 refresh timer. Each returned board, detail and page receives a fresh product

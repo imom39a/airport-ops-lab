@@ -563,6 +563,18 @@
           "proofPaths": [
             "tests/browser/platform-station.spec.ts"
           ]
+        },
+        {
+          "id": "station.sources.calendar-intent",
+          "setup": "An undated initial calendar read resolves October 4 in an authorized workspace and source; a newer November 1 draft remains unsubmitted.",
+          "action": "Advance the emulator clock through the existing public operator action, refresh and navigate Overview → Station with fresh read/context checks, then submit a date, use Today and refresh a rolling window after another clock advance.",
+          "expected": "Ordinary refresh and remount request the resolved applied October 4 date and retain its records and newer or cleared drafts; explicit date actions change the applied day, while rolling windows slide with the current clock.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-station.spec.ts"
+          ]
         }
       ]
     },
