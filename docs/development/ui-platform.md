@@ -1,0 +1,272 @@
+# Run and extend the UI platform
+
+The named employee platform opens at `/app/`. It runs beside the workstation at
+`/` and paired reader at `/scanner`. One Node service serves both documents and
+their APIs from one origin. The platform has its own stylesheet, compact shared
+Radix controls, workspace shell and compiled module registry. Station Board is
+its first read-only module.
+
+This slice supports internal synthetic demonstrations and connected observations.
+Named login does not create a tenant, grant, staff role or public demo. Passenger
+actions, operational streams and scanner sessions keep their existing legacy
+credentials until their own migration slices.
+
+## Configure a persisted installation
+
+Use the pinned runtime and frozen dependencies. Agent commands use the wrapper:
+
+```sh
+scripts/agent-env.sh --doctor
+scripts/agent-env.sh pnpm install --frozen-lockfile
+scripts/agent-env.sh pnpm hooks:install
+```
+
+Create protected deployment configuration outside Git and served assets. Use
+these settings for the service and every offline account command:
+
+| Setting | Purpose |
+| --- | --- |
+| `OPS_PRODUCT_AUTH_ENABLED=true` | Enables the named account realm |
+| `OPS_AUTH_SECRET` | At least 32 characters; persist it across restarts and restore |
+| `OPS_DATABASE_PATH` | The retained SQLite file; the service and CLI use the same path |
+| `OPS_ORIGIN` | Exact browser origin, including scheme, hostname and port |
+| `OPS_PRODUCT_PLATFORM_CONFIG_PATH` | Operator-owned module configuration outside assets |
+| `OPS_STAFF_PASSWORD_HASH` | Separate legacy local operator credential for administration |
+
+There is no enabled identity fallback secret. Generate the authentication secret
+with a secret manager or local secure random source. Do not put it in frontend
+configuration, tracked files, catalog stories or command output. Generate the
+legacy operator hash with `scripts/agent-env.sh pnpm staff:hash`; store its output
+in protected deployment configuration. It does not become a product password.
+
+`pnpm dev` uses `http://127.0.0.1:4317` as the browser origin. Its proxies connect
+the workstation, platform Vite server and backend. For the built service, use
+`http://127.0.0.1:4318` or the configured HTTPS public origin. Keep the same origin
+in the browser, service and account CLI. Product cookies are HttpOnly and
+SameSite=Lax; HTTPS sets Secure. Origin checks protect auth mutations. The durable
+login limit is five requests per socket peer in fifteen minutes. A reverse proxy
+shares that peer bucket until a trusted proxy policy is explicitly designed.
+
+The ordinary `pnpm dev` and `pnpm start` commands load an untracked `.env` from
+the checkout. When configuration lives in a protected external environment file,
+launch the same entries explicitly after installing/building:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env scripts/dev.mjs
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx apps/service/src/main.ts
+```
+
+Both entries share the configured store and deployment identity. A dedicated
+customer installation also requires `OPS_DEPLOYMENT_MODE=dedicated`,
+`OPS_DEDICATED_TENANT_ID` and `OPS_DEDICATED_TENANT_NAME` before its first startup.
+Keep these identical for its CLI. Changing an occupied store's deployment
+identity rejects; it does not migrate a shared customer's records. See the
+[portable service guide](running-the-lab.md#portable-service).
+
+## Provision the first employee
+
+Stop the complete writable service before account commands. Stopping a browser
+or closing only an HTTP listener does not release the writer lease. For a
+container, stop it and run the CLI in a temporary container using the same image,
+protected environment and persistent volume. Keep only one writer active.
+
+Create a protected JSON input with `name`, `email` and `password`. Passwords have
+12–128 characters. Usernames have 3–30 ASCII letters, digits, underscores or dots
+and normalize to lowercase. Names have 1–100 characters; a work email is required.
+The input is bounded to 4 KiB. Supply it through standard input and remove a
+temporary input file after use:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts create --username station.reader < /protected/location/new-account.json
+```
+
+Use the operator's actual protected paths. Passwords never belong in command
+arguments or shell history. The command returns a stable `actorId`, `userId` and
+normalized username. Keep the actor ID for authorized administration. Duplicate
+username or email rejects. Public registration and email reset delivery are off.
+
+Restart the service. A fresh employee can sign in but sees no workspaces until
+the following explicit grants exist. Use a separate legacy operator session at
+`/` → Staff lab → Workspaces. On a shared lab, create the synthetic tenant there.
+On a dedicated installation, use its configured tenant. The Membership and grants
+form accepts the named actor ID even while the employee is signed out.
+
+1. Add the named actor as a tenant `member`.
+2. Create a `demo` or `training` workspace with explicit airline/station scope.
+   For the Station preset, use airline `LAB` and stations `JFK,BOS,ATL,ORD`.
+3. Grant the operator a `facilitator` workspace role over that scope so it can
+   create the retained synthetic run.
+4. Grant the employee `observer`, airline `LAB`, station `JFK`, and selected
+   capability `flight.read`. Choosing no capabilities grants no source reads.
+5. Select that workspace and create a staff run with preset `station-operations`.
+   Retain its run ID. The preset supplies coherent synthetic movement records.
+6. Stop the service fully. Assign this enabled employee as an observer of the
+   retained run, then restart:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts assign-observer --username station.reader --run-id <existing-run-id>
+```
+
+Observer assignment verifies the current account, active run, workspace grant,
+`flight.read` and movement scope. It does not create a run or broaden a grant.
+The active assignment is idempotent. Reset or run withdrawal removes old access;
+assign any replacement deliberately after checking its scope.
+
+The same setup has public API equivalents. These paths use the separate legacy
+operator cookie and current `X-CSRF-Token`; product cookies alone cannot call them.
+The container verifier uses these actual HTTP interfaces rather than private SQL.
+
+| Method and path under `/api/v1` | Input |
+| --- | --- |
+| `POST /platform/tenants` | `{name}` in the shared lab |
+| `POST /platform/tenants/:tenantId/memberships` | `{actorId,role:"member"}` |
+| `POST /platform/tenants/:tenantId/workspaces` | `{name,mode:"demo",airlines:["LAB"],stations:["JFK","BOS","ATL","ORD"]}` |
+| `POST /platform/workspaces/:workspaceId/grants` | `{actorId,role,airlines,stations,capabilities}`; omit capabilities only for intentional role defaults |
+| `POST /runs` | `{workspaceId,kind:"staff",preset:"station-operations"}` |
+
+For a connected workspace, bind and activate an approved backend profile through
+the [source lab workflow](tenant-and-source-lab.md). Grant the employee current
+membership and `flight.read` scope. It needs no synthetic run or observer
+assignment. The same Station module displays supplied observations. It preserves
+missing facts, source health and coverage rather than filling them from a demo.
+
+## Enable the module
+
+Station Board availability defaults on; its new presentation rollout defaults
+off. Put this JSON at `OPS_PRODUCT_PLATFORM_CONFIG_PATH` to enable it deliberately:
+
+```json
+{"stationBoard":{"available":true,"enabled":true}}
+```
+
+`available` describes deployment/tenant module availability. `enabled` evaluates
+the OpenFeature key `ui.station-board`. Optional tenant overrides use explicit
+tenant IDs. Neither value grants tenant membership, `flight.read`, station scope
+or run membership. Adapter capabilities remain a separate source constraint.
+
+Replace configuration atomically. Keep its directory readable by the service and
+outside assets. For Docker, mount the containing configuration directory read-only
+so an atomic file replacement remains visible. A configured missing or invalid
+file fails startup; runtime failure returns an unavailable state. The
+[shell guide](authorized-ui-platform.md#rollout-configuration) covers bounds and
+tenant override syntax.
+
+Open `/app/`, sign in and select the authorized workspace. A single assigned
+eligible run opens automatically. Station rows and exact details remain read-only.
+Refreshing, paging and changing workspace use fresh session, grant, rollout and
+Station context checks. Calendar refresh retains the successfully applied date
+and newer unsaved drafts; Today deliberately selects the current server clock
+date. See the [Station guide](product-station.md).
+
+## Recover or withdraw an account
+
+Stop the writer and use the same protected configuration. Reset input contains
+only `{password}`. Every command keeps the stable actor identity:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts reset --username station.reader < /protected/location/reset-password.json
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts disable --username station.reader
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts enable --username station.reader
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/product-identity.ts revoke --username station.reader
+```
+
+Reset, disable and revoke delete all product sessions. Revoke retains the
+password. Enable requires fresh login and does not restore old cookies. Restart
+after the offline changes. Tenant/workspace grants remain explicit, current and
+independently withdrawable through the authorized operator APIs. Never delete
+the actor directory to remove access; grants, audits and receipts retain it.
+
+## Build, catalog and packaging
+
+```sh
+scripts/agent-env.sh pnpm dev
+scripts/agent-env.sh pnpm build
+scripts/agent-env.sh pnpm start
+scripts/agent-env.sh pnpm ui:catalog
+scripts/agent-env.sh pnpm ui:catalog:build
+scripts/agent-env.sh pnpm ui:boundaries
+```
+
+The root build creates both app documents and the actual Storybook catalog.
+The catalog opens at `http://127.0.0.1:6006`; its examples are synthetic controls,
+not authenticated operational data. Deep links use the matching document.
+Missing asset requests return 404 rather than HTML. The
+[shared controls guide](ui-platform-controls.md) describes themes, variants,
+keyboard behavior and public exports.
+
+The existing Dockerfile uses the pinned tools, runs as the non-root `node` user
+and stores SQLite under `/data`. Supply the protected environment, one persistent
+volume and the operator-owned configuration directory. Keep one writable service
+instance. Do not use a shared network filesystem or multiple writers over SQLite.
+For host bind mounts, grant the container user appropriate volume permissions.
+
+Run the focused disposable image check with Docker available:
+
+```sh
+scripts/agent-env.sh pnpm test:ui-platform-container --receipt .scratch/ui-platform-first-slice/container/receipt.json
+```
+
+It builds the current source once under a unique tag and uses the inspected image
+ID for every owned container. It creates only generated credentials and a fresh
+synthetic volume. Public checks cover both documents/assets, non-root execution,
+explicit provisioning/grants/run assignment, named login, forced and graceful
+restart, exact retained Station reads, offline recovery, rollout versus permission
+and writer exclusion. Its receipt records the image/source identity, outcomes and
+cleanup on success or failure. It removes its own containers, volume, temporary
+secret input and image tag. It never uses the operator's normal store or `.env`.
+
+## Backup, migrate and roll back
+
+Back up the current database before enabling identity or upgrading its pinned
+library. The existing SQLite online backup includes authentication tables and
+operational data. Pick a fresh backup destination. Keep its matching persistent
+auth secret and deployment configuration in protected recovery storage:
+
+```sh
+scripts/agent-env.sh node --env-file=/protected/location/platform.env --import tsx scripts/backup.ts /protected/location/backups/new-platform.sqlite
+```
+
+Do not copy only an active database's main file; committed work may reside in its
+WAL. Stop the target writer before restore, restore to a fresh path, then start
+one service and inspect readiness, current access and retained run context.
+Restored active simulations pause. Restoring a backup retains the sessions and
+account state of that backup; revoke affected sessions before reopening access
+when recovery must withdraw historical credentials.
+
+The additive Better Auth schema migrates under the writer lease before listening.
+Existing operational records remain. Library upgrades must keep the generated
+schema, narrow canonical reader and public identity/restart/revocation proof
+together. The [identity guide](product-identity.md) owns these details.
+
+For presentation rollback, set `stationBoard.enabled=false`. Current product
+admission withdraws Station; authorized legacy reads remain available. To disable
+all named identity admission, set `OPS_PRODUCT_AUTH_ENABLED=false` and restart.
+The `/app` document can still be served, but sign-in/product APIs are unavailable.
+Retain the auth tables and actor mappings. Use a supported pre-upgrade backup or
+compatible application version for a binary rollback; do not infer reverse
+migration support or delete identity rows.
+
+## Add the next module
+
+Keep shared controls and semantic tokens in `packages/ui`. Add custom airline
+controls there when they have a reusable contract; keep specialist feature rules
+in CSS Modules. Import `@airline/ui`, not raw Radix internals. The shell owns the
+single global reset, theme, identity, workspace context, navigation and failure
+recovery. Modules own local intent, domain reads, request cancellation and timers.
+
+Register literal lazy imports and public metadata in the compiled registry. Add
+server admission with current identity, grant, availability and rollout checks.
+Transport actor or permission fields never create authority. Each asynchronous
+completion must revalidate current domain/source facts before installing a
+projection. A shell bootstrap generation does not replace Station source context.
+
+Move one legacy workflow at a time after public transition acceptance. Keep its
+old entry useful during migration. Shared styles and public import checks prevent
+cross-feature coupling; they do not establish security isolation. Independent
+module servers and runtime federation remain deferred until separate release
+needs justify that deployment contract.
+
+This slice does not deliver OAuth, public signup, MFA, email recovery, a permission
+administration product, named passenger/scanner writes, multiple writable services
+or real-airline certification. Its [verification record](ui-platform-verification.md)
+links the checked plan and local accepted-selection record.

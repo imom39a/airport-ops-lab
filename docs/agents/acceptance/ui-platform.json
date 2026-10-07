@@ -13,7 +13,8 @@
     "tsconfig.json",
     "playwright.config.ts",
     ".nvmrc",
-    "Dockerfile"
+    "Dockerfile",
+    ".dockerignore"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -30,7 +31,15 @@
     "docs/adr/0013-parallel-ui-platform-and-named-identity.md",
     "docs/research/saas-ui-platform-foundation.md",
     "docs/agents/execution-workflow.md",
-    "docs/agents/issue-tracker.md"
+    "docs/agents/issue-tracker.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md",
+    "docs/development/authorized-ui-platform.md",
+    "docs/development/product-station.md",
+    "docs/development/ui-platform.md",
+    "docs/development/ui-platform-verification.md",
+    "docs/development/running-the-lab.md",
+    "docs/development/tenant-and-source-lab.md"
   ],
   "checks": [
     {
@@ -125,6 +134,16 @@
         "tests/browser/station-board.spec.ts",
         "tests/browser/station-connected.spec.ts"
       ]
+    },
+    {
+      "id": "ui-platform-container",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:ui-platform-container",
+        "--receipt",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
+      ]
     }
   ],
   "criteria": [
@@ -133,11 +152,14 @@
       "behavior": "Provisioned employees can sign in, restore and sign out through persistent product sessions with stable actor identity across devices and restart.",
       "checkIds": [
         "identity-api",
-        "identity-lifecycle"
+        "identity-lifecycle",
+        "ui-platform-container"
       ],
       "proofPaths": [
         "tests/api/product-identity.test.ts",
-        "tests/system/product-identity-lifecycle.test.ts"
+        "tests/system/product-identity-lifecycle.test.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
@@ -179,11 +201,14 @@
           "expected": "Identity and sessions persist without a new actor or automatic tenant privilege.",
           "checkIds": [
             "identity-api",
-            "identity-lifecycle"
+            "identity-lifecycle",
+            "ui-platform-container"
           ],
           "proofPaths": [
             "tests/api/product-identity.test.ts",
-            "tests/system/product-identity-lifecycle.test.ts"
+            "tests/system/product-identity-lifecycle.test.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         }
       ]
@@ -193,11 +218,14 @@
       "behavior": "Offline operator create/reset/disable/enable/revoke actions work through public behavior; secrets are not printed, invalid credentials stay generic, and origin/rate-limit protections apply.",
       "checkIds": [
         "identity-api",
-        "identity-lifecycle"
+        "identity-lifecycle",
+        "ui-platform-container"
       ],
       "proofPaths": [
         "tests/api/product-identity.test.ts",
-        "tests/system/product-identity-lifecycle.test.ts"
+        "tests/system/product-identity-lifecycle.test.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
@@ -225,11 +253,14 @@
           "expected": "A second writer is rejected rather than mutating around the lease.",
           "checkIds": [
             "identity-api",
-            "identity-lifecycle"
+            "identity-lifecycle",
+            "ui-platform-container"
           ],
           "proofPaths": [
             "tests/api/product-identity.test.ts",
-            "tests/system/product-identity-lifecycle.test.ts"
+            "tests/system/product-identity-lifecycle.test.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         },
         {
@@ -253,11 +284,14 @@
       "behavior": "Named accounts remain valid grant subjects while signed out, gain no implicit tenant/admin/demo privilege, and product and anonymous credentials cannot authenticate the other realm.",
       "checkIds": [
         "identity-api",
-        "identity-lifecycle"
+        "identity-lifecycle",
+        "ui-platform-container"
       ],
       "proofPaths": [
         "tests/api/product-identity.test.ts",
-        "tests/system/product-identity-lifecycle.test.ts"
+        "tests/system/product-identity-lifecycle.test.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/01-named-identity.md",
@@ -285,11 +319,14 @@
           "expected": "Product does not fall back to anonymous; product-only cookies do not authenticate legacy APIs; login grants no staff/bootstrap authority.",
           "checkIds": [
             "identity-api",
-            "identity-lifecycle"
+            "identity-lifecycle",
+            "ui-platform-container"
           ],
           "proofPaths": [
             "tests/api/product-identity.test.ts",
-            "tests/system/product-identity-lifecycle.test.ts"
+            "tests/system/product-identity-lifecycle.test.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         }
       ]
@@ -332,10 +369,13 @@
       "id": "ui.entries",
       "behavior": "Development and production build/serve both document entries with correct deep links, missing-asset behavior and no legacy stylesheet in the new application.",
       "checkIds": [
-        "ui-api"
+        "ui-api",
+        "ui-platform-container"
       ],
       "proofPaths": [
-        "tests/system/platform-ui-build.test.ts"
+        "tests/system/platform-ui-build.test.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/02-parallel-ui-and-controls.md",
@@ -348,10 +388,13 @@
           "action": "Open /app and its deep links, legacy root and scanner, and request missing assets.",
           "expected": "Correct documents/assets are served; missing assets return errors; legacy CSS is absent from the new document.",
           "checkIds": [
-            "ui-api"
+            "ui-api",
+            "ui-platform-container"
           ],
           "proofPaths": [
-            "tests/system/platform-ui-build.test.ts"
+            "tests/system/platform-ui-build.test.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         }
       ]
@@ -630,7 +673,8 @@
       "checkIds": [
         "checks",
         "catalog",
-        "browser"
+        "browser",
+        "ui-platform-container"
       ],
       "proofPaths": [
         "scripts/check.mjs",
@@ -639,7 +683,9 @@
         "tests/api/product-station.test.ts",
         "tests/browser/platform-station.spec.ts",
         "tests/browser/workstation.spec.ts",
-        "tests/browser/boarding-pass-scanner.spec.ts"
+        "tests/browser/boarding-pass-scanner.spec.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/05-platform-acceptance.md",
@@ -654,7 +700,8 @@
           "checkIds": [
             "checks",
             "catalog",
-            "browser"
+            "browser",
+            "ui-platform-container"
           ],
           "proofPaths": [
             "scripts/check.mjs",
@@ -663,7 +710,9 @@
             "tests/api/product-station.test.ts",
             "tests/browser/platform-station.spec.ts",
             "tests/browser/workstation.spec.ts",
-            "tests/browser/boarding-pass-scanner.spec.ts"
+            "tests/browser/boarding-pass-scanner.spec.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         }
       ]
@@ -672,10 +721,14 @@
       "id": "platform.operations",
       "behavior": "Operator documentation covers secret configuration, provisioning/recovery, grants, flags, both entries and migration/backup constraints without claiming real-airline or multi-writer production readiness.",
       "checkIds": [
-        "checks"
+        "checks",
+        "ui-platform-container"
       ],
       "proofPaths": [
-        "docs/development/ui-platform.md"
+        "docs/development/ui-platform.md",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/ui-platform-first-slice/container/receipt.json",
+        "docs/development/ui-platform-verification.md"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-first-slice/issues/05-platform-acceptance.md",
@@ -691,7 +744,21 @@
             "checks"
           ],
           "proofPaths": [
-            "docs/development/ui-platform.md"
+            "docs/development/ui-platform.md",
+            "docs/development/ui-platform-verification.md"
+          ]
+        },
+        {
+          "id": "platform.operations.container",
+          "setup": "Docker is available; the current source has a pinned portable build and no user store or credential input is required.",
+          "action": "Build one uniquely tagged current-source image, inspect and use its image ID, provision a synthetic named account and public grants/run, assign an offline observer, read exact Station facts across forced and graceful restarts, exercise account recovery and rollout/permission withdrawal, and attempt competing writers.",
+          "expected": "Both built entries and real assets load; missing assets are 404 and non-HTML; the non-root service retains the same named cookie, actor and dated flight across restart; recovery withdraws old sessions without changing the actor; flags do not grant permission; live CLI and second writers reject. A generated non-secret receipt records current source/image identity, outcomes and cleanup of only invocation-owned resources on success or failure.",
+          "checkIds": [
+            "ui-platform-container"
+          ],
+          "proofPaths": [
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/ui-platform-first-slice/container/receipt.json"
           ]
         }
       ]

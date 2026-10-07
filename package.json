@@ -22,6 +22,7 @@
     "seed": "node --env-file-if-exists=.env --import tsx scripts/seed.ts",
     "measure:lab": "node --import tsx scripts/measure-lab.ts",
     "test:container": "node --import tsx scripts/verify-container.ts",
+    "test:ui-platform-container": "node --import tsx scripts/verify-ui-platform-container.mjs",
     "test:saas-production": "node --import tsx scripts/verify-saas-production.ts",
     "agent:doctor": "bash scripts/agent-env.sh --doctor",
     "acceptance:run": "node scripts/acceptance.mjs run",

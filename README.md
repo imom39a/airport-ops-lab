@@ -45,15 +45,27 @@ The [Station connector guide](docs/development/station-connectors.md) covers
 approved backend profiles, reviewed replacement, partial observation feeds and
 the independent connector proof.
 
+The named employee UI platform opens at `/app/` beside the existing workstation.
+It uses an authorized workspace shell, compiled lazy modules, shared Radix
+controls and a separate stylesheet. Its first module is read-only Station Board.
+Use the [UI platform guide](docs/development/ui-platform.md) to configure the
+persistent auth secret, provision accounts offline, apply explicit membership,
+workspace/run grants and enable the server-owned rollout. Login grants no staff
+role or implicit demo access. The guide also covers the catalog, migration and
+current-source Docker check. The [verification record](docs/development/ui-platform-verification.md)
+links the checked plan and local accepted evidence selection.
+
 ## Repository structure and process
 
 | Path | Responsibility |
 | --- | --- |
 | `apps/workstation/` | React employee UI and facilitator controls |
+| `apps/platform-ui/` | Named employee shell and compiled read-only feature modules |
 | `apps/service/` | Node API, run access, SQLite authority, clock, scheduler, and SSE |
 | `apps/controlled-provider/` | Optional independent synthetic HTTP provider for adapter conformance |
 | `packages/domain/` | Pure operational rules and synthetic generation |
 | `packages/contracts/` | Shared types and runtime validation |
+| `packages/ui/` | Owned Radix controls, semantic tokens and Storybook catalog |
 | `tests/` and `scripts/` | Independent API, browser, restart, packaging, and workload verification |
 | `docs/` | Research, approved specifications, decisions, and verification evidence |
 

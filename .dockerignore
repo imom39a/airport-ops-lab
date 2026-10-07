@@ -6,6 +6,8 @@
 node_modules
 **/node_modules
 **/dist
+**/storybook-static
+docs/next-feature-priorities.md
 context
 data
 var
