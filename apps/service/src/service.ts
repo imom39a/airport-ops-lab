@@ -40,7 +40,10 @@ import { operationalHistory } from "./history.js";
 import { OperationalAttribution } from "./operational-attribution.js";
 import { operationClientAttributionSchema, type ClientAttribution } from "../../../packages/contracts/src/operational-attribution.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
-import { StationBoardReader, stationFlightDetail, stationReadContext } from "./station-board.js";
+import { StationBoardReader, stationFlightDetail, stationReadContext, type StationReadSource } from "./station-board.js";
+import { stationSource } from "./station-source.js";
+import { StationRuns } from "./station-runs.js";
+import { workspaceReadContext } from "./workspace-read-context.js";
 import { syntheticSource } from "./synthetic-source.js";
 import { ScannerRuntime } from "./scanner.js";
 import { scannerPhaseBarrier } from "./scanner-phase.js";
@@ -152,6 +155,7 @@ export async function createService(config: ServiceConfig = {}) {
   let customerSchemas: CustomerSchemaRuntime;
   let clientNaming: ClientNamingRuntime;
   let stationBoards: StationBoardReader;
+  let stationRuns: StationRuns;
   let productIdentity: ProductIdentity | undefined;
   let productPlatform: ProductPlatform | undefined;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
@@ -171,6 +175,7 @@ export async function createService(config: ServiceConfig = {}) {
       now,
     });
     stationBoards = new StationBoardReader(store, now);
+    stationRuns = new StationRuns(store, tenancy, now);
     customerSchemas = new CustomerSchemaRuntime(store, {
       now,
       sourceProjection: (ctx) => {
@@ -312,26 +317,7 @@ export async function createService(config: ServiceConfig = {}) {
   ): IntegrationContext {
     const action = administrative ? "admin" : "read";
     const access = tenancy.access(workspaceId, s, action);
-    const signature = JSON.stringify([
-      access.role,
-      access.canAdmin,
-      access.canOperate,
-      access.visibilityVersion,
-      access.airlines,
-      access.stations,
-      access.capabilities,
-    ]);
-    return {
-      workspaceId,
-      tenantId: access.tenantId,
-      actorId: s.actor_id,
-      canAdmin: access.canAdmin,
-      canOperate: access.canOperate && access.mode === "connected",
-      airlines: access.airlines,
-      stations: access.stations,
-      capabilities: access.capabilities,
-      visibilityVersion: access.visibilityVersion,
-      authorize: () => {
+    return workspaceReadContext(access, () => {
         const live = store.get<Session>(
           "SELECT * FROM sessions WHERE token_hash=?",
           s.token_hash,
@@ -342,27 +328,17 @@ export async function createService(config: ServiceConfig = {}) {
             "SESSION_REQUIRED",
             "Your session expired. Open a new session.",
           );
-        const current = tenancy.access(workspaceId, live, action);
-        if (
-          signature !==
-          JSON.stringify([
-            current.role,
-            current.canAdmin,
-            current.canOperate,
-            current.visibilityVersion,
-            current.airlines,
-            current.stations,
-            current.capabilities,
-          ])
-        )
-          throw new HttpError(
-            409,
-            "VIEW_SCOPE_CHANGED",
-            "Your workspace grant changed. Refresh the authorized snapshot.",
-          );
-        return true;
-      },
-    };
+        return tenancy.access(workspaceId, live, action);
+    });
+  }
+  function stationRead(route: string, ctx: IntegrationContext, source: StationReadSource, url: URL) {
+    if (route.startsWith("station-board/flights/")) return stationFlightDetail(ctx, source, {
+      station: url.searchParams.get("station") ?? "", recordId: decodeURIComponent(route.slice("station-board/flights/".length)),
+      namespace: url.searchParams.get("namespace") ?? "", contextId: url.searchParams.get("contextId") ?? "",
+    });
+    const input: Record<string, unknown> = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "runId"));
+    for (const key of ["limit", "hours", "contractVersion"]) if (key in input) input[key] = Number(input[key]);
+    return route === "station-board/context" ? stationReadContext(ctx, source, input) : stationBoards.read(ctx, source, input);
   }
   function schemaContext(s: Session, workspaceId: string, url?: URL): SchemaContext {
     const access = tenancy.access(workspaceId, s, "read");
@@ -1124,6 +1100,29 @@ export async function createService(config: ServiceConfig = {}) {
         json(res, 200, productIdentity.view(await productIdentity.admit(req)));
         return;
       }
+      const productStation = path.match(/^\/api\/v1\/app\/workspaces\/([^/]+)\/(station-board(?:\/context|\/runs|\/flights\/[^/]+)?)$/);
+      if (productStation && req.method === "GET") {
+        if (!productIdentity || !productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        const principal = await productIdentity.admit(req);
+        const admission = await productPlatform.admit(principal, productStation[1]!);
+        // Finish all awaited policy work before capturing current source/run facts.
+        // Station projection is synchronous; no stale capture crosses a flag await.
+        const current = () => tenancy.access(admission.access.id, productIdentity!.assertCurrent(principal), "read");
+        const ctx = workspaceReadContext(admission.access, current), route = productStation[2]!, url = new URL(req.url!, "http://localhost");
+        if (route === "station-board/runs") {
+          const result = stationRuns.list(productIdentity.assertCurrent(principal), admission.access.id);
+          ctx.authorize(); json(res, 200, result); return;
+        }
+        const runId = url.searchParams.get("runId") ?? undefined;
+        if (admission.access.mode !== "connected" && !runId) throw new HttpError(422, "RUN_SELECTION_REQUIRED", "Choose an explicitly assigned emulator run.");
+        if (runId) stationRuns.authorize(runId, productIdentity.assertCurrent(principal), admission.access.id);
+        const run = runId ? authority.snapshot(runId) : undefined;
+        const source = stationSource(ctx, run, run ? undefined : integrations.stationSource(ctx), now());
+        const result = stationRead(route, ctx, source, url);
+        ctx.authorize();
+        if (runId) stationRuns.authorize(runId, productIdentity.assertCurrent(principal), admission.access.id);
+        json(res, 200, result); return;
+      }
       if (path.startsWith("/api/v1/app/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
       if (path === "/api/v1/session" && req.method === "GET") {
         let s = session(req);
@@ -1409,8 +1408,6 @@ export async function createService(config: ServiceConfig = {}) {
           }
           const run = runId ? authority.snapshot(runId) : undefined;
           const connected = run ? undefined : integrations.stationSource(ctx);
-          const projection = run ? syntheticSource(run, ctx, true) : connected!;
-          const stations = run ? run.state.stations.filter((station) => ctx.stations.includes("*") || ctx.stations.includes(station.code)).map(({ code, timeZone }) => ({ code, timeZone })) : connected!.stations;
           let servicing = { gate: false, lobby: false };
           if (runId) {
             try {
@@ -1420,21 +1417,8 @@ export async function createService(config: ServiceConfig = {}) {
               servicing = { gate: canService && permits("boarding.read") && permits("boarding.board"), lobby: canService && permits("acceptance.read") && permits("acceptance.checkIn") };
             } catch (error) { if (!(error instanceof HttpError) || error.status !== 403) throw error; }
           }
-          const airlines = run ? ctx.airlines.includes("*") ? [...new Set(run.state.flights.map((flight) => flight.displayFlight.replace(/[0-9].*$/, "").trim()))] : ctx.airlines : [];
-          if (run && !airlines.length && ctx.airlines.includes("*")) airlines.push("LAB");
-          const bindings = connected?.bindings ?? (run ? stations.flatMap((station) => airlines.map((airline) => ({ capability: "flight.read", airline, station: station.code, connectionId: `synthetic:${run.runId}`, namespace: `synthetic:${run.runId}`, mappingVersion: 1, configurationVersion: 1, configurationFingerprint: `synthetic:${run.runId}:1`, declaration: { timeZone: station.timeZone ?? undefined, departures: "complete" as const, arrivals: "complete" as const }, health: { state: "healthy", lastSuccessAt: run.clock.simulationTime, upstreamObservedAt: run.clock.simulationTime }, freshness: { ageMs: 0, maximumAgeMs: 60000, stale: false }, ready: true, observationReady: true, observationCoverage: "complete" as const, ingestionPaused: run.clock.state !== "running" }))) : []);
-          const source = { records: projection.records, generation: projection.generation, stations, clock: run ? { basis: "simulation" as const, time: run.clock.simulationTime, state: run.clock.state === "running" ? "running" as const : "paused" as const } : { basis: "service" as const, time: new Date(now()).toISOString(), state: "running" as const }, runId, servicing, bindings, sourceContext: bindings.map((binding) => ({ connectionId: binding.connectionId, namespace: binding.namespace, configurationFingerprint: binding.configurationFingerprint })) };
-          if (route.startsWith("station-board/flights/")) {
-            json(res, 200, stationFlightDetail(ctx, source, { station: url.searchParams.get("station") ?? "", recordId: decodeURIComponent(route.slice("station-board/flights/".length)), namespace: url.searchParams.get("namespace") ?? "", contextId: url.searchParams.get("contextId") ?? "" }));
-            return;
-          }
-          const input = Object.fromEntries([...url.searchParams].filter(([key]) => key !== "runId"));
-          for (const key of ["limit", "hours", "contractVersion"]) if (key in input) (input as Record<string, unknown>)[key] = Number(input[key]);
-          if (route === "station-board/context") {
-            json(res, 200, stationReadContext(ctx, source, input));
-            return;
-          }
-          json(res, 200, stationBoards.read(ctx, source, input));
+          const source = stationSource(ctx, run, connected, now(), servicing);
+          json(res, 200, stationRead(route, ctx, source, url));
           return;
         }
         if (route.startsWith("customer-schema/")) {

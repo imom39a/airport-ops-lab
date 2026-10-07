@@ -3,6 +3,8 @@ import { Store } from "../apps/service/src/store.js";
 import { acquireWriterLease } from "../apps/service/src/writer-lease.js";
 import { ProductIdentity, productIdentityConfiguration } from "../apps/service/src/product-identity.js";
 import { deploymentConfig } from "../apps/service/src/deployment-config.js";
+import { Tenancy } from "../apps/service/src/tenancy.js";
+import { StationRuns } from "../apps/service/src/station-runs.js";
 
 async function readInput() {
   if (process.stdin.isTTY) throw new Error("Supply account JSON through protected standard input. Passwords cannot be passed as command arguments.");
@@ -18,8 +20,9 @@ async function readInput() {
 
 async function main() {
   const [action, flag, username, ...rest] = process.argv.slice(2);
-  if (!action || !["create", "reset", "disable", "enable", "revoke"].includes(action) || flag !== "--username" || !username || rest.length)
-    throw new Error("Usage: product-identity <create|reset|disable|enable|revoke> --username <username>. Create/reset read JSON from standard input.");
+  const observer = action === "assign-observer";
+  if (!action || !["create", "reset", "disable", "enable", "revoke", "assign-observer"].includes(action) || flag !== "--username" || !username || (observer ? rest.length !== 2 || rest[0] !== "--run-id" || !rest[1] : rest.length !== 0))
+    throw new Error("Usage: product-identity <create|reset|disable|enable|revoke> --username <username>; assign-observer --username <username> --run-id <run-id>. Create/reset read JSON from standard input.");
   const configuration = productIdentityConfiguration();
   if (!configuration) throw new Error("Enable product identity and configure its persistent secret before provisioning.");
   const databasePath = resolve(process.env.OPS_DATABASE_PATH ?? "data/airline-ops.sqlite");
@@ -36,7 +39,16 @@ async function main() {
     if (!previous && deployment.mode === "dedicated" && store.get("SELECT 1 FROM runs LIMIT 1")) throw new Error("An existing shared operation cannot become a dedicated customer store.");
     store.run("INSERT OR IGNORE INTO metadata VALUES('deployment',?)", expected);
     const identity = await ProductIdentity.create(store, configuration, process.env.OPS_ORIGIN ?? "http://localhost:4317");
-    const result = action === "create" ? await identity.provision({ ...(await readInput()), username }) : await identity.lifecycle(action as "reset" | "disable" | "enable" | "revoke", username, action === "reset" ? (await readInput()).password : undefined);
+    let result;
+    if (observer) {
+      const account = identity.account(username);
+      if (!account) throw new Error("Provision this named account before assigning a run observer.");
+      if (!account.enabled) throw new Error("Enable this named account before assigning a run observer.");
+      const tenancy = new Tenancy(store, Date.now, deployment, actorId => identity.actorExists(actorId));
+      result = new StationRuns(store, tenancy, Date.now).assignObserver(rest[1]!, account.actorId);
+    } else {
+      result = action === "create" ? await identity.provision({ ...(await readInput()), username }) : await identity.lifecycle(action as "reset" | "disable" | "enable" | "revoke", username, action === "reset" ? (await readInput()).password : undefined);
+    }
     console.info(JSON.stringify(result));
   } finally { store?.close(); release(); }
 }

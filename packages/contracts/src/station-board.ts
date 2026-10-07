@@ -99,3 +99,13 @@ export const stationFlightDetailSchema = z.strictObject({
   runway: z.strictObject({ takeoff: instant.nullable(), landing: instant.nullable() }),
 });
 export type StationFlightDetail = z.infer<typeof stationFlightDetailSchema>;
+
+/** Eligible named-user emulator contexts, with no operational or passenger data. */
+export const productStationRunsSchema = z.strictObject({
+  contractVersion: z.literal(1), workspaceId: key,
+  runs: z.array(z.strictObject({
+    runId: key, preset: key, kind: z.enum(["visitor", "staff"]),
+    clock: z.strictObject({ basis: z.literal("simulation"), time: instant, state: z.enum(["paused", "running"]) }),
+  })).max(200),
+});
+export type ProductStationRuns = z.infer<typeof productStationRunsSchema>;

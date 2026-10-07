@@ -88,9 +88,11 @@ interrupting login or workspace access. The current document retains its applied
 light/dark choice across login and shell mounts; a fresh document falls back to
 light when storage cannot be read.
 
-The Station entry is a contained read-only placeholder until the next delivery
-connects existing emulator and connected station readers. The shell does not
-introduce airline records or screen-local fixtures.
+The [Station module](product-station.md) connects the existing emulator and
+connected station readers. Explicit offline run observer assignment controls
+emulator entry. Current source context, paging and exact movement details retain
+the shared Station contract. The shell introduces no airline records or
+screen-local fixtures.
 
 ## Public verification
 
