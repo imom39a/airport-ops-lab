@@ -1,8 +1,9 @@
-import { test, expect, request as playwrightRequest, type APIRequestContext, type Page, type Request, type TestInfo } from "@playwright/test";
+import { expect, request as playwrightRequest, type APIRequestContext, type Page, type Request, type TestInfo } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import type { ProductAdministrationContext, ProductAdministrationWorkspace, ProductBootstrap, ProductTenantAudit, ProductTenantCreated, ProductWorkspaceInvitation } from "@airline/contracts";
 import { administrationEmployee, emptyEmployee, platformEmployee } from "../support/product-platform-fixture.js";
 import { password } from "./helpers.js";
+import { test, fillInvitation, registerIssuedInvitation } from "../support/invitation-diagnostics.js";
 
 const root = "/api/v1/app/operations/platform";
 // Trace is a worker-level option. This file includes invitation bearers, so use
@@ -55,6 +56,7 @@ async function holdReply<T>(page: Page, url: string, delivery: "reply" | "drop" 
   const started = new Promise<{ request: Request; status: number; payload: T; body: Buffer }>(resolve => { reached = resolve; });
   await page.route(url, async route => {
     const response = await route.fetch(), body = await response.body(), payload: T = JSON.parse(body.toString());
+    await registerIssuedInvitation(test.info(), payload);
     reached({ request: route.request(), status: response.status(), payload, body });
     await hold;
     // The original browser request may already be cancelled by context replacement.
@@ -700,8 +702,8 @@ test("returned workspace and membership saves preserve independently edited name
   expect((await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants).toEqual([]);
 });
 
-// Bearer-bearing routes are deliberately excluded from trace capture. Screenshots
-// mask the password controls and assertions never print the invitation value.
+// Native invitation values are registered before delivery, then redacted from
+// retained step/error/text diagnostics. Trace stays off; PNG masks are additional.
 test.describe("native invitation lifetimes", () => {
   test("owned invitation forms grant a zero-grant recipient only their exact observer scope through a fixed authenticated route", async ({ page }, info) => {
     await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
@@ -727,7 +729,7 @@ test.describe("native invitation lifetimes", () => {
     await page.getByRole("link", { name: "Join workspace", exact: true }).click(); await expect(page).toHaveURL(/\/app\/invitations\/redeem$/);
     await expect(page.getByRole("heading", { name: "Join an authorized workspace", exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Actor identifier", exact: true })).toHaveCount(0);
-    await page.getByLabel("Invitation token", { exact: true }).fill(token);
+    await fillInvitation(page.getByLabel("Invitation token", { exact: true }), token);
     const redemptionWire = page.waitForRequest(request => request.url().endsWith(`${root}/invitations/redeem`) && request.method() === "POST");
     await page.getByRole("button", { name: "Redeem invitation", exact: true }).click();
     const request = await redemptionWire; expect(request.postDataJSON().token === token).toBe(true); expect(request.headers()["x-csrf-token"] === before.csrfToken).toBe(true);

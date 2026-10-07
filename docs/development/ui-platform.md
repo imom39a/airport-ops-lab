@@ -168,7 +168,9 @@ assigns no operating grant. Named login creates none of these roles.
 
 Role permissions omit the capability field and use the role's declared defaults.
 Selected capabilities with no checked items saves an explicit empty list.
-Administration discovery does not grant passenger reads or operational commands.
+Administration discovery creates no explicit operating grant or run membership.
+Operational reads and commands apply their own current resource, role and
+capability checks.
 A workspace administrator can delegate only its current scope and capabilities;
 tenant membership editing and workspace creation require tenant administration.
 Grant and invitation drafts are independent. Same-workspace refresh preserves

@@ -9,7 +9,7 @@ export default defineConfig({
   retries: 0,
   timeout: 90000,
   expect: { timeout: 10000 },
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [['./tests/support/invitation-diagnostics-reporter.ts'], ['list'], ['html', { open: 'never' }]],
   use: { baseURL: origin, viewport: { width: 1440, height: 900 }, actionTimeout: 15000, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   webServer: { command: 'node --import tsx scripts/e2e-server.ts', url: `${origin}/health/ready`, timeout: 60000, reuseExistingServer: false },
 });
