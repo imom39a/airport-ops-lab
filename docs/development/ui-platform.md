@@ -87,20 +87,25 @@ normalized username. Keep the actor ID for authorized administration. Duplicate
 username or email rejects. Public registration and email reset delivery are off.
 
 Restart the service. A fresh employee can sign in but sees no workspaces until
-the following explicit grants exist. Use a separate legacy operator session at
-`/` → Staff lab → Workspaces. On a shared lab, create the synthetic tenant there.
-On a dedicated installation, use its configured tenant. The Membership and grants
-form accepts the named actor ID even while the employee is signed out.
+explicit grants exist. Provision a named administrator as described below and
+enable Administration. At `/app/administration`, choose the customer tenant.
+Use Setup to create its workspace and Access to assign current membership and
+bounded grants. The Actor identifier accepts the provisioned actor ID even while
+that employee is signed out. A dedicated installation uses its configured tenant
+and an explicitly provisioned tenant administrator.
 
 1. Add the named actor as a tenant `member`.
 2. Create a `demo` or `training` workspace with explicit airline/station scope.
    For the Station preset, use airline `LAB` and stations `JFK,BOS,ATL,ORD`.
-3. Grant the operator a `facilitator` workspace role over that scope so it can
-   create the retained synthetic run.
+3. For a retained synthetic-run fixture, authorize a separate lab operator as
+   a tenant member and `facilitator` over that exact workspace scope. Use its
+   explicit legacy actor ID. Named login does not create a run or a lab role.
 4. Grant the employee `observer`, airline `LAB`, station `JFK`, and selected
    capability `flight.read`. Choosing no capabilities grants no source reads.
-5. Select that workspace and create a staff run with preset `station-operations`.
-   Retain its run ID. The preset supplies coherent synthetic movement records.
+5. Use that lab operator's retained staff-run API to create preset
+   `station-operations` and retain its run ID. The preset supplies coherent
+   synthetic movement records. Run creation remains a separate migration slice;
+   the native Administration page does not send users to an old view.
 6. Stop the service fully. Assign this enabled employee as an observer of the
    retained run, then restart:
 
@@ -113,17 +118,23 @@ Observer assignment verifies the current account, active run, workspace grant,
 The active assignment is idempotent. Reset or run withdrawal removes old access;
 assign any replacement deliberately after checking its scope.
 
-The same setup has public API equivalents. These paths use the separate legacy
-operator cookie and current `X-CSRF-Token`; product cookies alone cannot call them.
-The container verifier uses these actual HTTP interfaces rather than private SQL.
+Administration has native public API equivalents. They require the named device's
+canonical cookie, configured Origin, current own `X-CSRF-Token` and administrative
+admission. Product and legacy credentials cannot substitute for one another.
 
-| Method and path under `/api/v1` | Input |
+| Method and path under `/api/v1/app/operations/platform` | Input |
 | --- | --- |
-| `POST /platform/tenants` | `{name}` in the shared lab |
-| `POST /platform/tenants/:tenantId/memberships` | `{actorId,role:"member"}` |
-| `POST /platform/tenants/:tenantId/workspaces` | `{name,mode:"demo",airlines:["LAB"],stations:["JFK","BOS","ATL","ORD"]}` |
-| `POST /platform/workspaces/:workspaceId/grants` | `{actorId,role,airlines,stations,capabilities}`; omit capabilities only for intentional role defaults |
-| `POST /runs` | `{workspaceId,kind:"staff",preset:"station-operations"}` |
+| `POST /tenants` | `{name}` in the shared lab |
+| `POST /tenants/:tenantId/memberships` | `{actorId,role:"member"}` |
+| `POST /tenants/:tenantId/workspaces` | `{name,mode:"demo",airlines:["LAB"],stations:["JFK","BOS","ATL","ORD"]}` |
+| `POST /workspaces/:workspaceId/grants` | `{actorId,role,airlines,stations,capabilities}`; omit capabilities only for intentional role defaults |
+
+The retained synthetic-run fixture uses `POST /api/v1/runs` with
+`{workspaceId,kind:"staff",preset:"station-operations"}` and that separately
+authorized lab operator's legacy cookie and CSRF value. The existing container
+verifier uses these public interfaces rather than private SQL. Legacy reference
+administration APIs remain compatible with retained data; explicit `/app/demo`
+administration presentation and named run creation remain later slices.
 
 For a connected workspace, bind and activate an approved backend profile through
 the [source lab workflow](tenant-and-source-lab.md). Grant the employee current
@@ -150,8 +161,30 @@ Enable the global presentation in the operator-owned platform JSON:
 Restart, sign in at `/app/` and open Administration. An operator with zero
 workspace grants can create a shared-deployment tenant. The operator becomes
 that tenant's initial administrator. The page shows current tenants and their
-attributable activity. Workspace, membership and invitation editors remain in
-their separate migration slice. Named login creates none of these roles.
+attributable activity. Setup creates bounded `demo`, `training` or `connected`
+workspaces. Access saves tenant memberships, the four workspace roles, current
+carrier/station/capability grants and single-use invitations. Workspace creation
+assigns no operating grant. Named login creates none of these roles.
+
+Role permissions omit the capability field and use the role's declared defaults.
+Selected capabilities with no checked items saves an explicit empty list.
+Administration discovery does not grant passenger reads or operational commands.
+A workspace administrator can delegate only its current scope and capabilities;
+tenant membership editing and workspace creation require tenant administration.
+Grant and invitation drafts are independent. Same-workspace refresh preserves
+newer edits. Workspace replacement, changed visibility, revoked authority or a new
+credential disposes old private projections and issued tokens.
+
+An administrator uses Copy invitation token to share the masked value securely.
+This deliberate action writes the clipboard; it does not persist the bearer in
+the application. Copy feedback belongs to that issued invitation and context.
+An authenticated recipient can
+open Join workspace at `/app/invitations/redeem` with zero tenant/workspace grants.
+This purpose uses current application availability and rollout, not Admin-role
+eligibility. The token stays in the form and never belongs in a URL or browser
+storage. Invitations expire after fifteen minutes and redeem once. Redemption
+checks the issuer's current delegation and cannot restore revoked membership.
+An observer recipient remains ineligible for Administration.
 
 `ui.workspace-admin` rollout defaults off. Availability, rollout and current
 operator/tenant/workspace administration eligibility remain separate. Withdrawal
@@ -177,7 +210,16 @@ current tenant name does not resolve that original uncertainty. A delivered,
 decoded tenant result remains confirmed if its later context or audit read fails;
 the page reports that read failure separately. Document reload still uses current
 tenant discovery and deliberate review; this baseline action has no durable
-original receipt or resend protocol.
+original receipt or resend protocol. Workspace, membership, grant, invitation and
+redemption saves likewise retain only volatile original uncertainty when delivery
+is lost or denied. They never resend automatically or store an invitation bearer
+in that record. A decoded save remains known when its following read fails.
+
+Entering Administration from Station retains that admitted Station destination.
+Return to Station Board opens fresh authorized data while retaining the original
+run and applied query. If its current access or availability is withdrawn, the
+page explains why return is unavailable. Home, Passenger Desk, Gate and explicit
+demo return journeys remain with their later migration owners.
 
 ## Enable the module
 

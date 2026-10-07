@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { OpenFeature, InMemoryProvider, NOOP_PROVIDER, type Provider, type EvaluationContext } from "@openfeature/server-sdk";
 import { z } from "zod";
-import type { ProductBootstrap, ProductGlobalModuleAdmission, ProductModuleAdmission, ProductModuleDecision, ProductWorkspace } from "@airline/contracts";
+import type { ProductBootstrap, ProductGlobalModuleAdmission, ProductInvitationAdmission, ProductModuleAdmission, ProductModuleDecision, ProductWorkspace } from "@airline/contracts";
 import { digest, HttpError } from "./auth.js";
 import { ProductIdentity, type ProductPrincipal } from "./product-identity.js";
 import { Tenancy, DEMO_WORKSPACE, type TenantSession, type WorkspaceAccess } from "./tenancy.js";
@@ -29,6 +29,7 @@ export interface AdministrationAdmission {
   credential: CredentialAuthority;
   view: ProductGlobalModuleAdmission;
 }
+export interface InvitationAdmission { credential: CredentialAuthority; view: ProductInvitationAdmission }
 // The SDK only offers process-wide clear/close. Replacing this service's provider
 // releases its resources without touching another live service. Reuse idle domains.
 const idleDomains: string[] = [];
@@ -179,6 +180,21 @@ export class ProductPlatform {
   async revalidateAdministration(admission: AdministrationAdmission) {
     const latest = await this.admitAdministration(admission.credential);
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Administration access changed. Refresh the current view.");
+    return latest;
+  }
+  /** Recipient purpose only: no existing grant or administrative role is needed. */
+  async admitInvitation(credential: CredentialAuthority): Promise<InvitationAdmission> {
+    const view = await this.administrationDecision(() => {
+      const current = this.currentAdministration(credential);
+      return { ...current, operator: false, authorized: true };
+    });
+    if (!view.module.available) throw new HttpError(404, "MODULE_UNAVAILABLE", "Invitations are not available.");
+    if (!view.module.rollout) throw new HttpError(404, "MODULE_WITHDRAWN", "Invitations are not enabled.");
+    return { credential, view: { contractVersion: 1, purpose: "invitation-redemption", revision: view.revision } };
+  }
+  async revalidateInvitation(admission: InvitationAdmission) {
+    const latest = await this.admitInvitation(admission.credential);
+    if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Invitation access changed. Refresh the current view.");
     return latest;
   }
 }

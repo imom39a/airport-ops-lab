@@ -1,7 +1,7 @@
 import { Component, Suspense, lazy, type ReactNode } from "react";
 import { Link, useLoaderData, useParams } from "react-router";
 import { Button, Notice, Spinner } from "@airline/ui";
-import { platform, usePlatform, workspaceContextKey, type GlobalModuleResult, type ModuleResult } from "./context";
+import { platform, usePlatform, workspaceContextKey, type GlobalModuleResult, type InvitationModuleResult, type ModuleResult, type PlatformState } from "./context";
 import { ActiveGlobalModuleContext, ActiveModuleContext } from "./module-context";
 import { modules } from "./modules";
 
@@ -13,6 +13,12 @@ class ModuleBoundary extends Component<{ children: ReactNode; label: string }, {
 export function ModuleFailure({ label }: { label: string }) { return <section><h1 className="mb-4 text-xl font-semibold">{label} could not be opened</h1><Notice tone="danger" title="Application load failed">Try opening the application again. Your session and workspace are still available.</Notice><div className="mt-5 flex gap-3"><Button onClick={() => location.reload()}>Retry application</Button><Link to="/">Return to overview</Link></div></section>; }
 // Cache component identities once. Current access refreshes must not remount them.
 const compiledModules = modules.map(module => ({ ...module, Component: lazy(module.load) }));
+function returnDestination(state: PlatformState) {
+  const target = state.returnTarget;
+  if (!target) return undefined;
+  const workspace = state.bootstrap?.workspaces.find(value => value.id === target.workspaceId);
+  return { path: `/workspaces/${encodeURIComponent(target.workspaceId)}/station-board`, label: "Return to Station Board", available: workspace?.modules.some(module => module.id === target.moduleId && module.status === "ready") ?? false };
+}
 export function ModuleRoute() {
   const result = useLoaderData<ModuleResult>(), state = usePlatform(), { workspaceId } = useParams();
   const workspace = state.bootstrap?.workspaces.find(value => value.id === workspaceId);
@@ -35,5 +41,15 @@ export function GlobalModuleRoute() {
   if (result.problem) return <Notice tone={result.status === "denied" ? "danger" : "warning"} title={result.status === "denied" ? "Application access denied" : result.status === "unavailable" ? "Application unavailable" : "Application request failed"}>{result.problem}</Notice>;
   if (!bootstrap || !module || !result.admission || result.admission.scope !== "global" || result.admission.module.id !== module.id || decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current access does not include this application. Refresh access or contact your administrator.</Notice>;
   const contextKey = JSON.stringify(["named", bootstrap.identity.actorId, bootstrap.csrfToken, module.id]), Module = module.Component;
-  return <ActiveGlobalModuleContext.Provider value={{ moduleId: result.moduleId, identity: bootstrap.identity, contextKey, scopeRevision: decision.revision, operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
+  return <ActiveGlobalModuleContext.Provider value={{ moduleId: result.moduleId, identity: bootstrap.identity, contextKey, scopeRevision: JSON.stringify([decision.revision, platform.operations.capture().context]), purpose: "administration", selectScope: (tenantId, workspace) => platform.selectAdministrationScope(tenantId, workspace), returnDestination: returnDestination(state), operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
+}
+
+/** The same feature has a separate authenticated recipient purpose. */
+export function InvitationModuleRoute() {
+  const result = useLoaderData<InvitationModuleResult>(), state = usePlatform(), bootstrap = state.bootstrap;
+  const module = compiledModules.find(value => value.id === "workspace-admin"), decision = bootstrap?.globalModules.find(value => value.id === "workspace-admin");
+  if (result.problem) return <Notice tone="warning" title="Invitations unavailable">{result.problem}</Notice>;
+  if (!bootstrap || !module || !result.admission || !decision?.available || !decision.rollout) return <Notice tone="warning" title="Invitations unavailable">Current application availability does not include invitation redemption. Refresh access or contact your administrator.</Notice>;
+  const contextKey = JSON.stringify(["named", bootstrap.identity.actorId, bootstrap.csrfToken, module.id, "invitation-redemption"]), Module = module.Component;
+  return <ActiveGlobalModuleContext.Provider value={{ moduleId: "workspace-admin", identity: bootstrap.identity, contextKey, scopeRevision: JSON.stringify([decision.revision, platform.operations.capture().context]), purpose: "invitation-redemption", selectScope: () => {}, returnDestination: returnDestination(state), operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label="Invitations"><Suspense fallback={<Spinner label="Opening invitations" />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
 }

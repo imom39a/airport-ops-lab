@@ -39,6 +39,11 @@ export interface ProductGlobalModuleAdmission {
   module: ProductModuleDecision<ProductGlobalModuleId>;
   revision: string;
 }
+export interface ProductInvitationAdmission {
+  contractVersion: 1;
+  purpose: "invitation-redemption";
+  revision: string;
+}
 const id = z.string().min(1).max(160);
 const decision = { available: z.boolean(), authorized: z.boolean(), rollout: z.boolean(), status: z.enum(["ready", "denied", "unavailable", "withdrawn"]), revision: id };
 export const productModuleDecisionSchema = z.object({ id: z.literal("station-board"), ...decision });
@@ -53,11 +58,14 @@ export const productBootstrapSchema = z.object({
 });
 export const productModuleAdmissionSchema = z.object({ contractVersion: z.literal(1), workspace: productWorkspaceSchema, module: productModuleDecisionSchema, revision: id });
 export const productGlobalModuleAdmissionSchema = z.object({ contractVersion: z.literal(1), scope: z.literal("global"), module: productGlobalModuleDecisionSchema, revision: id });
+export const productInvitationAdmissionSchema = z.object({ contractVersion: z.literal(1), purpose: z.literal("invitation-redemption"), revision: id });
+export const productAdministrationWorkspaceSchema = productWorkspaceSchema.omit({ modules: true });
+export type ProductAdministrationWorkspace = z.infer<typeof productAdministrationWorkspaceSchema>;
 
 export const productAdministrationContextSchema = z.object({
   operator: z.boolean(), deploymentMode: z.enum(["shared", "dedicated"]),
   tenants: z.array(z.object({ id, name: z.string().min(1).max(120), role: z.enum(["tenant-admin", "member"]) })),
-  workspaces: z.array(productWorkspaceSchema.omit({ modules: true, visibilityVersion: true })),
+  workspaces: z.array(productAdministrationWorkspaceSchema),
 });
 export type ProductAdministrationContext = z.infer<typeof productAdministrationContextSchema>;
 export const productTenantCreatedSchema = z.object({ id, name: z.string().min(1).max(120) });
@@ -69,3 +77,15 @@ export type ProductTenantAudit = z.infer<typeof productTenantAuditSchema>;
 export const productOperatorAuditSchema = z.object({ entries: z.array(z.object({
   action: z.enum(["operator.assigned", "operator.revoked"]), subjectActorId: id, source: z.literal("offline"), created: z.number().int().nonnegative(),
 })).max(100) });
+export const productMembershipListSchema = z.object({ memberships: z.array(z.object({ actorId: id, role: z.enum(["member", "tenant-admin"]), revoked: z.union([z.literal(0), z.literal(1)]) })) });
+export type ProductMembershipList = z.infer<typeof productMembershipListSchema>;
+export const productMembershipSavedSchema = z.object({ actorId: id, role: z.enum(["member", "tenant-admin"]) });
+export const productGrantListSchema = z.object({ grants: z.array(z.object({ actorId: id, role: z.enum(["observer", "airport-agent", "facilitator", "administrator"]), airlines: z.array(z.string()).max(50), stations: z.array(z.string()).max(50), capabilities: z.array(z.string()).optional(), version: z.number().int().nonnegative(), revoked: z.union([z.literal(0), z.literal(1)]) })) });
+export type ProductGrantList = z.infer<typeof productGrantListSchema>;
+export const productCapabilityCatalogSchema = z.object({ capabilities: z.array(z.object({ id, kind: z.enum(["read", "action"]) })) });
+export type ProductCapabilityCatalog = z.infer<typeof productCapabilityCatalogSchema>;
+export const productWorkspaceInvitationSchema = z.object({ token: id, expiresAt: z.iso.datetime(), workspaceId: id, role: z.enum(["observer", "airport-agent", "facilitator", "administrator"]) });
+export type ProductWorkspaceInvitation = z.infer<typeof productWorkspaceInvitationSchema>;
+export const productInvitationRedeemedSchema = z.object({ workspaceId: id, tenantId: id, role: z.enum(["observer", "airport-agent", "facilitator", "administrator"]) });
+export type ProductInvitationRedeemed = z.infer<typeof productInvitationRedeemedSchema>;
+export const productRevokedSchema = z.object({ status: z.literal("revoked") });

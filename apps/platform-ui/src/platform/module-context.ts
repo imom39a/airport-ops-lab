@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ProductGlobalModuleId, ProductWorkspace } from "@airline/contracts";
+import type { ProductAdministrationWorkspace, ProductGlobalModuleId, ProductWorkspace } from "@airline/contracts";
 import type { OperationalContext, OperationalTransport } from "@airline/operational-client";
 export interface ModuleContext { workspace: ProductWorkspace; actorId: string; contextKey: string; generation: number; refreshAccess: () => Promise<void> }
 export const ActiveModuleContext = createContext<ModuleContext | undefined>(undefined);
@@ -14,6 +14,9 @@ export interface GlobalModuleContext {
   identity: { actorId: string; name: string; username?: string };
   contextKey: string;
   scopeRevision: string;
+  purpose?: "administration" | "invitation-redemption";
+  selectScope: (tenantId: string | null, workspace?: ProductAdministrationWorkspace) => void;
+  returnDestination?: { path: string; label: string; available: boolean };
   operations: Pick<OperationalContext, "capture">;
   transport: OperationalTransport;
   refreshAccess: () => Promise<void>;

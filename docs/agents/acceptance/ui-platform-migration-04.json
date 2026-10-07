@@ -78,6 +78,17 @@
         "test:e2e",
         "tests/browser/platform-administration.spec.ts"
       ]
+    },
+    {
+      "id": "ticket-04-transport",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/client/operational-transport.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -88,11 +99,13 @@
         "environment",
         "checks",
         "ticket-04-public",
-        "ticket-04-browser"
+        "ticket-04-browser",
+        "ticket-04-transport"
       ],
       "proofPaths": [
         "tests/api/product-workspaces.test.ts",
-        "tests/browser/platform-administration.spec.ts"
+        "tests/browser/platform-administration.spec.ts",
+        "tests/client/operational-transport.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/04-workspace-administration.md",
@@ -101,34 +114,38 @@
       "cases": [
         {
           "id": "administration.access.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Migrated administration preserves tenant/workspace setup, memberships, bounded role/carrier/station/capability grants and invitation redemption without implicit operational elevation.",
+          "setup": "Fresh dynamic-port named fixture with offline-provisioned accounts and explicitly assigned deployment operator; enable workspace-admin availability/rollout, sign in canonically, capture configured Origin and this exact device CSRF. Create the real native tenant first. Browser administrationEmployee is explicitly assigned operator; emptyEmployee begins with zero membership/workspace grants. Retained Station fixture setup explicitly grants named tenant/workspace administration without changing its existing observer run assignment.",
+          "action": "Drive native tenant/workspace creation in all three existing modes, exact membership writes and all four bounded workspace grant roles through public HTTP and actual owned Setup/Access forms. Assert omitted role-default capabilities versus explicit empty/selected lists, signed-out provisioned targets and current versioned lists/audit. Issue invitations through the owned form; use the explicit Copy invitation token control with a valid native clipboard marker/equality fixture. Sign in as the zero-grant recipient and redeem at fixed /app/invitations/redeem using its own canonical CSRF. Inspect independent native context, grant lists and tenant audit.",
+          "expected": "Creation confers no operating grant or run; named actors remain staff0. Persist exact LAB/carrier, station, role and capability envelopes; identical reissue advances visibility. Observer action capabilities and delegation beyond current administration are denied. Recipient gains only original bounded member/observer scope and remains denied global Admin. Copy succeeds through its owned action without app storage, URL or logged bearer; this does not claim password-field keyboard copy works. Existing legacy paths remain regression compatibility, not migrated proof.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-04-public",
-            "ticket-04-browser"
+            "ticket-04-browser",
+            "ticket-04-transport"
           ],
           "proofPaths": [
             "tests/api/product-workspaces.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/browser/platform-administration.spec.ts",
+            "tests/client/operational-transport.test.ts"
           ]
         },
         {
           "id": "administration.access.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Retain original exact native device and own CSRF with another live same-actor device present. Use real OpenFeature policy waits before native effects; separate returned-byte/public transport barriers from pre-effect admission. Provision explicit current invitation issuer scope and a zero-grant named recipient; control the fixture clock for expiry.",
+          "action": "Test missing/wrong/demo-realm CSRF and Origin on actual native writes/DELETE, logout of the original device during held policy while the other device remains live, current parent/delegation checks and recipient availability/rollout withdrawal. Narrow or revoke issuer scope/membership while redemption is held, then deliberately restore authorized scope and redeem the same unconsumed token. Verify fifteen-minute expiry, single use, replay denial and revoked-recipient membership behavior. Public transport probes capture exact DELETE path/method, frozen own-realm CSRF/naming, absent body, returned bytes/decode/context replacement and no fallback.",
+          "expected": "No unauthorized or repeated effect, implicit alternate credential or token consumption on failed issuer/current-admission checks. Successful redeem writes exactly one grant and attributable token-free audit. Native and demo realms use only their own tokens; legacy JSON200 revocation semantics are retained. Original credential and current authority hold through body/policy/transaction/delivery; another live device never rescues the original request.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-04-public",
-            "ticket-04-browser"
+            "ticket-04-browser",
+            "ticket-04-transport"
           ],
           "proofPaths": [
             "tests/api/product-workspaces.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/browser/platform-administration.spec.ts",
+            "tests/client/operational-transport.test.ts"
           ]
         }
       ]
@@ -140,11 +157,13 @@
         "environment",
         "checks",
         "ticket-04-public",
-        "ticket-04-browser"
+        "ticket-04-browser",
+        "ticket-04-transport"
       ],
       "proofPaths": [
         "tests/api/product-workspaces.test.ts",
-        "tests/browser/platform-administration.spec.ts"
+        "tests/browser/platform-administration.spec.ts",
+        "tests/client/operational-transport.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/04-workspace-administration.md",
@@ -153,34 +172,38 @@
       "cases": [
         {
           "id": "administration.transitions.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Independent grant/invitation drafts, current scope narrowing, revocation and return-to-desk context survive held replies and refresh.",
+          "setup": "Open real native Administration with a selected tenant/workspace and explicit signed-in grant targets. Grant and invitation drafts begin separately; role-default is distinct from explicit none. Establish an actual admitted Station fixture with its existing observer run/query before entering Administration. Clipboard fixture verifies native marker write/read before sharing.",
+          "action": "Hold real successful grant/workspace/membership replies while editing newer independent role, name, actor, station and invitation fields; refresh the same context and release. Check exact original envelopes/effects and newer draft values. Exercise owned manual tabs, selects and capability checkboxes, light/dark and 390px short layout; refresh current audit after an invitation. Return via the owned link to original Station and inspect its fresh read URL, retained run/applied date and newer unapplied date.",
+          "expected": "Same-context refresh/returned saves preserve newer independent intent and exact original known effects. Empty capability selection sends [], role defaults omit the property. All named controls remain usable without legacy UI/CSS; page has no horizontal overflow. Current audit is attributable and excludes bearer. Station return requests original run/applied query under current authority, retains unsaved date and creates no run. Home, Passenger, Gate and explicit-demo return parity remain their later owners.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-04-public",
-            "ticket-04-browser"
+            "ticket-04-browser",
+            "ticket-04-transport"
           ],
           "proofPaths": [
             "tests/api/product-workspaces.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/browser/platform-administration.spec.ts",
+            "tests/client/operational-transport.test.ts"
           ]
         },
         {
           "id": "administration.transitions.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold real returned administrative audit/invitation/grant bytes and the returned promise only after a genuine clipboard write. Retain original actor, credential, selected scope, visibility and issued intent; independently mutate current authorization through a second explicitly authorized native administrator.",
+          "action": "Replace credential/identity, selected workspace or module availability before release. Reissue an identical administrator grant, narrow station/capabilities and revoke via existing native DELETE; refresh the actual open view. Drop or replace a real committed grant reply with controlled outward403 and verify original uncertainty without automatic resend. Fail a subsequent read after a decoded save. Replace an issued invitation/draft while copy delivery is held, then replace workspace before another held copy returns. Withdraw original Station presentation availability while Administration remains admitted.",
+          "expected": "Old protected rows/token and stale copy feedback cannot install; private scope drafts reset on actual replacement/visibility withdrawal while unrelated same-context drafts survive. Known decoded save stays known after read failure. Lost/controlled-denied committed replies retain original uncertainty rather than claiming no effect or resending. Copy feedback belongs to exact issued intent and current shared lease; actual original clipboard effect is not misrepresented as cancelled. Withdrawn Station return explains unavailability with no old-view or demo redirect. No durable tenant receipt or unrelated module recovery is invented.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-04-public",
-            "ticket-04-browser"
+            "ticket-04-browser",
+            "ticket-04-transport"
           ],
           "proofPaths": [
             "tests/api/product-workspaces.test.ts",
-            "tests/browser/platform-administration.spec.ts"
+            "tests/browser/platform-administration.spec.ts",
+            "tests/client/operational-transport.test.ts"
           ]
         }
       ]

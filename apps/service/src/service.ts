@@ -1090,6 +1090,14 @@ export async function createService(config: ServiceConfig = {}) {
         }
         if (!path.startsWith("/api/v1/app/operations/platform/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        if (path === "/api/v1/app/operations/platform/invitations/admission" && req.method === "GET") {
+          json(res, 200, (await productPlatform.admitInvitation(credential)).view); return;
+        }
+        if (path === "/api/v1/app/operations/platform/invitations/redeem" && req.method === "POST") {
+          const invitation = await productPlatform.admitInvitation(credential), input = await body(req);
+          await productPlatform.revalidateInvitation(invitation); credential.assertMutation(req);
+          json(res, 200, platformApplication.redeem(credential, String(input.token ?? ""))); return;
+        }
         const admission = await productPlatform.admitAdministration(credential);
         if (path === "/api/v1/app/operations/platform/admission" && req.method === "GET") {
           json(res, 200, admission.view); return;
@@ -1106,9 +1114,42 @@ export async function createService(config: ServiceConfig = {}) {
         if (path === "/api/v1/app/operations/platform/operator-audit" && req.method === "GET") {
           json(res, 200, platformApplication.operatorAudit(credential)); return;
         }
-        const tenantAudit = path.match(/^\/api\/v1\/app\/operations\/platform\/tenants\/([^/]+)\/audit$/);
-        if (tenantAudit && req.method === "GET") {
-          json(res, 200, platformApplication.tenantAudit(credential, tenantAudit[1]!)); return;
+        const nativeTenant = path.match(/^\/api\/v1\/app\/operations\/platform\/tenants\/([^/]+)\/(workspaces|memberships|audit)(?:\/([^/]+))?$/);
+        if (nativeTenant) {
+          const tenantId = nativeTenant[1]!, route = nativeTenant[2]!, target = nativeTenant[3];
+          if (req.method === "GET" && !target) {
+            const result = route === "workspaces" ? platformApplication.tenantWorkspaces(credential, tenantId)
+              : route === "memberships" ? platformApplication.memberships(credential, tenantId) : platformApplication.tenantAudit(credential, tenantId);
+            json(res, 200, result); return;
+          }
+          if (req.method === "POST" && !target && route !== "audit") {
+            const input = await body(req);
+            await productPlatform.revalidateAdministration(admission); credential.assertMutation(req);
+            const result = route === "workspaces" ? platformApplication.createWorkspace(credential, tenantId, input) : platformApplication.setMembership(credential, tenantId, input);
+            json(res, 201, result); return;
+          }
+          if (req.method === "DELETE" && route === "memberships" && target) {
+            await productPlatform.revalidateAdministration(admission); credential.assertMutation(req);
+            json(res, 200, platformApplication.revokeMembership(credential, tenantId, target)); return;
+          }
+        }
+        const nativeWorkspace = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)(?:\/(grants|invitations|capability-catalog)(?:\/([^/]+))?)?$/);
+        if (nativeWorkspace) {
+          const workspaceId = nativeWorkspace[1]!, route = nativeWorkspace[2] ?? "", target = nativeWorkspace[3];
+          if (req.method === "GET" && !target && route !== "invitations") {
+            const result = route === "grants" ? platformApplication.grants(credential, workspaceId)
+              : route === "capability-catalog" ? platformApplication.capabilityCatalog(credential, workspaceId) : platformApplication.workspace(credential, workspaceId);
+            json(res, 200, result); return;
+          }
+          if (req.method === "POST" && (route === "grants" || route === "invitations") && !target) {
+            const input = await body(req);
+            await productPlatform.revalidateAdministration(admission); credential.assertMutation(req);
+            json(res, 201, route === "grants" ? platformApplication.setGrant(credential, workspaceId, input) : platformApplication.invite(credential, workspaceId, input)); return;
+          }
+          if (req.method === "DELETE" && route === "grants" && target) {
+            await productPlatform.revalidateAdministration(admission); credential.assertMutation(req);
+            json(res, 200, platformApplication.revokeGrant(credential, workspaceId, target)); return;
+          }
         }
         throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
       }
@@ -1268,7 +1309,7 @@ export async function createService(config: ServiceConfig = {}) {
       ) {
         const input = await body(req);
         auth(req);
-        json(res, 200, tenancy.redeem(s, String(input.token ?? "")));
+        json(res, 200, platformApplication.redeem(credentials.legacy(s), String(input.token ?? "")));
         return;
       }
       const tenantRoute = path.match(
@@ -1281,35 +1322,25 @@ export async function createService(config: ServiceConfig = {}) {
         if (route === "workspaces" && req.method === "POST") {
           const input = await body(req);
           auth(req);
-          json(res, 201, tenancy.createWorkspace(tenantId, s, input));
+          json(res, 201, platformApplication.createWorkspace(credentials.legacy(s), tenantId, input));
           return;
         }
         if (route === "workspaces" && req.method === "GET") {
-          json(res, 200, {
-            workspaces: platformContext(s).workspaces.filter(
-              (w) => w.tenantId === tenantId,
-            ),
-          });
+          json(res, 200, platformApplication.tenantWorkspaces(credentials.legacy(s), tenantId));
           return;
         }
         if (route === "memberships" && req.method === "POST") {
           const input = await body(req);
           auth(req);
-          json(res, 201, tenancy.setMembership(tenantId, s, input));
+          json(res, 201, platformApplication.setMembership(credentials.legacy(s), tenantId, input));
           return;
         }
         if (route === "memberships" && req.method === "GET") {
-          json(res, 200, {
-            memberships: store.all(
-              "SELECT actor_id AS actorId,role,revoked FROM tenant_memberships WHERE tenant_id=?",
-              tenantId,
-            ),
-          });
+          json(res, 200, platformApplication.memberships(credentials.legacy(s), tenantId));
           return;
         }
         if (route.startsWith("memberships/") && req.method === "DELETE") {
-          tenancy.revokeMembership(tenantId, route.split("/")[1]!, s);
-          json(res, 200, { status: "revoked" });
+          json(res, 200, platformApplication.revokeMembership(credentials.legacy(s), tenantId, route.split("/")[1]!));
           return;
         }
         if (route === "audit" && req.method === "GET") {
@@ -1392,34 +1423,21 @@ export async function createService(config: ServiceConfig = {}) {
         if (route === "grants" && req.method === "POST") {
           const input = await body(req);
           auth(req);
-          json(res, 201, tenancy.setGrant(workspaceId, s, input));
+          json(res, 201, platformApplication.setGrant(credentials.legacy(s), workspaceId, input));
           return;
         }
         if (route === "grants" && req.method === "GET") {
-          json(res, 200, {
-            grants: store
-              .all(
-                "SELECT actor_id AS actorId,role,airlines,stations,capabilities,version,revoked FROM workspace_grants WHERE workspace_id=?",
-                workspaceId,
-              )
-              .map((g) => ({
-                ...g,
-                airlines: JSON.parse(g.airlines),
-                stations: JSON.parse(g.stations),
-                capabilities: g.capabilities == null ? undefined : JSON.parse(g.capabilities),
-              })),
-          });
+          json(res, 200, platformApplication.grants(credentials.legacy(s), workspaceId));
           return;
         }
         if (route.startsWith("grants/") && req.method === "DELETE") {
-          tenancy.revokeWorkspace(workspaceId, route.split("/")[1]!, s);
-          json(res, 200, { status: "revoked" });
+          json(res, 200, platformApplication.revokeGrant(credentials.legacy(s), workspaceId, route.split("/")[1]!));
           return;
         }
         if (route === "invitations" && req.method === "POST") {
           const input = await body(req);
           auth(req);
-          json(res, 201, tenancy.invite(workspaceId, s, input));
+          json(res, 201, platformApplication.invite(credentials.legacy(s), workspaceId, input));
           return;
         }
         if ((route === "station-board" || route === "station-board/context" || route.startsWith("station-board/flights/")) && req.method === "GET") {

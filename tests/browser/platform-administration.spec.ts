@@ -1,12 +1,17 @@
-import { test, expect, type Page, type Request } from "@playwright/test";
+import { test, expect, request as playwrightRequest, type APIRequestContext, type Page, type Request, type TestInfo } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
-import type { ProductAdministrationContext, ProductBootstrap, ProductTenantAudit, ProductTenantCreated } from "@airline/contracts";
-import { administrationEmployee, emptyEmployee } from "../support/product-platform-fixture.js";
+import type { ProductAdministrationContext, ProductAdministrationWorkspace, ProductBootstrap, ProductTenantAudit, ProductTenantCreated, ProductWorkspaceInvitation } from "@airline/contracts";
+import { administrationEmployee, emptyEmployee, platformEmployee } from "../support/product-platform-fixture.js";
 import { password } from "./helpers.js";
 
 const root = "/api/v1/app/operations/platform";
+// Trace is a worker-level option. This file includes invitation bearers, so use
+// sanitized explicit HTTP evidence and masked screenshots instead of tracing.
+test.use({ trace: "off" });
+const nativeClients = new Set<APIRequestContext>();
+test.afterEach(async () => { for (const client of nativeClients) await client.dispose(); nativeClients.clear(); });
 async function fixture() {
-  return JSON.parse(await readFile(process.env.OPS_E2E_PRODUCT_FIXTURE!, "utf8")) as { administrationActorId: string; configurationPath: string };
+  return JSON.parse(await readFile(process.env.OPS_E2E_PRODUCT_FIXTURE!, "utf8")) as { administrationActorId: string; configurationPath: string; actorId: string; operator: { cookie: string; csrf: string }; workspaces: Record<string, { id: string; tenantId: string }>; station: { runs: Record<string, string> } };
 }
 async function configureAdministration(enabled: boolean, available = true) {
   const setup = await fixture(), configuration = JSON.parse(await readFile(setup.configurationPath, "utf8"));
@@ -19,6 +24,29 @@ async function login(page: Page, employee = administrationEmployee) {
   await page.getByLabel("Password", { exact: true }).fill(employee.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText(employee.name, { exact: true })).toBeVisible();
+}
+async function select(page: Page, name: string, option: string) {
+  await page.getByRole("combobox", { name, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+async function nativeActor(page: Page, employee = emptyEmployee) {
+  const origin = new URL(page.url()).origin, client = await playwrightRequest.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin } });
+  nativeClients.add(client);
+  expect((await client.post("/api/auth/sign-in/username", { data: { username: employee.username, password: employee.password } })).status()).toBe(200);
+  const session = await (await client.get("/api/v1/app/session")).json() as { identity: { actorId: string }; csrfToken: string };
+  return { client, actorId: session.identity.actorId, headers: { Origin: origin, "X-CSRF-Token": session.csrfToken } };
+}
+async function nativeSetup(page: Page, name: string, stations = ["JFK", "BOS", "LAX"]) {
+  await configureAdministration(true); await login(page);
+  const bootstrap: ProductBootstrap = await (await page.request.get("/api/v1/app/bootstrap")).json();
+  const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": bootstrap.csrfToken };
+  const tenantReply = await page.request.post(`${root}/tenants`, { headers, data: { name } }); expect(tenantReply.status()).toBe(201);
+  const tenant: ProductTenantCreated = await tenantReply.json();
+  const workspaceReply = await page.request.post(`${root}/tenants/${tenant.id}/workspaces`, { headers, data: { name: `${name} station`, mode: "training", airlines: ["LAB"], stations } }); expect(workspaceReply.status()).toBe(201);
+  const workspace: ProductAdministrationWorkspace = await workspaceReply.json();
+  await page.goto("/app/administration");
+  await expect(page.getByRole("combobox", { name: "Administration workspace", exact: true })).toContainText(workspace.name);
+  return { tenant, workspace, bootstrap, headers };
 }
 const controlledDenial = { error: { code: "CONTROLLED_OUTWARD_DENIAL", message: "The reply could not be delivered." } };
 async function holdReply<T>(page: Page, url: string, delivery: "reply" | "drop" | "deny" = "reply") {
@@ -82,6 +110,36 @@ test("a named operator with zero workspaces creates a tenant through global admi
   await expect(page.getByRole("textbox", { name: "Tenant name", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath("named-administration-mobile.png"), fullPage: true });
+});
+
+test("native Administration exposes workspace setup and bounded Access through the owned forms", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  await configureAdministration(true); await login(page);
+  const bootstrap: ProductBootstrap = await (await page.request.get("/api/v1/app/bootstrap")).json();
+  const headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": bootstrap.csrfToken };
+  const tenantReply = await page.request.post(`${root}/tenants`, { headers, data: { name: "Native04 form customer" } });
+  expect(tenantReply.status()).toBe(201);
+  const tenant: ProductTenantCreated = await tenantReply.json();
+  const workspaceReply = await page.request.post(`${root}/tenants/${tenant.id}/workspaces`, { headers, data: { name: "Native04 training", mode: "training", airlines: ["LAB"], stations: ["JFK", "LAX"] } });
+  expect(workspaceReply.status()).toBe(201);
+  await page.goto("/app/administration");
+  await expect(page.getByRole("region", { name: "Your tenants", exact: true })).toContainText(tenant.name);
+  await page.getByRole("tab", { name: "Setup", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Workspace name", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Workspace name", exact: true }).fill("Native04 connected");
+  await page.getByRole("combobox", { name: "Workspace mode", exact: true }).click();
+  await page.getByRole("option", { name: "Connected", exact: true }).click();
+  const posted = page.waitForRequest(request => request.url().endsWith(`${root}/tenants/${tenant.id}/workspaces`) && request.method() === "POST");
+  await page.getByRole("button", { name: "Create workspace", exact: true }).click();
+  expect((await posted).postDataJSON()).toEqual({ name: "Native04 connected", mode: "connected", airlines: ["LAB"], stations: ["JFK"] });
+  await expect(page.getByRole("region", { name: "Workspace setup result", exact: true })).toContainText("Native04 connected");
+  await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Workspace grant role", exact: true })).toContainText("Facilitator");
+  await expect(page.getByRole("combobox", { name: "Invitation role", exact: true })).toContainText("Observer");
+  const context: ProductAdministrationContext = await (await page.request.get(`${root}/context`)).json();
+  expect(context.workspaces.map(value => value.name)).toEqual(["Native04 training", "Native04 connected"]);
+  const grants = await page.request.get(`${root}/workspaces/${context.workspaces[1]!.id}/grants`);
+  expect((await grants.json()).grants).toEqual([]);
 });
 
 test("global administration requires current rollout and role even when a demo staff credential is valid", async ({ page }, info) => {
@@ -429,4 +487,357 @@ test("an unsent native tenant original stays absent after logout and a fresh del
   await info.attach("fresh-deliberate-tenant-audit", { body: audit, contentType: "application/json" });
   await info.attach("distinct-deliberate-browser-envelopes", { body: JSON.stringify(submitted), contentType: "application/json" });
   await page.screenshot({ path: info.outputPath("fresh-authority-after-unsent-original.png"), fullPage: true });
+});
+
+test("owned Access saves exact native membership and grants while independent newer drafts survive a held reply and refresh", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const { tenant, workspace, bootstrap } = await nativeSetup(page, "Independent04 customer"), target = await nativeActor(page);
+  const sent: unknown[] = [];
+  page.on("request", request => { if (request.url().endsWith(`${root}/workspaces/${workspace.id}/grants`) && request.method() === "POST") sent.push(request.postDataJSON()); });
+  await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await page.getByRole("textbox", { name: "Actor identifier", exact: true }).fill(target.actorId);
+  const membershipWire = page.waitForRequest(request => request.url().endsWith(`${root}/tenants/${tenant.id}/memberships`) && request.method() === "POST");
+  await page.getByRole("button", { name: "Save tenant membership", exact: true }).click();
+  expect((await membershipWire).postDataJSON()).toEqual({ actorId: target.actorId, role: "member" });
+  await expect(page.getByRole("region", { name: "Tenant memberships", exact: true })).toContainText(target.actorId);
+  await select(page, "Workspace grant role", "Airport agent");
+  await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("BOS");
+  await select(page, "Grant capability policy", "Selected capabilities");
+  await page.getByRole("group", { name: "Allowed read and action capabilities", exact: true }).getByRole("checkbox", { name: "flight.read", exact: true }).check();
+  await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("JFK");
+  const held = await holdReply<ProductAdministrationWorkspace>(page, `**${root}/workspaces/${workspace.id}/grants`);
+  try {
+    await page.getByRole("button", { name: "Save workspace grant", exact: true }).click();
+    const original = await held.started;
+    expect(original.status).toBe(201);
+    expect(original.request.postDataJSON()).toEqual({ actorId: target.actorId, role: "airport-agent", airlines: ["LAB"], stations: ["BOS"], capabilities: ["flight.read"] });
+    expect(original.request.headers()["x-csrf-token"] === bootstrap.csrfToken).toBe(true);
+    await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("JFK");
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("LAX");
+    await page.getByRole("button", { name: "Refresh tenants", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("JFK");
+    await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("LAX");
+  } finally { held.release(); }
+  await expect(page.getByRole("button", { name: "Save workspace grant", exact: true })).toBeEnabled();
+  await expect(page.getByRole("combobox", { name: "Workspace grant role", exact: true })).toContainText("Airport agent");
+  await expect(page.getByRole("combobox", { name: "Invitation role", exact: true })).toContainText("Observer");
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("JFK");
+  await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("LAX");
+  let grants = (await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants;
+  expect(grants).toHaveLength(1); expect(grants[0].stations).toEqual(["BOS"]); expect(grants[0].version).toBe(1);
+  expect(sent).toHaveLength(1);
+  await select(page, "Grant capability policy", "Role permissions");
+  await select(page, "Grant capability policy", "Selected capabilities");
+  await page.getByRole("button", { name: "Save workspace grant", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("No capabilities");
+  expect(sent[1]).toEqual({ actorId: target.actorId, role: "airport-agent", airlines: ["LAB"], stations: ["JFK"], capabilities: [] });
+  await select(page, "Workspace grant role", "Facilitator"); await select(page, "Grant capability policy", "Role permissions");
+  await page.getByRole("button", { name: "Save workspace grant", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("Role permissions");
+  expect(sent[2]).toEqual({ actorId: target.actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"] });
+  grants = (await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants;
+  expect(grants[0].version).toBe(3); expect(grants[0].capabilities).toBeUndefined();
+  await page.getByRole("tab", { name: "Access", exact: true }).focus(); await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Setup", exact: true })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "Access", exact: true })).toHaveAttribute("data-state", "active");
+  await page.keyboard.press("Enter"); await expect(page.getByRole("textbox", { name: "Workspace name", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 460 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("JFK");
+  await page.screenshot({ path: info.outputPath("native-access-dark-short.png"), fullPage: true });
+});
+
+async function grantReplyLoss(page: Page, info: TestInfo, delivery: "drop" | "deny") {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const { tenant, workspace, headers } = await nativeSetup(page, "Dropped04 customer"), target = await nativeActor(page);
+  expect((await page.request.post(`${root}/tenants/${tenant.id}/memberships`, { headers, data: { actorId: target.actorId, role: "member" } })).status()).toBe(201);
+  await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await page.getByRole("textbox", { name: "Actor identifier", exact: true }).fill(target.actorId);
+  await select(page, "Workspace grant role", "Airport agent"); await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("BOS");
+  const sent: unknown[] = []; page.on("request", request => { if (request.url().endsWith(`${root}/workspaces/${workspace.id}/grants`) && request.method() === "POST") sent.push(request.postDataJSON()); });
+  const held = await holdReply<ProductAdministrationWorkspace>(page, `**${root}/workspaces/${workspace.id}/grants`, delivery);
+  try {
+    await page.getByRole("button", { name: "Save workspace grant", exact: true }).click(); expect((await held.started).status).toBe(201);
+    await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("JFK");
+  } finally { held.release(); }
+  await expect(page.getByText("Administration save not confirmed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("JFK");
+  await page.getByRole("button", { name: "Refresh tenants", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("BOS");
+  const grants = (await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants;
+  expect(grants).toHaveLength(1); expect(grants[0].version).toBe(1); expect(grants[0].stations).toEqual(["BOS"]);
+  expect(sent).toEqual([{ actorId: target.actorId, role: "airport-agent", airlines: ["LAB"], stations: ["BOS"] }]);
+}
+test("a dropped committed native grant reply retains the original uncertainty without replacing the newer draft or resending", async ({ page }, info) => { await grantReplyLoss(page, info, "drop"); });
+test("a controlled denied committed native grant reply retains the original uncertainty without replacing the newer draft or resending", async ({ page }, info) => { await grantReplyLoss(page, info, "deny"); });
+
+test("an issued native invitation supports secure copying through its owned sharing action without persisting its bearer", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  await nativeSetup(page, "Share04 customer"); await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+  await page.evaluate(() => navigator.clipboard.writeText("Synthetic browser clipboard fixture"));
+  expect(await page.evaluate(async () => await navigator.clipboard.readText() === "Synthetic browser clipboard fixture")).toBe(true);
+  await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click();
+  const issued = page.getByLabel("Workspace invitation token", { exact: true }); await expect(issued).toBeVisible();
+  const token = await issued.inputValue(); expect(token.length > 20).toBe(true);
+  try {
+    await page.getByRole("button", { name: "Copy invitation token", exact: true }).click();
+    await expect(page.getByText("Invitation token copied", { exact: true })).toBeVisible();
+    expect(await page.evaluate(async value => await navigator.clipboard.readText() === value, token)).toBe(true);
+    expect(await page.evaluate(value => [...Object.values(localStorage), ...Object.values(sessionStorage)].some(item => item.includes(value)), token)).toBe(false);
+  } finally { await page.evaluate(() => navigator.clipboard.writeText("")); }
+});
+
+test("real clipboard handoffs keep copy feedback bound to the original issued invitation and current workspace", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const { tenant, workspace, headers } = await nativeSetup(page, "Copy lifetime04 customer");
+  const otherReply = await page.request.post(`${root}/tenants/${tenant.id}/workspaces`, { headers, data: { name: "Copy lifetime second station", mode: "training", airlines: ["LAB"], stations: ["LAX"] } }); expect(otherReply.status()).toBe(201);
+  const other: ProductAdministrationWorkspace = await otherReply.json();
+  await page.getByRole("button", { name: "Refresh access", exact: true }).click(); await expect(page.getByRole("button", { name: "Refresh access", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Refresh tenants", exact: true }).click(); await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("BOS");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(page.url()).origin });
+  await page.evaluate(() => navigator.clipboard.writeText("Synthetic browser clipboard fixture"));
+  expect(await page.evaluate(async () => await navigator.clipboard.readText() === "Synthetic browser clipboard fixture")).toBe(true);
+  await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click();
+  const issued = page.getByLabel("Workspace invitation token", { exact: true }); await expect(issued).toBeVisible();
+  expect((await page.request.post(`${root}/tenants/${tenant.id}/workspaces`, { headers, data: { name: "Copy lifetime later context", mode: "training", airlines: ["LAB"], stations: ["JFK"] } })).status()).toBe(201);
+  await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+  await expect(issued).toHaveCount(0); await expect(page.getByRole("button", { name: "Copy invitation token", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("BOS");
+  expect(await page.evaluate(async () => await navigator.clipboard.readText() === "Synthetic browser clipboard fixture")).toBe(true);
+  // The native clipboard operation completes first. Only its returned promise is
+  // held behind a real health response, so this does not fake a clipboard effect.
+  try {
+  await page.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async (value: string) => { await write(value); await fetch("/health/live?clipboard-delivery"); } });
+  });
+  await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click();
+  await expect(issued).toBeVisible(); const originalToken = await issued.inputValue();
+  const first = await holdReply(page, "**/health/live?clipboard-delivery");
+  try {
+    await page.getByRole("button", { name: "Copy invitation token", exact: true }).click(); expect((await first.started).status).toBe(200);
+    expect(await page.evaluate(async value => await navigator.clipboard.readText() === value, originalToken)).toBe(true);
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("JFK");
+    await expect(issued).toHaveCount(0); await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click(); await expect(issued).toBeVisible();
+    expect(await issued.inputValue() === originalToken).toBe(false);
+  } finally { first.release(); }
+  await expect(page.getByText("Invitation token copied", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("BOS");
+  const currentToken = await issued.inputValue();
+  await page.getByRole("button", { name: "Copy invitation token", exact: true }).click();
+  await expect(page.getByText("Invitation token copied", { exact: true })).toBeVisible(); expect(await page.evaluate(async value => await navigator.clipboard.readText() === value, currentToken)).toBe(true);
+  const second = await holdReply(page, "**/health/live?clipboard-delivery");
+  try {
+    await page.getByRole("button", { name: "Copy invitation token", exact: true }).click(); expect((await second.started).status).toBe(200);
+    expect(await page.evaluate(async value => await navigator.clipboard.readText() === value, currentToken)).toBe(true);
+    await select(page, "Administration workspace", other.name);
+    await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("LAX");
+  } finally { second.release(); }
+  await expect(issued).toHaveCount(0); await expect(page.getByText("Invitation token copied", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("LAX");
+  expect((await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants).toEqual([]);
+  } finally { await page.evaluate(() => navigator.clipboard.writeText("")).catch(() => {}); }
+});
+
+test("a decoded native grant remains confirmed when the following grant projection cannot be delivered", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const { tenant, workspace, headers } = await nativeSetup(page, "Known04 customer"), target = await nativeActor(page);
+  expect((await page.request.post(`${root}/tenants/${tenant.id}/memberships`, { headers, data: { actorId: target.actorId, role: "member" } })).status()).toBe(201);
+  await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Actor identifier", exact: true }).fill(target.actorId);
+  await select(page, "Workspace grant role", "Observer"); await select(page, "Grant capability policy", "Selected capabilities");
+  await page.route(`**${root}/workspaces/${workspace.id}/grants`, route => route.request().method() === "GET" ? route.abort("failed") : route.continue());
+  const saved = page.waitForResponse(response => response.url().endsWith(`/workspaces/${workspace.id}/grants`) && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Save workspace grant", exact: true }).click(); expect((await saved).status()).toBe(201);
+  await expect(page.getByText(`Workspace grant for ${target.actorId} saved.`, { exact: true })).toBeVisible();
+  await expect(page.getByText("Access could not connect. Refresh this view to try again.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Administration save not confirmed", { exact: true })).toHaveCount(0);
+  await page.unroute(`**${root}/workspaces/${workspace.id}/grants`);
+  await page.getByRole("button", { name: "Refresh tenants", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("No capabilities");
+  const grants = (await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants;
+  expect(grants).toHaveLength(1); expect(grants[0].version).toBe(1); expect(grants[0].capabilities).toEqual([]);
+  await expect(page.getByText("Administration save not confirmed", { exact: true })).toHaveCount(0);
+});
+
+test("returned workspace and membership saves preserve independently edited names, targets and roles in the same administration context", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const { tenant, workspace } = await nativeSetup(page, "Intent04 customer"), target = await nativeActor(page), other = await nativeActor(page, platformEmployee);
+  await page.getByRole("tab", { name: "Setup", exact: true }).click();
+  await page.getByRole("textbox", { name: "Workspace name", exact: true }).fill("Original saved workspace");
+  const workspaceReply = await holdReply<ProductAdministrationWorkspace>(page, `**${root}/tenants/${tenant.id}/workspaces`);
+  try {
+    await page.getByRole("button", { name: "Create workspace", exact: true }).click(); const original = await workspaceReply.started;
+    expect(original.status).toBe(201); expect(original.request.postDataJSON()).toEqual({ name: "Original saved workspace", mode: "training", airlines: ["LAB"], stations: ["JFK"] });
+    await page.getByRole("textbox", { name: "Workspace name", exact: true }).fill("Newer independent workspace name");
+  } finally { workspaceReply.release(); }
+  await expect(page.getByRole("button", { name: "Create workspace", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Workspace name", exact: true })).toHaveValue("Newer independent workspace name");
+  await page.getByRole("button", { name: "Refresh tenants", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Administration workspace", exact: true })).toContainText(workspace.name);
+  await expect(page.getByRole("textbox", { name: "Workspace name", exact: true })).toHaveValue("Newer independent workspace name");
+  const current: ProductAdministrationContext = await (await page.request.get(`${root}/context`)).json(); expect(current.workspaces.map(value => value.name)).toEqual([workspace.name, "Original saved workspace"]);
+  await page.getByRole("tab", { name: "Access", exact: true }).click(); await page.getByRole("textbox", { name: "Actor identifier", exact: true }).fill(target.actorId);
+  const membershipReply = await holdReply<{ actorId: string; role: string }>(page, `**${root}/tenants/${tenant.id}/memberships`);
+  try {
+    await page.getByRole("button", { name: "Save tenant membership", exact: true }).click(); const original = await membershipReply.started;
+    expect(original.status).toBe(201); expect(original.request.postDataJSON()).toEqual({ actorId: target.actorId, role: "member" });
+    await page.getByRole("textbox", { name: "Actor identifier", exact: true }).fill(other.actorId); await select(page, "Tenant membership role", "Tenant administrator");
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("BOS");
+  } finally { membershipReply.release(); }
+  await expect(page.getByRole("button", { name: "Save tenant membership", exact: true })).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Actor identifier", exact: true })).toHaveValue(other.actorId);
+  await expect(page.getByRole("combobox", { name: "Tenant membership role", exact: true })).toContainText("Tenant administrator");
+  await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("BOS");
+  const members = (await (await page.request.get(`${root}/tenants/${tenant.id}/memberships`)).json()).memberships;
+  expect(members.filter((member: { actorId: string }) => member.actorId === target.actorId)).toEqual([{ actorId: target.actorId, role: "member", revoked: 0 }]);
+  expect(members.some((member: { actorId: string }) => member.actorId === other.actorId)).toBe(false);
+  expect((await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants).toEqual([]);
+});
+
+// Bearer-bearing routes are deliberately excluded from trace capture. Screenshots
+// mask the password controls and assertions never print the invitation value.
+test.describe("native invitation lifetimes", () => {
+  test("owned invitation forms grant a zero-grant recipient only their exact observer scope through a fixed authenticated route", async ({ page }, info) => {
+    await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+    const { workspace, tenant } = await nativeSetup(page, "Recipient04 customer");
+    await page.getByRole("tab", { name: "Access", exact: true }).click();
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("JFK");
+    await select(page, "Invitation capability policy", "Selected capabilities");
+    await page.getByRole("group", { name: "Invitation capabilities", exact: true }).getByRole("checkbox", { name: "flight.read", exact: true }).check();
+    const invitationWire = page.waitForRequest(request => request.url().endsWith(`${root}/workspaces/${workspace.id}/invitations`) && request.method() === "POST");
+    await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click();
+    expect((await invitationWire).postDataJSON()).toEqual({ role: "observer", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] });
+    const issued = page.getByLabel("Workspace invitation token", { exact: true });
+    await expect(issued).toBeVisible(); const token = await issued.inputValue(); expect(token.length > 20).toBe(true);
+    expect((await (await page.request.get(`${root}/workspaces/${workspace.id}/grants`)).json()).grants).toEqual([]);
+    const audit = await (await page.request.get(`${root}/tenants/${tenant.id}/audit`)).text(); expect(audit.includes(token)).toBe(false);
+    await page.getByRole("button", { name: "Refresh tenants", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Tenant history", exact: true })).toContainText("Workspace invitation created");
+    await expect(issued).toBeVisible(); expect(await issued.inputValue() === token).toBe(true);
+    await page.screenshot({ path: info.outputPath("native-invitation-issued.png"), fullPage: true, mask: [page.locator('[data-private="invitation-token"]')] });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click(); await login(page, emptyEmployee);
+    const before: ProductBootstrap = await (await page.request.get("/api/v1/app/bootstrap")).json(); expect(before.tenants).toEqual([]); expect(before.workspaces).toEqual([]);
+    await expect(page.getByRole("link", { name: "Administration", exact: true })).toHaveCount(0);
+    await page.getByRole("link", { name: "Join workspace", exact: true }).click(); await expect(page).toHaveURL(/\/app\/invitations\/redeem$/);
+    await expect(page.getByRole("heading", { name: "Join an authorized workspace", exact: true })).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Actor identifier", exact: true })).toHaveCount(0);
+    await page.getByLabel("Invitation token", { exact: true }).fill(token);
+    const redemptionWire = page.waitForRequest(request => request.url().endsWith(`${root}/invitations/redeem`) && request.method() === "POST");
+    await page.getByRole("button", { name: "Redeem invitation", exact: true }).click();
+    const request = await redemptionWire; expect(request.postDataJSON().token === token).toBe(true); expect(request.headers()["x-csrf-token"] === before.csrfToken).toBe(true);
+    await expect(page.getByText("Workspace invitation redeemed", { exact: true })).toBeVisible(); await expect(page.getByLabel("Invitation token", { exact: true })).toHaveValue("");
+    const current: ProductAdministrationContext = await (await page.request.get(`${root}/context`)).json();
+    expect(current.operator).toBe(false); expect(current.tenants.map(value => value.role)).toEqual(["member"]);
+    expect(current.workspaces.map(value => ({ id: value.id, role: value.role, airlines: value.airlines, stations: value.stations, capabilities: value.capabilities }))).toEqual([{ id: workspace.id, role: "observer", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }]);
+    expect((await page.request.get(`${root}/view`)).status()).toBe(403);
+    expect(page.url().includes(token)).toBe(false);
+    expect(await page.evaluate(value => [...Object.values(localStorage), ...Object.values(sessionStorage)].some(item => item.includes(value)), token)).toBe(false);
+    await page.reload(); await expect(page.getByLabel("Invitation token", { exact: true })).toHaveValue("");
+    await expect(page.getByRole("link", { name: "Administration", exact: true })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("native-recipient-bounded-access.png"), fullPage: true, mask: [page.locator('[data-private="invitation-token"]')] });
+  });
+
+  test("an already issued invitation reply cannot install its bearer or draft after workspace replacement", async ({ page }, info) => {
+    await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+    const { workspace, tenant, headers } = await nativeSetup(page, "Replacement04 customer");
+    const otherReply = await page.request.post(`${root}/tenants/${tenant.id}/workspaces`, { headers, data: { name: "Independent second workspace", mode: "training", airlines: ["LAB"], stations: ["LAX"] } }); expect(otherReply.status()).toBe(201);
+    const other: ProductAdministrationWorkspace = await otherReply.json();
+    await page.getByRole("button", { name: "Refresh tenants", exact: true }).click(); await page.getByRole("tab", { name: "Access", exact: true }).click();
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("JFK");
+    const held = await holdReply<ProductWorkspaceInvitation>(page, `**${root}/workspaces/${workspace.id}/invitations`);
+    let originalToken = "";
+    try {
+      await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click(); const original = await held.started;
+      expect(original.status).toBe(201); originalToken = original.payload.token;
+      await select(page, "Administration workspace", other.name);
+      await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("LAX");
+    } finally { held.release(); }
+    await expect(page.getByRole("button", { name: "Create workspace invitation", exact: true })).toBeEnabled();
+    await expect(page.getByLabel("Workspace invitation token", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("LAX");
+    await expect(page.getByText("Administration save not confirmed", { exact: true })).toBeVisible();
+    const audit = await (await page.request.get(`${root}/tenants/${tenant.id}/audit`)).text();
+    expect(JSON.parse(audit).entries.filter((entry: { action: string; workspaceId: string }) => entry.action === "workspace.invited").map((entry: { workspaceId: string }) => entry.workspaceId)).toEqual([workspace.id]);
+    expect(audit.includes(originalToken)).toBe(false); expect(page.url().includes(originalToken)).toBe(false);
+    await page.screenshot({ path: info.outputPath("native-invitation-replaced-context.png"), fullPage: true, mask: [page.locator('[data-private="invitation-token"]')] });
+  });
+
+  test("identical grant reissue and narrower current authority discard held invitation bytes and old scoped drafts before withdrawal", async ({ page }, info) => {
+    await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+    const { tenant, workspace } = await nativeSetup(page, "Current04 customer"), target = await nativeActor(page), operator = await nativeActor(page, administrationEmployee);
+    expect((await operator.client.post(`${root}/tenants/${tenant.id}/memberships`, { headers: operator.headers, data: { actorId: target.actorId, role: "member" } })).status()).toBe(201);
+    const originalGrant = { actorId: target.actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK", "BOS"], capabilities: ["flight.read"] };
+    expect((await operator.client.post(`${root}/workspaces/${workspace.id}/grants`, { headers: operator.headers, data: originalGrant })).status()).toBe(201);
+    await page.getByRole("button", { name: "Sign out", exact: true }).click(); await login(page, emptyEmployee);
+    await page.getByRole("link", { name: "Administration", exact: true }).click(); await page.getByRole("tab", { name: "Access", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Save tenant membership", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Setup", exact: true })).toHaveCount(0);
+    await select(page, "Invitation capability policy", "Selected capabilities");
+    await page.getByRole("group", { name: "Invitation capabilities", exact: true }).getByRole("checkbox", { name: "flight.read", exact: true }).check();
+    await page.getByRole("textbox", { name: "Invitation stations", exact: true }).fill("BOS");
+    await page.getByRole("textbox", { name: "Grant stations", exact: true }).fill("BOS");
+    const held = await holdReply<ProductWorkspaceInvitation>(page, `**${root}/workspaces/${workspace.id}/invitations`);
+    try {
+      await page.getByRole("button", { name: "Create workspace invitation", exact: true }).click(); expect((await held.started).status).toBe(201);
+      expect((await operator.client.post(`${root}/workspaces/${workspace.id}/grants`, { headers: operator.headers, data: originalGrant })).status()).toBe(201);
+      await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+      await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("JFK,BOS");
+      await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveValue("JFK,BOS");
+    } finally { held.release(); }
+    await expect(page.getByLabel("Workspace invitation token", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("Current · 2");
+    expect((await operator.client.post(`${root}/workspaces/${workspace.id}/grants`, { headers: operator.headers, data: { ...originalGrant, stations: ["JFK"], capabilities: [] } })).status()).toBe(201);
+    await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Invitation stations", exact: true })).toHaveValue("JFK");
+    await select(page, "Invitation capability policy", "Selected capabilities");
+    await expect(page.getByRole("group", { name: "Invitation capabilities", exact: true }).getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Workspace grants", exact: true })).toContainText("No capabilities");
+    expect((await operator.client.delete(`${root}/workspaces/${workspace.id}/grants/${target.actorId}`, { headers: operator.headers })).status()).toBe(200);
+    await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Grant stations", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create workspace invitation", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Administration", exact: true })).toHaveCount(0);
+    expect((await page.request.get(`${root}/view`)).status()).toBe(403);
+    await page.screenshot({ path: info.outputPath("native-administration-grant-withdrawn.png"), fullPage: true, mask: [page.locator('[data-private="invitation-token"]')] });
+  });
+});
+
+test("native administration returns to the original admitted Station run and query, and explains current target withdrawal", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const setup = await configureAdministration(true); await page.goto("/app/");
+  const origin = new URL(page.url()).origin, north = setup.workspaces.north!;
+  // The retained Station fixture has a deliberate legacy tenant owner. This one
+  // fixture-only grant establishes named tenant administration; every journey,
+  // resource read, later grant and withdrawal below uses canonical named auth.
+  const provisioned = await page.request.post(`/api/v1/platform/tenants/${north.tenantId}/memberships`, { headers: { Origin: origin, Cookie: setup.operator.cookie, "X-CSRF-Token": setup.operator.csrf }, data: { actorId: setup.administrationActorId, role: "tenant-admin" } }); expect(provisioned.status()).toBe(201);
+  const operator = await nativeActor(page, administrationEmployee);
+  expect((await operator.client.post(`${root}/workspaces/${north.id}/grants`, { headers: operator.headers, data: { actorId: setup.actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] } })).status()).toBe(201);
+  const legacyJourneys: string[] = [], newRuns: string[] = [];
+  page.on("request", request => { if (request.url().includes("/api/v1/platform/")) legacyJourneys.push(request.url()); if (request.url().endsWith("/api/v1/runs") && request.method() === "POST") newRuns.push(request.url()); });
+  await login(page, platformEmployee); await select(page, "Workspace", "North Air · North station desk");
+  await page.getByRole("link", { name: "Station Board", exact: true }).click(); await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await page.getByLabel("Station date", { exact: true }).fill("2026-11-01"); await page.getByRole("button", { name: "Get flights", exact: true }).click();
+  await expect(page.getByRole("button", { name: "LAB621", exact: true })).toBeVisible(); await page.getByLabel("Station date", { exact: true }).fill("2026-12-01");
+  const runsBefore = await (await page.request.get(`/api/v1/app/workspaces/${north.id}/station-board/runs`)).json(); expect(runsBefore.runs.map((run: { runId: string }) => run.runId)).toEqual([setup.station.runs.north]);
+  await page.getByRole("link", { name: "Administration", exact: true }).click(); await page.getByRole("tab", { name: "Access", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Return to Station Board", exact: true })).toBeVisible();
+  const returned = page.waitForRequest(request => request.url().includes(`/api/v1/app/workspaces/${north.id}/station-board?`));
+  await page.getByRole("link", { name: "Return to Station Board", exact: true }).click();
+  const request = await returned; expect(new URL(request.url()).searchParams.get("runId")).toBe(setup.station.runs.north); expect(new URL(request.url()).searchParams.get("date")).toBe("2026-11-01");
+  await expect(page).toHaveURL(new RegExp(`/app/workspaces/${north.id}/station-board$`)); await expect(page.getByRole("button", { name: "LAB621", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-12-01");
+  expect(await (await page.request.get(`/api/v1/app/workspaces/${north.id}/station-board/runs`)).json()).toEqual(runsBefore);
+  await page.getByRole("link", { name: "Administration", exact: true }).click();
+  const configuration = JSON.parse(await readFile(setup.configurationPath, "utf8"));
+  await writeFile(setup.configurationPath, JSON.stringify({ ...configuration, stationBoard: { ...configuration.stationBoard, enabled: false } }));
+  await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+  await expect(page.getByText("Original Station destination unavailable", { exact: true })).toBeVisible(); await expect(page.getByRole("link", { name: "Return to Station Board", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/app\/administration$/); expect(legacyJourneys).toEqual([]); expect(newRuns).toEqual([]);
+  await page.screenshot({ path: info.outputPath("native-administration-station-return-withdrawn.png"), fullPage: true });
 });

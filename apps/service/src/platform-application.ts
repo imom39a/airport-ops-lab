@@ -26,6 +26,49 @@ export class PlatformApplication {
       return current;
     });
   }
+  createWorkspace(authority: CredentialAuthority, tenantId: string, input: unknown) {
+    return this.tenancy.createWorkspaceAuthorized(tenantId, authority.current(), input, () => authority.current());
+  }
+  workspace(authority: CredentialAuthority, workspaceId: string) {
+    const workspace = this.tenancy.access(workspaceId, authority.current(), "read");
+    authority.current();
+    return { ...workspace, sourceGeneration: workspace.mode === "demo" ? 0 : this.generation(workspace.id) };
+  }
+  tenantWorkspaces(authority: CredentialAuthority, tenantId: string) {
+    this.tenancy.requireAdmin(tenantId, authority.current().actor_id);
+    const workspaces = this.context(authority).workspaces.filter(workspace => workspace.tenantId === tenantId);
+    this.tenancy.requireAdmin(tenantId, authority.current().actor_id);
+    return { workspaces };
+  }
+  memberships(authority: CredentialAuthority, tenantId: string) {
+    return this.tenancy.memberships(tenantId, authority.current(), () => authority.current());
+  }
+  setMembership(authority: CredentialAuthority, tenantId: string, input: unknown) {
+    return this.tenancy.setMembership(tenantId, authority.current(), input, () => authority.current());
+  }
+  revokeMembership(authority: CredentialAuthority, tenantId: string, actorId: string) {
+    this.tenancy.revokeMembership(tenantId, actorId, authority.current(), () => authority.current());
+    return { status: "revoked" as const };
+  }
+  grants(authority: CredentialAuthority, workspaceId: string) {
+    return this.tenancy.grants(workspaceId, authority.current(), () => authority.current());
+  }
+  setGrant(authority: CredentialAuthority, workspaceId: string, input: unknown) {
+    return this.tenancy.setGrant(workspaceId, authority.current(), input, () => authority.current());
+  }
+  revokeGrant(authority: CredentialAuthority, workspaceId: string, actorId: string) {
+    this.tenancy.revokeWorkspace(workspaceId, actorId, authority.current(), () => authority.current());
+    return { status: "revoked" as const };
+  }
+  capabilityCatalog(authority: CredentialAuthority, workspaceId: string) {
+    return this.tenancy.capabilityCatalog(workspaceId, authority.current(), () => authority.current());
+  }
+  invite(authority: CredentialAuthority, workspaceId: string, input: unknown) {
+    return this.tenancy.invite(workspaceId, authority.current(), input, () => authority.current());
+  }
+  redeem(authority: CredentialAuthority, token: string) {
+    return this.tenancy.redeem(authority.current(), token, () => authority.current());
+  }
   operatorAudit(authority: CredentialAuthority) {
     this.operators.require(authority);
     const result = this.operators.history();

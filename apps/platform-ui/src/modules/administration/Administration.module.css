@@ -6,5 +6,9 @@
 .columns { display: grid; grid-template-columns: minmax(15rem, 0.9fr) minmax(0, 1.4fr); gap: 1.25rem; align-items: start; }
 .form { display: grid; gap: 1rem; }
 .form > :last-child { justify-self: start; }
+.headingActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1rem; }
+.fieldPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.hint, .preview { color: var(--subtle); font-size: 0.8rem; line-height: 1.6; }
+.identifier { overflow-wrap: anywhere; max-width: 20rem; }
 @media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 520px) { .heading { flex-direction: column; } }
+@media (max-width: 520px) { .heading { flex-direction: column; } .fieldPair { grid-template-columns: minmax(0, 1fr); } .headingActions { justify-content: flex-start; } }

@@ -122,8 +122,9 @@ mandatory facts and original recovery contracts when adopting this seam.
 
 Named administration starts under `/api/v1/app/operations/platform`. The
 `context` endpoint supplies authenticated shell grant discovery without a public
-demo default. Administrative entry, tenant creation and audit reads additionally
-require global `workspace-admin` admission outside a workspace. Its server-owned
+demo default. Administrative entry, tenant/workspace creation, membership/grant
+administration, invitation issuance and audit reads additionally require global
+`workspace-admin` admission outside a workspace. Its server-owned
 availability and OpenFeature `ui.workspace-admin` rollout remain separate from
 operator and tenant roles. The static configuration defaults rollout to disabled.
 Enable it explicitly for the deployment:
@@ -140,7 +141,21 @@ before the synchronous transaction. Withdrawal blocks new effects and protected
 audit delivery. It does not delete an existing tenant or offline grant.
 The feature's `/platform/view` read also requires this admission before returning
 its typed tenant projection; it does not use ungated shell discovery for module
-data installation.
+data installation. `/app/administration` exposes the native Setup and Access
+forms. The API provides POST/GET tenant workspaces and memberships, POST/GET
+workspace grants, bounded capability catalogues and invitation issuance. Existing
+membership and grant DELETE paths return `{status:"revoked"}` with JSON200 and
+apply current authority; the baseline page adds no revocation buttons. All named
+writes require this device's canonical CSRF value and configured Origin.
+
+Invitation redemption has its own fixed entry at `/app/invitations/redeem` and
+`GET /api/v1/app/operations/platform/invitations/admission`. This authenticated
+purpose checks current availability and rollout but requires no existing tenant,
+workspace or Admin grant. `POST /.../invitations/redeem` retains that original
+credential and checks its own CSRF, the issuer's current delegation, token expiry,
+single use and current membership. It cannot restore revoked membership or grant
+global administration to an observer. Bearers stay in the form, outside URLs,
+logs, browser persistence and volatile uncertainty records.
 
 Canonical bootstrap also returns typed global module decisions. The compiled
 client registry distinguishes global administration from workspace Station entry.
@@ -160,5 +175,9 @@ multiple devices, logout, recovery, disable/enable/revoke, writer contention,
 grant subjects, realm isolation, durable rate limits, bounded uploads and abrupt
 process restart. The operation-authority and lifecycle probes cover named tenant
 creation, explicit offline administration, strict realms and held policy checks.
-They do not establish the migrated administration UI, deferred source consumers,
-scanner or complete operational command acceptance.
+The product-workspaces probes cover native bounded setup, four grant roles,
+default versus empty capabilities, invitations, recipient admission, revocation
+and held current-authority checks. Built Administration stories exercise the
+actual owned forms, draft lifetimes and Station return. Deferred source consumers,
+scanner, Home/Passenger/Gate return and explicit demo presentation retain their
+own migration and acceptance work.

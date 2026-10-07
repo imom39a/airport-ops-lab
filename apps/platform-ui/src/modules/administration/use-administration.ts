@@ -22,7 +22,8 @@ export function useAdministration(context: GlobalModuleContext) {
   };
   const read = async (lease: ContextLease, signal: AbortSignal, selected?: ProductTenantCreated) => {
     const next = await api.context(lease, signal);
-    const tenant = selected && next.tenants.find(value => value.id === selected.id && value.role === "tenant-admin") || next.tenants.find(value => value.role === "tenant-admin");
+    const selectedId = lease.context.tenantId ?? selected?.id;
+    const tenant = selectedId ? next.tenants.find(value => value.id === selectedId && value.role === "tenant-admin") : next.tenants.find(value => value.role === "tenant-admin");
     const history = tenant ? await api.tenantAudit(lease, tenant.id, signal) : undefined;
     if (signal.aborted || !lease.isCurrent()) return;
     setData(next); setAudit(history);

@@ -15,7 +15,11 @@ export type OperationalRequest<T> = {
   signal?: AbortSignal;
   /** Legacy core commands return authoritative rejected receipts with HTTP 409/422. */
   allowOutcome?: boolean;
-} & ({ method: "GET" } | { method: "POST"; body: unknown; naming: NamingCapture | null });
+} & (
+  { method: "GET" }
+  | { method: "POST"; body: unknown; naming: NamingCapture | null }
+  | { method: "DELETE"; naming: NamingCapture | null; body?: never }
+);
 export type OperationalTransport = {
   readonly realm: ClientRealm;
   url(path: `/${string}`): string;
@@ -52,7 +56,7 @@ export function createOperationalTransport(options: TransportOptions): Operation
       current();
       const headers = {
         "Content-Type": "application/json",
-        ...(request.method === "POST" ? {
+        ...(request.method !== "GET" ? {
           "X-CSRF-Token": options.csrfToken(),
           ...namingHeaders(request.naming),
         } : {}),

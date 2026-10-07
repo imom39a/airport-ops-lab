@@ -380,10 +380,20 @@ export class Tenancy {
       );
   }
   createWorkspace(tenantId: string, s: TenantSession, input: unknown) {
-    this.requireAdmin(tenantId, s.actor_id);
+    return this.createWorkspaceAuthorized(tenantId, s, input, () => s);
+  }
+  createWorkspaceAuthorized(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession) {
+    const current = () => {
+      const actor = authorize();
+      if (actor.actor_id !== s.actor_id) throw new HttpError(409, "ACTOR_CHANGED", "The admitted actor changed. Start a new request.");
+      this.requireAdmin(tenantId, actor.actor_id);
+      return actor;
+    };
+    current();
     const b = workspaceInputSchema.parse(input);
     const id = randomUUID();
     this.store.transaction(() => {
+      current();
       this.store.run(
         "INSERT INTO operational_workspaces VALUES(?,?,?,?,?,?,?)",
         id,
@@ -396,13 +406,40 @@ export class Tenancy {
       );
       this.audit(tenantId, id, s.actor_id, "workspace.created", id);
     });
-    return this.access(id, s, "admin");
+    return this.access(id, current(), "admin");
   }
-  setMembership(tenantId: string, s: TenantSession, input: unknown) {
-    this.requireAdmin(tenantId, s.actor_id);
+  private currentActor(s: TenantSession, authorize: () => TenantSession) {
+    const actor = authorize();
+    if (actor.actor_id !== s.actor_id) throw new HttpError(409, "ACTOR_CHANGED", "The admitted actor changed. Start a new request.");
+    return actor;
+  }
+  memberships(tenantId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+    const current = () => this.requireAdmin(tenantId, this.currentActor(s, authorize).actor_id);
+    current();
+    const memberships = this.store.all("SELECT actor_id AS actorId,role,revoked FROM tenant_memberships WHERE tenant_id=?", tenantId);
+    current(); return { memberships };
+  }
+  grants(workspaceId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+    const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin");
+    current();
+    const grants = this.store.all("SELECT actor_id AS actorId,role,airlines,stations,capabilities,version,revoked FROM workspace_grants WHERE workspace_id=?", workspaceId).map(grant => ({
+      ...grant, airlines: JSON.parse(grant.airlines), stations: JSON.parse(grant.stations), capabilities: grant.capabilities == null ? undefined : JSON.parse(grant.capabilities),
+    }));
+    current(); return { grants };
+  }
+  capabilityCatalog(workspaceId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+    const access = this.access(workspaceId, this.currentActor(s, authorize), "admin"), manifest = manifestFor();
+    const capabilities = manifest.supportedCapabilities.filter(id => access.capabilities?.includes(id)).map(id => ({ id, kind: id in manifest.actions ? "action" : "read" }));
+    this.access(workspaceId, this.currentActor(s, authorize), "admin");
+    return { capabilities };
+  }
+  setMembership(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s) {
+    const current = () => this.requireAdmin(tenantId, this.currentActor(s, authorize).actor_id);
+    current();
     const b = tenantMembershipInputSchema.parse(input);
     this.requireActor(b.actorId);
     this.store.transaction(() => {
+      current();
       this.store.run(
         "INSERT INTO tenant_memberships VALUES(?,?,?,0) ON CONFLICT(tenant_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",
         tenantId,
@@ -411,10 +448,11 @@ export class Tenancy {
       );
       this.audit(tenantId, null, s.actor_id, "membership.granted", b.actorId);
     });
-    return b;
+    this.currentActor(s, authorize); return b;
   }
-  setGrant(workspaceId: string, s: TenantSession, input: unknown) {
-    const admin = this.access(workspaceId, s, "admin"),
+  setGrant(workspaceId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s) {
+    const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin");
+    const admin = current(),
       b = grantInputSchema.parse(input);
     this.requireActor(b.actorId);
     if (
@@ -431,6 +469,7 @@ export class Tenancy {
       );
     this.validateDelegatedScope(admin, b.airlines, b.stations, b.role, b.capabilities);
     this.store.transaction(() => {
+      this.validateDelegatedScope(current(), b.airlines, b.stations, b.role, b.capabilities);
       this.writeGrant(workspaceId, b.actorId, b.role, b.airlines, b.stations, b.capabilities);
       this.audit(
         admin.tenantId,
@@ -440,6 +479,7 @@ export class Tenancy {
         b.actorId,
       );
     });
+    this.currentActor(s, authorize);
     return this.access(workspaceId, { actor_id: b.actorId, staff: 0 });
   }
   private validateDelegatedScope(
@@ -504,9 +544,10 @@ export class Tenancy {
       capabilities === undefined ? null : JSON.stringify(capabilities),
     );
   }
-  revokeWorkspace(workspaceId: string, actorId: string, s: TenantSession) {
-    const admin = this.access(workspaceId, s, "admin");
+  revokeWorkspace(workspaceId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+    const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin"), admin = current();
     this.store.transaction(() => {
+      current();
       this.store.run(
         "UPDATE workspace_grants SET revoked=1,version=version+1 WHERE workspace_id=? AND actor_id=?",
         workspaceId,
@@ -520,10 +561,13 @@ export class Tenancy {
         actorId,
       );
     });
+    this.currentActor(s, authorize);
   }
-  revokeMembership(tenantId: string, actorId: string, s: TenantSession) {
-    this.requireAdmin(tenantId, s.actor_id);
+  revokeMembership(tenantId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+    const current = () => this.requireAdmin(tenantId, this.currentActor(s, authorize).actor_id);
+    current();
     this.store.transaction(() => {
+      current();
       this.store.run(
         "UPDATE tenant_memberships SET revoked=1 WHERE tenant_id=? AND actor_id=?",
         tenantId,
@@ -536,14 +580,18 @@ export class Tenancy {
       );
       this.audit(tenantId, null, s.actor_id, "membership.revoked", actorId);
     });
+    this.currentActor(s, authorize);
   }
-  invite(workspaceId: string, s: TenantSession, input: unknown) {
-    const admin = this.access(workspaceId, s, "admin"),
+  invite(workspaceId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s) {
+    const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin");
+    const admin = current(),
       b = workspaceInvitationInputSchema.parse(input);
     this.validateDelegatedScope(admin, b.airlines, b.stations, b.role, b.capabilities);
     const token = opaque(),
       expires = this.now() + 900000;
-    this.store.run(
+    this.store.transaction(() => {
+      this.validateDelegatedScope(current(), b.airlines, b.stations, b.role, b.capabilities);
+      this.store.run(
       "INSERT INTO workspace_invitations(token_hash,tenant_id,workspace_id,issuer_id,role,airlines,stations,expires,capabilities) VALUES(?,?,?,?,?,?,?,?,?)",
       digest(token),
       admin.tenantId,
@@ -555,13 +603,15 @@ export class Tenancy {
       expires,
       b.capabilities === undefined ? null : JSON.stringify(b.capabilities),
     );
-    this.audit(
+      this.audit(
       admin.tenantId,
       workspaceId,
       s.actor_id,
       "workspace.invited",
       b.role,
-    );
+      );
+    });
+    this.currentActor(s, authorize);
     return {
       token,
       expiresAt: new Date(expires).toISOString(),
@@ -569,7 +619,8 @@ export class Tenancy {
       role: b.role,
     };
   }
-  redeem(s: TenantSession, token: string) {
+  redeem(s: TenantSession, token: string, authorize: () => TenantSession = () => s) {
+    this.currentActor(s, authorize);
     const i = this.store.get(
       "SELECT * FROM workspace_invitations WHERE token_hash=?",
       digest(token),
@@ -590,6 +641,9 @@ export class Tenancy {
     const capabilities = i.capabilities == null ? undefined : JSON.parse(i.capabilities) as string[];
     this.validateDelegatedScope(issuer, airlines, stations, i.role, capabilities);
     this.store.transaction(() => {
+      this.currentActor(s, authorize);
+      const currentIssuer = this.access(i.workspace_id, { actor_id: i.issuer_id, staff: 0 }, "admin");
+      this.validateDelegatedScope(currentIssuer, airlines, stations, i.role, capabilities);
       this.store.run(
         "UPDATE workspace_invitations SET used=1 WHERE token_hash=?",
         i.token_hash,
@@ -627,6 +681,7 @@ export class Tenancy {
         i.role,
       );
     });
+    this.currentActor(s, authorize);
     return { workspaceId: i.workspace_id, tenantId: i.tenant_id, role: i.role };
   }
   attachRun(runId: string, workspaceId = DEMO_WORKSPACE) {

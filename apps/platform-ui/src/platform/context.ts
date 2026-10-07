@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { ProductBootstrap, ProductGlobalModuleAdmission, ProductGlobalModuleId, ProductModuleAdmission, ProductWorkspaceModuleId, ProductWorkspace } from "@airline/contracts";
+import type { ProductAdministrationWorkspace, ProductBootstrap, ProductGlobalModuleAdmission, ProductGlobalModuleId, ProductInvitationAdmission, ProductModuleAdmission, ProductWorkspaceModuleId, ProductWorkspace } from "@airline/contracts";
 import { createOperationalTransport, OperationalContext, RequestError, StaleContextError } from "@airline/operational-client";
 import { PlatformError, productApi } from "./api";
 export interface PlatformState {
@@ -10,10 +10,12 @@ export interface PlatformState {
   ending: boolean;
   message?: string;
   generation: number;
+  returnTarget?: { workspaceId: string; moduleId: ProductWorkspaceModuleId };
 }
 interface ModuleProblem { problem?: string; status?: "denied" | "unavailable" | "failed"; generation: number }
 export interface ModuleResult extends ModuleProblem { scope: "workspace"; moduleId: ProductWorkspaceModuleId; admission?: ProductModuleAdmission }
 export interface GlobalModuleResult extends ModuleProblem { scope: "global"; moduleId: ProductGlobalModuleId; admission?: ProductGlobalModuleAdmission }
+export interface InvitationModuleResult extends ModuleProblem { purpose: "invitation-redemption"; admission?: ProductInvitationAdmission }
 /** Shell request epochs are separate from module mount identity and local intent. */
 class PlatformContext {
   private state: PlatformState = { phase: "loading", checking: false, ending: false, generation: 0 };
@@ -22,18 +24,18 @@ class PlatformContext {
   private bootPromise?: Promise<void>;
   private bootstrapRequest?: AbortController;
   private refreshSequence = 0;
-  private operationalScope?: { scope: "workspace"; moduleId: ProductWorkspaceModuleId; workspaceId: string } | { scope: "global"; moduleId: ProductGlobalModuleId };
+  private operationalScope?: { scope: "workspace"; moduleId: ProductWorkspaceModuleId; workspaceId: string } | { scope: "global"; moduleId: ProductGlobalModuleId; purpose?: "invitation-redemption"; tenantId?: string; workspaceId?: string; sourceGeneration?: number; viewRevision?: string };
   readonly operations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
   readonly transport = createOperationalTransport({ realm: "named", csrfToken: () => this.state.bootstrap?.csrfToken ?? "" });
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   private publish(state: PlatformState) {
     const bootstrap = state.phase === "ready" ? state.bootstrap : undefined, scope = this.operationalScope;
-    const workspace = scope?.scope === "workspace" ? bootstrap?.workspaces.find(value => value.id === scope.workspaceId) : undefined;
+    const workspace = scope?.workspaceId ? bootstrap?.workspaces.find(value => value.id === scope.workspaceId) : undefined;
     const global = scope?.scope === "global" ? bootstrap?.globalModules.find(value => value.id === scope.moduleId) : undefined;
     this.operations.replace({ realm: "named", actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null,
-      tenantId: workspace?.tenantId ?? null, workspaceId: workspace?.id ?? null, runId: null, installationId: null, sourceGeneration: workspace?.sourceGeneration ?? null,
-      visibilityVersion: global?.revision ?? (workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null), moduleId: scope?.moduleId ?? null });
+      tenantId: workspace?.tenantId ?? (scope?.scope === "global" && bootstrap?.tenants.some(tenant => tenant.id === scope.tenantId) ? scope.tenantId! : null), workspaceId: workspace?.id ?? null, runId: null, installationId: null, sourceGeneration: scope?.scope === "global" && workspace ? scope.sourceGeneration ?? workspace.sourceGeneration : workspace?.sourceGeneration ?? null,
+      visibilityVersion: global ? JSON.stringify([global.revision, workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null, scope?.scope === "global" ? scope.viewRevision ?? null : null]) : (workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null), moduleId: scope?.scope === "global" && scope.purpose ? `${scope.moduleId}:${scope.purpose}` : scope?.moduleId ?? null });
     this.state = state; for (const listener of this.listeners) listener();
   }
   private advance() { for (const request of this.requests) request.abort(); this.requests.clear(); return this.state.generation + 1; }
@@ -56,7 +58,8 @@ class PlatformContext {
       const selected = this.state.workspaceId, stillAllowed = bootstrap.workspaces.some(workspace => workspace.id === selected);
       const previous = this.state.bootstrap, oldWorkspace = previous?.workspaces.find(workspace => workspace.id === selected), newWorkspace = bootstrap.workspaces.find(workspace => workspace.id === selected);
       const replaced = previous && (previous.identity.actorId !== bootstrap.identity.actorId || previous.csrfToken !== bootstrap.csrfToken || !!oldWorkspace && (!newWorkspace || workspaceContextKey(previous.identity.actorId, oldWorkspace, previous.csrfToken) !== workspaceContextKey(bootstrap.identity.actorId, newWorkspace, bootstrap.csrfToken)));
-      this.publish({ phase: "ready", bootstrap, workspaceId: stillAllowed ? selected : undefined, checking: false, ending: false, generation: replaced ? this.advance() : generation, message: selected && !stillAllowed ? "Your workspace access changed. Choose another workspace or contact your administrator." : undefined });
+      const sameIdentity = previous?.identity.actorId === bootstrap.identity.actorId && previous.csrfToken === bootstrap.csrfToken;
+      this.publish({ phase: "ready", bootstrap, workspaceId: stillAllowed ? selected : undefined, returnTarget: sameIdentity ? this.state.returnTarget : undefined, checking: false, ending: false, generation: replaced ? this.advance() : generation, message: selected && !stillAllowed ? "Your workspace access changed. Choose another workspace or contact your administrator." : undefined });
     } catch (error) { if (!request.signal.aborted) this.fail(error, generation); }
     finally { this.requests.delete(request); if (this.bootstrapRequest === request) this.bootstrapRequest = undefined; }
   }
@@ -64,6 +67,16 @@ class PlatformContext {
     this.operationalScope = undefined;
     const generation = this.advance(), allowed = this.state.bootstrap?.workspaces.some(workspace => workspace.id === workspaceId);
     this.publish({ ...this.state, workspaceId: allowed ? workspaceId : undefined, checking: false, message: undefined, generation });
+  }
+  /** Selection fences private administration replies; it never confers a grant. */
+  selectAdministrationScope(tenantId: string | null, view?: ProductAdministrationWorkspace) {
+    const scope = this.operationalScope, bootstrap = this.state.bootstrap;
+    if (scope?.scope !== "global" || scope.purpose || this.state.phase !== "ready" || !bootstrap) return;
+    const tenant = bootstrap.tenants.find(value => value.id === tenantId), workspace = bootstrap.workspaces.find(value => value.id === view?.id && value.tenantId === tenant?.id && view?.tenantId === tenant?.id);
+    const viewRevision = workspace && view ? JSON.stringify([view.id, view.visibilityVersion, view.role, view.airlines, view.stations, view.capabilities, view.sourceGeneration]) : undefined;
+    if (scope.tenantId === tenant?.id && scope.workspaceId === workspace?.id && scope.viewRevision === viewRevision) return;
+    this.operationalScope = { scope: "global", moduleId: scope.moduleId, tenantId: tenant?.id, workspaceId: workspace?.id, sourceGeneration: workspace ? view?.sourceGeneration : undefined, viewRevision };
+    this.publish({ ...this.state });
   }
   async login(username: string, password: string) {
     const generation = this.advance(); this.publish({ phase: "signed-out", checking: false, ending: false, generation });
@@ -81,7 +94,7 @@ class PlatformContext {
     if (this.state.phase !== "ready") return { scope: "workspace", moduleId, generation: this.state.generation };
     if (!this.state.bootstrap?.workspaces.some(workspace => workspace.id === workspaceId)) return { scope: "workspace", moduleId, generation: this.state.generation, status: "denied", problem: "Your current access does not include this workspace." };
     if (this.state.workspaceId !== workspaceId) this.select(workspaceId);
-    this.operationalScope = { scope: "workspace", moduleId, workspaceId }; this.publish(this.state);
+    this.operationalScope = { scope: "workspace", moduleId, workspaceId }; this.publish({ ...this.state, returnTarget: { workspaceId, moduleId } });
     const generation = this.state.generation, request = new AbortController(); this.requests.add(request);
     const abort = () => request.abort(); signal.addEventListener("abort", abort, { once: true });
     try {
@@ -109,6 +122,21 @@ class PlatformContext {
       if (error instanceof StaleContextError || signal.aborted) return { scope: "global", moduleId, generation };
       if (error instanceof RequestError && error.status === 401) { this.fail(new PlatformError(401, "PRODUCT_SESSION_REQUIRED", error.message), generation); return { scope: "global", moduleId, generation }; }
       return { scope: "global", moduleId, generation, status: error instanceof RequestError && error.status === 403 ? "denied" : error instanceof RequestError && [404, 503].includes(error.status) ? "unavailable" : "failed", problem: error instanceof Error ? error.message : "The application could not connect. Try again." };
+    }
+  }
+  async invitation(signal: AbortSignal): Promise<InvitationModuleResult> {
+    await this.ensureReady();
+    const generation = this.state.generation;
+    if (this.state.phase !== "ready") return { purpose: "invitation-redemption", generation };
+    this.operationalScope = { scope: "global", moduleId: "workspace-admin", purpose: "invitation-redemption" }; this.publish({ ...this.state });
+    const context = this.operations.capture();
+    try {
+      const admission = await productApi.invitation(this.transport, context, signal);
+      return { purpose: "invitation-redemption", admission, generation };
+    } catch (error) {
+      if (error instanceof StaleContextError || signal.aborted) return { purpose: "invitation-redemption", generation };
+      if (error instanceof RequestError && error.status === 401) { this.fail(new PlatformError(401, "PRODUCT_SESSION_REQUIRED", error.message), generation); return { purpose: "invitation-redemption", generation }; }
+      return { purpose: "invitation-redemption", generation, status: error instanceof RequestError && error.status === 403 ? "denied" : error instanceof RequestError && [404, 503].includes(error.status) ? "unavailable" : "failed", problem: error instanceof Error ? error.message : "Invitations could not connect. Try again." };
     }
   }
 }
