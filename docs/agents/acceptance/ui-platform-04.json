@@ -82,13 +82,25 @@
           "id": "station.sources.providers",
           "setup": "An explicitly authorized emulator run and independent connected source contain distinct flights.",
           "action": "Open each through the same product module and filter arrivals/departures/date/upcoming, page, refresh and open exact details.",
-          "expected": "Source-owned records and original flight identities appear without screen-local fixtures or synthetic substitutions.",
+          "expected": "Source-owned records, original flight identities and labeled Aircraft ID appear without screen-local fixtures or synthetic substitutions; absent aircraft identifiers remain explicitly Unavailable.",
           "checkIds": [
             "station-api",
             "station-browser"
           ],
           "proofPaths": [
             "tests/api/product-station.test.ts",
+            "tests/browser/platform-station.spec.ts"
+          ]
+        },
+        {
+          "id": "station.sources.restoration",
+          "setup": "A same-authorized-workspace/source Station view has applied records and a newer unsaved calendar draft.",
+          "action": "Navigate Overview → Station and complete the fresh held board read and context admission check.",
+          "expected": "Previously applied records return only after fresh admission; the newer unsaved draft remains unchanged until Get flights submits it.",
+          "checkIds": [
+            "station-browser"
+          ],
+          "proofPaths": [
             "tests/browser/platform-station.spec.ts"
           ]
         }

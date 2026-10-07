@@ -67,8 +67,12 @@ export function useStationBoard(context: ModuleContext) {
       if (previousContext.current && previousContext.current !== next.contextId) saved.current = undefined;
       previousContext.current = next.contextId;
       installed.current = next; setView(next); setApplied(next.query); requested.current = input;
-      if ((updateDraft || !latestDraft.current.date) && version === draftVersion.current) setDraft(value => ({ ...value, station: next.query.station, date: next.query.date ?? value.date }));
-      remember(current.current.contextKey, { draft: latestDraft.current, applied: input, runId: selected, contextId: next.contextId });
+      let retainedDraft = latestDraft.current;
+      if (updateDraft && version === draftVersion.current) {
+        retainedDraft = { ...retainedDraft, station: next.query.station, date: next.query.date ?? retainedDraft.date };
+        latestDraft.current = retainedDraft; setDraft(retainedDraft);
+      }
+      remember(current.current.contextKey, { draft: retainedDraft, applied: input, runId: selected, contextId: next.contextId });
     } catch (failure) { if (sequence === boardSequence.current && valid(captured, controller)) fail(failure); }
     finally { if (sequence === boardSequence.current && valid(captured, controller)) { pending.current = false; setLoading(false); } }
   };
@@ -128,11 +132,16 @@ export function useStationBoard(context: ModuleContext) {
   const loadRef = useRef(load); loadRef.current = load;
   useEffect(() => {
     active.current = true;
-    if (context.workspace.mode === "connected") void loadRef.current(); else void refreshRuns();
+    if (context.workspace.mode === "connected") void loadRef.current(requested.current, !saved.current); else void refreshRuns();
     const timer = setInterval(() => { if (document.visibilityState === "visible" && !pending.current && !blocked.current && (current.current.workspace.mode === "connected" || selectedRun.current)) void loadRef.current(); }, 30000);
     return () => { active.current = false; boardSequence.current++; detailSequence.current++; runSequence.current++; boardRequest.current?.abort(); detailRequest.current?.abort(); runRequest.current?.abort(); clearInterval(timer); };
   }, [context.contextKey]);
-  useEffect(() => { if (runId) void loadRef.current(saved.current?.runId === runId ? saved.current.applied : query(initialDraft(firstStation)), true); }, [runId]);
+  useEffect(() => {
+    if (!runId) return;
+    const restored = saved.current?.runId === runId ? saved.current : undefined;
+    // Restore applied records separately from a possibly newer unsaved draft.
+    void loadRef.current(restored?.applied ?? query(initialDraft(firstStation)), !restored);
+  }, [runId]);
   const edit = (next: Partial<StationDraft>) => { draftVersion.current++; setDraft(value => { const changed = { ...value, ...next }; remember(context.contextKey, { draft: changed, applied: requested.current, runId, contextId: previousContext.current }); return changed; }); setError(""); };
   const apply = (next = draft, updateDraft = false) => { try { if (next.mode === "calendar" && !next.date && !updateDraft) throw new Error("A calendar date is required."); const input = query(next); requested.current = input; void load(input, updateDraft); } catch { setError("Choose a valid date and a same-day end time after the start time. The applied results are unchanged."); } };
   const chooseRun = (next: string) => { automaticRun.current = false; boardSequence.current++; boardRequest.current?.abort(); pending.current = false; clear(); saved.current = undefined; previousContext.current = undefined; setDraft(initialDraft(firstStation)); setRunId(next); };

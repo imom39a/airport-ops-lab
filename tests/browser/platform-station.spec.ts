@@ -45,6 +45,7 @@ test("the built platform Station module reads the explicit emulator run and exac
   await login(page); await open(page);
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Arrivals", exact: true }).getByRole("button", { name: "LAB610", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Arrivals", exact: true }).getByRole("row").filter({ has: page.getByRole("button", { name: "LAB610", exact: true }) }).getByText("Aircraft ID: DEMO-610", { exact: true })).toBeVisible();
   await expect(page.getByText("Simulation clock · Paused", { exact: true })).toBeVisible();
   for (const direction of ["Departures", "Arrivals"]) {
     const scroll = page.getByRole("region", { name: `${direction} table scroll`, exact: true });
@@ -65,13 +66,21 @@ test("the built platform Station module reads the explicit emulator run and exac
   await page.screenshot({ path: info.outputPath("platform-station-light.png"), fullPage: true });
 });
 
-test("Station filters, paging and paused rolling windows preserve newer drafts and same-context access refresh at narrow widths", async ({ page }, info) => {
+test("Station filters, paging and paused rolling windows preserve newer drafts across navigation and access refresh at narrow widths", async ({ page }, info) => {
   const setup = await fixture(); await login(page); await open(page);
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Station Board", exact: true }).click();
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-10-04");
   await page.getByLabel("Station date", { exact: true }).fill("");
   await page.getByRole("button", { name: "Get flights", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Station data could not be updated" })).toContainText("Choose a valid date");
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await page.getByRole("link", { name: "Station Board", exact: true }).click();
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("");
   await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
   const held = await holdReply(page, /\/api\/v1\/app\/workspaces\/[^/]+\/station-board\?/);
   await page.getByRole("button", { name: "Refresh board", exact: true }).click();
@@ -82,6 +91,24 @@ test("Station filters, paging and paused rolling windows preserve newer drafts a
   await page.getByRole("button", { name: "Refresh access", exact: true }).click();
   await expect(page.getByRole("button", { name: "Refresh access", exact: true })).toBeEnabled();
   await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-11-01");
+  const remount = await holdReply(page, /\/api\/v1\/app\/workspaces\/[^/]+\/station-board\?/);
+  await page.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Station Board", exact: true }).click();
+  const restored = await remount.started;
+  expect(restored.status).toBe(200);
+  expect(restored.body.query.date).toBe("2026-10-04");
+  expect(restored.body.runId).toBe(setup.station.runs.north);
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
+  const checked = page.waitForResponse(response => response.url().includes(`/api/v1/app/workspaces/${setup.workspaces.north.id}/station-board/context?`));
+  remount.release();
+  const admission = await checked;
+  expect(admission.status()).toBe(200);
+  expect((await admission.json()).contextId).toBe(restored.body.contextId);
+  await expect(page.getByRole("button", { name: "LAB102", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "LAB621", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Station date", { exact: true })).toHaveValue("2026-11-01");
+  await page.screenshot({ path: info.outputPath("platform-station-draft-remount.png"), fullPage: true });
   await page.getByRole("button", { name: "Get flights", exact: true }).click();
   await expect(page.getByRole("button", { name: "LAB621", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
@@ -135,6 +162,8 @@ test("the same Station module displays independent client updates and rejects a 
   await page.getByLabel("Station date", { exact: true }).fill("2026-10-04");
   await page.getByRole("button", { name: "Get flights", exact: true }).click();
   await expect(page.getByRole("button", { name: "LAB821", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Departures", exact: true }).getByRole("row").filter({ has: page.getByRole("button", { name: "LAB821", exact: true }) }).getByText("Aircraft ID: CLIENT-821", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Arrivals", exact: true }).getByRole("row").filter({ has: page.getByRole("button", { name: "LAB822", exact: true }) }).getByText("Aircraft ID: CLIENT-822", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Arrivals", exact: true })).toContainText("C83");
   await expect(page.getByText("Service clock · Running", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
@@ -161,6 +190,9 @@ test("the same Station module displays independent client updates and rejects a 
   await page.getByRole("button", { name: "Refresh board", exact: true }).click();
   await expect(page.getByRole("button", { name: "LAB901", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "LAB902", exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Departures", exact: true }).getByRole("row").filter({ has: page.getByRole("button", { name: "LAB901", exact: true }) }).getByText("Aircraft ID: CLIENT-FLAT-901", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Arrivals", exact: true }).getByRole("row").filter({ has: page.getByRole("button", { name: "LAB902", exact: true }) }).getByText("Aircraft ID: Unavailable", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("platform-station-independent-rows.png"), fullPage: true });
   await expect(page.getByRole("table", { name: "Arrivals", exact: true })).not.toContainText("ORIGIN-F91");
   await expect(page.getByRole("table", { name: "Arrivals", exact: true })).toContainText("Unavailable");
   await expect(page.getByRole("table", { name: "Departures", exact: true })).toContainText("Date unavailable");

@@ -75,8 +75,9 @@ Calendar filters use the scheduled station date, IANA zone and optional same-day
 range. Today uses the server-owned clock. Rolling windows use estimated gate
 time or an explicit Scheduled fallback. Completed or canceled movements leave
 rolling results. Overdue unconfirmed movements remain visible. Missing dates,
-times, zones, chronology and fields remain unavailable. Arrival gates never copy
-the origin gate. Source limits and clock basis remain visible beside records.
+times, zones, chronology and fields remain unavailable. Rows label the supplied
+Aircraft ID; an identifier does not imply an equipment type. Arrival gates never
+copy the origin gate. Source limits and clock basis remain visible beside records.
 
 The standard desktop layout shows each movement table at full width. Wider
 screens place arrivals beside departures. Narrow screens keep the table inside
@@ -87,7 +88,9 @@ Page size bounds each wire reply. Load more appends only a current revalidated
 page. The screen says all pages loaded only after the complete collection arrives.
 Refresh preserves newer draft edits and current applied intent. A bounded local
 intent cache preserves filters within the same authorized module context; it
-stores no operational projection. Every remount reads current data.
+stores no operational projection. Remount reads the previous applied query and
+revalidates current data without submitting or replacing a newer unsaved draft.
+The first view and Today choose the server clock date. A cleared draft stays cleared.
 
 The module owns abort controllers, board/detail/page sequences and its visible
 refresh timer. Each returned board, detail and page receives a fresh product
