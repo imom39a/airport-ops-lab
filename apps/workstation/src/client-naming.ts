@@ -1,4 +1,6 @@
-export type NamingCapture = { associationId: string; captureReference: string };
+import type { NamingCapture } from "@airline/operational-client";
+export type { NamingCapture } from "@airline/operational-client";
+export { namingHeaders } from "@airline/operational-client";
 const contexts = new Map<string, NamingCapture>();
 export const namingReferenceKey = (workspaceId: string) => `airline-client-association-v1:${workspaceId}`;
 export const namingCaptureKey = (requestKey: string) => `airline-client-capture-v1:${requestKey}`;
@@ -24,8 +26,4 @@ export function captureNaming(workspaceId: string): NamingCapture | null {
   const current = contexts.get(workspaceId);
   if (!reference) return null;
   return current?.associationId === reference ? { ...current } : { associationId: reference, captureReference: "" };
-}
-
-export function namingHeaders(capture: NamingCapture | null): Record<string, string> {
-  return capture ? { "X-Client-Association": capture.associationId, "X-Client-Context": capture.captureReference } : {};
 }

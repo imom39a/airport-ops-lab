@@ -13,7 +13,7 @@ import {
   appendHistory,
   HistoryLifetime,
   type HistoryPage,
-} from "./history-state";
+} from "@airline/operational-client";
 import type {
   PassengerLeg,
   Flight,

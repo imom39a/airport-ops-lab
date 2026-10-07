@@ -60,6 +60,19 @@
       ]
     },
     {
+      "id": "ticket-01-client",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/client/operational-transport.test.ts",
+        "tests/client/party-sequence.test.ts",
+        "apps/workstation/src/client-state.test.ts"
+      ]
+    },
+    {
       "id": "ticket-01-browser",
       "argv": [
         "scripts/agent-env.sh",
@@ -77,11 +90,16 @@
       "checkIds": [
         "environment",
         "checks",
+        "ticket-01-client",
         "ticket-01-browser"
       ],
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
-        "tests/browser/fidelity-revalidation.spec.ts"
+        "tests/browser/fidelity-revalidation.spec.ts",
+        "apps/workstation/src/client-state.test.ts",
+        "tests/client/operational-transport.test.ts",
+        "scripts/check-ui-boundaries.mjs",
+        "packages/operational-client/src/index.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
@@ -90,32 +108,33 @@
       "cases": [
         {
           "id": "client.expansion.preserved",
-          "setup": "Existing legacy public operating/recovery fixtures use the expanded client seam.",
-          "action": "Execute existing operational public journeys and inspect exact envelopes, per-person feedback and delivery cursor.",
-          "expected": "Public operational client exports isolate pure state, exact envelopes, explicit transport and scoped context without service, legacy view or styling dependencies.",
+          "setup": "The retained workstation imports the public operational-client package. Existing receipt, delivery, history and scan fixtures use the same exported reducers.",
+          "action": "Run the focused reducer and existing browser recovery journeys, then check public package boundaries and imports.",
+          "expected": "The package exposes state, envelopes, protocol types and transport through its root export. Package sources import no application, service, legacy view, CSS or UI primitives. Legacy journeys retain their original receipt and delivery meaning.",
           "checkIds": [
             "environment",
             "checks",
+            "ticket-01-client",
             "ticket-01-browser"
           ],
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
-            "tests/browser/fidelity-revalidation.spec.ts"
+            "tests/browser/fidelity-revalidation.spec.ts",
+            "apps/workstation/src/client-state.test.ts",
+            "scripts/check-ui-boundaries.mjs",
+            "packages/operational-client/src/index.ts"
           ]
         },
         {
           "id": "client.expansion.isolation",
-          "setup": "A client context uses an explicitly selected realm and lifetime.",
-          "action": "Use the public client export with cancellation/context replacement and inspect transmitted requests and installed results.",
-          "expected": "No view/service imports or implicit realm selection; original intent and receipt-versus-cursor meaning remain preserved.",
+          "setup": "An independent HTTP fixture accepts an exact named command and holds already received reply bytes. A second fixture holds an in-flight demo reply. Each request captures an explicit realm and context lease. Another independent named mutation HTTP fixture rejects absent or demo CSRF and records an effect only with its product-session token.",
+          "action": "Replace the named workspace after returned bytes arrive, cancel the demo request after dispatch, replace a credential while asynchronous response decoding waits, refresh an unchanged context, and attempt a named request using a demo context. Inspect actual paths, bodies, naming headers and installed results. Submit named writes with missing, wrong-realm and correct product CSRF tokens and inspect each exact header and body.",
+          "expected": "Changed-context, canceled and late-decoded replies install no result and do not classify the original as an authoritative rejection. The exact dispatched intent and naming stay unchanged. An unchanged context accepts its original receipt. A mismatched realm dispatches no request and a named rejection never retries through demo routes. Named and demo transports each require their own CSRF callback. Only the correct named product token permits an effect; missing and demo tokens reject without effects or fallback.",
           "checkIds": [
-            "environment",
-            "checks",
-            "ticket-01-browser"
+            "ticket-01-client"
           ],
           "proofPaths": [
-            "tests/browser/transport-recovery.spec.ts",
-            "tests/browser/fidelity-revalidation.spec.ts"
+            "tests/client/operational-transport.test.ts"
           ]
         }
       ]
@@ -126,11 +145,15 @@
       "checkIds": [
         "environment",
         "checks",
+        "ticket-01-client",
         "ticket-01-browser"
       ],
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
-        "tests/browser/fidelity-revalidation.spec.ts"
+        "tests/browser/fidelity-revalidation.spec.ts",
+        "apps/workstation/src/client-state.test.ts",
+        "tests/client/operational-transport.test.ts",
+        "tests/client/party-sequence.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/01-client-expansion.md",
@@ -139,32 +162,32 @@
       "cases": [
         {
           "id": "client.regression.preserved",
-          "setup": "Existing legacy public operating/recovery fixtures use the expanded client seam.",
-          "action": "Execute existing operational public journeys and inspect exact envelopes, per-person feedback and delivery cursor.",
-          "expected": "The expanded client preserves receipt-versus-cursor ordering, original uncertainty and per-person sequencing in existing public recovery journeys.",
+          "setup": "A snapshot is behind a fast receipt and another desk journal event. Existing browser fixtures exercise delayed and lost operational replies through the retained workstation, which now consumes public package exports.",
+          "action": "Merge the receipt, apply ordered transactions, resolve original browser requests and observe per-person results and context refreshes.",
+          "expected": "A receipt updates authoritative entities without skipping the delivery cursor or regressing output. Gaps and changed run generations resync. Original uncertainty and newer unsaved intent remain intact in the existing public recovery journeys.",
           "checkIds": [
             "environment",
             "checks",
+            "ticket-01-client",
             "ticket-01-browser"
           ],
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
-            "tests/browser/fidelity-revalidation.spec.ts"
+            "tests/browser/fidelity-revalidation.spec.ts",
+            "apps/workstation/src/client-state.test.ts"
           ]
         },
         {
           "id": "client.regression.isolation",
-          "setup": "A client context uses an explicitly selected realm and lifetime.",
-          "action": "Use the public client export with cancellation/context replacement and inspect transmitted requests and installed results.",
-          "expected": "No view/service imports or implicit realm selection; original intent and receipt-versus-cursor meaning remain preserved.",
+          "setup": "The public party controller has three synthetic travellers with captured revisions. An independent HTTP fixture holds the first reply and commits the second command while dropping its reply.",
+          "action": "Mutate caller selection while the first command waits. Release it, inspect exact submitted check-in envelopes and per-person rows, then fetch the second original operation receipt through the public transport and reconcile it.",
+          "expected": "Commands remain sequential and use the original traveller identities and revisions. The lost second reply stays Unconfirmed; the third stays Not attempted. Recovery updates only the second original row and sends no new command. Transport cancellation and context replacement cannot install a stale result.",
           "checkIds": [
-            "environment",
-            "checks",
-            "ticket-01-browser"
+            "ticket-01-client"
           ],
           "proofPaths": [
-            "tests/browser/transport-recovery.spec.ts",
-            "tests/browser/fidelity-revalidation.spec.ts"
+            "tests/client/party-sequence.test.ts",
+            "tests/client/operational-transport.test.ts"
           ]
         }
       ]

@@ -1,78 +1,19 @@
-import { captureNaming, namingCaptureKey, namingHeaders, type NamingCapture } from "./client-naming";
+import { captureNaming, namingCaptureKey, type NamingCapture } from "./client-naming";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { commandEnvelopeSchema, type Snapshot, type CommandName, type Receipt, type Workstation } from "@airline/contracts";
 import {
-  commandEnvelopeSchema,
-  type Snapshot,
-  type CommandName,
-  type Receipt,
-  type Role,
-  type Workstation,
-} from "@airline/contracts";
-import type { WorkspaceContext } from "../../../packages/contracts/src/platform";
-import type { ConnectedRecord } from "../../../packages/contracts/src/integrations";
-import { connectionFreshness } from "./delivery-state";
-import {
-  applyTransaction,
-  installSnapshot,
-  mergeReceipt,
-  operationEnvelope,
-  type ClientView,
-  type Envelope,
-} from "./client-state";
-export type RunContext = WorkspaceContext & {
-  workspaceId: string;
-  training?: {
-    importedFlight: ConnectedRecord;
-    syntheticFlightId: string;
-    sourceGeneration: number;
-    currentExternalFlight: ConnectedRecord | null;
-    overlayReady: boolean;
-    comparison?: { imported: TrainingFacts; current: TrainingFacts | null; synthetic: TrainingFacts | null };
-  };
-};
-export type TrainingFacts = {
-  recordId?: string; observedAt?: string; flightLegId?: string;
-  gate: string | null; aircraftId: string | null;
-  scheduledDeparture: string | null; scheduledArrival: string | null;
-  estimatedDeparture: string | null; estimatedArrival: string | null;
-  counts: { booked: number | null; accepted: number | null; boarded: number | null; bagsAccepted?: number; bagsLoaded?: number };
-};
-export type Session = {
-  actorId: string;
-  csrfToken: string;
-  staff: boolean;
-  memberships: { runId: string; role: Role }[];
-  workstations?: { workstationId: string; runId: string; mode: Workstation["mode"]; readerId?: string }[];
-};
-export type RegisteredWorkstation = {
-  workstationId: string;
-  readerId?: string;
-  station: string;
-  mode: Workstation["mode"];
-};
-export type WorkstationReply = {
-  workstationId: string;
-  readerId?: string;
-  workstation: Workstation;
-  snapshot: Snapshot;
-};
-export type JoinReply = { runId: string; role: Role; snapshot: Snapshot };
-export type CompletedOperation = { envelope: Envelope; receipt: Receipt };
-export type CommandFeedback = {
-  started?: (envelope: Envelope) => void;
-  unconfirmed?: () => void;
-  failed?: (message: string) => void;
-};
-export type InvitationReply = { token: string; expiresAt: string };
-export class RequestError extends Error {
-  readonly confirmed = true;
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
+  applyTransaction, installSnapshot, mergeReceipt, operationEnvelope,
+  connectionFreshness, RequestError, createOperationalTransport, OperationalContext,
+  type ClientView, type Envelope, type DemoSession as Session,
+  type RunContext, type RegisteredWorkstation, type WorkstationReply,
+  type JoinReply, type CompletedOperation, type CommandFeedback,
+} from "@airline/operational-client";
+export { RequestError } from "@airline/operational-client";
+export type {
+  RunContext, TrainingFacts, RegisteredWorkstation, WorkstationReply,
+  JoinReply, CompletedOperation, CommandFeedback, InvitationReply,
+  DemoSession as Session,
+} from "@airline/operational-client";
 export function useDesk() {
   const [runContext, setRunContext] = useState<RunContext | null>(null);
   const [session, setSession] = useState<Session | null>(null),
@@ -105,6 +46,14 @@ export function useDesk() {
   const current = useRef(view);
   current.current = view;
   const csrf = useRef("");
+  // The retained document selects demo credentials deliberately. Its existing run/feature
+  // controllers retain their own lifetimes; the named platform supplies admitted scopes.
+  const requests = useRef(new OperationalContext({
+    realm: "demo", actorId: null, credentialReference: null, tenantId: null,
+    workspaceId: null, runId: null, installationId: null, sourceGeneration: null,
+    visibilityVersion: null, moduleId: null,
+  }));
+  const transport = useRef(createOperationalTransport({ realm: "demo", csrfToken: () => csrf.current }));
   const source = useRef<EventSource | null>(null);
   const reconnect = useRef<ReturnType<typeof setTimeout> | null>(null);
   const namingWorkspace = useRef("");
@@ -114,25 +63,12 @@ export function useDesk() {
     async <T = unknown>(path: string, body?: unknown, captured?: NamingCapture | null): Promise<T> => {
       const workspace = path.match(/^\/platform\/workspaces\/([^/?]+)/)?.[1];
       const naming = captured === undefined ? captureClient(workspace) : captured;
-      const r = await fetch("/api/v1" + path, {
-        credentials: "include",
-        method: body === undefined ? "GET" : "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(body === undefined ? {} : { "X-CSRF-Token": csrf.current, ...namingHeaders(naming) }),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
+      if (!path.startsWith("/")) throw new Error("Use an operational path within the selected realm.");
+      return transport.current.request({
+        path: path as `/${string}`, context: requests.current.capture(),
+        decode: data => data as T, allowOutcome: true,
+        ...(body === undefined ? { method: "GET" } : { method: "POST", body, naming }),
       });
-      const data = await r.json();
-      if (!r.ok && !data.outcome)
-        throw new RequestError(
-          data.message ??
-            data.error?.message ??
-            (typeof data.error === "string" ? data.error : undefined) ??
-            "The request could not be completed. Try again.",
-          r.status,
-        );
-      return data as T;
     },
     [captureClient],
   );

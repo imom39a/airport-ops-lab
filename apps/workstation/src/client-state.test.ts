@@ -4,7 +4,7 @@ import {
   installSnapshot,
   applyTransaction,
   mergeReceipt,
-} from "./client-state";
+} from "@airline/operational-client";
 import type { Snapshot, Receipt, JournalEvent } from "@airline/contracts";
 const leg = {
   id: "p",
@@ -190,12 +190,12 @@ test("a rejected seat race refreshes affected context while retaining the delive
   assert.equal(view.snapshot.state.passengerLegs[0].seat, "20B");
 });
 
-import { connectionFreshness } from "./delivery-state";
+import { connectionFreshness } from "@airline/operational-client";
 import {
   reconcilePartyReceipt,
   boardingFeedback,
   type PartyResult,
-} from "./operation-feedback";
+} from "@airline/operational-client";
 test("a new connection cannot reuse the previous head to claim current state", () => {
   assert.equal(connectionFreshness(false, 5, 5), "Reconnecting");
   assert.equal(connectionFreshness(true, 5, 7), "Catching up");
@@ -275,7 +275,7 @@ import {
   appendHistory,
   HistoryLifetime,
   type HistoryPage,
-} from "./history-state";
+} from "@airline/operational-client";
 import type { OperationalHistoryEntry } from "@airline/contracts";
 const historyEntry = (sequence: number): OperationalHistoryEntry => ({
   operationId: `op-${sequence}`,

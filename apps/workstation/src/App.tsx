@@ -17,7 +17,7 @@ import { usePlatform } from "./platform-api";
 import { TrainingOverlay } from "./TrainingOverlay";
 import { WorkspaceAdmin } from "./WorkspaceAdmin";
 import { fullName, status, time, badge } from "./presentation";
-import { reconcilePartyReceipt, type PartyResult } from "./operation-feedback";
+import { checkInParty, reconcilePartyReceipt, type PartyResult } from "@airline/operational-client";
 import { Entry } from "./Entry";
 import { FlightHeader } from "./FlightHeader";
 import { HomeScreen, type HomeSearchCache } from "./HomeScreen";
@@ -30,7 +30,7 @@ import { useGateReader } from "./scanner-client";
 import { StationWorkspace } from "./StationWorkspace";
 import { revalidateStationRead, stationDetailPath, type StationCache } from "./station-api";
 import { stationFlightDetailSchema } from "@airline/contracts";
-import { flightWorkLimit } from "./flight-work";
+import { flightWorkLimit } from "@airline/operational-client";
 
 export function App() {
   return window.location.pathname === "/scanner" ? <ScannerEmulator /> : <WorkstationApp />;
@@ -310,56 +310,27 @@ function WorkstationApp() {
   }, [desk.completedOperation, activeId, holdDialog]);
   const checkIn = async () => {
     if (!state) return;
-    const targets = [...selected];
-    const initial: PartyResult[] = targets.map((id) => {
+    const targets = [...selected].map((id) => {
       const person = state.passengerLegs.find((p) => p.id === id)!;
       return {
         passengerLegId: id,
         name: fullName(
           state.passengers.find((p) => p.id === person.passengerId),
         ),
-        status: "Not attempted",
-        message: "Waiting for the preceding traveller outcome.",
+        revision: person.revision,
       };
     });
-    setPartyResults(initial);
-    for (const id of targets) {
-      const person = state.passengerLegs.find((p) => p.id === id)!;
-      const update = (patch: Partial<PartyResult>) =>
+    await checkInParty(targets, {
+      initialize: setPartyResults,
+      update: (id, patch) =>
         setPartyResults((rows) =>
           rows.map((row) =>
             row.passengerLegId === id ? { ...row, ...patch } : row,
           ),
-        );
-      const r = await desk.command(
-        "checkIn",
-        { passengerLegId: id },
-        { passengerLegRevision: person.revision },
-        {
-          started: (envelope) =>
-            update({
-              operationId: envelope.operationId,
-              status: "Recording",
-              message: "Recording this traveller check-in.",
-            }),
-          unconfirmed: () =>
-            update({
-              status: "Unconfirmed",
-              message:
-                "Result not confirmed. Resolve the original request before continuing the party.",
-            }),
-          failed: (message) => update({ status: "Review required", message }),
-        },
-      );
-      if (!r) break;
-      update({
-        status:
-          r.outcome.status === "committed" ? "Completed" : "Review required",
-        message: r.outcome.message,
-      });
-      if (r.outcome.status === "committed")
-        setSelected((ids) => ids.filter((x) => x !== id));
-    }
+        ),
+      committed: id => setSelected(ids => ids.filter(x => x !== id)),
+      command: desk.command,
+    });
   };
   if (screen === "workspaces")
     return (

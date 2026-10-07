@@ -1,4 +1,4 @@
-import { flightWorkLimit } from "./flight-work";
+import { flightWorkLimit } from "@airline/operational-client";
 import { useEffect, useRef, useState } from "react";
 import type {
   Flight,

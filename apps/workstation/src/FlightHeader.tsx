@@ -1,7 +1,7 @@
 import type { Flight, OperationalState, Reservation } from "@airline/contracts";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { time, relative, badge } from "./presentation";
-import { flightWorkLimit } from "./flight-work";
+import { flightWorkLimit } from "@airline/operational-client";
 
 export function FlightHeader({ flight, pnr, state, auxiliary, clockLabel, modeLabel }: {
   flight: Flight | undefined;

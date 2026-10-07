@@ -163,8 +163,8 @@ Standards and Spec reviews before declaring parity.
   bounded surfaces. Registry and bootstrap codecs evolve together; unknown code
   URLs cannot become modules.
 - Named workspace routes extend the established
-  `/app/workspaces/:workspaceId/modules/:moduleId/*` contract. Demo equivalents
-  use `/app/demo/workspaces/:workspaceId/modules/:moduleId/*`. Administration uses
+  `/app/workspaces/:workspaceId/:moduleId/*` contract. Demo equivalents
+  use `/app/demo/workspaces/:workspaceId/:moduleId/*`. Administration uses
   `/app/administration`; the scanner uses `/app/scanner`. Route documents and
   transports select the realm explicitly. Only safe view/context identifiers
   belong in normal module URLs. Pairing tokens stay in the narrow scanner protocol.

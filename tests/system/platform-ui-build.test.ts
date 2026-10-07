@@ -96,6 +96,7 @@ test("the UI boundary CLI accepts public scoped code and rejects coupled imports
   const module = join(root, "apps/platform-ui/src/modules/station");
   await mkdir(module, { recursive: true });
   await mkdir(join(root, "packages/ui/src"), { recursive: true });
+  await writeFile(join(root, "apps/platform-ui/index.html"), '<script type="module" src="/src/main.tsx"></script>');
   await writeFile(join(root, "packages/ui/src/index.ts"), 'export { Button } from "./controls";');
   await writeFile(join(root, "packages/ui/src/controls.tsx"), 'import { Dialog } from "radix-ui"; export const Button = Dialog.Trigger;');
   await writeFile(join(root, "apps/platform-ui/src/main.tsx"), 'import "@airline/ui/styles.css"; import { Station } from "./modules/station";');

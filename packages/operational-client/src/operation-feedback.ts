@@ -1,5 +1,5 @@
 import type { Receipt, OperationalState } from "@airline/contracts";
-import type { CompletedOperation } from "./api";
+import type { CompletedOperation } from "./protocol";
 export type PartyResult = {
   passengerLegId: string;
   name: string;

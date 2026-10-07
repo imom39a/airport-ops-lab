@@ -1,4 +1,4 @@
-import { flightWorkLimit } from "./flight-work";
+import { flightWorkLimit } from "@airline/operational-client";
 import { useEffect, useRef, useState } from "react";
 import type {
   PassengerLeg,
@@ -9,7 +9,7 @@ import type {
   Outcome,
   Readiness,
 } from "@airline/contracts";
-import { boardingFeedback } from "./operation-feedback";
+import { boardingFeedback } from "@airline/operational-client";
 import { fullName, status, time, relative, badge, type Desk } from "./presentation";
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { ActionFeedback } from "./TaskTabs";

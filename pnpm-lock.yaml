@@ -15,6 +15,9 @@ importers:
       '@airline/contracts':
         specifier: workspace:*
         version: link:packages/contracts
+      '@airline/operational-client':
+        specifier: workspace:*
+        version: link:packages/operational-client
       '@babel/parser':
         specifier: 8.0.6
         version: 8.0.6
@@ -124,6 +127,9 @@ importers:
       '@airline/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@airline/operational-client':
+        specifier: workspace:*
+        version: link:../../packages/operational-client
       lucide-react:
         specifier: 1.52.0
         version: 1.52.0(@types/react@19.3.0)(react@19.3.0)
@@ -163,6 +169,12 @@ importers:
         version: 4.6.5
 
   packages/domain:
+    dependencies:
+      '@airline/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
+  packages/operational-client:
     dependencies:
       '@airline/contracts':
         specifier: workspace:*
