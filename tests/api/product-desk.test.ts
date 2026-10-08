@@ -17,6 +17,167 @@ import type { ProductPlatformConfig } from "../../apps/service/src/product-platf
 const platform = "/api/v1/app/operations/platform";
 const operating = "/api/v1/app/operations";
 
+test("a native named Passenger destination admits the exact registered operating context", async t => {
+  const passengerProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...rolloutProvider,
+    async resolveBooleanEvaluation(key, value) {
+      return { value: ["ui.home", "ui.workspace-admin", "ui.passenger-desk"].includes(key) ? true : value, reason: "STATIC" };
+    },
+  };
+  const { client, headers, workspaceId } = await nativeDeskFixture(t, [], passengerProvider);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const before = snapshotSchema.parse(created.body), root = operating + "/runs/" + before.runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers });
+  assert.equal(registered.status, 201, JSON.stringify(registered.body));
+  assert.equal((await client.request(root + "/context")).body.workspaceId, workspaceId);
+  const admission = await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/passenger-desk");
+  assert.equal(admission.status, 200, "The native Passenger destination must admit the current named operating desk.");
+  assert.deepEqual({ id: admission.body.module.id, authorized: admission.body.module.authorized, status: admission.body.module.status }, { id: "passenger-desk", authorized: true, status: "ready" });
+  const after = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.deepEqual(after.state.passengerLegs, before.state.passengerLegs);
+  assert.deepEqual(after.state.seats, before.state.seats);
+  assert.deepEqual(after.state.audit, before.state.audit);
+  t.diagnostic(JSON.stringify({ runId: before.runId, workspaceId, workstationId: registered.body.workstationId, module: admission.body.module.id, effectsUnchanged: true }));
+});
+
+test("parsed Passenger commands require their current feature while Home observation stays admitted", async t => {
+  const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...rolloutProvider,
+    async resolveBooleanEvaluation(key, value) { return { value: key === "ui.home" || key === "ui.workspace-admin" ? true : key === "ui.passenger-desk" ? false : value, reason: "STATIC" }; },
+  };
+  const { client, headers, workspaceId } = await nativeDeskFixture(t, [], provider);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const root = operating + "/runs/" + created.body.runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers });
+  assert.equal(registered.status, 201);
+  const before = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const healthy = before.state.passengerLegs.find(leg => leg.flightLegId === "leg-102-20261004" && !leg.accepted && leg.seat && !leg.hold && before.state.coupons.find(coupon => coupon.id === leg.couponId)?.cabin === "Main")!;
+  const held = before.state.passengerLegs.find(leg => leg.hold)!;
+  const cabin = before.state.coupons.find(coupon => coupon.id === healthy.couponId)!.cabin;
+  const target = before.state.seats.find(seat => seat.flightLegId === healthy.flightLegId && !seat.passengerLegId && seat.cabin === cabin)!;
+  t.diagnostic(JSON.stringify({ fixtureHealthy: healthy?.id, fixtureHeld: held?.id, fixtureCabin: cabin, fixtureTarget: target?.label, freeMainSeats: before.state.seats.filter(seat => seat.flightLegId === "leg-102-20261004" && !seat.passengerLegId).slice(0, 4).map(seat => [seat.label, seat.cabin]) }));
+  assert.ok(healthy); assert.ok(held); assert.ok(target);
+  const envelopes = [
+    { operationId: randomUUID(), command: "checkIn", workstationId: registered.body.workstationId, expected: { passengerLegRevision: healthy.revision }, payload: { passengerLegId: healthy.id } },
+    { operationId: randomUUID(), command: "resolveHold", workstationId: registered.body.workstationId, expected: { passengerLegRevision: held.revision }, payload: { passengerLegId: held.id, reason: "Synthetic document review completed" } },
+    { operationId: randomUUID(), command: "assignSeat", workstationId: registered.body.workstationId, expected: { passengerLegRevision: healthy.revision, targetSeatRevision: target.revision }, payload: { passengerLegId: healthy.id, seat: target.label } },
+  ];
+  for (const envelope of envelopes) {
+    const denied = await client.request(root + "/commands", envelope, { headers });
+    const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+    t.diagnostic(JSON.stringify({ envelope, status: denied.status, target: observed.state.passengerLegs.find(leg => leg.id === envelope.payload.passengerLegId), auditCount: observed.state.audit.length }));
+    assert.equal(denied.status, 404, "A Passenger original cannot borrow Home rollout admission.");
+    assert.equal(denied.body.error.code, "MODULE_WITHDRAWN");
+    assert.deepEqual(observed.state.passengerLegs, before.state.passengerLegs);
+    assert.deepEqual(observed.state.seats, before.state.seats);
+    assert.deepEqual(observed.state.audit, before.state.audit);
+    assert.deepEqual(observed.state.boardingDocuments, before.state.boardingDocuments);
+    assert.equal((await client.request(root + "/operations/" + envelope.operationId)).status, 404);
+  }
+});
+
+test("native seat contenders retain exact originals and accepted A to B to A credentials stay superseded", async t => {
+  const { client, headers, workspaceId } = await nativeDeskFixture(t);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const runId = created.body.runId, root = operating + "/runs/" + runId;
+  const second = new ProductClient(client.base); assert.equal((await second.login()).status, 200);
+  const sh = { "X-CSRF-Token": (await second.session()).body.csrfToken };
+  const [firstWs, secondWs] = await Promise.all([client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }), second.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers: sh })]);
+  assert.equal(firstWs.status, 201); assert.equal(secondWs.status, 201);
+  assert.notEqual(firstWs.body.workstationId, secondWs.body.workstationId);
+  const before = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const contenders = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(leg => leg.id === id)!);
+  const target = before.state.seats.find(seat => seat.flightLegId === "leg-102-20261004" && seat.label === "20A")!;
+  assert.equal(target.passengerLegId, null);
+  const originals = contenders.map((leg, index) => ({ operationId: randomUUID(), command: "assignSeat", workstationId: [firstWs, secondWs][index]!.body.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: target.revision }, payload: { passengerLegId: leg.id, seat: "20A" } }));
+  const replies = await Promise.all([client.request(root + "/commands", originals[0], { headers }), second.request(root + "/commands", originals[1], { headers: sh })]);
+  assert.deepEqual(replies.map(reply => reply.status).sort(), [200, 409]);
+  const winner = replies.findIndex(reply => reply.status === 200), loser = winner === 0 ? 1 : 0;
+  assert.equal(replies[loser]!.body.outcome.code, "STALE_CONTEXT");
+  const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.equal(observed.state.passengerLegs.filter(leg => leg.flightLegId === "leg-102-20261004" && leg.seat === "20A").length, 1);
+  assert.equal(observed.state.seats.find(seat => seat.id === target.id)!.passengerLegId, contenders[winner]!.id);
+  assert.deepEqual(observed.state.boardingDocuments, before.state.boardingDocuments);
+  for (let index = 0; index < originals.length; index++) {
+    const lookup = await client.request(operating + "/originals/runs/" + runId + "/operations/" + originals[index]!.operationId);
+    assert.equal(lookup.status, 200); assert.deepEqual(lookup.body.envelope, originals[index]); assert.deepEqual(lookup.body.receipt, replies[index]!.body);
+  }
+  const owner = winner === 0 ? client : second, wh = winner === 0 ? headers : sh;
+  assert.deepEqual((await owner.request(root + "/commands", originals[winner], { headers: wh })).body, replies[winner]!.body);
+  assert.equal((await owner.request(root + "/commands", { ...originals[winner], payload: { passengerLegId: contenders[winner]!.id, seat: "20B" } }, { headers: wh })).body.error.code, "OPERATION_ID_REUSED");
+  const legId = contenders[winner]!.id, wsId = originals[winner]!.workstationId;
+  const checkIn = await owner.request(root + "/commands", { operationId: randomUUID(), command: "checkIn", workstationId: wsId, expected: { passengerLegRevision: observed.state.passengerLegs.find(leg => leg.id === legId)!.revision }, payload: { passengerLegId: legId } }, { headers: wh });
+  assert.equal(checkIn.status, 200, JSON.stringify(checkIn.body));
+  let current = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const originalDocument = current.state.boardingDocuments.find(document => document.passengerLegId === legId)!;
+  assert.ok(originalDocument); assert.equal(originalDocument.seat, "20A");
+  for (const label of ["20B", "20A"]) {
+    const leg = current.state.passengerLegs.find(row => row.id === legId)!, seat = current.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === label)!;
+    const moved = await owner.request(root + "/commands", { operationId: randomUUID(), command: "assignSeat", workstationId: wsId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: legId, seat: label } }, { headers: wh });
+    assert.equal(moved.status, 200); current = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  }
+  const latest = current.state.boardingDocuments.find(document => document.passengerLegId === legId)!;
+  assert.equal(latest.seat, "20A"); assert.equal(latest.revision, originalDocument.revision + 2); assert.notEqual(latest.token, originalDocument.token);
+  const leg = current.state.passengerLegs.find(row => row.id === legId)!, sameSeat = current.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  const noop = await owner.request(root + "/commands", { operationId: randomUUID(), command: "assignSeat", workstationId: wsId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: sameSeat.revision }, payload: { passengerLegId: legId, seat: "20A" } }, { headers: wh });
+  assert.equal(noop.status, 200);
+  const nooped = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.deepEqual(nooped.state.boardingDocuments, current.state.boardingDocuments);
+  assert.deepEqual(nooped.state.passengerLegs, current.state.passengerLegs);
+  const gate = await owner.request(root + "/workstations", { mode: "gate", station: "JFK" }, { headers: wh });
+  assert.equal(gate.status, 201, JSON.stringify(gate.body));
+  const gateState = snapshotSchema.parse((await owner.request(root + "/snapshot")).body);
+  const reader = gateState.state.devices.find(device => device.id === gate.body.readerId)!;
+  assert.ok(reader); assert.ok(reader.bindingRevision);
+  const outdatedEnvelope = { operationId: randomUUID(), command: "boardPassenger", workstationId: gate.body.workstationId, expected: { passengerLegRevision: leg.revision, documentRevision: latest.revision, readerBindingRevision: reader.bindingRevision }, payload: { flightLegId: leg.flightLegId, readerId: reader.id, token: originalDocument.token } };
+  const outdated = await owner.request(root + "/commands", outdatedEnvelope, { headers: wh });
+  t.diagnostic(JSON.stringify({ outdatedEnvelope, status: outdated.status, body: outdated.body.outcome ?? outdated.body.error }));
+  assert.equal(outdated.status, 422); assert.equal(outdated.body.outcome.code, "DOCUMENT_OUTDATED");
+  assert.equal(snapshotSchema.parse((await client.request(root + "/snapshot")).body).state.passengerLegs.find(row => row.id === legId)!.boarded, false);
+  t.diagnostic(JSON.stringify({ runId, originalIds: originals.map(row => row.operationId), winner: contenders[winner]!.id, rejected: replies[loser]!.body.outcome.code, oldToken: originalDocument.token, latestToken: latest.token, noOpPreservedIssuance: true, oldCredentialRejected: outdated.body.outcome.code }));
+});
+
+test("Passenger keeps its exact current run after Home withdrawal and original recovery outlives submission rollout", async t => {
+  const enabled = new Set(["ui.home", "ui.passenger-desk", "ui.workspace-admin"]);
+  const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...rolloutProvider,
+    async resolveBooleanEvaluation(key, value) { return { value: key.startsWith("ui.") ? enabled.has(key) : value, reason: "STATIC" }; },
+  };
+  const { client, headers, workspaceId } = await nativeDeskFixture(t, [], provider);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const root = operating + "/runs/" + created.body.runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers });
+  assert.equal(registered.status, 201);
+  enabled.delete("ui.home");
+  assert.equal((await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/home")).status, 404);
+  assert.equal((await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/passenger-desk")).status, 200);
+  const beforeReply = await client.request(root + "/snapshot"); assert.equal(beforeReply.status, 200);
+  const before = snapshotSchema.parse(beforeReply.body), target = before.state.passengerLegs.find(leg => leg.id === "pax-061-leg-102")!;
+  assert.ok(target.seat); assert.equal(target.accepted, false); assert.equal(target.hold, null);
+  const envelope = { operationId: randomUUID(), command: "checkIn", workstationId: registered.body.workstationId, expected: { passengerLegRevision: target.revision }, payload: { passengerLegId: target.id } };
+  const committed = await client.request(root + "/commands", envelope, { headers });
+  assert.equal(committed.status, 200, JSON.stringify(committed.body));
+  const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.equal(observed.state.passengerLegs.find(leg => leg.id === target.id)!.accepted, true);
+  assert.equal(observed.state.boardingDocuments.filter(document => document.passengerLegId === target.id).length, 1);
+  enabled.delete("ui.passenger-desk");
+  assert.equal((await client.request(root + "/snapshot")).status, 404);
+  const denied = await client.request(root + "/commands", { ...envelope, operationId: randomUUID() }, { headers });
+  assert.equal(denied.status, 404);
+  const recovered = await client.request(operating + "/originals/runs/" + before.runId + "/operations/" + envelope.operationId);
+  assert.equal(recovered.status, 200); assert.deepEqual(recovered.body.envelope, envelope); assert.deepEqual(recovered.body.receipt, committed.body);
+  enabled.add("ui.passenger-desk");
+  const after = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.deepEqual(after.state.passengerLegs, observed.state.passengerLegs);
+  assert.deepEqual(after.state.boardingDocuments, observed.state.boardingDocuments);
+  assert.deepEqual(after.state.audit, observed.state.audit);
+  t.diagnostic(JSON.stringify({ runId: before.runId, exactOriginal: envelope.operationId, homeWithdrawn: true, passengerObserved: true, originalRecoveredAfterBothWithdrawn: true, recoveryHadNoEffects: true }));
+});
+
 
 test("an explicitly granted named facilitator creates a paused run in its exact nonpublic workspace", async (t) => {
   const { client, headers, workspaceId } = await nativeDeskFixture(t);
@@ -110,7 +271,7 @@ test("named SSE delivers complete ordered transactions and closes at current sco
 });
 
 test("module withdrawal retains only current-authorized exact original recovery and no automatic resend",async t=>{
-  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
+  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
   const {client,headers,workspaceId,actorId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId;
@@ -128,7 +289,7 @@ test("module withdrawal retains only current-authorized exact original recovery 
 
 
 test("persistent original owner resolves only its exact current-authorized receipt after feature withdrawal",async t=>{
-  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
+  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
   const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId,ws=await client.request(root+"/workstations",{mode:"lobby",station:"JFK"},{headers});assert.equal(ws.status,201);
@@ -738,7 +899,7 @@ test("named recovery storage keeps exact originals but no protected check-in or 
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
     ...rolloutProvider,
     async resolveBooleanEvaluation(key, value) {
-      return { value: key === "ui.home" ? enabled : key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
+      return { value: key === "ui.home" || key === "ui.passenger-desk" ? enabled : key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
     },
   };
   const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t, [], provider);

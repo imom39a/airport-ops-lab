@@ -183,3 +183,31 @@ test("owned dialogs support explicit async focus, held pending input and short d
     await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0); await expect(trigger).toBeFocused();
   } finally { await close(); }
 });
+
+// Durable public control regression. Append under the parent's final check reservation; no RED claim.
+test("the owned Table region restores both scroll axes after its actual catalog consumer returns", async ({ page }, testInfo) => {
+  const close = await openCatalog(page, "controls-workflows--scroll-restoration");
+  try {
+    await page.setViewportSize({ width: 320, height: 400 });
+    const region = page.getByRole("region", { name: "Retained synthetic worklist", exact: true });
+    await expect(region).toBeVisible(); await expect(region.getByRole("row")).toHaveCount(21);
+    await region.focus(); await page.keyboard.press("ArrowRight");
+    await expect.poll(() => region.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await region.evaluate(element => { element.scrollTop = element.scrollHeight - element.clientHeight; element.scrollLeft = element.scrollWidth - element.clientWidth; });
+    await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    const position = await region.evaluate(element => ({ top: element.scrollTop, left: element.scrollLeft }));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Leave worklist", exact: true }).click(); await expect(region).toHaveCount(0);
+    await page.getByRole("button", { name: "Return to worklist", exact: true }).click();
+    await expect.poll(() => region.evaluate(element => ({ top: element.scrollTop, left: element.scrollLeft }))).toEqual(position);
+    await page.screenshot({ path: testInfo.outputPath("catalog-table-return-light.png"), fullPage: true });
+    await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: "Leave worklist", exact: true }).click();
+    await page.getByRole("button", { name: "Return to worklist", exact: true }).click();
+    await expect.poll(() => region.evaluate(element => ({ top: element.scrollTop, left: element.scrollLeft }))).toEqual(position);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await region.focus(); await expect(region).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath("catalog-table-return-dark.png"), fullPage: true });
+  } finally { await close(); }
+});

@@ -76,7 +76,29 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts"
+      ]
+    },
+    {
+      "id": "ticket-06-native-consumers",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts"
+      ]
+    },
+    {
+      "id": "ticket-06-developed-regressions",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ]
     }
   ],
@@ -88,11 +110,19 @@
         "environment",
         "checks",
         "ticket-06-public",
-        "ticket-06-browser"
+        "ticket-06-browser",
+        "ticket-06-native-consumers",
+        "ticket-06-developed-regressions"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -101,34 +131,50 @@
       "cases": [
         {
           "id": "passenger.party.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Migrated party check-in freezes actual item intent, preserves every per-person result, stops on uncertainty and recovers original effects once.",
+          "setup": "Fresh named native demo run with explicit current grants, full inventory, actual owned Lobby, valid frozen party targets and exact Passenger admission.",
+          "action": "Drive Home flight/PNR handoffs, independent roster and active selection, all category/filter facts and frozen ordered mixed check-in outcomes; inspect current canonical originals and separate effects.",
+          "expected": "Exact IDs, displayed revisions and one UUID per person preserve terminal rejected and committed results, successful deselection and unattempted siblings. Both axes of the actual roster and owned catalog Table survive short light/dark return.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
           "id": "passenger.party.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Retain a native committed reply or unsubmitted ordered subset under the exact realm, actor, credential digest, workspace, run, source, visibility, flight and PNR scope.",
+          "action": "Reload and recover by exact GET, depart a task, withdraw Home alone or Passenger, replace a credential/grant, and supply opaque/foreign/missing exact owned-record fixtures.",
+          "expected": "No automatic resend or untouched-sibling dispatch, stale protected projection or substitute ID. Home-only withdrawal preserves newer Passenger intent; genuine replacement retires recognized private intent. Unknown bytes remain untouched and full eligible observer/admin observations remain reachable.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]
@@ -140,11 +186,19 @@
         "environment",
         "checks",
         "ticket-06-public",
-        "ticket-06-browser"
+        "ticket-06-browser",
+        "ticket-06-native-consumers",
+        "ticket-06-developed-regressions"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -153,34 +207,50 @@
       "cases": [
         {
           "id": "passenger.holds.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Migrated hold resolution preserves bounded reason, current authority, original recovery and modal focus without hiding uncertainty.",
+          "setup": "Fresh current native Lobby and an actual held traveller, bounded reason and authorized Passenger decision.",
+          "action": "Drive the owned dialog using invalid and trimmed 3–500-character input, keyboard/focus return, one attributed hold resolution, exact original lookup and explicit separate check-in.",
+          "expected": "Invalid input has no command/effect; the exact matched original clears only its held traveller once. No inferred check-in, hidden uncertainty, persisted reason or substituted focus target.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
           "id": "passenger.holds.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold a real committed native response after its canonical effect while a newer in-memory reason or replacement run exists.",
+          "action": "Release lost/delivered replies, recover the exact original under current access, or replace the originating run before old dialog installation.",
+          "expected": "Current recovery has no extra hold request/effect and does not erase newer same-context reason. Run replacement closes the old modal, clears recognized private intent and leaves the replacement traveller untouched. Local atomic hold commands have no provider-pending completion protocol.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]
@@ -192,11 +262,19 @@
         "environment",
         "checks",
         "ticket-06-public",
-        "ticket-06-browser"
+        "ticket-06-browser",
+        "ticket-06-native-consumers",
+        "ticket-06-developed-regressions"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -205,34 +283,50 @@
       "cases": [
         {
           "id": "passenger.seats.public",
-          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
-          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
-          "expected": "Migrated seat selection preserves cabin/occupancy/current revisions, concurrent loss, issued credential supersession and newer drafts.",
+          "setup": "Two independent actual migrated Lobby views observe compatible free 20A with native seat and passenger revisions; accepted moves use a real issued document.",
+          "action": "Freeze both actual UI envelopes before dispatch; let one win, inspect the loser STALE_CONTEXT and preserved 20B draft, then deliberately assign again. Drive accepted A-to-B-to-A and use current native Gate to reject its old token.",
+          "expected": "Only one 20A owner; the exact originals and refreshed second assignment match independent occupancy, traveller, audit and document effects. Superseded credentials stay invalid after return to A and a same-seat domain no-op preserves issuance.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
           "id": "passenger.seats.transition",
-          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
-          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
-          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "setup": "Hold an exact native assignment reply while another chosen seat, active traveller/task or current grant changes.",
+          "action": "Change the draft or depart the tab, release the reply, recover the exact current original, and hold a frozen pre-effect assignment through actual full-read grant narrowing.",
+          "expected": "A current independent original owner may lawfully confirm a delivered result. Retired task feedback cannot replace newer target intent; pre-effect current authority denial creates no domain receipt/effect or resurrected task. Source replacement in native generation0 is not a local provider dispatch transition.",
           "checkIds": [
             "environment",
             "checks",
             "ticket-06-public",
-            "ticket-06-browser"
+            "ticket-06-browser",
+            "ticket-06-native-consumers",
+            "ticket-06-developed-regressions"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]

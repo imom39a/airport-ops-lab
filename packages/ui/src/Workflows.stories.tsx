@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button, Checkbox, Dialog, FormField, Input, Label, MultiChoice, Notice, Panel, RadioGroup, Select, Table, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from "@airline/ui";
 
@@ -80,3 +80,11 @@ function AsyncExample() {
 export const Form: Story = { render: () => <FormExample /> };
 export const DarkForm: Story = { render: () => <FormExample initialTheme="dark" /> };
 export const AsyncFocus: Story = { render: () => <AsyncExample /> };
+
+function ScrollExample() {
+  const region = useRef<HTMLDivElement>(null), saved = useRef({ top: 0, left: 0 });
+  const [visible, setVisible] = useState(true);
+  useLayoutEffect(() => { if (region.current) { region.current.scrollTop = saved.current.top; region.current.scrollLeft = saved.current.left; } }, [visible]);
+  return <main className="w-[min(90vw,32rem)] space-y-4 text-foreground"><ThemeControl /><Panel title="Retained worklist scroll" description="The caller retains view intent through the public table region."><Button onClick={() => setVisible(!visible)}>{visible ? "Leave worklist" : "Return to worklist"}</Button>{visible && <Table caption="Retained synthetic worklist" regionRef={region} regionClassName="max-h-40" className="min-w-[48rem]" onRegionScroll={event => { saved.current = { top: event.currentTarget.scrollTop, left: event.currentTarget.scrollLeft }; }}><thead><tr><th>Reference</th><th>Description</th><th>Desk</th></tr></thead><tbody>{Array.from({ length: 20 }, (_, index) => <tr key={index}><th scope="row">Sample {index + 1}</th><td>Synthetic worklist record</td><td>North desk</td></tr>)}</tbody></Table>}</Panel></main>;
+}
+export const ScrollRestoration: Story = { render: () => <ScrollExample /> };

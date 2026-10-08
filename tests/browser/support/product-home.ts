@@ -10,7 +10,7 @@ export const nativeOperating = "/api/v1/app/operations";
 export async function nativeHomeFixture(page: Page, preset: Preset = "normal") {
   const fixture: { configurationPath: string } = JSON.parse(await readFile(process.env.OPS_E2E_PRODUCT_FIXTURE!, "utf8"));
   const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
-  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, workspaceAdmin: { enabled: true, available: true }, home: { enabled: true, available: true } }));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, workspaceAdmin: { enabled: true, available: true }, home: { enabled: true, available: true }, passengerDesk: { enabled: true, available: true } }));
   await page.goto("/app/");
   await page.getByRole("textbox", { name: "Username", exact: true }).fill(administrationEmployee.username);
   await page.getByLabel("Password", { exact: true }).fill(administrationEmployee.password);

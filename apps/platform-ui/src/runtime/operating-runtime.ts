@@ -21,6 +21,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   private registering=new Map<string,Promise<RegisteredWorkstation>>();
   private registrations=new Map<string,RegisteredWorkstation>();
   private resources=new Map<string,Set<()=>void>>();
+  private moduleStates=new Map<import("@airline/contracts").ProductWorkspaceModuleId,Set<()=>void>>();
   private requestEpoch=0;
   private registrationIntent=0;
   private refreshing:Promise<boolean>|undefined;
@@ -160,6 +161,15 @@ export class OperatingRuntime implements OperatingRuntimeController {
     return {capture:():ContextLease=>({context,signal,isCurrent:()=>this.isCurrent(lease)&&!controller.signal.aborted}),dispose,own:(close:()=>void)=>{if(controller.signal.aborted){close();return ()=>{};}owned.add(close);return ()=>{owned.delete(close);};}};
   }
   retireResources(moduleId:string){for(const dispose of [...(this.resources.get(moduleId)??[])])dispose();this.resources.delete(moduleId);}
+  ownModuleState(moduleId:import("@airline/contracts").ProductWorkspaceModuleId,close:()=>void){
+    const lease=this.scope.capture(),owners=this.moduleStates.get(moduleId)??new Set<()=>void>();let retired=false;
+    const release=()=>{lease.signal.removeEventListener("abort",dispose);owners.delete(dispose);};
+    const dispose=()=>{if(retired)return;retired=true;release();close();};
+    owners.add(dispose);this.moduleStates.set(moduleId,owners);lease.signal.addEventListener("abort",dispose,{once:true});
+    if(lease.signal.aborted)dispose();
+    return release;
+  }
+  withdrawModule(moduleId:import("@airline/contracts").ProductWorkspaceModuleId){this.retireResources(moduleId);for(const close of [...(this.moduleStates.get(moduleId)??[])])close();this.moduleStates.delete(moduleId);}
   private stopDelivery(){this.source?.close();this.source=null;this.validatedHead=false;if(this.reconnect)clearTimeout(this.reconnect);this.reconnect=undefined;if(this.presence)clearInterval(this.presence);this.presence=undefined;}
   private connect(){
     if(this.closed||this.paused||!this.state.view||this.state.view.snapshot.run.status!=="active")return;
@@ -170,7 +180,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const current=()=>this.isCurrent(lease)&&this.source===source&&!this.paused;
     const recover=()=>{if(!current())return;source.close();this.source=null;this.validatedHead=false;this.publish({connection:"Reconnecting"});this.reconnect=setTimeout(()=>{void this.refresh().then(success=>{if(success)this.connect();});},500);};
     source.onopen=()=>{if(current())this.publish({connection:"Reconnecting"});};
-    source.addEventListener("transaction",raw=>{if(!current()||!this.state.view)return;try{const event=journalEventSchema.parse(JSON.parse((raw as MessageEvent<string>).data)),result=applyTransaction(this.state.view,event);if(result.resync){recover();return;}this.selection.reconcile(result.view.snapshot);this.publish({view:result.view,connection:connectionFreshness(this.validatedHead,result.view.appliedSequence,this.state.headSequence)});if(event.type==="run.replaced"){this.stopDelivery();for(const moduleId of [...this.resources.keys()])this.retireResources(moduleId);this.publish({connection:"Reconnecting",message:"Run replaced. Join its replacement explicitly."});}}catch{recover();}});
+    source.addEventListener("transaction",raw=>{if(!current()||!this.state.view)return;try{const event=journalEventSchema.parse(JSON.parse((raw as MessageEvent<string>).data)),result=applyTransaction(this.state.view,event);if(result.resync){recover();return;}this.selection.reconcile(result.view.snapshot);this.publish({view:result.view,connection:connectionFreshness(this.validatedHead,result.view.appliedSequence,this.state.headSequence)});if(event.type==="run.replaced"){this.stopDelivery();for(const moduleId of [...this.resources.keys()])this.retireResources(moduleId);for(const moduleId of [...this.moduleStates.keys()])this.withdrawModule(moduleId);this.publish({connection:"Reconnecting",message:"Run replaced. Join its replacement explicitly."});}}catch{recover();}});
     source.addEventListener("delivery.status",raw=>{if(!current()||!this.state.view)return;try{const notice:unknown=JSON.parse((raw as MessageEvent<string>).data);if(!notice||typeof notice!=="object"||!("schemaVersion" in notice)||notice.schemaVersion!==1||!("runId" in notice)||notice.runId!==runId||!("headSequence" in notice)||typeof notice.headSequence!=="number"||!Number.isSafeInteger(notice.headSequence)||notice.headSequence<this.state.view.appliedSequence||!("delayMs" in notice)||(notice.delayMs!==0&&notice.delayMs!==5000)){recover();return;}this.validatedHead=true;const headSequence=Math.max(this.state.headSequence,notice.headSequence);this.publish({headSequence,connection:connectionFreshness(true,this.state.view.appliedSequence,headSequence)});}catch{recover();}});
     source.addEventListener("resync.required",recover);source.onerror=recover;
   }
@@ -180,7 +190,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     if(this.closed)return;
     this.closed=true;++this.requestEpoch;this.stopDelivery();this.scope.close();
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
-    this.refreshing=undefined;this.registrations.clear();this.registering.clear();this.resources.clear();this.selection.clearContext();
+    this.refreshing=undefined;this.registrations.clear();this.registering.clear();this.resources.clear();this.moduleStates.clear();this.selection.clearContext();
     this.state={phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
     for(const listener of this.listeners)listener();this.listeners.clear();
   }

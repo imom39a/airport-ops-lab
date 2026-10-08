@@ -1,4 +1,4 @@
-import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary } from "@airline/contracts";
+import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
 
 export type HomeSearchDraft = { q: string; station: string; date: string; kind: "all" | "flight" | "pnr" };
@@ -60,6 +60,13 @@ export interface OperatingRuntimeController {
   command(command: CommandName, payload?: Record<string, unknown>, expected?: Record<string, number>, feedback?: CommandFeedback, naming?: NamingCapture | null): Promise<Receipt | null>;
   resource(moduleId: string): { capture(): ContextLease; dispose(): void; own(close: () => void): () => void };
   retireResources(moduleId: string): void;
+  ownModuleState(moduleId: ProductWorkspaceModuleId, dispose: () => void): () => void;
+  withdrawModule(moduleId: ProductWorkspaceModuleId): void;
   pauseSubscription(paused: boolean): void;
 }
 export type OriginalRunOperation = Omit<RetainedRunSummary, "envelope"> & { envelope: Envelope; receipt?: Receipt; message: string | null };
+export interface OriginalOperationsController {
+  snapshot(): readonly OriginalRunOperation[];
+  subscribe(listener: () => void): () => void;
+  resolve(record: OriginalRunOperation): Promise<Receipt | null>;
+}

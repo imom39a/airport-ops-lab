@@ -277,6 +277,11 @@ test("source health and polling preserve known observations while connectivity c
   const source = await nativeSourcesFixture(t, { now: () => now, profiles: () => [sourceProfile(flat.base, { id: "flat", adapterId: "snapshot-inventory", namespace: "flat-account", capabilities: ["flight.read"], secretRef: "primary", secrets: { primary: "independent-inventory-secret" }, callbackSecretRef: undefined, pollIntervalMs: 100, freshnessMs: 1000 })] });
   const created = await source.client.request(source.root + "/connections", { profileId: "flat" }, { headers: source.headers }); assert.equal(created.status, 201);
   const path = source.root + "/connections/" + created.body.id;
+  const manualSync = (expectedStatus: 200 | 502) => eventually(() => source.client.request(path + "/sync", {}, { headers: source.headers }), result => {
+    if (result.status === 429 && result.body.error?.code === "SOURCE_BUSY") return false;
+    assert.equal(result.status, expectedStatus);
+    return true;
+  }, "The busy source did not release its request slot");
   assert.equal((await source.client.request(path + "/sync", {}, { headers: source.headers })).status, 200);
   const activated = await source.client.request(path + "/activate", {}, { headers: source.headers }); assert.equal(activated.status, 200);
   const originalSync = activated.body.connection.health.lastSuccessAt;
@@ -286,11 +291,18 @@ test("source health and polling preserve known observations while connectivity c
   const expired = await source.client.request(source.root + "/snapshot"); assert.equal(expired.body.sourceHealth.stale, true); assert.equal(expired.body.records.length, activated.body.snapshot.records.length);
   await flat.control({ available: false });
   assert.equal((await source.client.request(path + "/pause", { ingestionPaused: false }, { headers: source.headers })).status, 200);
-  const unavailable = await source.client.request(path + "/sync", {}, { headers: source.headers }); assert.equal(unavailable.status, 502);
+  const unavailable = await manualSync(502); assert.equal(unavailable.status, 502);
   const failed = await source.client.request(source.root + "/snapshot"); assert.equal(failed.body.sourceHealth.state, "failed"); assert.equal(failed.body.sourceHealth.code, "SOURCE_HTTP_FAILED"); assert.equal(failed.body.records.length, expired.body.records.length);
+  const pausedAfterFailure = await source.client.request(path + "/pause", { ingestionPaused: true }, { headers: source.headers }); assert.equal(pausedAfterFailure.status, 200); assert.equal(pausedAfterFailure.body.health.lastSuccessAt, originalSync);
   await flat.control({ available: true });
-  assert.equal((await source.client.request(path + "/test", {}, { headers: source.headers })).body.connection.ready, false);
-  const recovered = await source.client.request(path + "/sync", {}, { headers: source.headers }); assert.equal(recovered.status, 200); assert.equal(recovered.body.snapshot.sourceHealth.stale, false);
+  const connectivity = await eventually(() => source.client.request(path + "/test", {}, { headers: source.headers }), result => {
+    if (result.status === 429 && result.body.error?.code === "SOURCE_BUSY") return false;
+    assert.equal(result.status, 200);
+    return true;
+  }, "The paused source did not release its request slot");
+  assert.equal(connectivity.body.connection.ready, false); assert.equal(connectivity.body.connection.health.lastSuccessAt, originalSync);
+  assert.equal((await source.client.request(path + "/pause", { ingestionPaused: false }, { headers: source.headers })).status, 200);
+  const recovered = await manualSync(200); assert.equal(recovered.status, 200); assert.equal(recovered.body.snapshot.sourceHealth.stale, false);
   const inspection = await flat.control();
   await flat.control({ publication: { ...inspection.publication, publicationId: "poll/current?2", inventory: inspection.publication.inventory.map((record: { stand: string }) => ({ ...record, stand: "POLL9" })) } }); now += 101;
   const current = await eventually(() => source.client.request(source.root + "/snapshot"), value => value.body.records.some((record: { data: { gate: string } }) => record.data.gate === "POLL9"));

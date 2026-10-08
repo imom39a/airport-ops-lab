@@ -14,7 +14,7 @@ test("a retained named original remains independently recoverable after Home rol
   await page.evaluate(record=>sessionStorage.setItem("airline-original-runs-v1:named:"+record.actorId,JSON.stringify([record])),original);
   const committed=await page.request.post(root+"/commands",{headers:fixture.headers,data:envelope});expect(committed.status()).toBe(200);const receipt=await committed.json();expect(receipt.outcome.status).toBe("committed");
   const beforeReply=await page.request.get(root+"/export");expect(beforeReply.status()).toBe(200);const before=await beforeReply.json();expect(before.commands).toHaveLength(1);
-  const configuration=JSON.parse(await readFile(fixture.configurationPath,"utf8"));await writeFile(fixture.configurationPath,JSON.stringify({...configuration,home:{...configuration.home,enabled:false}}));
+  const configuration=JSON.parse(await readFile(fixture.configurationPath,"utf8"));await writeFile(fixture.configurationPath,JSON.stringify({...configuration,home:{...configuration.home,enabled:false},passengerDesk:{...configuration.passengerDesk,enabled:false}}));
   expect((await page.request.get(root+"/snapshot")).status()).toBe(404);
   const requests:{method:string;path:string}[]=[];page.on("request",request=>{const path=new URL(request.url()).pathname;if(path.startsWith(nativeOperating+"/originals/")||path.endsWith("/commands"))requests.push({method:request.method(),path});});
   await page.goto("/app/originals");
@@ -230,7 +230,7 @@ test("native protected receipts migrate to a safe browser recovery index and wit
   }
   await safeIndex("recognizedMigration", [null, "rejected", "committed"]);
   const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
-  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, home: { ...configuration.home, enabled: false } }));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, home: { ...configuration.home, enabled: false }, passengerDesk: { ...configuration.passengerDesk, enabled: false } }));
   await page.getByRole("button", { name: "Refresh access", exact: true }).click();
   await expect(page.getByRole("button", { name: "Refresh access", exact: true })).toBeEnabled();
   await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);

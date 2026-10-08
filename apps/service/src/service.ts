@@ -10,6 +10,7 @@ import {
   parseCommand,
   presetSchema,
   type CommandEnvelope,
+  type CommandName,
   type OperationalState,
   type Receipt,
   type Role,
@@ -575,7 +576,7 @@ export async function createService(config: ServiceConfig = {}) {
     if (original) scanner.captureIssuances(runId, original, simulationTime);
     scanner.captureIssuances(runId, state, simulationTime);
   };
-  async function operatingHttp(req: IncomingMessage, res: ServerResponse, url: URL, path: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}) {
+  async function operatingHttp(req: IncomingMessage, res: ServerResponse, url: URL, path: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}, admitCommand?: (command: CommandName) => Promise<() => Promise<unknown>>) {
     const s=credential.current();
     if(req.method!=="GET") credential.assertMutation(req);
       if (path === "/api/v1/runs" && req.method === "POST") {
@@ -958,8 +959,9 @@ export async function createService(config: ServiceConfig = {}) {
             "The command fields do not match the supported contract.",
           );
         }
-        const result = await operatingApplication.command(runId, credential, envelope, () => admitCurrentNaming(credential, tenancy.runAccess(runId, credential.current()).id, capturedNaming), revalidate);
-        await revalidate(); credential.current();
+        const commandRevalidate = admitCommand ? await admitCommand(envelope.command) : revalidate;
+        const result = await operatingApplication.command(runId, credential, envelope, () => admitCurrentNaming(credential, tenancy.runAccess(runId, credential.current()).id, capturedNaming), commandRevalidate);
+        await commandRevalidate(); credential.current();
         const lost = store.get(
           "SELECT lose_reply FROM workstations WHERE id=?",
           envelope.workstationId,
@@ -1349,7 +1351,7 @@ export async function createService(config: ServiceConfig = {}) {
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
         if(path==="/api/v1/app/operations/runs"&&req.method==="GET"){
           const workspaceId=url.searchParams.get("workspaceId");if(!workspaceId)throw new HttpError(403,"WORKSPACE_SCOPE_REQUIRED","Select an explicit workspace.");
-          const admission=await productPlatform.admitHome(credential,workspaceId);const result=operatingApplication.list(credential,workspaceId);await productPlatform.revalidateHome(admission);json(res,200,result);return;
+          const admission=await productPlatform.admitOperating(credential,workspaceId);const result=operatingApplication.list(credential,workspaceId);await productPlatform.revalidateOperating(admission);json(res,200,result);return;
         }
         if (path === "/api/v1/app/operations/runs" && req.method === "POST") {
           const input = await body(req);
@@ -1373,9 +1375,16 @@ export async function createService(config: ServiceConfig = {}) {
             const admission=await productPlatform.admitHome(credential,workspaceId);credential.assertMutation(req);
             const joined=operatingApplication.redeem(credential,String(input.token));await productPlatform.revalidateHome(admission);json(res,200,joined);return;
           }
-          const admission=await productPlatform.admitHome(credential,workspaceId),stamp=operatingApplication.scopeStamp(credential,runId!);
-          const revalidate=async()=>{await productPlatform!.revalidateHome(admission);if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
-          await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate);return;
+          const admission=await productPlatform.admitOperating(credential,workspaceId),stamp=operatingApplication.scopeStamp(credential,runId!);
+          const currentScope=()=>{if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
+          const revalidate=async()=>{await productPlatform!.revalidateOperating(admission);currentScope();};
+          const admitCommand=async(command:CommandName)=>{
+            const moduleId=["checkIn","assignSeat","resolveHold"].includes(command)?"passenger-desk":"home";
+            const commandAdmission=admission.view.module.id===moduleId?admission:await productPlatform!.admitOperating(credential,workspaceId,moduleId);
+            currentScope();
+            return async()=>{await productPlatform!.revalidateOperating(commandAdmission);currentScope();};
+          };
+          await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate,admitCommand);return;
         }
         if (!path.startsWith("/api/v1/app/operations/platform/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");

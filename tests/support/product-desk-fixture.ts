@@ -4,11 +4,11 @@ import { employee, identityCommand, ProductClient, productLab } from "./product-
 import type { ProductPlatformConfig } from "../../apps/service/src/product-platform.js";
 import assert from "node:assert/strict";
 const platform="/api/v1/app/operations/platform";
-/** Operator-owned external policy. This public seam enables only the two named features. */
+/** Operator-owned external policy explicitly enables the native operating fixtures. */
 export const rolloutProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
   metadata: { name: "explicit-native-home-fixture" }, runsOn: "server",
   async resolveBooleanEvaluation(key, value) {
-    return { value: key === "ui.home" || key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
+    return { value: ["ui.home", "ui.passenger-desk", "ui.workspace-admin"].includes(key) ? true : value, reason: "STATIC" };
   },
   async resolveStringEvaluation(_key, value) { return { value }; },
   async resolveNumberEvaluation(_key, value) { return { value }; },

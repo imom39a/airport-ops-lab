@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type TableHTMLAttributes, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type TableHTMLAttributes, type ComponentPropsWithoutRef, type ReactNode, type Ref, type UIEventHandler } from "react";
 import { Checkbox as PrimitiveCheckbox, Dialog as PrimitiveDialog, Label as PrimitiveLabel, RadioGroup as PrimitiveRadioGroup, Select as PrimitiveSelect, Tabs as PrimitiveTabs } from "radix-ui";
 import { twMerge } from "tailwind-merge";
 
@@ -196,9 +196,9 @@ export const Panel = forwardRef<HTMLElement, PanelProps>(function Panel({ title,
   </section>;
 });
 
-export interface TableProps extends TableHTMLAttributes<HTMLTableElement> { caption: string }
-export const Table = forwardRef<HTMLTableElement, TableProps>(function Table({ caption, className, children, ...props }, ref) {
-  return <div role="region" aria-label={caption} tabIndex={0} className="min-w-0 max-w-full overflow-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-focus">
+export interface TableProps extends TableHTMLAttributes<HTMLTableElement> { caption: string; regionRef?: Ref<HTMLDivElement>; regionClassName?: string; onRegionScroll?: UIEventHandler<HTMLDivElement> }
+export const Table = forwardRef<HTMLTableElement, TableProps>(function Table({ caption, className, children, regionRef, regionClassName, onRegionScroll, ...props }, ref) {
+  return <div ref={regionRef} onScroll={onRegionScroll} role="region" aria-label={caption} tabIndex={0} className={classes("relative min-w-0 max-w-full overflow-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-focus", regionClassName)}>
     <table {...props} ref={ref} className={classes("w-full border-collapse text-left text-sm text-foreground [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_tbody_tr:last-child_td]:border-b-0", className)}><caption className="sr-only">{caption}</caption>{children}</table>
   </div>;
 });

@@ -17,6 +17,7 @@ const configuration = z.strictObject({ stationBoard: z.strictObject({
 }).default({ available: true, enabled: false, tenants: {} }),
   home: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
   sources: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
+  passengerDesk: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
   workspaceAdmin: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false) }).default({ available: true, enabled: false }),
 });
 type Configuration = z.infer<typeof configuration>;
@@ -30,6 +31,8 @@ export const STATION_UI_FLAG = "ui.station-board";
 export const ADMINISTRATION_UI_FLAG = "ui.workspace-admin";
 export const HOME_UI_FLAG = "ui.home";
 export const SOURCES_UI_FLAG = "ui.sources";
+export const PASSENGER_UI_FLAG = "ui.passenger-desk";
+export type OperatingModuleId = "home" | "passenger-desk";
 export interface HomeAdmission { credential: CredentialAuthority; access: WorkspaceAccess; view: ProductModuleAdmission }
 export interface SourcesAdmission { credential: CredentialAuthority; access: WorkspaceAccess; view: ProductModuleAdmission }
 export interface AdministrationAdmission {
@@ -46,6 +49,7 @@ class ConfigurationProvider extends InMemoryProvider {
   override async resolveBooleanEvaluation(key: string, defaultValue: boolean, context?: EvaluationContext) {
     if (key === SOURCES_UI_FLAG) { const config = (await this.readConfiguration()).sources, tenant = typeof context?.tenantId === "string" ? config.tenants[context.tenantId] : undefined; return { value: tenant?.enabled ?? config.enabled, reason: tenant?.enabled === undefined ? "STATIC" : "TARGETING_MATCH" }; }
     if (key === HOME_UI_FLAG) { const config=(await this.readConfiguration()).home,tenant=typeof context?.tenantId==="string"?config.tenants[context.tenantId]:undefined;return {value:tenant?.enabled??config.enabled,reason:tenant?.enabled===undefined?"STATIC":"TARGETING_MATCH"}; }
+    if (key === PASSENGER_UI_FLAG) { const config=(await this.readConfiguration()).passengerDesk,tenant=typeof context?.tenantId==="string"?config.tenants[context.tenantId]:undefined;return {value:tenant?.enabled??config.enabled,reason:tenant?.enabled===undefined?"STATIC":"TARGETING_MATCH"}; }
     if (key === ADMINISTRATION_UI_FLAG) return { value: (await this.readConfiguration()).workspaceAdmin.enabled, reason: "STATIC" };
     if (key !== STATION_UI_FLAG) return { value: defaultValue, reason: "DEFAULT" };
     const config = (await this.readConfiguration()).stationBoard;
@@ -109,11 +113,12 @@ export class ProductPlatform {
       revision: digest(JSON.stringify({ available, authorized, rollout })),
     };
     const { actorId: _actor, canAdmin: _admin, canOperate: _operate, ...view } = current;
-    const home = await this.homeDecision(() => this.current(principal, workspaceId));
-    if(this.accessRevision(home.access)!==captured||JSON.stringify(config)!==JSON.stringify(await this.readConfiguration())) throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","Workspace access changed. Refresh the current view.");
+    const home = await this.operatingDecision(() => this.current(principal, workspaceId), "home");
+    const passenger = await this.operatingDecision(() => this.current(principal, workspaceId), "passenger-desk");
+    if(this.accessRevision(home.access)!==captured||this.accessRevision(passenger.access)!==captured||JSON.stringify(config)!==JSON.stringify(await this.readConfiguration())) throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","Workspace access changed. Refresh the current view.");
     const sources = await this.sourcesDecision(() => this.current(principal, workspaceId));
     if (this.accessRevision(sources.access) !== captured || JSON.stringify(config) !== JSON.stringify(await this.readConfiguration())) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
-    return { workspace: { ...view, modules: [module,home.view.module,sources.view.module] }, access: sources.access };
+    return { workspace: { ...view, modules: [module,home.view.module,passenger.view.module,sources.view.module] }, access: sources.access };
   }
   private async sourcesDecision(readCurrent: () => WorkspaceAccess) {
     const access = readCurrent(), captured = this.accessRevision(access), config = (await this.readConfiguration()).sources;
@@ -145,17 +150,18 @@ export class ProductPlatform {
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
     return latest;
   }
-  private async homeDecision(readCurrent: () => WorkspaceAccess) {
+  private async operatingDecision(readCurrent: () => WorkspaceAccess, moduleId: OperatingModuleId) {
     const access = readCurrent(), captured = this.accessRevision(access);
-    const config = (await this.readConfiguration()).home;
-    const flag = await this.flags.getBooleanDetails(HOME_UI_FLAG, false, { targetingKey: access.actorId, tenantId: access.tenantId, workspaceId: access.id });
+    const key = moduleId === "home" ? "home" : "passengerDesk";
+    const config = (await this.readConfiguration())[key];
+    const flag = await this.flags.getBooleanDetails(moduleId === "home" ? HOME_UI_FLAG : PASSENGER_UI_FLAG, false, { targetingKey: access.actorId, tenantId: access.tenantId, workspaceId: access.id });
     if (flag.errorCode) throw new HttpError(503, "MODULE_ROLLOUT_UNAVAILABLE", "Application availability cannot be confirmed. Try again.");
-    const latestConfig = (await this.readConfiguration()).home, current = readCurrent();
+    const latestConfig = (await this.readConfiguration())[key], current = readCurrent();
     if (this.accessRevision(current) !== captured || JSON.stringify(config) !== JSON.stringify(latestConfig))
       throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
     const authorized = FULL_RUN_READ_CAPABILITIES.every(capability => current.capabilities?.includes(capability));
     const available = config.tenants[current.tenantId]?.available ?? config.available;
-    const module: ProductModuleDecision<"home"> = { id: "home", available, authorized, rollout: flag.value,
+    const module: ProductModuleDecision<OperatingModuleId> = { id: moduleId, available, authorized, rollout: flag.value,
       status: !authorized ? "denied" : !available ? "unavailable" : !flag.value ? "withdrawn" : "ready",
       revision: digest(JSON.stringify({ available, authorized, rollout: flag.value })) };
     const { actorId: _actor, canAdmin: _admin, canOperate: _operate, ...workspace } = current;
@@ -169,17 +175,27 @@ export class ProductPlatform {
     if (!module.rollout) throw new HttpError(404, "MODULE_WITHDRAWN", "This application is not enabled in this workspace.");
   }
   async admitHome(credential: CredentialAuthority, workspaceId: string): Promise<HomeAdmission> {
-    const decision = await this.homeDecision(() => {
+    return this.admitOperating(credential, workspaceId, "home");
+  }
+  async admitOperating(credential: CredentialAuthority, workspaceId: string, moduleId?: OperatingModuleId): Promise<HomeAdmission> {
+    const readCurrent = () => {
       if (this.closed) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
       if (credential.reference.realm !== "product") throw new HttpError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to the application before continuing.");
       if (workspaceId === DEMO_WORKSPACE) throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select your explicitly granted workspace.");
       return this.tenancy.access(workspaceId, credential.current(), "read");
-    });
+    };
+    let decision = await this.operatingDecision(readCurrent, moduleId ?? "home");
+    if (!moduleId && decision.view.module.status !== "ready") decision = await this.operatingDecision(readCurrent, "passenger-desk");
     this.requireReady(decision.view.module);
     return { credential, ...decision };
   }
   async revalidateHome(admission: HomeAdmission) {
-    const latest = await this.admitHome(admission.credential, admission.access.id);
+    return this.revalidateOperating(admission);
+  }
+  async revalidateOperating(admission: HomeAdmission) {
+    const moduleId = admission.view.module.id;
+    if (moduleId !== "home" && moduleId !== "passenger-desk") throw new HttpError(403, "MODULE_ACCESS_DENIED", "This application does not supply an operating view.");
+    const latest = await this.admitOperating(admission.credential, admission.access.id, moduleId);
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
     return latest;
   }
@@ -209,7 +225,7 @@ export class ProductPlatform {
   /** Shared admission for subsequent product read APIs. Revalidate after domain IO. */
   async admit(principal: ProductPrincipal, workspaceId: string, moduleId = "station-board") {
     this.current(principal, workspaceId);
-    if (moduleId === "home" || moduleId === "sources") {
+    if (moduleId === "home" || moduleId === "passenger-desk" || moduleId === "sources") {
       const {workspace,access}=await this.decisions(principal,workspaceId),module=workspace.modules.find(value=>value.id===moduleId)!;
       this.requireReady(module);
       return {principal,access,view:{contractVersion:1 as const,workspace,module,revision:digest(JSON.stringify({workspace,module}))}};
