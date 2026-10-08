@@ -1,0 +1,575 @@
+{
+  "version": 2,
+  "name": "Accept integrated bags, output, history, source originals and schema administration",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    ".githooks",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    "Dockerfile",
+    ".dockerignore"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/specifications/ui-platform-full-migration.md",
+    "docs/specifications/ui-platform-baseline-features.json",
+    "docs/specifications/ui-platform-baseline-browser-stories.json",
+    "docs/specifications/airline-operations-baseline.md",
+    "docs/specifications/airline-operations-delivery.md",
+    "docs/specifications/airline-operations-saas.md",
+    "docs/specifications/saas-adapter-operating-model.md",
+    "docs/specifications/customer-schema-requirements.md",
+    "docs/specifications/boarding-pass-scanner-requirements.md",
+    "docs/specifications/lab-bcbp-profile-v1.md",
+    "docs/specifications/workstation-and-mobile-naming.md",
+    "docs/specifications/station-arrivals-departures.md",
+    "docs/specifications/ui-platform-first-slice.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/research/saas-ui-platform-foundation.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-parity-inventory.md",
+    "docs/development/ui-platform.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    },
+    {
+      "id": "ticket-07-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-desk.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-10-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-11-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-customer-schema.test.ts"
+      ]
+    },
+    {
+      "id": "frontier-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/platform-sources.spec.ts",
+        "tests/browser/platform-client-naming.spec.ts",
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/browser/platform-customer-fields.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "passenger.output",
+      "behavior": "Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.output] Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt."
+      },
+      "cases": [
+        {
+          "id": "passenger.output.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated documents and output distinguish acceptance, issuance and printing; failed output and reprint preserve exact original issuance and receipt.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.output.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "passenger.bags",
+      "behavior": "Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.bags] Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects."
+      },
+      "cases": [
+        {
+          "id": "passenger.bags.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated bags preserve exact weight, policy, tag identity, accepted-versus-loaded facts and original recovery without repeated effects.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.bags.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "passenger.history",
+      "behavior": "Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-07-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-desk.test.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/07-passenger-output-history.md",
+        "checkboxText": "[passenger.history] Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences."
+      },
+      "cases": [
+        {
+          "id": "passenger.history.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated reservation history and task selection preserve scoped attribution, older-page merges, newer events and current-context fences.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "passenger.history.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-07-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-desk.test.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources.originals",
+      "behavior": "Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.originals] Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart."
+      },
+      "cases": [
+        {
+          "id": "sources.originals.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Connected original requests preserve pending/unknown/rejected/confirmed evidence, exact route/key/body and independently counted effects through retry, replacement and restart.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.originals.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources.deferred",
+      "behavior": "Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.deferred] Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited."
+      },
+      "cases": [
+        {
+          "id": "sources.deferred.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Deferred dispatch uses a durable realm and exact original credential; revoked originals cannot resume via another login, while explicit safe unsent same-actor handover is audited.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.deferred.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sources.evidence",
+      "behavior": "Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-10-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-source-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
+        "checkboxText": "[sources.evidence] Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals."
+      },
+      "cases": [
+        {
+          "id": "sources.evidence.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated original discovery/admin recovery, audit, diagnostics, export and all retention classes preserve scope, pagination and unresolved originals.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "sources.evidence.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-10-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-source-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "schema.publication",
+      "behavior": "Migrated schema preparation, preview and publication retain bounded types, stable meaning, mapping and expected-active immutable releases.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-11-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-customer-schema.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/11-schema-administration.md",
+        "checkboxText": "[schema.publication] Migrated schema preparation, preview and publication retain bounded types, stable meaning, mapping and expected-active immutable releases."
+      },
+      "cases": [
+        {
+          "id": "schema.publication.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Migrated schema preparation, preview and publication retain bounded types, stable meaning, mapping and expected-active immutable releases.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-11-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
+          ]
+        },
+        {
+          "id": "schema.publication.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-11-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "schema.permissions",
+      "behavior": "Explicit installation field/preview/reference/action grants preserve separate authority and newer permission drafts without leaking hidden values.",
+      "checkIds": [
+        "environment",
+        "checks",
+        "ticket-11-public",
+        "frontier-browser",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/api/product-customer-schema.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ui-platform-full-migration/issues/11-schema-administration.md",
+        "checkboxText": "[schema.permissions] Explicit installation field/preview/reference/action grants preserve separate authority and newer permission drafts without leaking hidden values."
+      },
+      "cases": [
+        {
+          "id": "schema.permissions.public",
+          "setup": "Fresh equivalent fixture with exact explicit grants and selected realm/context.",
+          "action": "Drive the actual ticket destination through its public boundary and inspect exact visible result and independent records/effects.",
+          "expected": "Explicit installation field/preview/reference/action grants preserve separate authority and newer permission drafts without leaking hidden values.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-11-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
+          ]
+        },
+        {
+          "id": "schema.permissions.transition",
+          "setup": "The original actor/context/request is retained while an applicable request, dispatch or returned reply is held.",
+          "action": "Change the applicable current authority, mandatory fact, context or draft, release the barrier, then recover the exact original where permitted.",
+          "expected": "No unauthorized or repeated effect and no stale protected installation; original evidence stays bound, while same-context newer intent remains. All applicable inventory transitions are assessed.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "ticket-11-public",
+            "frontier-browser",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/api/product-customer-schema.test.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
