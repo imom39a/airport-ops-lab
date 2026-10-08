@@ -5242,6 +5242,12 @@
           },
           "activeRevision": {
             "$ref": "#/components/schemas/__shared/$defs/schema3"
+          },
+          "permissionRevision": {
+            "$ref": "#/components/schemas/__shared/$defs/schema3"
+          },
+          "sourceGeneration": {
+            "$ref": "#/components/schemas/__shared/$defs/schema3"
           }
         },
         "required": [

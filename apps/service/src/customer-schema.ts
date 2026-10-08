@@ -94,6 +94,8 @@ export class CustomerSchemaRuntime {
     return [...builtInPermissions, ...this.store.all<{ id: string; label: string }>("SELECT id,label FROM customer_permissions WHERE tenant_id=? ORDER BY id", this.tenant(ctx))];
   }
   permissions(ctx: SchemaContext): string[] { this.check(ctx); return this.grant(ctx)?.permissions ?? []; }
+  /** Current installation consistency metadata. The grant still owns every permission check. */
+  permissionRevision(ctx: SchemaContext): number { this.check(ctx); return this.grant(ctx)?.version ?? 0; }
   permissionScope(ctx: SchemaContext, permission: string) {
     this.requirePermission(ctx, permission);
     const grant = this.grant(ctx)!;

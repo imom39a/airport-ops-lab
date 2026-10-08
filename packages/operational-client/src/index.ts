@@ -8,3 +8,4 @@ export * from "./context";
 export * from "./transport";
 export * from "./party";
 export * from "./sources";
+export * from "./customer-schema";

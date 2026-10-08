@@ -1,0 +1,12 @@
+.page, .stack, .form { display: grid; min-width: 0; gap: 1rem; }
+.page { padding: 1.25rem; }
+.heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.heading h1 { margin: 0; font-size: 1.75rem; }
+.heading p, .hint { color: var(--subtle); font-size: .85rem; margin-block: .5rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.choice { display: flex; align-items: center; gap: .5rem; }
+.identity { display: block; max-width: 24rem; overflow-wrap: anywhere; color: var(--subtle); font-size: .75rem; margin-top: .25rem; }
+.tableRegion { max-height: 22rem; }
+@media (max-width: 600px) { .page { padding: .75rem; } .grid { grid-template-columns: minmax(0, 1fr); } }
+.permissions { display: grid; min-width: 0; gap: .75rem; border: 1px solid var(--border); border-radius: .375rem; padding: .75rem; }

@@ -47,6 +47,7 @@ import { operationalHistory } from "./history.js";
 import { OperationalAttribution } from "./operational-attribution.js";
 import { operationClientAttributionSchema, type ClientAttribution } from "../../../packages/contracts/src/operational-attribution.js";
 import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } from "./customer-schema.js";
+import { SchemaApplication } from "./schema-application.js";
 import { StationBoardReader, stationFlightDetail, stationReadContext, type StationReadSource } from "./station-board.js";
 import { stationSource } from "./station-source.js";
 import { StationRuns } from "./station-runs.js";
@@ -55,7 +56,7 @@ import { syntheticSource } from "./synthetic-source.js";
 import { ScannerRuntime } from "./scanner.js";
 import { scannerPhaseBarrier } from "./scanner-phase.js";
 import { scannerFixtureSetup } from "./scanner-fixtures.js";
-import { fieldMappingSchema, customerInstallationSchema, customerSchemaContextSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
+import { fieldMappingSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
 import {
   canonical,
   digest,
@@ -214,6 +215,20 @@ export async function createService(config: ServiceConfig = {}) {
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
   const namingApplication = new NamingApplication(tenancy, clientNaming);
+  const schemaApplication = new SchemaApplication(tenancy, integrations, customerSchemas, (credential, workspaceId, runId, context) => {
+    const current = () => {
+      const actor = credential.current();
+      const access = credential.reference.realm === "product" ? tenancy.runMovementAccess(runId, actor) : tenancy.runAccess(runId, actor);
+      if (access.id !== workspaceId || authority.metadata(runId).status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The run or its access changed. Refresh the current schema context.");
+      return operatingApplication.membership(credential, runId, credential.reference.realm === "product");
+    };
+    const role = current();
+    syntheticReads.set(context, runId);
+    return () => {
+      if (current() !== role) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The run or its access changed. Refresh the current schema context.");
+      return true;
+    };
+  });
   const schedulerFailures = new Set<string>();
   const streams = new Map<
     string,
@@ -309,35 +324,7 @@ export async function createService(config: ServiceConfig = {}) {
     return route === "station-board/context" ? stationReadContext(ctx, source, input) : stationBoards.read(ctx, source, input);
   }
   function schemaContext(s: Session, workspaceId: string, url?: URL): SchemaContext {
-    const access = tenancy.access(workspaceId, s, "read");
-    const readContext = integrationContext(s, workspaceId);
-    const runId = url?.searchParams.get("runId") ?? undefined;
-    let runRole: Role | undefined;
-    if (runId) {
-      if (tenancy.runAccess(runId, s).id !== workspaceId) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Use a run in this workspace.");
-      runRole = membership(runId, s);
-      if (authority.metadata(runId).status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Use the current run after reset.");
-      syntheticReads.set(readContext, runId);
-    }
-    const connectedView = access.mode === "demo" || runId ? undefined : integrations.snapshot(readContext);
-    const namespaces = connectedView ? [...new Set([...connectedView.records.map((record) => record.provenance.namespace), ...connectedView.bindings.filter((binding) => binding.capability.endsWith(".read")).map((binding) => binding.namespace)])] : [`synthetic:${runId ?? "catalog"}`];
-    const requested = url?.searchParams.get("namespace");
-    if (requested && !namespaces.includes(requested)) throw new HttpError(403, "INSTALLATION_SCOPE_REQUIRED", "Select a currently authorized source installation.");
-    const namespace = requested ?? namespaces[0] ?? `workspace:${workspaceId}`;
-    const environment = access.mode === "demo" || runId ? "synthetic" : integrations.installation(readContext, namespace)?.environment ?? "controlled";
-    const installation = customerInstallationSchema.parse({ id: `${access.tenantId}:${environment}:${environment === "synthetic" ? "simulator" : namespace}`, environment, namespace });
-    return {
-      readContext, installation, ...(runId ? { synthetic: { runId, resetGeneration: 0 } } : {}), canAdmin: access.canAdmin,
-      authorize: () => {
-        readContext.authorize();
-        if (runId) {
-          const live = store.get<Session>("SELECT * FROM sessions WHERE token_hash=?", s.token_hash);
-          if (!live) throw new HttpError(401, "SESSION_REQUIRED", "Your session expired.");
-          if (tenancy.runAccess(runId, live).id !== workspaceId || membership(runId, live) !== runRole || authority.metadata(runId).status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The run or its access changed. Refresh the current view.");
-        }
-        return true;
-      },
-    };
+    return schemaApplication.context(credentials.legacy(s), workspaceId, url);
   }
   function approvedStaffTargets(ctx: SchemaContext, ids?: string[]) {
     customerSchemas.requirePermission(ctx, "staff.reference.read");
@@ -1313,6 +1300,26 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, platformApplication.context(credential)); return;
         }
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+        const nativeSchema = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/customer-schema\/(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish)$/);
+        if (nativeSchema) {
+          const workspaceId = decodeURIComponent(nativeSchema[1]!), route = nativeSchema[2]!;
+          const admission = await productPlatform.admitFields(credential, workspaceId);
+          const context = schemaApplication.context(credential, workspaceId, url);
+          const input = req.method === "POST" ? await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes) : undefined;
+          await productPlatform.revalidateFields(admission);
+          if (req.method !== "GET") credential.assertMutation(req);
+          context.authorize();
+          if (req.method === "GET" && route === "context") { json(res, 200, schemaApplication.view(context)); return; }
+          if (req.method === "GET" && route === "registry") { json(res, 200, customerSchemas.registry(context)); return; }
+          if (req.method === "GET" && route === "grants") { json(res, 200, customerSchemas.grants(context)); return; }
+          if (req.method === "POST" && route === "registry") { json(res, 201, customerSchemas.registerPermission(context, input)); return; }
+          if (req.method === "POST" && route === "grants") { json(res, 201, customerSchemas.setGrant(context, input)); return; }
+          if (req.method === "DELETE" && route.startsWith("grants/")) { json(res, 200, customerSchemas.revokeGrant(context, decodeURIComponent(route.slice(7)))); return; }
+          if (req.method === "POST" && route === "drafts") { json(res, 201, customerSchemas.saveDraft(context, input)); return; }
+          if (req.method === "POST" && route === "preview") { json(res, 200, customerSchemas.preview(context, input)); return; }
+          if (req.method === "POST" && route === "publish") { json(res, 201, customerSchemas.publish(context, input)); return; }
+          throw new HttpError(404, "NOT_FOUND", "This schema administration endpoint is unavailable.");
+        }
         const sourceRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(connections(?:\/[^/]+(?:\/(?:comparison|update|test|preview|sync|activate|pause|rotate))?)?|snapshot|events|audit)$/);
         if (sourceRoute) {
           const workspaceId = sourceRoute[1]!, route = sourceRoute[2]!;
@@ -1791,9 +1798,7 @@ export async function createService(config: ServiceConfig = {}) {
           };
           if (req.method !== "GET") auth(req);
           if (schemaRoute === "context" && req.method === "GET") {
-            const namespaces = ctx.installation.environment === "synthetic" ? [ctx.installation.namespace] : [...new Set(integrations.snapshot(ctx.readContext).bindings.filter((binding) => binding.capability.endsWith(".read")).map((binding) => binding.namespace))];
-            const installations = namespaces.map((namespace) => { const environment = ctx.installation.environment === "synthetic" ? "synthetic" : integrations.installation(ctx.readContext, namespace)?.environment ?? "controlled"; return { id: `${ctx.readContext.tenantId}:${environment}:${environment === "synthetic" ? "simulator" : namespace}`, environment, namespace }; });
-            json(res, 200, customerSchemaContextSchema.parse({ contractVersion: 1, installation: ctx.installation, installations, synthetic: ctx.synthetic, canAdmin: ctx.canAdmin, canOperate: ctx.readContext.canOperate, permissions: customerSchemas.permissions(ctx), activeRevision: customerSchemas.activeRevision(ctx) }));
+            json(res, 200, schemaApplication.view(ctx));
             return;
           }
           if (schemaRoute === "registry" && req.method === "GET") { json(res, 200, customerSchemas.registry(ctx)); return; }

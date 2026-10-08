@@ -1436,6 +1436,12 @@
         },
         "activeRevision": {
           "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "permissionRevision": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
+        },
+        "sourceGeneration": {
+          "$ref": "#/$defs/__shared/$defs/schema3"
         }
       },
       "required": [
