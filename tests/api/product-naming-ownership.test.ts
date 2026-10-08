@@ -369,15 +369,16 @@ test("concurrent real capture awaits retain one original and preserve the first 
   const identity = new OperationalContext({ realm: "named", actorId, credentialReference: bootstrap.csrfToken, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
   const task = new OperationalContext({ ...identity.capture().context, tenantId, workspaceId, sourceGeneration: workspace.sourceGeneration, visibilityVersion: workspace.visibilityVersion, moduleId: "home" });
   t.after(async () => { identity.close(); task.close(); });
-  let armed = false, reached = 0, arrived!: () => void;
+  let armed = false, reached = 0, captured = 0, arrived!: () => void;
   const both = new Promise<void>(resolve => { arrived = resolve; });
   const releases: (() => void)[] = [];
   const held = [0, 1].map(() => new Promise<void>(resolve => { releases.push(resolve); }));
   t.after(async () => { releases.forEach(release => release()); });
   const submitted: any[] = [];
   const transport = createOperationalTransport({ realm: "named", origin: client.base, csrfToken: () => bootstrap.csrfToken, fetch: async (input, init) => {
-    const url = String(input), response = await fetch(input, { ...init, headers: { ...init?.headers, Cookie: client.cookie, Origin: testOrigin } });
-    if (armed && url.endsWith("/client-naming/current")) { const index = reached++; assert.equal(response.status, 200); if (reached === 2) arrived(); await held[index]; }
+    const url = String(input), slot = armed && url.endsWith("/client-naming/current") ? captured++ : null;
+    const response = await fetch(input, { ...init, headers: { ...init?.headers, Cookie: client.cookie, Origin: testOrigin } });
+    if (slot !== null) { reached++; assert.equal(response.status, 200); if (reached === 2) arrived(); await held[slot]; }
     if (url.endsWith("/commands")) { submitted.push(JSON.parse(String(init?.body))); assert.ok([200, 409].includes(response.status)); if (submitted.length === 1) { await response.json(); throw Error("Synthetic lost committed reply"); } }
     return response;
   } });
