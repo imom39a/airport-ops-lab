@@ -2005,3 +2005,79 @@ test("Passenger retires a held History success after an independently denied cur
     await writeFile(info.outputPath("native-history-denial-held-order.json"), JSON.stringify({ events, grantRevisions, latestClaimed, olderClaimed, contextClaimed, premature }, null, 2)); await info.attach("native-history-denial-held-order", { path: info.outputPath("native-history-denial-held-order.json"), contentType: "application/json" });
   }
 });
+
+test("Passenger keeps the oldest failed bag output visible after three successful reprints of the same accepted tag", async ({ page }, info) => {
+  const { copyFile } = await import("node:fs/promises");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
+  await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json(), lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
+  const initial = await currentNativeRun(page, fixture.run.runId), person = initial.state.passengers.find(row => row.id === "pax-001")!, leg = initial.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const reservation = initial.state.reservations.find(row => row.id === person.reservationId)!, seat = initial.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  expect(leg).toMatchObject({ accepted: false, boarded: false, seat: null, hold: null }); expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(initial.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  async function setup(command: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId: lobby.workstationId, expected, payload });
+    const reply = await page.request.post(root + "/commands", { headers: fixture.headers, data: envelope }); expect(reply.status()).toBe(200); const receipt = receiptSchema.parse(await reply.json()); expect(receipt.outcome.status).toBe("committed"); return envelope;
+  }
+  await setup("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision });
+  const seated = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === leg.id)!;
+  const checkIn = await setup("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: seated.revision });
+  const before = await currentNativeRun(page, fixture.run.runId), accepted = before.state.passengerLegs.find(row => row.id === leg.id)!, workstation = before.state.workstations.find(row => row.id === lobby.workstationId)!;
+  const printer = before.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!;
+  expect(accepted).toMatchObject({ accepted: true, boarded: false, seat: "20A" }); expect(printer).toMatchObject({ state: "online" }); expect(before.clock.state).toBe("paused");
+  expect(before.state.bags.filter(row => row.passengerLegId === leg.id)).toEqual([]);
+  await setup("failNextOutput", { deviceId: printer.id });
+  const armed = await currentNativeRun(page, fixture.run.runId); expect(armed.state.devices.find(row => row.id === printer.id)).toMatchObject({ state: "online", failNext: true });
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admission.json()).module.status).toBe("ready");
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+  const name = person.givenName + " " + person.familyName, traveller = page.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("button", { name, exact: true });
+  await expect(traveller).toHaveAttribute("id", "passenger-traveller-" + leg.id); await traveller.click(); await page.getByRole("tab", { name: "Bags", exact: true }).click();
+  const bags = page.getByRole("region", { name: "Bags for " + name, exact: true }), accept = bags.getByRole("button", { name: "Accept one bag", exact: true });
+  await expect(bags.getByRole("heading", { name: "Bags · " + name, exact: true })).toBeVisible(); await expect(accept).toBeEnabled(); await bags.getByRole("spinbutton", { name: "Bag weight (kg)", exact: true }).fill("18.5");
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], receipts: ReturnType<typeof receiptSchema.parse>[] = [];
+  const noteWrite = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); }; page.on("request", noteWrite);
+  try {
+    const firstReply = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands" && response.request().postDataJSON().command === "acceptBag");
+    await accept.click(); const first = await firstReply; expect(first.status()).toBe(200); const receipt = receiptSchema.parse(await first.json()); expect(receipt.outcome.status).toBe("committed"); receipts.push(receipt);
+    expect(writes).toHaveLength(1); const original = writes[0]!;
+    expect(original).toEqual({ operationId: receipt.operationId, command: "acceptBag", workstationId: lobby.workstationId, expected: { passengerLegRevision: accepted.revision }, payload: { passengerLegId: leg.id, weightKg: 18.5, deviceId: printer.id } });
+    const bagUpdates = receipt.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : []); expect(bagUpdates).toHaveLength(1); const bag = bagUpdates[0]!;
+    expect(bag).toMatchObject({ id: "bag-" + leg.id, passengerLegId: leg.id, weightKg: 18.5, accepted: true, loaded: false, revision: 1, tagOutputState: "pending", synthetic: true }); expect(bag.licensePlate).toMatch(/^\d{10}$/);
+    await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + original.operationId)?.state).toBe("failed");
+    const failedView = await currentNativeRun(page, fixture.run.runId), failedBag = failedView.state.bags.find(row => row.id === bag.id)!, oldest = failedView.state.printJobs.find(row => row.id === "print-" + original.operationId)!;
+    expect(failedBag).toEqual({ ...bag, tagOutputState: "failed" }); expect(oldest).toMatchObject({ documentId: bag.id, documentKind: "bag", documentRevision: 1, deviceId: printer.id, workstationId: lobby.workstationId, state: "failed", failureReason: "The virtual output failed." });
+    const failureLine = oldest.failureReason + " · " + printer.id + " · document revision 1";
+    await expect(bags.getByText(failureLine, { exact: true })).toBeVisible(); await expect(bags.getByText("Output failed", { exact: true })).toHaveCount(2); await expect(accept).toBeDisabled();
+    const reprint = bags.getByRole("button", { name: "Reprint bag tag", exact: true });
+    for (let index = 0; index < 3; index++) {
+      await expect(reprint).toBeEnabled();
+      const reprintReply = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands" && response.request().postDataJSON().command === "reprintDocument");
+      await reprint.click(); const reply = await reprintReply; expect(reply.status()).toBe(200); const result = receiptSchema.parse(await reply.json()); expect(result.outcome.status).toBe("committed"); receipts.push(result);
+      expect(writes).toHaveLength(index + 2); const envelope = writes[index + 1]!;
+      expect(envelope).toEqual({ operationId: result.operationId, command: "reprintDocument", workstationId: lobby.workstationId, expected: { documentRevision: 1 }, payload: { documentId: bag.id, documentKind: "bag", deviceId: printer.id } });
+      const updates = result.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); expect(updates).toHaveLength(1); expect(updates[0]).toMatchObject({ id: "print-" + result.operationId, documentId: bag.id, documentKind: "bag", documentRevision: 1, deviceId: printer.id, workstationId: lobby.workstationId, state: "pending" });
+      await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + result.operationId)?.state).toBe("succeeded");
+    }
+    const final = await currentNativeRun(page, fixture.run.runId), jobs = final.state.printJobs.filter(row => row.documentKind === "bag" && row.documentId === bag.id), finalBag = final.state.bags.find(row => row.id === bag.id)!;
+    expect(jobs).toHaveLength(4); expect(new Set(jobs.map(row => row.id)).size).toBe(4); expect(new Set(writes.map(row => row.operationId)).size).toBe(4);
+    expect(jobs.map(row => row.id)).toEqual(writes.map(row => "print-" + row.operationId)); expect(jobs.map(row => row.state)).toEqual(["failed", "succeeded", "succeeded", "succeeded"]);
+    expect(jobs[0]).toEqual(oldest); expect(jobs.map(row => [row.documentId, row.documentRevision, row.deviceId])).toEqual(Array.from({ length: 4 }, () => [bag.id, 1, printer.id]));
+    expect(finalBag).toEqual({ ...bag, tagOutputState: "succeeded" }); expect(final.state.bags.filter(row => row.passengerLegId === leg.id)).toEqual([finalBag]);
+    expect(final.state.passengerLegs).toEqual(failedView.state.passengerLegs); expect(final.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(final.state.seats).toEqual(before.state.seats); expect(final.clock).toEqual(before.clock);
+    expect(final.state.audit.filter(row => row.command === "checkIn").map(row => row.operationId)).toEqual([checkIn.operationId]); expect(final.state.audit.filter(row => row.command === "acceptBag").map(row => row.operationId)).toEqual([original.operationId]); expect(final.state.audit.filter(row => row.command === "reprintDocument").map(row => row.operationId)).toEqual(writes.slice(1).map(row => row.operationId));
+    const retainedIds: string[] = [];
+    for (const [index, envelope] of writes.entries()) {
+      const reply = await page.request.get(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + envelope.operationId); expect(reply.status()).toBe(200); const retained = originalRunResultSchema.parse(await reply.json()); expect(retained.envelope).toEqual(envelope); expect(retained.receipt).toEqual(receipts[index]); retainedIds.push(retained.envelope.operationId);
+    }
+    await info.attach("native-four-bag-output-jobs-public-facts", { body: JSON.stringify({ runId: final.runId, passengerLegId: leg.id, ownLobbyId: lobby.workstationId, bag: finalBag, jobs, writes, retainedOriginalIds: retainedIds, expectedVisibleFailure: failureLine, acceptedBags: 1, matchingJobs: 4, uniqueOutputOperations: 4, acceptedNotLoaded: true, sameIssuanceAndPausedClock: true, noRepeatedAcceptance: true }), contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("native-four-bag-output-job-history.png"), fullPage: true });
+    await expect(bags).toContainText("Tag " + bag.licensePlate); await expect(bags).toContainText("18.5 kg · Accepted · Not yet loaded"); await expect(accept).toBeDisabled();
+    await expect(bags.getByText("Virtual bag tag output · " + printer.id + " · document revision 1", { exact: true })).toHaveCount(3);
+    await expect(bags.getByText(failureLine, { exact: true })).toBeVisible();
+    await expect(bags.getByText("Output failed", { exact: true })).toHaveCount(1);
+    expect(writes).toHaveLength(4);
+  } finally { page.off("request", noteWrite); }
+});
