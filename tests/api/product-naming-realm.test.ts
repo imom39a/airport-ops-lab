@@ -152,3 +152,76 @@ test("a valid legacy principal cannot detach a native actor's browser associatio
   assert.ok(reply.status >= 400, "A separate legacy realm cannot clear the native actor's browser binding.");
   assert.equal(nativeCurrent.status, 200); assert.deepEqual(nativeCurrent.body, value.current);
 });
+
+test("a valid native principal cannot clear a legacy owner's browser binding using copied reference metadata", async t => {
+  const value = await nativeDeskFixture(t, [], namingRollout);
+  const prefix = platform + "/workspaces/" + value.workspaceId + "/client-naming";
+  const legacyRoot = "/platform/workspaces/" + value.workspaceId + "/client-naming";
+  const unbound = await value.client.request(prefix + "/current");
+  assert.equal(unbound.status, 200); assert.equal(unbound.body.state, "unnamed");
+  const legacy = await LabClient.create(value.lab.base);
+  const session = await legacy.request("/session"); assert.equal(session.status, 200);
+  const actorId = session.body.actorId;
+  assert.ok(typeof actorId === "string" && actorId !== value.actorId);
+  assert.equal((await legacy.request("/app/session")).status, 401);
+  const membership = await value.client.request(platform + "/tenants/" + value.tenantId + "/memberships",
+    { actorId, role: "member" }, { headers: value.headers });
+  assert.equal(membership.status, 201);
+  const grant = await value.client.request(platform + "/workspaces/" + value.workspaceId + "/grants",
+    { actorId, role: "airport-agent", airlines: ["LAB"], stations: ["JFK", "ATL"] }, { headers: value.headers });
+  assert.equal(grant.status, 201);
+  const access = await legacy.request("/platform/workspaces/" + value.workspaceId);
+  assert.equal(access.status, 200); assert.equal(access.body.canOperate, true);
+  const reference = await legacy.request(legacyRoot + "/browser-reference");
+  assert.equal(reference.status, 200); assert.equal(reference.body.associationId, null);
+  const profile = await legacy.request(legacyRoot + "/profiles",
+    { operationId: randomUUID(), kind: "portable", friendlyLabel: "Synthetic legacy reverse-realm original", stations: ["JFK", "ATL"] });
+  assert.equal(profile.status, 201);
+  const attached = await legacy.request(legacyRoot + "/associations",
+    { operationId: randomUUID(), profileId: profile.body.value.id, station: "ATL", expectedBrowserRevision: reference.body.bindingRevision });
+  assert.equal(attached.status, 201);
+  const originalRead = await legacy.request(legacyRoot + "/associations/" + attached.body.value.associationId);
+  assert.equal(originalRead.status, 200); assert.equal(originalRead.body.profile.id, profile.body.value.id);
+  const originalReference = await legacy.request(legacyRoot + "/browser-reference");
+  assert.equal(originalReference.status, 200); assert.equal(originalReference.body.associationId, attached.body.value.associationId);
+  assert.notEqual(originalReference.body.browserReferenceId, unbound.body.reference.browserReferenceId);
+  const nativeCookie = value.client.cookie;
+  const credentialPairs = (cookie: string) => cookie.split(";").map(pair => pair.trim())
+    .filter(pair => !pair.startsWith("ops_product_client_reference_")).join("; ");
+  let replaced = 0;
+  value.client.cookie = nativeCookie.split(";").map(pair => {
+    const current = pair.trim(), separator = current.indexOf("="), key = current.slice(0, separator);
+    if (!key.startsWith("ops_product_client_reference_")) return current;
+    replaced++; return key + "=" + originalReference.body.browserReferenceId;
+  }).join("; ");
+  assert.equal(replaced, 1); assert.ok(credentialPairs(value.client.cookie) === credentialPairs(nativeCookie));
+  const remembered = await value.client.request(prefix + "/current");
+  assert.equal(remembered.status, 200); assert.equal(remembered.body.state, "unavailable");
+  assert.equal(remembered.body.association, null);
+  const deniedRead = await value.client.request(prefix + "/associations/" + attached.body.value.associationId);
+  assert.equal(deniedRead.status, 403); assert.equal(deniedRead.body.error.code, "NAMING_BROWSER_REFERENCE_INVALID");
+  const before = effects(value.lab.databasePath, originalReference.body.browserReferenceId, attached.body.value.associationId);
+  const input = { operationId: randomUUID(), expectedAssociationId: attached.body.value.associationId,
+    expectedBrowserRevision: originalReference.body.bindingRevision, expectedRevision: originalRead.body.revision };
+  const reply = await value.client.request(prefix + "/associations/forget", input, { headers: value.headers });
+  const after = effects(value.lab.databasePath, originalReference.body.browserReferenceId, attached.body.value.associationId);
+  const original = await value.client.request(prefix + "/operations/" + input.operationId + "?original=1");
+  const ownerRead = await legacy.request(legacyRoot + "/associations/" + attached.body.value.associationId);
+  const ownerReference = await legacy.request(legacyRoot + "/browser-reference");
+  const ownerForget = await legacy.request(legacyRoot + "/associations/forget",
+    { operationId: randomUUID(), expectedBrowserRevision: ownerReference.body.bindingRevision,
+      expectedAssociationId: ownerReference.body.associationId,
+      ...(ownerReference.body.revision === null ? {} : { expectedRevision: ownerReference.body.revision }) });
+  await record({ phase: "native-to-legacy-forget", input, reply: safeReply(reply), before, after,
+    original: { status: original.status, state: original.body.state },
+    ownerRead: { status: ownerRead.status, code: ownerRead.body?.error?.code ?? null, reference: null, association: safeAssociation(ownerRead.body) }, ownerForget: safeReply(ownerForget) });
+  assert.equal(reply.status, 403, "A Native caller cannot clear or adopt a Legacy browser binding.");
+  assert.equal(reply.body.error.code, "NAMING_BROWSER_REFERENCE_INVALID");
+  assert.deepEqual(after, before, "Copied metadata cannot change the binding or mutation/forget inventory.");
+  assert.equal(original.status, 200); assert.equal(original.body.state, "absent");
+  assert.equal(ownerRead.status, 200); assert.equal(ownerRead.body.associationId, attached.body.value.associationId);
+  assert.equal(ownerForget.status, 201); assert.equal(ownerForget.body.value.forgottenAssociationId, attached.body.value.associationId);
+  value.client.cookie = nativeCookie;
+  const nativeStill = await value.client.request(prefix + "/current");
+  assert.equal(nativeStill.status, 200); assert.deepEqual(nativeStill.body, unbound.body);
+});

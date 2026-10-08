@@ -281,7 +281,7 @@ export class ClientNamingRuntime {
     const a = ctx.authorize(), input = forgetAssociationInputSchema.parse(raw);
     return this.mutate(ctx, "association.forget", { ...input, browserReferenceId }, () => {
       const binding = this.browserBinding(a, browserReferenceId), associationId = binding.associationId;
-      if (!ctx.requireBrowserOwner && !this.ownsBrowser(ctx, a, binding)) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This remembered browser association belongs to another credential realm.");
+      if (ctx.requireBrowserOwner ? binding.realm !== "product" : !this.ownsBrowser(ctx, a, binding)) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This remembered browser association belongs to another credential realm.");
       if (binding.revision !== input.expectedBrowserRevision) fail(409, "NAMING_BROWSER_REVISION_CONFLICT", "This browser assignment changed. Refresh before forgetting it.");
       if (input.expectedAssociationId !== undefined && input.expectedAssociationId !== associationId) fail(409, "NAMING_ASSOCIATION_CHANGED", "This browser reference changed. Refresh before forgetting it.");
       const owned = this.ownsBrowser(ctx, a, binding);
