@@ -1078,3 +1078,377 @@ test("recognized old native recovery indexes migrate exact outcomes without priv
   if (process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR) await writeFile(process.env.AIRLINE_ORIGINAL_STORAGE_PROOF_DIR + "/legacy-index-facts.json", JSON.stringify({ legacy, legacyRaw, safeRaw, afterLookup: afterLookupRaw, opaqueRawPreserved: storage.getItem(key) === opaqueRaw, terminal: exact, migrationRequests: 0, recoveryRequests: requests.slice(beforeLookup, beforeLookup + 1), pendingBlockedWithoutIO: true, effectsUnchanged: true }, null, 2) + "\n");
   t.diagnostic(JSON.stringify({ actualNativeStatuses: ["committed", "rejected", "pending"], recognizedMigrationWrites: 1, allExactEnvelopes: true, privateReceiptsRehydrated: false, pendingFencedWithoutIO: true, exactTerminalLookup: true, unknownBytesPreserved: true, effectsUnchanged: true }));
 });
+
+test("parsed Passenger bag and pass originals require current Passenger admission", async t => {
+  const { commandEnvelopeSchema, originalRunResultSchema, productModuleAdmissionSchema, receiptSchema } = await import("@airline/contracts");
+  const enabled = new Set(["ui.home", "ui.workspace-admin", "ui.passenger-desk"]);
+  const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...rolloutProvider,
+    async resolveBooleanEvaluation(key, value) { return { value: key.startsWith("ui.") ? enabled.has(key) : value, reason: "STATIC" }; },
+  };
+  const { lab, client, headers, workspaceId } = await nativeDeskFixture(t, [], provider);
+  const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const root = operating + "/runs/" + created.body.runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers });
+  assert.equal(registered.status, 201);
+  const ready = await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/passenger-desk");
+  assert.equal(ready.status, 200); assert.equal(productModuleAdmissionSchema.parse(ready.body).module.status, "ready");
+  let current = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const leg = current.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const seat = current.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  assert.ok(leg); assert.equal(leg.accepted, false); assert.equal(leg.hold, null); assert.equal(leg.seat, null);
+  assert.ok(seat); assert.equal(seat.passengerLegId, null);
+  assert.equal(seat.cabin, current.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  const assigned = await client.request(root + "/commands", { operationId: randomUUID(), command: "assignSeat", workstationId: registered.body.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } }, { headers });
+  assert.equal(assigned.status, 200); assert.equal(receiptSchema.parse(assigned.body).outcome.status, "committed");
+  current = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const checkedIn = await client.request(root + "/commands", { operationId: randomUUID(), command: "checkIn", workstationId: registered.body.workstationId, expected: { passengerLegRevision: current.state.passengerLegs.find(row => row.id === leg.id)!.revision }, payload: { passengerLegId: leg.id } }, { headers });
+  assert.equal(checkedIn.status, 200); assert.equal(receiptSchema.parse(checkedIn.body).outcome.status, "committed");
+  const before = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const accepted = before.state.passengerLegs.find(row => row.id === leg.id)!;
+  const document = before.state.boardingDocuments.find(row => row.id === accepted.boardingDocumentId)!;
+  const workstation = before.state.workstations.find(row => row.id === registered.body.workstationId)!;
+  const passPrinter = before.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!;
+  const bagPrinter = before.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!;
+  assert.equal(accepted.accepted, true); assert.equal(accepted.boarded, false); assert.equal(accepted.seat, "20A");
+  assert.ok(document); assert.equal(document.passengerLegId, accepted.id); assert.equal(document.seat, "20A"); assert.equal(document.outputState, "issued");
+  assert.ok(passPrinter); assert.equal(passPrinter.state, "online"); assert.ok(bagPrinter); assert.equal(bagPrinter.state, "online");
+  assert.equal(before.state.bags.some(row => row.passengerLegId === accepted.id), false);
+  const originals = [
+    { operationId: randomUUID(), command: "acceptBag", workstationId: workstation.id, expected: { passengerLegRevision: accepted.revision }, payload: { passengerLegId: accepted.id, weightKg: 18, deviceId: bagPrinter.id } },
+    { operationId: randomUUID(), command: "printDocument", workstationId: workstation.id, expected: { documentRevision: document.revision }, payload: { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id } },
+    { operationId: randomUUID(), command: "reprintDocument", workstationId: workstation.id, expected: { documentRevision: document.revision }, payload: { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id } },
+  ].map(envelope => commandEnvelopeSchema.parse(envelope));
+  enabled.delete("ui.passenger-desk");
+  const home = await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/home");
+  assert.equal(home.status, 200); assert.equal(productModuleAdmissionSchema.parse(home.body).module.status, "ready");
+  const replies: Awaited<ReturnType<ProductClient["request"]>>[] = [], lookups: Awaited<ReturnType<ProductClient["request"]>>[] = [];
+  for (const envelope of originals) {
+    replies.push(await client.request(root + "/commands", envelope, { headers }));
+    lookups.push(await client.request(operating + "/originals/runs/" + before.runId + "/operations/" + envelope.operationId));
+  }
+  const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  t.diagnostic(JSON.stringify({ ownedFixtureDirectory: lab.directory, prerequisites: { passengerReadyBeforeWithdrawal: true, homeReadyAfterWithdrawal: true, acceptedLegId: accepted.id, acceptedLegRevision: accepted.revision, seat: accepted.seat, documentId: document.id, documentRevision: document.revision, ownPassPrinter: passPrinter.id, ownBagPrinter: bagPrinter.id }, commands: originals.map((envelope, index) => ({ envelope, status: replies[index]!.status, code: replies[index]!.body.error?.code ?? replies[index]!.body.outcome?.code, originalStatus: lookups[index]!.status, originalOutcome: lookups[index]!.status === 200 ? originalRunResultSchema.parse(lookups[index]!.body).receipt.outcome.status : null })), independentEffects: { leg: observed.state.passengerLegs.find(row => row.id === accepted.id), newBags: observed.state.bags.filter(row => row.passengerLegId === accepted.id), newJobs: observed.state.printJobs.filter(row => !before.state.printJobs.some(old => old.id === row.id)).map(row => ({ id: row.id, documentId: row.documentId, documentKind: row.documentKind, documentRevision: row.documentRevision, deviceId: row.deviceId, workstationId: row.workstationId, state: row.state })), newAudit: observed.state.audit.filter(row => !before.state.audit.some(old => old.id === row.id)).map(row => ({ operationId: row.operationId, command: row.command, actorKind: row.actorKind })) } }));
+  assert.deepEqual(replies.map(reply => reply.status), [404, 404, 404], "Bag and pass originals cannot borrow Home rollout admission.");
+  assert.deepEqual(replies.map(reply => reply.body.error.code), ["MODULE_WITHDRAWN", "MODULE_WITHDRAWN", "MODULE_WITHDRAWN"]);
+  assert.deepEqual(lookups.map(reply => reply.status), [404, 404, 404], "Withdrawn submissions must not fabricate retained originals.");
+  assert.deepEqual(observed.state.passengerLegs, before.state.passengerLegs);
+  assert.deepEqual(observed.state.boardingDocuments, before.state.boardingDocuments);
+  assert.deepEqual(observed.state.bags, before.state.bags); assert.deepEqual(observed.state.printJobs, before.state.printJobs);
+  assert.deepEqual(observed.state.audit, before.state.audit);
+});
+
+test("native Passenger output and bag policy retain exact issuance and receipt-era history", async t => {
+  const { receiptSchema, operationalHistorySchema, originalRunResultSchema, commandEnvelopeSchema } = await import("@airline/contracts");
+  const { setTimeout } = await import("node:timers/promises");
+  const { createHash } = await import("node:crypto");
+  type CommandEnvelope = import("@airline/contracts").CommandEnvelope;
+  type CommandName = import("@airline/contracts").CommandName;
+
+  const facts: Record<string, unknown>[] = [], output = process.env.PASSENGER_07_FACTS;
+  async function fact(row: Record<string, unknown>) { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Public native protocol observation, not a missing-UI RED.", facts }, null, 2)); }
+  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t);
+  await lab.stop(); client.base = await lab.start({ schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider } });
+  await fact({ phase: "fixture", directory: lab.directory, dynamicBase: client.base, isolation: "one private temporary database/configuration and listen0 service" });
+  const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers }); assert.equal(created.status, 201);
+  const initial = snapshotSchema.parse(created.body), runId = initial.runId, root = "/api/v1/app/operations/runs/" + runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201);
+  const workstationId: string = registered.body.workstationId;
+  const read = async () => { const response = await client.request(root + "/snapshot"); assert.equal(response.status, 200); return snapshotSchema.parse(response.body); };
+  const originals: CommandEnvelope[] = [];
+  async function command(name: CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: name, workstationId, expected, payload });
+    const reply = await client.request(root + "/commands", envelope, { headers });
+    await fact({ phase: "command", operationId: envelope.operationId, command: name, status: reply.status, outcome: reply.body.outcome?.code, error: reply.body.error?.code });
+    assert.equal(reply.status, 200); const receipt = receiptSchema.parse(reply.body); assert.equal(receipt.outcome.status, "committed"); assert.equal(receipt.operationId, envelope.operationId); originals.push(envelope); return receipt;
+  }
+  async function waitForJob(id: string, expected: "failed" | "succeeded") {
+    for (let attempt = 0; attempt < 100; attempt++) { const view = await read(), job = view.state.printJobs.find(row => row.id === id); assert.ok(job); if (job.state === expected) return { view, job }; assert.equal(job.state, "pending"); await setTimeout(20); }
+    throw Error("The independently read physical job did not reach its required result.");
+  }
+  const baseline = await read(), person = baseline.state.passengers.find(row => row.id === "pax-001")!, reservation = baseline.state.reservations.find(row => row.id === person.reservationId)!;
+  let leg = baseline.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  assert.equal(leg.accepted, false); assert.equal(leg.hold, null);
+  const layoutSeats = new Map(baseline.state.seats.filter(row => row.flightLegId === leg.flightLegId).map(row => [row.label, row]));
+  const target = layoutSeats.get("20A")!; assert.equal(target.passengerLegId, null);
+  await command("assignSeat", { passengerLegId: leg.id, seat: target.label }, { passengerLegRevision: leg.revision, targetSeatRevision: target.revision });
+  leg = (await read()).state.passengerLegs.find(row => row.id === leg.id)!;
+  await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision });
+  const accepted = await read(); leg = accepted.state.passengerLegs.find(row => row.id === leg.id)!;
+  const document = accepted.state.boardingDocuments.find(row => row.id === leg.boardingDocumentId)!, owned = accepted.state.workstations.find(row => row.id === workstationId)!;
+  const passPrinter = accepted.state.devices.find(row => row.type === "passPrinter" && owned.deviceIds.includes(row.id))!, bagPrinter = accepted.state.devices.find(row => row.type === "bagTagPrinter" && owned.deviceIds.includes(row.id))!;
+  assert.ok(passPrinter); assert.ok(bagPrinter); assert.equal(leg.accepted, true); assert.equal(leg.boarded, false); assert.equal(document.revision, 1);
+  await command("failNextOutput", { deviceId: passPrinter.id });
+  const firstOutput = await command("printDocument", { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: document.revision });
+  const firstJobs = firstOutput.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); assert.equal(firstJobs.length, 1); const firstJob = firstJobs[0]!; assert.equal(firstJob.state, "pending"); assert.equal(firstJob.documentRevision, document.revision);
+  const failed = await waitForJob(firstJob.id, "failed"), failedDocument = failed.view.state.boardingDocuments.find(row => row.id === document.id)!;
+  assert.deepEqual(failedDocument, { ...document, outputState: "failed" }); assert.deepEqual(failed.view.state.passengerLegs, accepted.state.passengerLegs); assert.deepEqual(failed.view.state.bags, accepted.state.bags);
+  const reprint = await command("reprintDocument", { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: document.revision });
+  const reprintJobs = reprint.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); assert.equal(reprintJobs.length, 1); assert.equal(reprintJobs[0]!.state, "pending");
+  const completed = await waitForJob(reprintJobs[0]!.id, "succeeded"); assert.deepEqual(completed.view.state.boardingDocuments.find(row => row.id === document.id), { ...document, outputState: "succeeded" }); assert.deepEqual(completed.view.state.passengerLegs, accepted.state.passengerLegs);
+  await fact({ phase: "pass-output", documentId: document.id, documentRevision: document.revision, originalSeat: document.seat, tokenDigest: createHash("sha256").update(document.token).digest("hex"), failedOperationId: firstOutput.operationId, failedJobId: firstJob.id, reprintOperationId: reprint.operationId, completedJobId: reprintJobs[0]!.id, sameAcceptance: true, sameIssuance: true, physicalFailedThenCompleted: true });
+  const invalid = { operationId: randomUUID(), command: "acceptBag", workstationId, expected: { passengerLegRevision: leg.revision }, payload: { passengerLegId: leg.id, weightKg: 0, deviceId: bagPrinter.id } };
+  const zero = await client.request(root + "/commands", invalid, { headers }); await fact({ phase: "zero-weight", status: zero.status, code: zero.body.error?.code }); assert.equal(zero.status, 400);
+  const overweightEnvelope = { ...invalid, operationId: randomUUID(), payload: { ...invalid.payload, weightKg: 24 } };
+  const overweight = await client.request(root + "/commands", overweightEnvelope, { headers }); await fact({ phase: "overweight", status: overweight.status, outcome: overweight.body.outcome?.code }); assert.equal(overweight.status, 422); assert.equal(receiptSchema.parse(overweight.body).outcome.code, "BAG_OVERWEIGHT");
+  const noBag = await read(); assert.deepEqual(noBag.state.bags, accepted.state.bags); assert.equal(noBag.state.printJobs.length, 2); assert.deepEqual(noBag.state.passengerLegs, accepted.state.passengerLegs);
+  const bagAccepted = await command("acceptBag", { passengerLegId: leg.id, weightKg: 18.125, deviceId: bagPrinter.id }, { passengerLegRevision: leg.revision });
+  const bags = bagAccepted.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : []), bagJobs = bagAccepted.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); assert.equal(bags.length, 1); assert.equal(bagJobs.length, 1); const bag = bags[0]!; assert.equal(bag.weightKg, 18.125); assert.match(bag.licensePlate, /^\d{10}$/); assert.equal(bag.accepted, true); assert.equal(bag.loaded, false); assert.equal(bag.tagOutputState, "pending");
+  const bagCompleted = await waitForJob(bagJobs[0]!.id, "succeeded"); assert.deepEqual(bagCompleted.view.state.bags.find(row => row.id === bag.id), { ...bag, tagOutputState: "succeeded" }); assert.equal(bagCompleted.view.clock.state, "paused");
+  leg = bagCompleted.view.state.passengerLegs.find(row => row.id === leg.id)!;
+  const secondEnvelope = { ...invalid, operationId: randomUUID(), expected: { passengerLegRevision: leg.revision }, payload: { ...invalid.payload, weightKg: 18 } };
+  const second = await client.request(root + "/commands", secondEnvelope, { headers }); await fact({ phase: "second-bag", status: second.status, outcome: second.body.outcome?.code }); assert.equal(second.status, 422); assert.equal(receiptSchema.parse(second.body).outcome.code, "BAG_LIMIT_REACHED"); assert.deepEqual((await read()).state.bags, bagCompleted.view.state.bags);
+  const safeOriginals = [];
+  for (const envelope of [...originals.filter(row => ["printDocument", "reprintDocument", "acceptBag"].includes(row.command)), overweightEnvelope, secondEnvelope]) {
+    const lookup = await client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + envelope.operationId); assert.equal(lookup.status, 200); const result = originalRunResultSchema.parse(lookup.body); assert.deepEqual(result.envelope, envelope); safeOriginals.push({ operationId: result.envelope.operationId, command: result.envelope.command, status: result.receipt.outcome.status });
+  }
+  await fact({ phase: "bag-policy", bagId: bag.id, licensePlate: bag.licensePlate, exactWeightKg: bag.weightKg, accepted: true, loaded: false, oneIdentity: true, originals: safeOriginals });
+  for (const row of bagCompleted.view.state.seats.filter(row => row.flightLegId === leg.flightLegId)) layoutSeats.set(row.label, row);
+  const movedIds: string[] = [];
+  for (let index = 0; index < 205; index++) {
+    const target = layoutSeats.get(index % 2 === 0 ? "20C" : "20A")!; assert.equal(target.passengerLegId, null);
+    const moved = await command("assignSeat", { passengerLegId: leg.id, seat: target.label }, { passengerLegRevision: leg.revision, targetSeatRevision: target.revision }); movedIds.push(moved.operationId);
+    const updates = moved.changes.updates.flatMap(row => row.collection === "passengerLegs" ? [row.entity] : []); leg = updates.find(row => row.id === leg.id)!; assert.ok(leg);
+    for (const row of moved.changes.updates.flatMap(row => row.collection === "seats" ? [row.entity] : [])) layoutSeats.set(row.label, row);
+  }
+  const after = await read(), latest = after.state.boardingDocuments.find(row => row.id === document.id)!; assert.equal(latest.id, document.id); assert.equal(latest.revision, document.revision + 205); assert.equal(latest.seat, "20C"); assert.notEqual(latest.token, document.token); assert.equal(after.state.audit.length, 200); assert.equal(after.state.audit.some(row => row.operationId === firstOutput.operationId), false);
+  const path = root + "/history?reservationId=" + encodeURIComponent(reservation.id), historyReply = await client.request(path); assert.equal(historyReply.status, 200); const newest = operationalHistorySchema.parse(historyReply.body); assert.equal(newest.runId, runId); assert.equal(newest.reservationId, reservation.id); assert.equal(newest.entries.length, 100); assert.ok(newest.nextBefore);
+  const olderReply = await client.request(path + "&before=" + newest.nextBefore); assert.equal(olderReply.status, 200); const older = operationalHistorySchema.parse(olderReply.body); assert.equal(older.entries.length, 100); assert.ok(older.nextBefore);
+  const oldestReply = await client.request(path + "&before=" + older.nextBefore); assert.equal(oldestReply.status, 200); const oldest = operationalHistorySchema.parse(oldestReply.body); assert.ok(oldest.entries.length > 0); assert.equal(oldest.nextBefore, undefined);
+  const entries = [...newest.entries, ...older.entries, ...oldest.entries]; assert.equal(new Set(entries.map(row => row.sequence)).size, entries.length); assert.deepEqual(entries.map(row => row.sequence), entries.map(row => row.sequence).toSorted((a, b) => b - a));
+  for (const id of movedIds) assert.ok(entries.some(row => row.operationId === id));
+  const originalPrint = entries.find(row => row.operationId === firstOutput.operationId)!; assert.ok(originalPrint); assert.ok(originalPrint.facts.some(row => row.label === "Seat" && row.value === document.seat)); assert.ok(originalPrint.facts.some(row => row.label === "Pass revision" && row.value === String(document.revision)));
+  assert.ok(entries.some(row => row.actorKind === "device" && row.facts.some(fact => fact.label === "Output job" && fact.value === firstJob.id)));
+  assert.equal(JSON.stringify(entries).includes(document.token), false); assert.equal(JSON.stringify(entries).includes(latest.token), false);
+  const invalidCursor = await client.request(path + "&before=0"); assert.equal(invalidCursor.status, 400);
+  await fact({ phase: "history-pages", runId, reservationId: reservation.id, rows: entries.length, pageSizes: [newest.entries.length, older.entries.length, oldest.entries.length], cursors: [newest.nextBefore, older.nextBefore], currentDocumentRevision: latest.revision, oldPrintDocumentRevision: document.revision, oldPrintSeat: document.seat, retainedOriginalAfterAuditRollover: true, originalPrint, actorKinds: [...new Set(entries.map(row => row.actorKind))], invalidCursorStatus: invalidCursor.status, noPassToken: true });
+  assert.deepEqual((await read()).state, after.state); t.diagnostic(JSON.stringify({ phase: "complete", runId, rows: entries.length, privateFixtureDirectory: lab.directory, sourceMutations: 0 }));
+});
+
+test("native pending pass and tag jobs survive real process interruption without another original", { timeout: 45000 }, async t => {
+  const { receiptSchema, operationalHistorySchema, originalRunResultSchema, commandEnvelopeSchema } = await import("@airline/contracts");
+  const { setTimeout } = await import("node:timers/promises");
+  const { createHash } = await import("node:crypto");
+  type CommandEnvelope = import("@airline/contracts").CommandEnvelope;
+  type CommandName = import("@airline/contracts").CommandName;
+
+  const { spawn } = await import("node:child_process");
+  const { default: { once } } = await import("node:events");
+  type ChildProcess = import("node:child_process").ChildProcess;
+  const output = process.env.PASSENGER_07_FACTS, facts: Record<string, unknown>[] = [], ports: number[] = [];
+  const fact = async (row: Record<string, unknown>) => { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Existing Native pending-work restart observation; no functional UI RED claimed.", facts }, null, 2)); };
+  let cleanup: (() => Promise<void>) | undefined, child: ChildProcess | undefined;
+  const fixture = await nativeDeskFixture({ after: close => { cleanup = close; } });
+  t.after(async () => { await stop(); await cleanup?.(); await fact({ phase: "cleanup", ownedFixtureDirectory: fixture.lab.directory, ownedProcessPorts: ports, ownedProcessesStopped: true, ownedFixtureDisposed: true }); });
+  await fixture.lab.stop();
+  async function start() {
+    const entry = `import { once } from "node:events";
+import { createService } from ${JSON.stringify(new URL("../../apps/service/src/service.js", import.meta.url).href)};
+import { hashStaffPassword } from ${JSON.stringify(new URL("../../apps/service/src/auth.js", import.meta.url).href)};
+import { testOrigin, testPassword } from ${JSON.stringify(new URL("./helpers.js", import.meta.url).href)};
+import { productSecret } from ${JSON.stringify(new URL("../support/product-identity.js", import.meta.url).href)};
+import { rolloutProvider } from ${JSON.stringify(new URL("../support/product-desk-fixture.js", import.meta.url).href)};
+const databasePath = process.env.PASSENGER_07_STORE, configurationPath = process.env.PASSENGER_07_CONFIGURATION;
+if (!databasePath || !configurationPath || !process.send) throw Error("The retained job fixture requires its owned store, configuration and IPC parent.");
+const service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), productIdentity: { secret: productSecret }, productPlatform: { configurationPath, rolloutProvider }, schedulerIntervalMs: 20 });
+service.server.listen(0, "127.0.0.1"); await once(service.server, "listening");
+const address = service.server.address(); if (!address || typeof address === "string") throw Error("The retained job fixture did not acquire its dynamic port.");
+process.send({ phase: "listening", base: "http://127.0.0.1:" + address.port, port: address.port });`;
+    child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", entry], { env: { ...process.env, PASSENGER_07_STORE: fixture.lab.databasePath, PASSENGER_07_CONFIGURATION: fixture.configurationPath }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    child.stdout!.on("data", bytes => process.stdout.write(bytes)); child.stderr!.on("data", bytes => process.stderr.write(bytes));
+    const message = await Promise.race([once(child, "message"), once(child, "exit").then(() => { throw Error("The owned process exited before public startup."); })]);
+    const ready: unknown = message[0]; assert.ok(ready && typeof ready === "object" && "base" in ready && typeof ready.base === "string" && "port" in ready && typeof ready.port === "number");
+    fixture.client.base = ready.base; ports.push(ready.port); const health = await fixture.client.request("/health/ready"); assert.equal(health.status, 200);
+    await fact({ phase: "process-start", port: ready.port, publicHealthStatus: health.status, databaseReused: ports.length > 1, build: false, dynamicPort: true });
+  }
+  async function stop() {
+    const current = child; if (!current) return; child = undefined;
+    if (current.exitCode === null && current.signalCode === null) { const exited = once(current, "exit"); current.kill("SIGKILL"); await exited; }
+    await fact({ phase: "process-stop", signal: current.signalCode, exitCode: current.exitCode, pid: current.pid });
+  }
+  await fact({ phase: "fixture", directory: fixture.lab.directory, ownedDatabase: fixture.lab.databasePath, source: "public nativeDeskFixture identity/tenant/workspace/grant and current rollout provider" });
+  await start();
+  const created = await fixture.client.request("/api/v1/app/operations/runs", { workspaceId: fixture.workspaceId, kind: "staff", preset: "normal" }, { headers: fixture.headers }); assert.equal(created.status, 201);
+  const runId = snapshotSchema.parse(created.body).runId, root = "/api/v1/app/operations/runs/" + runId;
+  const registered = await fixture.client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers: fixture.headers }); assert.equal(registered.status, 201); const workstationId: string = registered.body.workstationId;
+  const read = async () => { const response = await fixture.client.request(root + "/snapshot"); assert.equal(response.status, 200); return snapshotSchema.parse(response.body); };
+  async function command(name: CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: name, workstationId, payload, expected });
+    const response = await fixture.client.request(root + "/commands", envelope, { headers: fixture.headers }); assert.equal(response.status, 200); const receipt = receiptSchema.parse(response.body); assert.equal(receipt.operationId, envelope.operationId); assert.equal(receipt.outcome.status, "committed"); return { envelope, receipt };
+  }
+  const baseline = await read(); let leg = baseline.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const person = baseline.state.passengers.find(row => row.id === leg.passengerId)!, reservation = baseline.state.reservations.find(row => row.id === person.reservationId)!;
+  const seat = baseline.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!; assert.equal(seat.passengerLegId, null);
+  await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }); leg = (await read()).state.passengerLegs.find(row => row.id === leg.id)!;
+  await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision });
+  const accepted = await read(); leg = accepted.state.passengerLegs.find(row => row.id === leg.id)!;
+  const document = accepted.state.boardingDocuments.find(row => row.id === leg.boardingDocumentId)!, workstation = accepted.state.workstations.find(row => row.id === workstationId)!;
+  const passPrinter = accepted.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!, bagPrinter = accepted.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!; assert.ok(passPrinter); assert.ok(bagPrinter); assert.equal(accepted.clock.state, "paused");
+  async function original(record: Awaited<ReturnType<typeof command>>) {
+    const response = await fixture.client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + record.envelope.operationId); assert.equal(response.status, 200); const value = originalRunResultSchema.parse(response.body); assert.deepEqual(value.envelope, record.envelope); assert.deepEqual(value.receipt, record.receipt);
+  }
+  async function completed(id: string) {
+    for (let attempt = 0; attempt < 100; attempt++) { const snapshot = await read(), job = snapshot.state.printJobs.find(row => row.id === id)!; assert.ok(job); if (job.state === "succeeded") return snapshot; assert.equal(job.state, "pending"); await setTimeout(20); }
+    throw Error("The real retained output job did not complete after the process restart.");
+  }
+  const print = await command("printDocument", { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: document.revision });
+  const passJobs = print.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); assert.equal(passJobs.length, 1); const passJob = passJobs[0]!; assert.equal(passJob.state, "pending"); await original(print);
+  const beforePassStop = await read(), passKillRequestedAt = new Date().toISOString(); assert.equal(beforePassStop.state.printJobs.find(row => row.id === passJob.id)!.state, "pending"); assert.ok(Date.parse(passKillRequestedAt) - Date.parse(print.receipt.wallTime) < 500);
+  await stop(); await fact({ phase: "pending-pass-interruption", runId, operationId: print.envelope.operationId, jobId: passJob.id, issuanceRevision: document.revision, jobStateBeforeSignal: "pending", receiptWallTime: print.receipt.wallTime, killRequestedAt: passKillRequestedAt, withinActual500msDueTime: true, tokenDigest: createHash("sha256").update(document.token).digest("hex") });
+  await start(); const passCompleted = await completed(passJob.id); await original(print);
+  assert.equal(passCompleted.state.printJobs.length, 1); assert.deepEqual(passCompleted.state.boardingDocuments.find(row => row.id === document.id), { ...document, outputState: "succeeded" }); assert.deepEqual(passCompleted.state.passengerLegs, accepted.state.passengerLegs); assert.deepEqual(passCompleted.clock, { ...accepted.clock, reason: "Paused after restart" });
+  const retryPass = await fixture.client.request(root + "/commands", print.envelope, { headers: fixture.headers }); assert.equal(retryPass.status, 200); assert.deepEqual(receiptSchema.parse(retryPass.body), print.receipt); assert.equal((await read()).state.printJobs.length, 1);
+  await fact({ phase: "pass-recovered", operationId: print.envelope.operationId, jobId: passJob.id, originalStatus: 200, replayStatus: retryPass.status, jobs: 1, sameIssuance: true, sameAcceptance: true, pausedSimulation: true });
+  const bag = await command("acceptBag", { passengerLegId: leg.id, weightKg: 18.5, deviceId: bagPrinter.id }, { passengerLegRevision: leg.revision });
+  const bagRecords = bag.receipt.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : []), tagJobs = bag.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); assert.equal(bagRecords.length, 1); assert.equal(tagJobs.length, 1); const acceptedBag = bagRecords[0]!, tagJob = tagJobs[0]!; assert.equal(tagJob.state, "pending"); await original(bag);
+  const beforeTagStop = await read(), tagKillRequestedAt = new Date().toISOString(); assert.equal(beforeTagStop.state.printJobs.find(row => row.id === tagJob.id)!.state, "pending"); assert.ok(Date.parse(tagKillRequestedAt) - Date.parse(bag.receipt.wallTime) < 500);
+  await stop(); await fact({ phase: "pending-tag-interruption", operationId: bag.envelope.operationId, bagId: acceptedBag.id, licensePlate: acceptedBag.licensePlate, weightKg: acceptedBag.weightKg, jobId: tagJob.id, jobStateBeforeSignal: "pending", receiptWallTime: bag.receipt.wallTime, killRequestedAt: tagKillRequestedAt, withinActual500msDueTime: true });
+  await start(); const tagCompleted = await completed(tagJob.id); await original(bag); assert.equal(tagCompleted.state.printJobs.length, 2); assert.deepEqual(tagCompleted.state.bags.find(row => row.id === acceptedBag.id), { ...acceptedBag, tagOutputState: "succeeded" }); assert.deepEqual(tagCompleted.state.bags.filter(row => row.id !== acceptedBag.id), passCompleted.state.bags); assert.equal(tagCompleted.state.bags.find(row => row.id === acceptedBag.id)!.loaded, false); assert.deepEqual(tagCompleted.state.boardingDocuments, passCompleted.state.boardingDocuments); assert.deepEqual(tagCompleted.clock, { ...accepted.clock, reason: "Paused after restart" });
+  const retryBag = await fixture.client.request(root + "/commands", bag.envelope, { headers: fixture.headers }); assert.equal(retryBag.status, 200); assert.deepEqual(receiptSchema.parse(retryBag.body), bag.receipt); assert.deepEqual((await read()).state.bags, tagCompleted.state.bags); assert.equal((await read()).state.printJobs.length, 2);
+  const historyReply = await fixture.client.request(root + "/history?reservationId=" + encodeURIComponent(reservation.id)); assert.equal(historyReply.status, 200); const history = operationalHistorySchema.parse(historyReply.body);
+  for (const record of [print, bag]) assert.equal(history.entries.filter(row => row.operationId === record.envelope.operationId).length, 1);
+  for (const job of [passJob, tagJob]) assert.equal(history.entries.filter(row => row.actorKind === "device" && row.facts.some(fact => fact.label === "Output job" && fact.value === job.id)).length, 1);
+  await fact({ phase: "tag-recovered", operationId: bag.envelope.operationId, jobId: tagJob.id, bagId: acceptedBag.id, licensePlate: acceptedBag.licensePlate, originalStatus: 200, replayStatus: retryBag.status, jobs: 2, bags: 1, loaded: false, pausedSimulation: true, oneOriginalAndOneDeviceCompletionPerJob: true, historyOperationIds: history.entries.map(row => row.operationId) });
+  await stop(); t.diagnostic(JSON.stringify({ phase: "complete", runId, interruptions: 2, pendingObservedBeforeEachSignal: true, originalReplayCreatedEffects: 0, fixtureDirectory: fixture.lab.directory }));
+});
+
+test("native late output jobs and observed bag loading preserve exact issuance and cutoff", async t => {
+  const { receiptSchema, operationalHistorySchema, originalRunResultSchema, commandEnvelopeSchema } = await import("@airline/contracts");
+  const { setTimeout } = await import("node:timers/promises");
+  const { createHash } = await import("node:crypto");
+  type CommandEnvelope = import("@airline/contracts").CommandEnvelope;
+  type CommandName = import("@airline/contracts").CommandName;
+
+  const facts: Record<string, unknown>[] = [], output = process.env.PASSENGER_07_FACTS;
+  async function fact(row: Record<string, unknown>) { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Existing public Native protocol observation; no missing-UI RED claim.", facts }, null, 2)); }
+  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t); let wall = Date.now();
+  await lab.stop(); client.base = await lab.start({ now: () => wall, schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider } });
+  await fact({ phase: "fixture", directory: lab.directory, dynamicBase: client.base, isolation: "one private temporary store/configuration/listen0; public now factory and 20ms owned scheduler; unchanged 500ms output due time" });
+  const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers }); assert.equal(created.status, 201);
+  const runId = snapshotSchema.parse(created.body).runId, root = "/api/v1/app/operations/runs/" + runId;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201); const lobbyId: string = registered.body.workstationId;
+  const read = async () => { const response = await client.request(root + "/snapshot"); assert.equal(response.status, 200); return snapshotSchema.parse(response.body); };
+  const originals: CommandEnvelope[] = [];
+  async function command(command: CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}, workstationId = lobbyId) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId, expected, payload }), reply = await client.request(root + "/commands", envelope, { headers });
+    await fact({ phase: "command", command, operationId: envelope.operationId, status: reply.status, outcome: reply.body.outcome?.code, error: reply.body.error?.code }); let receipt = receiptSchema.parse(reply.body);
+    if (reply.status === 202) { assert.ok(command === "advance" || command === "step"); assert.equal(receipt.outcome.status, "pending"); assert.equal(receipt.outcome.code, "CLOCK_CONTROL_PENDING"); } else assert.equal(reply.status, 200);
+    for (let attempt = 0; receipt.outcome.status === "pending" && attempt < 200; attempt++) { await setTimeout(10); const result = await client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + envelope.operationId); assert.equal(result.status, 200); const original = originalRunResultSchema.parse(result.body); assert.deepEqual(original.envelope, envelope); receipt = original.receipt; }
+    assert.equal(receipt.outcome.status, "committed"); originals.push(envelope); return { envelope, receipt };
+  }
+  async function job(id: string, state: "failed" | "succeeded") { for (let attempt = 0; attempt < 100; attempt++) { const current = await read(), row = current.state.printJobs.find(row => row.id === id)!; assert.ok(row); if (row.state === state) return { current, row }; assert.equal(row.state, "pending"); await setTimeout(20); } throw Error("The public job did not reach its required physical outcome."); }
+  for (const [id, label] of [["pax-001-leg-102", "20A"], ["pax-002-leg-102", "20B"]]) {
+    const view = await read(), leg = view.state.passengerLegs.find(row => row.id === id)!, seat = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === label)!; assert.equal(leg.accepted, false); assert.equal(leg.hold, null); assert.equal(seat.passengerLegId, null); assert.equal(seat.cabin, view.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }); const seated = (await read()).state.passengerLegs.find(row => row.id === id)!; await command("checkIn", { passengerLegId: id }, { passengerLegRevision: seated.revision });
+  }
+  const accepted = await read(), firstLeg = accepted.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!, reservation = accepted.state.reservations.find(row => row.passengerIds.includes(firstLeg.passengerId))!, pass = accepted.state.boardingDocuments.find(row => row.id === firstLeg.boardingDocumentId)!;
+  const workstation = accepted.state.workstations.find(row => row.id === lobbyId)!, passPrinter = accepted.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!, tagPrinter = accepted.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!; assert.ok(passPrinter); assert.ok(tagPrinter);
+  const first = await command("printDocument", { documentId: pass.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: pass.revision });
+  if (first.envelope.command !== "printDocument") throw Error("The retained first output envelope must remain the exact printDocument request.");
+  const firstJobId = "print-" + first.envelope.operationId; assert.equal((await read()).state.printJobs.find(row => row.id === firstJobId)!.state, "pending");
+  const beforeMove = await read(), target = beforeMove.state.seats.find(row => row.flightLegId === firstLeg.flightLegId && row.label === "20C")!; assert.equal(target.passengerLegId, null);
+  await command("assignSeat", { passengerLegId: firstLeg.id, seat: target.label }, { passengerLegRevision: firstLeg.revision, targetSeatRevision: target.revision });
+  const revised = (await read()).state.boardingDocuments.find(row => row.id === pass.id)!; assert.equal(revised.revision, 2); assert.equal(revised.seat, "20C"); assert.notEqual(revised.token, pass.token); assert.equal(revised.outputState, "issued");
+  wall += 100; const second = await command("reprintDocument", { documentId: pass.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: revised.revision }); const secondJobId = "print-" + second.envelope.operationId;
+  wall += 400; const oldCompleted = await job(firstJobId, "succeeded"), currentPending = oldCompleted.current.state.boardingDocuments.find(row => row.id === pass.id)!;
+  await fact({ phase: "old-revision-completion", originalDocumentRevision: first.envelope.expected.documentRevision, currentDocumentRevision: currentPending.revision, oldJob: oldCompleted.row, currentOutputState: currentPending.outputState, newerJobState: oldCompleted.current.state.printJobs.find(row => row.id === secondJobId)!.state, sameSimulationTime: oldCompleted.current.clock.simulationTime === accepted.clock.simulationTime });
+  assert.equal(oldCompleted.row.documentRevision, 1); assert.deepEqual(currentPending, { ...revised, outputState: "pending" }); assert.equal(oldCompleted.current.state.printJobs.find(row => row.id === secondJobId)!.state, "pending"); assert.deepEqual(oldCompleted.current.clock, accepted.clock);
+  wall += 100; const newCompleted = await job(secondJobId, "succeeded"); assert.deepEqual(newCompleted.current.state.boardingDocuments.find(row => row.id === pass.id), { ...revised, outputState: "succeeded" });
+  await command("failNextOutput", { deviceId: passPrinter.id }); const third = await command("reprintDocument", { documentId: pass.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: revised.revision });
+  wall += 100; const fourth = await command("reprintDocument", { documentId: pass.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: revised.revision });
+  wall += 400; const oldFailed = await job("print-" + third.envelope.operationId, "failed");
+  await fact({ phase: "older-copy-failure", failedJob: oldFailed.row, newerJobState: oldFailed.current.state.printJobs.find(row => row.id === "print-" + fourth.envelope.operationId)!.state, currentDocumentRevision: oldFailed.current.state.boardingDocuments.find(row => row.id === pass.id)!.revision, currentOutputState: oldFailed.current.state.boardingDocuments.find(row => row.id === pass.id)!.outputState });
+  assert.equal(oldFailed.current.state.printJobs.find(row => row.id === "print-" + fourth.envelope.operationId)!.state, "pending"); assert.deepEqual(oldFailed.current.state.boardingDocuments.find(row => row.id === pass.id), { ...revised, outputState: "pending" });
+  wall += 100; const latestCompleted = await job("print-" + fourth.envelope.operationId, "succeeded"); assert.deepEqual(latestCompleted.current.state.boardingDocuments.find(row => row.id === pass.id), { ...revised, outputState: "succeeded" });
+  const beforeReject = await read(), leg = beforeReject.state.passengerLegs.find(row => row.id === firstLeg.id)!;
+  const wrongPrinter = await client.request(root + "/commands", { operationId: randomUUID(), command: "printDocument", workstationId: lobbyId, expected: { documentRevision: revised.revision }, payload: { documentId: pass.id, documentKind: "pass", deviceId: tagPrinter.id } }, { headers }); assert.equal(wrongPrinter.status, 422); assert.equal(wrongPrinter.body.outcome.code, "DEVICE_NOT_FOUND");
+  const stale = await client.request(root + "/commands", { operationId: randomUUID(), command: "reprintDocument", workstationId: lobbyId, expected: { documentRevision: 1 }, payload: { documentId: pass.id, documentKind: "pass", deviceId: passPrinter.id } }, { headers }); assert.equal(stale.status, 409); assert.equal(stale.body.outcome.code, "STALE_CONTEXT");
+  const forbidden = await client.request(root + "/commands", { operationId: randomUUID(), command: "completePrintJob", workstationId: lobbyId, expected: { printJobRevision: latestCompleted.row.revision }, payload: { printJobId: latestCompleted.row.id, success: true } }, { headers }); assert.equal(forbidden.status, 403);
+  const rejected = await read(); assert.deepEqual(rejected.state.printJobs, beforeReject.state.printJobs); assert.deepEqual(rejected.state.boardingDocuments, beforeReject.state.boardingDocuments); assert.deepEqual(rejected.state.passengerLegs, beforeReject.state.passengerLegs);
+  const bagResult = await command("acceptBag", { passengerLegId: leg.id, weightKg: 18.125, deviceId: tagPrinter.id }, { passengerLegRevision: leg.revision });
+  const acceptedBag = bagResult.receipt.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : [])[0]!; assert.ok(acceptedBag); assert.equal(acceptedBag.loaded, false); wall += 500; const tag = await job("print-" + bagResult.envelope.operationId, "succeeded"); assert.deepEqual(tag.current.state.bags.find(row => row.id === acceptedBag.id), { ...acceptedBag, tagOutputState: "succeeded" });
+  await command("advance", { flightLegId: firstLeg.flightLegId, milestone: "check-in-close" }); const atCutoff = await read(), flight = atCutoff.state.flights.find(row => row.id === firstLeg.flightLegId)!, secondLeg = atCutoff.state.passengerLegs.find(row => row.id === "pax-002-leg-102")!;
+  assert.equal(Date.parse(atCutoff.clock.simulationTime), Date.parse(flight.estimatedDeparture) - 30 * 60_000); assert.equal(secondLeg.accepted, true);
+  const cutoffEnvelope: CommandEnvelope = { operationId: randomUUID(), command: "acceptBag", workstationId: lobbyId, expected: { passengerLegRevision: secondLeg.revision }, payload: { passengerLegId: secondLeg.id, weightKg: 18, deviceId: tagPrinter.id } }, cutoff = await client.request(root + "/commands", cutoffEnvelope, { headers });
+  await fact({ phase: "strict-cutoff", simulationTime: atCutoff.clock.simulationTime, departure: flight.estimatedDeparture, status: cutoff.status, code: cutoff.body.outcome?.code, passengerLegId: secondLeg.id }); assert.equal(cutoff.status, 422); assert.equal(cutoff.body.outcome.code, "BAG_WINDOW_CLOSED");
+  const afterCutoff = await read(); assert.deepEqual(afterCutoff.state.bags, atCutoff.state.bags); assert.deepEqual(afterCutoff.state.printJobs, atCutoff.state.printJobs); assert.equal(afterCutoff.state.bags.find(row => row.id === acceptedBag.id)!.loaded, false);
+  await command("advance", { flightLegId: firstLeg.flightLegId, milestone: "boarding-open" }); const gateReply = await client.request(root + "/workstations", { mode: "gate", station: "JFK" }, { headers }); assert.equal(gateReply.status, 201); const gateId: string = gateReply.body.workstationId, readerId: string = gateReply.body.readerId;
+  let gateView = await read(), reader = gateView.state.devices.find(row => row.id === readerId)!; assert.ok(reader); let gateFlight = gateView.state.flights.find(row => row.id === firstLeg.flightLegId)!;
+  if (reader.flightLegId !== firstLeg.flightLegId || reader.gate !== gateFlight.gate) await command("bindReader", { flightLegId: firstLeg.flightLegId, readerId }, { readerBindingRevision: reader.bindingRevision ?? 1, flightRevision: gateFlight.revision }, gateId);
+  for (const task of ["gatePrepared", "aircraftAcknowledged", "readerAcknowledged"]) { gateView = await read(); reader = gateView.state.devices.find(row => row.id === readerId)!; gateFlight = gateView.state.flights.find(row => row.id === firstLeg.flightLegId)!; await command("acknowledgeReadiness", { flightLegId: firstLeg.flightLegId, readerId, task }, { readerBindingRevision: reader.bindingRevision ?? 1, flightRevision: gateFlight.revision }, gateId); }
+  gateView = await read(); gateFlight = gateView.state.flights.find(row => row.id === firstLeg.flightLegId)!; await command("startBoarding", { flightLegId: firstLeg.flightLegId, readerId }, { flightRevision: gateFlight.revision }, gateId);
+  const beforeBoard = await read(), boardingLeg = beforeBoard.state.passengerLegs.find(row => row.id === firstLeg.id)!, currentPass = beforeBoard.state.boardingDocuments.find(row => row.id === pass.id)!; reader = beforeBoard.state.devices.find(row => row.id === readerId)!;
+  await command("boardPassenger", { flightLegId: firstLeg.flightLegId, readerId, token: currentPass.token }, { passengerLegRevision: boardingLeg.revision, documentRevision: currentPass.revision, readerBindingRevision: reader.bindingRevision ?? 1 }, gateId);
+  const boarded = await read(); assert.equal(boarded.state.passengerLegs.find(row => row.id === firstLeg.id)!.boarded, true); assert.equal(boarded.state.bags.find(row => row.id === acceptedBag.id)!.loaded, false);
+  const fakeRamp = await client.request(root + "/commands", { operationId: randomUUID(), command: "observeBagLoaded", workstationId: gateId, expected: { bagRevision: acceptedBag.revision }, payload: { bagId: acceptedBag.id } }, { headers }); assert.equal(fakeRamp.status, 403); assert.equal((await read()).state.bags.find(row => row.id === acceptedBag.id)!.loaded, false);
+  await command("advance", { flightLegId: firstLeg.flightLegId, milestone: "boarding-close" }); const loaded = await read(), loadedBag = loaded.state.bags.find(row => row.id === acceptedBag.id)!;
+  await fact({ phase: "observed-loading", bagId: loadedBag.id, licensePlate: loadedBag.licensePlate, weightKg: loadedBag.weightKg, accepted: loadedBag.accepted, loaded: loadedBag.loaded, boardedBeforeLoading: true, falseAfterBoarding: true, employeeRampStatus: fakeRamp.status, tagOutputState: loadedBag.tagOutputState });
+  assert.equal(loadedBag.loaded, true); assert.equal(loadedBag.licensePlate, acceptedBag.licensePlate); assert.equal(loadedBag.weightKg, acceptedBag.weightKg); assert.equal(loadedBag.accepted, true); assert.equal(loadedBag.tagOutputState, "succeeded");
+  const historyReply = await client.request(root + "/history?" + new URLSearchParams({ reservationId: reservation.id, flightLegId: firstLeg.flightLegId })); assert.equal(historyReply.status, 200); const history = operationalHistorySchema.parse(historyReply.body);
+  const firstEntry = history.entries.find(row => row.operationId === first.envelope.operationId)!; assert.ok(firstEntry); assert.ok(firstEntry.facts.some(row => row.label === "Seat" && row.value === "20A")); assert.ok(firstEntry.facts.some(row => row.label === "Pass revision" && row.value === "1"));
+  const loadedEntry = history.entries.find(row => row.command === "observeBagLoaded" && row.facts.some(fact => fact.label === "Bag tag" && fact.value === loadedBag.licensePlate))!; assert.ok(loadedEntry); assert.equal(loadedEntry.actorKind, "ramp"); assert.equal(Date.parse(loadedEntry.simulationTime), Date.parse(boarded.clock.simulationTime) + 30_000);
+  for (const envelope of [...originals.filter(row => ["printDocument", "reprintDocument", "acceptBag"].includes(row.command)), cutoffEnvelope]) { const lookup = await client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + envelope.operationId); assert.equal(lookup.status, 200); assert.deepEqual(originalRunResultSchema.parse(lookup.body).envelope, envelope); }
+  await fact({ phase: "history-and-originals", originalPrintEntry: firstEntry, rampEntry: loadedEntry, outputOriginals: originals.filter(row => ["printDocument", "reprintDocument"].includes(row.command)).map(row => { if (row.command !== "printDocument" && row.command !== "reprintDocument") throw Error("The output original fact requires its exact document command."); return { operationId: row.operationId, documentRevision: row.expected.documentRevision }; }), sameBagIdentity: true, syntheticLoadingObserved: true, noEmployeeDeviceOrRampEffect: true });
+});
+
+test("native incomplete bag requests revalidate current Passenger admission leg revision and cutoff", async t => {
+  const { commandEnvelopeSchema, receiptSchema, originalRunResultSchema } = await import("@airline/contracts");
+  const { setTimeout } = await import("node:timers/promises");
+  const output = process.env.PASSENGER_07_FACTS;
+  const facts: Record<string, unknown>[] = [];
+  const fact = async (row: Record<string, unknown>) => { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Existing Native current-purpose/domain revalidation observation; no missing-UI RED.", facts }, null, 2)); };
+  for (const mode of ["module", "revision", "cutoff"] as const) await t.test(mode, async sub => {
+    let armed = false, passengerEnabled = true, admitted!: () => void;
+    const admissionObserved = new Promise<void>(resolve => { admitted = resolve; });
+    const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = { ...rolloutProvider, async resolveBooleanEvaluation(key, value) {
+      if (armed && key === "ui.home") { armed = false; admitted(); }
+      return { value: key === "ui.passenger-desk" ? passengerEnabled : ["ui.home", "ui.workspace-admin"].includes(key) ? true : value, reason: "STATIC" };
+    } };
+    const { lab, client, headers, workspaceId } = await nativeDeskFixture(sub, [], provider);
+    await fact({ phase: "fixture", mode, directory: lab.directory, dynamicBase: client.base, isolation: "private listen0/temp store and external public rollout provider admission observation" });
+    const created = await client.request("/api/v1/app/operations/runs", { workspaceId, kind: "staff", preset: "normal" }, { headers }); assert.equal(created.status, 201);
+    const runId = snapshotSchema.parse(created.body).runId, root = "/api/v1/app/operations/runs/" + runId;
+    const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201); const workstationId: string = registered.body.workstationId;
+    const read = async () => { const reply = await client.request(root + "/snapshot"); assert.equal(reply.status, 200); return snapshotSchema.parse(reply.body); };
+    async function command(command: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+      const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId, payload, expected }), reply = await client.request(root + "/commands", envelope, { headers });
+      let receipt = receiptSchema.parse(reply.body); if (reply.status === 202) { assert.equal(command, "advance"); assert.equal(receipt.outcome.code, "CLOCK_CONTROL_PENDING"); } else assert.equal(reply.status, 200);
+      for (let attempt = 0; receipt.outcome.status === "pending" && attempt < 200; attempt++) { await setTimeout(10); const original = await client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + envelope.operationId); assert.equal(original.status, 200); const result = originalRunResultSchema.parse(original.body); assert.deepEqual(result.envelope, envelope); receipt = result.receipt; }
+      assert.equal(receipt.outcome.status, "committed"); return receipt;
+    }
+    let view = await read(), leg = view.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+    const seat = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!; assert.equal(seat.passengerLegId, null); assert.equal(seat.cabin, view.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }); leg = (await read()).state.passengerLegs.find(row => row.id === leg.id)!;
+    await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision }); view = await read(); leg = view.state.passengerLegs.find(row => row.id === leg.id)!;
+    const owned = view.state.workstations.find(row => row.id === workstationId)!, printer = view.state.devices.find(row => row.type === "bagTagPrinter" && owned.deviceIds.includes(row.id))!;
+    assert.equal(leg.accepted, true); assert.equal(leg.boarded, false); assert.equal(printer.state, "online"); assert.deepEqual(view.state.bags.filter(row => row.passengerLegId === leg.id), []);
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: "acceptBag", workstationId, expected: { passengerLegRevision: leg.revision }, payload: { passengerLegId: leg.id, weightKg: 18.125, deviceId: printer.id } }), encoded = JSON.stringify(envelope);
+    let request!: ReturnType<typeof httpRequest>, bodyReleased = false, premature = false;
+    const events: { event: string; at: number; released: boolean; status?: number }[] = [], record = (event: string, status?: number) => events.push({ event, at: Date.now(), released: bodyReleased, status });
+    armed = true;
+    const returned = new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      request = httpRequest(client.base + root + "/commands", { method: "POST", signal: AbortSignal.timeout(10000), headers: { Cookie: client.cookie, Origin: testOrigin, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(encoded), ...headers } }, response => {
+        if (!bodyReleased) premature = true; record("native-response", response.statusCode); const bytes: Buffer[] = []; response.on("data", chunk => bytes.push(chunk)); response.on("end", () => { try { resolve({ status: response.statusCode!, body: JSON.parse(Buffer.concat(bytes).toString()) }); } catch (failure) { reject(failure); } }); response.on("error", reject);
+      }); request.on("error", reject); record("request-start"); request.write(encoded.slice(0, -1));
+    }); void returned.catch(() => {}); sub.after(async () => { request.destroy(); }); await admissionObserved; record("initial-home-admission-observed-with-incomplete-body");
+    if (mode === "module") {
+      passengerEnabled = false; const passenger = await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/passenger-desk"); assert.equal(passenger.status, 404); assert.equal(passenger.body.error.code, "MODULE_WITHDRAWN");
+      assert.equal((await client.request("/api/v1/app/workspaces/" + workspaceId + "/modules/home")).status, 200);
+    } else if (mode === "revision") {
+      const target = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20C")!; assert.equal(target.passengerLegId, null);
+      await command("assignSeat", { passengerLegId: leg.id, seat: target.label }, { passengerLegRevision: leg.revision, targetSeatRevision: target.revision });
+    } else {
+      await command("advance", { flightLegId: leg.flightLegId, milestone: "check-in-close" }); const closed = await read(), flight = closed.state.flights.find(row => row.id === leg.flightLegId)!; assert.equal(Date.parse(closed.clock.simulationTime), Date.parse(flight.estimatedDeparture) - 30 * 60000);
+    }
+    const beforeRelease = await read(); assert.deepEqual(beforeRelease.state.bags.filter(row => row.passengerLegId === leg.id), []); record("current-mandatory-fact-changed"); bodyReleased = true; record("caller-body-release"); request.end(encoded.slice(-1)); const response = await returned;
+    const expectedStatus = mode === "module" ? 404 : mode === "revision" ? 409 : 422, expectedCode = mode === "module" ? "MODULE_WITHDRAWN" : mode === "revision" ? "STALE_CONTEXT" : "BAG_WINDOW_CLOSED";
+    const result = mode === "module" ? null : receiptSchema.parse(response.body);
+    if (mode === "module") { assert.ok(response.body && typeof response.body === "object" && "error" in response.body); const error = response.body.error; assert.ok(error && typeof error === "object" && "code" in error); assert.equal(error.code, expectedCode); }
+    else { assert.equal(result!.outcome.status, "rejected"); assert.equal(result!.outcome.code, expectedCode); }
+    const observed = await read(), lookup = await client.request("/api/v1/app/operations/originals/runs/" + runId + "/operations/" + envelope.operationId);
+    await fact({ phase: "held-bag-current-revalidation", mode, envelope, expectedStatus, actualStatus: response.status, expectedCode, originalStatus: lookup.status, revisionBeforeBody: leg.revision, revisionBeforeRelease: beforeRelease.state.passengerLegs.find(row => row.id === leg.id)!.revision, targetBagsAfter: observed.state.bags.filter(row => row.passengerLegId === leg.id), newJobCount: observed.state.printJobs.length - beforeRelease.state.printJobs.length, currentClock: observed.clock.simulationTime, premature, events });
+    assert.equal(response.status, expectedStatus); assert.equal(premature, false); assert.deepEqual(observed.state.passengerLegs, beforeRelease.state.passengerLegs); assert.deepEqual(observed.state.seats, beforeRelease.state.seats); assert.deepEqual(observed.state.boardingDocuments, beforeRelease.state.boardingDocuments); assert.deepEqual(observed.state.bags, beforeRelease.state.bags); assert.deepEqual(observed.state.printJobs, beforeRelease.state.printJobs); assert.deepEqual(observed.clock, beforeRelease.clock);
+    assert.equal(lookup.status, mode === "module" ? 404 : 200); if (lookup.status === 200) { const original = originalRunResultSchema.parse(lookup.body); assert.deepEqual(original.envelope, envelope); assert.deepEqual(original.receipt, result); }
+  });
+});

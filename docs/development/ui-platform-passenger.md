@@ -73,3 +73,46 @@ includes the actual Table catalog consumer's two-axis return in short light/dark
 layouts. The scoped06 acceptance plan also requires complete public native API,
 Home/original consumer, developed legacy and normal repository checks. Fresh
 parent acceptance and independent Standards and Spec reviews precede closure.
+
+## Bags, output and History
+
+Documents follows the active exact passenger leg and its issued document. The
+synthetic virtual pass shows its seat, revision and selectable read-only token.
+Acceptance, issuance, physical output, boarding and loading are separate facts.
+Output and deliberate reprint use the current owned Lobby printer and displayed
+document revision. Each original records one job; job completion uses wall time
+while the simulation is paused. Older job completion retains its receipt-era
+facts and cannot overwrite output for a newer issuance or newer job.
+
+Bags keeps a per-leg weight string and intent revision in the admitted Passenger
+module. It starts at 18 kg. The native form requires 0.1–23 kg in 0.1 kg steps; JSON
+submission converts the exact typed value without rounding. The existing server
+validator owns acceptance, quantity, finite-positive weight, cutoff, device and
+revision rules. One accepted bag has one synthetic tag identity. A tag reprint
+creates another physical output job for that same identity. Accepted and Loading
+observed remain separate visible facts.
+
+Documents and Bags own action resources for their exact keyed traveller mount.
+The optional preparation lease prevents a departed caller from retaining or
+submitting a command after asynchronous naming capture. Submitted originals
+remain with the existing independent run/original owner. Recovery reads the
+exact retained UUID/body/revision and preserves same-context newer weight input.
+Old-person feedback and recovery completion cannot replace the current person's
+state. Weight drafts stay in memory; the bounded party storage format is
+unchanged.
+
+History reads the native run/reservation/dated-flight endpoint. It preserves
+actor, workstation, simulation time, outcome, original operation and labelled
+receipt-era facts, including the original client code and label. Latest reads
+merge with already loaded older pages by unique sequence; older reads use the
+exact returned cursor. The existing run's live sequence drives refresh. The
+owned table viewport retains both scroll axes across same-context task return.
+Reservation or protected context replacement retires the old cache. A current
+read denial retires both latest and older task reads, clears protected rows and
+asks the existing runtime to revalidate before late bytes can install.
+
+Native acceptBag, printDocument and reprintDocument submissions require current
+Passenger admission in addition to existing body/domain validation. Original
+GET recovery has its own current authorization and remains independent of
+new-submission rollout. The implementation shares the existing runtime,
+transport, selection, naming and originals owners.

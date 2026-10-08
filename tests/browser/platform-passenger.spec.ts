@@ -1246,3 +1246,762 @@ test("a departed Seats task cannot submit after held native naming capture while
     const orderingPath = info.outputPath("native-seat-preparation-held-order.json"); await writeFile(orderingPath, JSON.stringify({ events, claimed, released, closed, prematureDelivery: !!barrierError }, null, 2)); await info.attach("native-seat-preparation-held-order", { path: orderingPath, contentType: "application/json" });
   }
 });
+
+test("Passenger outputs the exact issued virtual pass without repeating acceptance or issuance", async ({ page }, info) => {
+  const { copyFile } = await import("node:fs/promises");
+  const receiptPath = info.outputPath("certified-build-receipt.json");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, receiptPath);
+  await info.attach("prepared-build-receipt", { path: receiptPath, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  await openHomeRun(page, fixture);
+  const root = `${nativeOperating}/runs/${fixture.run.runId}`;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const registered = owned.workstations.find(row => row.mode === "lobby")!; expect(registered).toBeTruthy();
+  const initial = await currentNativeRun(page, fixture.run.runId);
+  const maya = initial.state.passengers.find(row => row.id === "pax-001")!;
+  const reservation = initial.state.reservations.find(row => row.id === maya.reservationId)!;
+  const leg = initial.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const seat = initial.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  expect(leg).toMatchObject({ accepted: false, boarded: false, seat: null, hold: null });
+  expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(initial.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  const assigned = await page.request.post(root + "/commands", { headers: fixture.headers, data: { operationId: randomUUID(), command: "assignSeat", workstationId: registered.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } } });
+  expect(assigned.status()).toBe(200); expect(receiptSchema.parse(await assigned.json()).outcome.status).toBe("committed");
+  const admitted = await page.request.get(`/api/v1/app/workspaces/${fixture.workspace.id}/modules/passenger-desk`);
+  expect(admitted.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admitted.json()).module.status).toBe("ready");
+  const beforeCheckIn = await currentNativeRun(page, fixture.run.runId), selected = beforeCheckIn.state.passengerLegs.find(row => row.id === leg.id)!;
+  expect(selected).toMatchObject({ accepted: false, boarded: false, seat: "20A", boardingDocumentId: null });
+  const originals: ReturnType<typeof commandEnvelopeSchema.parse>[] = [];
+  page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") originals.push(commandEnvelopeSchema.parse(request.postDataJSON())); });
+  await page.goto(`/app/workspaces/${fixture.workspace.id}/passenger-desk/reservations/${reservation.id}/overview?runId=${fixture.run.runId}`);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true });
+  const name = `${maya.givenName} ${maya.familyName}`;
+  const mayaButton = roster.getByRole("button", { name, exact: true });
+  await expect(mayaButton).toHaveAttribute("id", `passenger-traveller-${leg.id}`);
+  const siblingLeg = beforeCheckIn.state.passengerLegs.find(row => row.flightLegId === leg.flightLegId && row.id !== leg.id && reservation.passengerIds.includes(row.passengerId))!;
+  expect(siblingLeg).toBeTruthy(); const sibling = beforeCheckIn.state.passengers.find(row => row.id === siblingLeg.passengerId)!, siblingName = `${sibling.givenName} ${sibling.familyName}`;
+  const siblingChoice = roster.getByRole("checkbox", { name: `Select ${siblingName}`, exact: true });
+  await expect(siblingChoice).toHaveAttribute("id", `passenger-select-${siblingLeg.id}`); await siblingChoice.uncheck();
+  await mayaButton.click(); await page.getByRole("button", { name: "Check in 1 selected traveller", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Party check-in results", exact: true }).getByRole("group", { name: `Check-in result for ${name}`, exact: true })).toContainText("Completed");
+  expect(originals).toHaveLength(1); expect(originals[0]).toMatchObject({ command: "checkIn", workstationId: registered.workstationId, expected: { passengerLegRevision: selected.revision }, payload: { passengerLegId: selected.id } });
+  const issued = await currentNativeRun(page, fixture.run.runId), accepted = issued.state.passengerLegs.find(row => row.id === leg.id)!;
+  const document = issued.state.boardingDocuments.find(row => row.id === accepted.boardingDocumentId)!;
+  expect(accepted).toMatchObject({ accepted: true, boarded: false, seat: "20A" });
+  expect(document).toMatchObject({ passengerLegId: leg.id, seat: "20A", revision: 1, outputState: "issued", synthetic: true });
+  expect(issued.state.boardingDocuments.filter(row => row.passengerLegId === leg.id)).toHaveLength(1);
+  expect(issued.state.passengerLegs.find(row => row.id === siblingLeg.id)).toEqual(siblingLeg);
+  const workstation = issued.state.workstations.find(row => row.id === registered.workstationId)!;
+  const printer = issued.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!;
+  expect(printer).toBeTruthy(); expect(printer.state).toBe("online");
+  expect(issued.state.printJobs.filter(row => row.documentId === document.id)).toHaveLength(0);
+  await info.attach("native-issued-pass-prerequisites", { body: JSON.stringify({ runId: issued.runId, legId: leg.id, accepted: accepted.accepted, boarded: accepted.boarded, documentId: document.id, documentRevision: document.revision, seat: document.seat, ownPrinterId: printer.id, checkInOperationId: originals[0]!.operationId }), contentType: "application/json" });
+  const inspector = page.getByRole("region", { name: "Active traveller", exact: true });
+  await expect(inspector.getByRole("heading", { name: "Virtual boarding pass", exact: true })).toBeVisible();
+  await expect(inspector).toContainText(name); await expect(inspector).toContainText("Seat 20A · revision 1");
+  const token = inspector.getByRole("textbox", { name: "Virtual boarding pass token", exact: true });
+  await expect(token).toHaveValue(document.token); await expect(token).toHaveAttribute("readonly", "");
+  await token.focus(); expect(await token.evaluate(input => input instanceof HTMLInputElement && input.selectionStart === 0 && input.selectionEnd === input.value.length)).toBe(true);
+  await expect(inspector).toContainText("Output required");
+  const output = inspector.getByRole("button", { name: "Output pass", exact: true }); await expect(output).toBeEnabled();
+  const replyPending = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands" && response.request().postDataJSON().command === "printDocument");
+  await output.click(); const reply = await replyPending; expect(reply.status()).toBe(200);
+  const receipt = receiptSchema.parse(await reply.json()); expect(receipt.outcome.status).toBe("committed");
+  expect(originals).toHaveLength(2); const printOriginal = originals[1]!;
+  expect(printOriginal).toMatchObject({ command: "printDocument", workstationId: registered.workstationId, expected: { documentRevision: document.revision }, payload: { documentId: document.id, documentKind: "pass", deviceId: printer.id } });
+  expect(receipt.operationId).toBe(printOriginal.operationId);
+  const jobUpdates = receipt.changes.updates.flatMap(update => update.collection === "printJobs" ? [update.entity] : []); expect(jobUpdates).toHaveLength(1);
+  const job = jobUpdates[0]!; expect(job).toMatchObject({ id: `print-${printOriginal.operationId}`, documentId: document.id, documentKind: "pass", documentRevision: document.revision, deviceId: printer.id, workstationId: registered.workstationId, state: "pending" });
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === job.id)?.state).toBe("succeeded");
+  await expect(inspector).toContainText("Completed"); await expect(inspector.getByRole("button", { name: "Reprint pass", exact: true })).toBeEnabled();
+  const completed = await currentNativeRun(page, fixture.run.runId), current = completed.state.boardingDocuments.find(row => row.id === document.id)!;
+  expect(current).toEqual({ ...document, outputState: "succeeded" });
+  expect(completed.state.passengerLegs).toEqual(issued.state.passengerLegs); expect(completed.state.seats).toEqual(issued.state.seats); expect(completed.state.bags).toEqual(issued.state.bags);
+  expect(completed.clock).toEqual(issued.clock); expect(completed.clock.state).toBe("paused");
+  expect(completed.state.printJobs.filter(row => row.documentId === document.id)).toHaveLength(1);
+  expect(completed.state.audit.filter(row => row.command === "checkIn").map(row => row.operationId)).toEqual([originals[0]!.operationId]);
+  expect(completed.state.audit.filter(row => row.command === "printDocument").map(row => row.operationId)).toEqual([printOriginal.operationId]);
+  const originalReply = await page.request.get(`${nativeOperating}/originals/runs/${fixture.run.runId}/operations/${printOriginal.operationId}`); expect(originalReply.status()).toBe(200);
+  const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(printOriginal); expect(original.receipt).toEqual(receipt);
+  const siblingButton = roster.getByRole("button", { name: siblingName, exact: true }); await expect(siblingButton).toHaveAttribute("id", `passenger-traveller-${siblingLeg.id}`); await siblingButton.click();
+  await expect(inspector).toContainText("Check in this traveller to issue their virtual pass."); await expect(token).toHaveCount(0); await expect(inspector.getByRole("button", { name: "Output pass", exact: true })).toHaveCount(0);
+  await mayaButton.click(); await expect(token).toHaveValue(document.token); expect(originals).toHaveLength(2);
+  const returned = await currentNativeRun(page, fixture.run.runId); expect(returned.state.passengerLegs).toEqual(completed.state.passengerLegs); expect(returned.state.boardingDocuments).toEqual(completed.state.boardingDocuments); expect(returned.state.printJobs).toEqual(completed.state.printJobs); expect(returned.state.audit).toEqual(completed.state.audit);
+  await info.attach("native-output-independent-result", { body: JSON.stringify({ originalOperationId: printOriginal.operationId, documentId: document.id, documentRevision: document.revision, seat: document.seat, sameIssuedToken: current.token === document.token, sameAcceptance: true, jobId: job.id, jobState: "succeeded", printJobs: 1, pausedSimulation: true, noAdditionalPostOnTravellerReturn: true }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-passenger-current-pass-output.png"), fullPage: true });
+});
+
+test("Passenger accepts one exact bag and reprints its existing tag without loading it", async ({ page }, info) => {
+  const { copyFile } = await import("node:fs/promises");
+  const receiptPath = info.outputPath("certified-build-receipt.json"); await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, receiptPath);
+  await info.attach("prepared-build-receipt", { path: receiptPath, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const registered = owned.workstations.find(row => row.mode === "lobby")!; expect(registered).toBeTruthy();
+  const initial = await currentNativeRun(page, fixture.run.runId), person = initial.state.passengers.find(row => row.id === "pax-001")!;
+  const reservation = initial.state.reservations.find(row => row.id === person.reservationId)!, leg = initial.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const seat = initial.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  expect(leg).toMatchObject({ accepted: false, boarded: false, seat: null, hold: null });
+  expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(initial.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  const assignment = await page.request.post(root + "/commands", { headers: fixture.headers, data: { operationId: randomUUID(), command: "assignSeat", workstationId: registered.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } } });
+  expect(assignment.status()).toBe(200); expect(receiptSchema.parse(await assignment.json()).outcome.status).toBe("committed");
+  const seated = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === leg.id)!;
+  const checkIn = await page.request.post(root + "/commands", { headers: fixture.headers, data: { operationId: randomUUID(), command: "checkIn", workstationId: registered.workstationId, expected: { passengerLegRevision: seated.revision }, payload: { passengerLegId: seated.id } } });
+  expect(checkIn.status()).toBe(200); expect(receiptSchema.parse(await checkIn.json()).outcome.status).toBe("committed");
+  const before = await currentNativeRun(page, fixture.run.runId), accepted = before.state.passengerLegs.find(row => row.id === leg.id)!;
+  const workstation = before.state.workstations.find(row => row.id === registered.workstationId)!, printer = before.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!;
+  expect(accepted).toMatchObject({ accepted: true, boarded: false, seat: seat.label }); expect(printer).toBeTruthy(); expect(printer.state).toBe("online");
+  expect(before.state.bags.filter(row => row.passengerLegId === leg.id)).toEqual([]);
+  const admitted = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admitted.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admitted.json()).module.status).toBe("ready");
+  const name = person.givenName + " " + person.familyName, writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [];
+  page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), traveller = roster.getByRole("button", { name, exact: true });
+  await expect(traveller).toHaveAttribute("id", "passenger-traveller-" + leg.id); await traveller.click();
+  await expect(page.getByRole("region", { name: "Active traveller", exact: true })).toContainText(name);
+  await info.attach("native-bag-prerequisites", { body: JSON.stringify({ runId: before.runId, legId: leg.id, revision: accepted.revision, accepted: accepted.accepted, boarded: accepted.boarded, currentDocumentId: accepted.boardingDocumentId, ownPrinterId: printer.id, bagCount: 0 }), contentType: "application/json" });
+  const bagsTab = page.getByRole("tab", { name: "Bags", exact: true }); await expect(bagsTab).toBeVisible(); await bagsTab.click();
+  const bags = page.getByRole("region", { name: "Bags for " + name, exact: true }); await expect(bags.getByRole("heading", { name: "Bags · " + name, exact: true })).toBeVisible();
+  const weight = bags.getByRole("spinbutton", { name: "Bag weight (kg)", exact: true }), accept = bags.getByRole("button", { name: "Accept one bag", exact: true });
+  await expect(weight).toHaveValue("18"); await expect(accept).toBeEnabled(); await weight.fill("24"); await accept.click();
+  expect(await weight.evaluate(input => input instanceof HTMLInputElement && input.validity.rangeOverflow)).toBe(true); expect(writes).toEqual([]);
+  await weight.fill("18.5");
+  const acceptedReply = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands" && response.request().postDataJSON().command === "acceptBag");
+  await accept.click(); const reply = await acceptedReply; expect(reply.status()).toBe(200); const receipt = receiptSchema.parse(await reply.json()); expect(receipt.outcome.status).toBe("committed");
+  expect(writes).toHaveLength(1); const original = writes[0]!;
+  expect(original).toEqual({ operationId: receipt.operationId, command: "acceptBag", workstationId: registered.workstationId, expected: { passengerLegRevision: accepted.revision }, payload: { passengerLegId: leg.id, weightKg: 18.5, deviceId: printer.id } });
+  const bagUpdates = receipt.changes.updates.flatMap(update => update.collection === "bags" ? [update.entity] : []), jobUpdates = receipt.changes.updates.flatMap(update => update.collection === "printJobs" ? [update.entity] : []);
+  expect(bagUpdates).toHaveLength(1); expect(jobUpdates).toHaveLength(1); const bag = bagUpdates[0]!, job = jobUpdates[0]!;
+  expect(bag).toMatchObject({ id: "bag-" + leg.id, passengerLegId: leg.id, weightKg: 18.5, accepted: true, loaded: false, revision: 1, tagOutputState: "pending", synthetic: true }); expect(bag.licensePlate).toMatch(/^\d{10}$/);
+  expect(job).toMatchObject({ id: "print-" + receipt.operationId, documentId: bag.id, documentKind: "bag", documentRevision: bag.revision, deviceId: printer.id, workstationId: registered.workstationId, state: "pending" });
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === job.id)?.state).toBe("succeeded");
+  await expect(bags).toContainText("Tag " + bag.licensePlate); await expect(bags).toContainText("18.5 kg · Accepted · Not yet loaded"); await expect(bags).toContainText("Completed"); await expect(accept).toBeDisabled();
+  const completed = await currentNativeRun(page, fixture.run.runId), currentBag = completed.state.bags.find(row => row.id === bag.id)!;
+  expect(currentBag).toEqual({ ...bag, tagOutputState: "succeeded" }); expect(completed.state.bags.filter(row => row.passengerLegId === leg.id)).toHaveLength(1);
+  expect(completed.state.passengerLegs.find(row => row.id === leg.id)).toEqual({ ...accepted, revision: accepted.revision + 1 });
+  expect(completed.state.passengerLegs.filter(row => row.id !== leg.id)).toEqual(before.state.passengerLegs.filter(row => row.id !== leg.id)); expect(completed.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(completed.state.seats).toEqual(before.state.seats); expect(completed.clock).toEqual(before.clock);
+  const originalReply = await page.request.get(nativeOperating + "/originals/runs/" + before.runId + "/operations/" + original.operationId); expect(originalReply.status()).toBe(200); const retained = originalRunResultSchema.parse(await originalReply.json()); expect(retained.envelope).toEqual(original); expect(retained.receipt).toEqual(receipt);
+  const reprintedReply = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands" && response.request().postDataJSON().command === "reprintDocument");
+  await bags.getByRole("button", { name: "Reprint bag tag", exact: true }).click(); const reprintReply = await reprintedReply; expect(reprintReply.status()).toBe(200); const reprintReceipt = receiptSchema.parse(await reprintReply.json()); expect(reprintReceipt.outcome.status).toBe("committed");
+  expect(writes).toHaveLength(2); expect(writes[1]).toEqual({ operationId: reprintReceipt.operationId, command: "reprintDocument", workstationId: registered.workstationId, expected: { documentRevision: currentBag.revision }, payload: { documentId: bag.id, documentKind: "bag", deviceId: printer.id } });
+  const reprintJobs = reprintReceipt.changes.updates.flatMap(update => update.collection === "printJobs" ? [update.entity] : []); expect(reprintJobs).toHaveLength(1); expect(reprintJobs[0]).toMatchObject({ documentId: bag.id, documentKind: "bag", documentRevision: currentBag.revision, state: "pending" });
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === reprintJobs[0]!.id)?.state).toBe("succeeded");
+  const final = await currentNativeRun(page, fixture.run.runId); expect(final.state.bags).toEqual(completed.state.bags); expect(final.state.passengerLegs).toEqual(completed.state.passengerLegs); expect(final.state.boardingDocuments).toEqual(completed.state.boardingDocuments); expect(final.state.seats).toEqual(completed.state.seats);
+  expect(final.state.printJobs.filter(row => row.documentId === bag.id)).toHaveLength(2); expect(final.state.audit.filter(row => row.command === "acceptBag").map(row => row.operationId)).toEqual([original.operationId]); expect(final.state.audit.filter(row => row.command === "reprintDocument").map(row => row.operationId)).toEqual([reprintReceipt.operationId]); expect(final.clock).toEqual(before.clock);
+  const reprintOriginalReply = await page.request.get(nativeOperating + "/originals/runs/" + before.runId + "/operations/" + reprintReceipt.operationId); expect(reprintOriginalReply.status()).toBe(200); const reprintOriginal = originalRunResultSchema.parse(await reprintOriginalReply.json()); expect(reprintOriginal.envelope).toEqual(writes[1]); expect(reprintOriginal.receipt).toEqual(reprintReceipt);
+  await info.attach("native-bag-independent-result", { body: JSON.stringify({ original, bag: currentBag, initialJob: job, reprint: writes[1], reprintJobId: reprintJobs[0]!.id, oneIdentity: true, acceptedNotLoaded: true, originals: [retained.envelope.operationId, reprintOriginal.envelope.operationId] }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-bag-record-and-reprint.png"), fullPage: true });
+});
+
+test("Passenger loads receipt-era reservation History after audit rollover and retains its own task scroll", async ({ page }, info) => {
+  const { copyFile } = await import("node:fs/promises");
+  const { operationalHistorySchema } = await import("@airline/contracts");
+  const receiptPath = info.outputPath("certified-build-receipt.json"); await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, receiptPath);
+  await info.attach("prepared-build-receipt", { path: receiptPath, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const registered = owned.workstations.find(row => row.mode === "lobby")!; expect(registered).toBeTruthy();
+  const initial = await currentNativeRun(page, fixture.run.runId), person = initial.state.passengers.find(row => row.id === "pax-001")!;
+  const reservation = initial.state.reservations.find(row => row.id === person.reservationId)!;
+  let leg = initial.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const flight = initial.state.flights.find(row => row.id === leg.flightLegId)!, zone = initial.state.stations.find(row => row.code === flight.departureStation)!.timeZone;
+  expect(leg).toMatchObject({ accepted: false, boarded: false, seat: null, hold: null });
+  const seats = new Map(initial.state.seats.filter(row => row.flightLegId === leg.flightLegId).map(row => [row.label, row]));
+  const startSeat = seats.get("20A")!; expect(startSeat.passengerLegId).toBeNull(); expect(startSeat.cabin).toBe(initial.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  async function command(name: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: name, workstationId: registered.workstationId, expected, payload });
+    const response = await page.request.post(root + "/commands", { headers: fixture.headers, data: envelope }); expect(response.status()).toBe(200);
+    const receipt = receiptSchema.parse(await response.json()); expect(receipt.operationId).toBe(envelope.operationId); expect(receipt.outcome.status).toBe("committed"); return { envelope, receipt };
+  }
+  await command("assignSeat", { passengerLegId: leg.id, seat: startSeat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: startSeat.revision });
+  leg = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === leg.id)!;
+  await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision });
+  const accepted = await currentNativeRun(page, fixture.run.runId); leg = accepted.state.passengerLegs.find(row => row.id === leg.id)!;
+  const document = accepted.state.boardingDocuments.find(row => row.id === leg.boardingDocumentId)!, workstation = accepted.state.workstations.find(row => row.id === registered.workstationId)!;
+  const passPrinter = accepted.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!, bagPrinter = accepted.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!;
+  expect(document).toMatchObject({ revision: 1, seat: "20A" }); expect(passPrinter).toBeTruthy(); expect(bagPrinter).toBeTruthy();
+  await command("failNextOutput", { deviceId: passPrinter.id });
+  const print = await command("printDocument", { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: document.revision });
+  const printJobs = print.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); expect(printJobs).toHaveLength(1); const printJob = printJobs[0]!; expect(printJob.state).toBe("pending");
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === printJob.id)?.state).toBe("failed");
+  const reprint = await command("reprintDocument", { documentId: document.id, documentKind: "pass", deviceId: passPrinter.id }, { documentRevision: document.revision });
+  const reprintJobs = reprint.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); expect(reprintJobs).toHaveLength(1);
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === reprintJobs[0]!.id)?.state).toBe("succeeded");
+  const bagAccepted = await command("acceptBag", { passengerLegId: leg.id, weightKg: 18.5, deviceId: bagPrinter.id }, { passengerLegRevision: leg.revision });
+  const bags = bagAccepted.receipt.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : []), bagJobs = bagAccepted.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : []); expect(bags).toHaveLength(1); expect(bagJobs).toHaveLength(1); expect(bags[0]!).toMatchObject({ accepted: true, loaded: false, weightKg: 18.5 });
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === bagJobs[0]!.id)?.state).toBe("succeeded");
+  const prepared = await currentNativeRun(page, fixture.run.runId); leg = prepared.state.passengerLegs.find(row => row.id === leg.id)!;
+  for (const row of prepared.state.seats.filter(row => row.flightLegId === leg.flightLegId)) seats.set(row.label, row);
+  const movedIds: string[] = [];
+  for (let index = 0; index < 205; index++) {
+    const target = seats.get(index % 2 === 0 ? "20C" : "20A")!; expect(target.passengerLegId).toBeNull();
+    const moved = await command("assignSeat", { passengerLegId: leg.id, seat: target.label }, { passengerLegRevision: leg.revision, targetSeatRevision: target.revision }); movedIds.push(moved.envelope.operationId);
+    leg = moved.receipt.changes.updates.flatMap(row => row.collection === "passengerLegs" ? [row.entity] : []).find(row => row.id === leg.id)!; expect(leg).toBeTruthy();
+    for (const row of moved.receipt.changes.updates.flatMap(row => row.collection === "seats" ? [row.entity] : [])) seats.set(row.label, row);
+  }
+  const before = await currentNativeRun(page, fixture.run.runId), currentDocument = before.state.boardingDocuments.find(row => row.id === document.id)!;
+  expect(currentDocument).toMatchObject({ id: document.id, revision: 206, seat: "20C" }); expect(currentDocument.token).not.toBe(document.token); expect(before.clock.state).toBe("paused");
+  expect(before.state.audit).toHaveLength(200); expect(before.state.audit.some(row => row.operationId === print.envelope.operationId)).toBe(false);
+  const historyPath = root + "/history?reservationId=" + encodeURIComponent(reservation.id);
+  const latestReply = await page.request.get(historyPath); expect(latestReply.status()).toBe(200); const newest = operationalHistorySchema.parse(await latestReply.json()); expect(newest.entries).toHaveLength(100); expect(newest.nextBefore).toBeTruthy();
+  const olderReply = await page.request.get(historyPath + "&before=" + newest.nextBefore); expect(olderReply.status()).toBe(200); const older = operationalHistorySchema.parse(await olderReply.json()); expect(older.entries).toHaveLength(100); expect(older.nextBefore).toBeTruthy();
+  const oldestReply = await page.request.get(historyPath + "&before=" + older.nextBefore); expect(oldestReply.status()).toBe(200); const oldest = operationalHistorySchema.parse(await oldestReply.json()); expect(oldest.entries.length).toBeGreaterThan(0); expect(oldest.nextBefore).toBeUndefined();
+  const all = [...newest.entries, ...older.entries, ...oldest.entries]; expect(new Set(all.map(row => row.sequence)).size).toBe(all.length); expect(all.map(row => row.sequence)).toEqual(all.map(row => row.sequence).toSorted((a, b) => b - a));
+  for (const operationId of movedIds) expect(all.some(row => row.operationId === operationId)).toBe(true);
+  const originalPrint = all.find(row => row.operationId === print.envelope.operationId)!;
+  expect(originalPrint).toMatchObject({ command: "printDocument", actorKind: "employee", workstationId: registered.workstationId, outcome: { status: "committed" } });
+  expect(originalPrint.facts).toEqual(expect.arrayContaining([{ label: "Seat", value: "20A" }, { label: "Pass revision", value: "1" }, { label: "Output job", value: printJob.id }, { label: "Printer", value: passPrinter.id }]));
+  const deviceEntry = all.find(row => row.actorKind === "device" && row.facts.some(fact => fact.label === "Output job" && fact.value === printJob.id))!; expect(deviceEntry).toBeTruthy();
+  const bagEntry = all.find(row => row.operationId === bagAccepted.envelope.operationId)!; expect(bagEntry.facts).toEqual(expect.arrayContaining([{ label: "Bag tag", value: bags[0]!.licensePlate }, { label: "Weight kg", value: "18.5" }]));
+  const originalReply = await page.request.get(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + print.envelope.operationId); expect(originalReply.status()).toBe(200); const retained = originalRunResultSchema.parse(await originalReply.json()); expect(retained.envelope).toEqual(print.envelope); expect(retained.receipt).toEqual(print.receipt);
+  const admitted = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admitted.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admitted.json()).module.status).toBe("ready");
+  const name = person.givenName + " " + person.familyName, writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [];
+  page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), traveller = roster.getByRole("button", { name, exact: true });
+  await expect(traveller).toHaveAttribute("id", "passenger-traveller-" + leg.id); await traveller.click();
+  await expect(page.getByRole("region", { name: "Active traveller", exact: true })).toContainText(name);
+  await info.attach("native-history-prerequisites", { body: JSON.stringify({ runId: before.runId, reservationId: reservation.id, locator: reservation.locator, exactLegId: leg.id, currentDocumentRevision: currentDocument.revision, currentSeat: currentDocument.seat, boundedAuditRows: before.state.audit.length, retainedRows: all.length, pageSizes: [newest.entries.length, older.entries.length, oldest.entries.length], cursors: [newest.nextBefore, older.nextBefore], originalPrint, deviceEntry, bagEntry, originalGetStatus: originalReply.status(), source: "real Native commands/receipt/job records, not inserted audit rows" }), contentType: "application/json" });
+  const historyTab = page.getByRole("tab", { name: "History", exact: true }); await expect(historyTab).toBeVisible(); await historyTab.click();
+  const history = page.getByRole("region", { name: "Reservation history", exact: true }), records = history.getByRole("region", { name: "Reservation history records", exact: true });
+  await expect(history.getByRole("heading", { name: "History · " + reservation.locator, exact: true })).toBeVisible();
+  const operationCells = () => records.getByRole("cell", { name: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ });
+  await expect(records.getByRole("row")).toHaveCount(101); expect(await operationCells().allTextContents()).toEqual(newest.entries.map(row => row.operationId));
+  const loadOlder = history.getByRole("button", { name: "Load older", exact: true }); await expect(loadOlder).toBeEnabled(); await loadOlder.click();
+  await expect(records.getByRole("row")).toHaveCount(201); expect(await operationCells().allTextContents()).toEqual([...newest.entries, ...older.entries].map(row => row.operationId));
+  await expect(loadOlder).toBeEnabled(); await loadOlder.click(); await expect(records.getByRole("row")).toHaveCount(all.length + 1); await expect(loadOlder).toBeDisabled();
+  expect(await operationCells().allTextContents()).toEqual(all.map(row => row.operationId));
+  const originalRow = records.getByRole("row").filter({ has: page.getByRole("cell", { name: originalPrint.operationId, exact: true }) });
+  await expect(originalRow).toContainText(originalPrint.command); await expect(originalRow).toContainText(originalPrint.actorId); await expect(originalRow).toContainText(originalPrint.actorKind); await expect(originalRow).toContainText(originalPrint.workstationId);
+  for (const fact of originalPrint.facts) { await expect(originalRow).toContainText(fact.label); await expect(originalRow).toContainText(fact.value); }
+  const simulatedTime = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(originalPrint.simulationTime));
+  await expect(originalRow.locator(`time[datetime="${originalPrint.simulationTime}"]`)).toContainText(simulatedTime);
+  await expect(records.getByRole("row").filter({ has: page.getByRole("cell", { name: deviceEntry.operationId, exact: true }) })).toContainText("device");
+  await expect(history).not.toContainText(document.token); await expect(history).not.toContainText(currentDocument.token);
+  const scroll = await records.evaluate(element => { element.scrollTop = 400; return { top: element.scrollTop, height: element.clientHeight, extent: element.scrollHeight }; }); expect(scroll.top).toBeGreaterThan(0); expect(scroll.extent).toBeGreaterThan(scroll.height);
+  await page.getByRole("tab", { name: "Overview", exact: true }).click();
+  const siblingLeg = before.state.passengerLegs.find(row => row.id === "pax-002-leg-102")!, sibling = before.state.passengers.find(row => row.id === siblingLeg.passengerId)!, siblingName = sibling.givenName + " " + sibling.familyName;
+  const siblingButton = roster.getByRole("button", { name: siblingName, exact: true }); await expect(siblingButton).toHaveAttribute("id", "passenger-traveller-" + siblingLeg.id); await siblingButton.click();
+  await expect(page.getByRole("region", { name: "Active traveller", exact: true })).toContainText(siblingName);
+  await historyTab.click(); await expect(records.getByRole("row")).toHaveCount(all.length + 1); expect(await operationCells().allTextContents()).toEqual(all.map(row => row.operationId));
+  await expect.poll(() => records.evaluate(element => element.scrollTop)).toBe(scroll.top);
+  expect(writes).toEqual([]); const after = await currentNativeRun(page, fixture.run.runId); expect(after.state).toEqual(before.state); expect(after.clock).toEqual(before.clock);
+  await info.attach("native-history-independent-result", { body: JSON.stringify({ runId: before.runId, reservationId: reservation.id, rows: all.length, uniqueDescendingSequences: all.map(row => row.sequence), exactOperationIds: all.map(row => row.operationId), currentDocumentRevision: currentDocument.revision, originalPrint, deviceEntry, bagEntry, retainedTaskScroll: scroll.top, activeTravellerIdOnReturn: siblingLeg.id, commandPosts: writes.length, noPassToken: true, unchangedNativeState: true }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-reservation-history-paged.png"), fullPage: true });
+});
+
+test("Passenger keeps submitted pass output and original recovery with the exact traveller through replacement", async ({ page }, info) => {
+  const { copyFile, writeFile } = await import("node:fs/promises");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
+  await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  const { readFile } = await import("node:fs/promises");
+  const { currentNamingSchema, productBootstrapSchema } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { namingHeaders } = await import("@airline/operational-client");
+  const { createHash } = await import("node:crypto");
+  const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8")); await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const bootstrapReply = await page.request.get("/api/v1/app/bootstrap"); expect(bootstrapReply.status()).toBe(200); const grantBefore = productBootstrapSchema.parse(await bootstrapReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  const stations = ["JFK", "ATL", "BOS", "ORD"], changedGrant = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: grantBefore.role, airlines: grantBefore.airlines, stations, capabilities: grantBefore.capabilities } }); expect(changedGrant.status()).toBe(201);
+  const grantAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantAfterReply.status()).toBe(200); const grantAfter = productBootstrapSchema.parse(await grantAfterReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!; expect([...grantAfter.stations].sort()).toEqual([...stations].sort()); expect([grantAfter.role, grantAfter.airlines, grantAfter.capabilities]).toEqual([grantBefore.role, grantBefore.airlines, grantBefore.capabilities]);
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming"; await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming"); const code = await registerNativePortable(page, "Synthetic Passenger output and bag preparation client"); await associateNativeProfile(page);
+  const currentReply = await page.request.get(namingPath + "/current"); expect(currentReply.status()).toBe(200); const named = currentNamingSchema.parse(await currentReply.json()); expect(named.state).toBe("named"); if (named.state !== "named") throw Error("A configured current Native naming association is required before preparation.");
+  const setupHeaders = { ...fixture.headers, ...namingHeaders({ associationId: named.association.associationId, captureReference: named.association.captureReference }) };
+  await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
+  async function command(command: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId: lobby.workstationId, expected, payload });
+    const reply = await page.request.post(root + "/commands", { headers: setupHeaders, data: envelope });
+    expect(reply.status()).toBe(200); const receipt = receiptSchema.parse(await reply.json()); expect(receipt.outcome.status).toBe("committed"); return { envelope, receipt };
+  }
+  for (const [id, label] of [["pax-001-leg-102", "20A"], ["pax-002-leg-102", "20B"]]) {
+    const view = await currentNativeRun(page, fixture.run.runId), leg = view.state.passengerLegs.find(row => row.id === id)!, seat = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === label)!;
+    expect(leg).toMatchObject({ accepted: false, boarded: false, hold: null }); expect(seat.passengerLegId).toBeNull();
+    expect(seat.cabin).toBe(view.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision });
+    const seated = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === leg.id)!;
+    await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: seated.revision });
+  }
+  const before = await currentNativeRun(page, fixture.run.runId), legs = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(row => row.id === id)!);
+  const names = legs.map(leg => { const person = before.state.passengers.find(row => row.id === leg.passengerId)!; return person.givenName + " " + person.familyName; }); expect(new Set(names).size).toBe(2);
+  const reservation = before.state.reservations.find(row => row.passengerIds.includes(legs[0]!.passengerId))!; expect(reservation.passengerIds).toContain(legs[1]!.passengerId);
+  const documents = legs.map(leg => before.state.boardingDocuments.find(row => row.id === leg.boardingDocumentId)!);
+  expect(documents.map(row => [row.revision, row.outputState, row.seat])).toEqual([[1, "issued", "20A"], [1, "issued", "20B"]]);
+  const workstation = before.state.workstations.find(row => row.id === lobby.workstationId)!, printer = before.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!;
+  expect(printer).toMatchObject({ state: "online" });
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admission.json()).module.status).toBe("ready");
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), inspector = page.getByRole("region", { name: "Active traveller", exact: true });
+  async function select(index: number) { const button = roster.getByRole("button", { name: names[index], exact: true }); await expect(button).toHaveAttribute("id", "passenger-traveller-" + legs[index]!.id); await button.click(); await expect(inspector.getByRole("heading", { name: names[index], exact: true })).toBeVisible(); }
+  await select(0);
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], events: { event: string; barrier?: string; at: number; released?: boolean; status?: number }[] = [];
+  const noteWrite = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") { writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); events.push({ event: "command-post", at: Date.now() }); } };
+  page.on("request", noteWrite);
+  function deferred<T>() { let resolve!: (value: T) => void, reject!: (failure: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); void promise.catch(() => {}); return { promise, resolve, reject }; }
+  async function holdReply(label: string, matches: (request: import("@playwright/test").Request) => boolean, decode: (value: unknown) => unknown) {
+    const started = deferred<unknown>(), gate = deferred<void>(), delivered = deferred<void>();
+    let claimed = false, released = false, closed = false, premature = false, captured: import("@playwright/test").Request | null = null;
+    const pattern = (url: URL) => label === "naming" ? url.pathname === namingPath + "/current" : label === "output" ? url.pathname === root + "/commands" : url.pathname.startsWith(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/");
+    const record = (event: string, status?: number) => events.push({ event, barrier: label, at: Date.now(), released, status });
+    const observe = (response: import("@playwright/test").Response) => { if (response.request() !== captured) return; record("exact-browser-response", response.status()); if (!released) { premature = true; started.reject(Error("An owned output reply arrived before its explicit release.")); } };
+    const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { started.reject(Error("Page closed before the owned output reply.")); delivered.reject(Error("Page closed before the owned output reply.")); } };
+    const handler = async (route: import("@playwright/test").Route) => {
+      if (claimed || !matches(route.request())) { await route.fallback(); return; } claimed = true; captured = route.request();
+      try {
+        const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); const body = decode(JSON.parse(bytes.toString()));
+        record("native-response-fetched", response.status()); started.resolve(body); await gate.promise; if (closed) throw Error("Page closed before owned delivery.");
+        record("delivery-attempt"); await route.fulfill({ response, body: bytes }); const received = await captured.response(); expect(received).not.toBeNull(); expect(await received!.finished()).toBeNull(); expect(premature).toBe(false); delivered.resolve();
+      } catch (failure) { started.reject(failure); delivered.reject(failure); await route.abort("failed").catch(() => {}); }
+      finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); record("owner-cleanup"); }
+    };
+    page.on("response", observe); page.once("close", abandon); await page.route(pattern, handler);
+    return { started: started.promise, delivered: delivered.promise, release: () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } }, close: async () => { if (!released) { released = true; record("cleanup-release"); gate.resolve(); } if (claimed) await delivered.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); await writeFile(info.outputPath("native-output-" + label + "-held-order.json"), JSON.stringify({ events: events.filter(row => row.barrier === label), claimed, premature }, null, 2)); await info.attach("native-output-" + label + "-held-order", { path: info.outputPath("native-output-" + label + "-held-order.json"), contentType: "application/json" }); }, valid: () => !premature };
+  }
+  const originalPath = (id: string) => nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + id;
+  const originalKey = "airline-original-runs-v1:named:" + fixture.actorId, hashLocal = (value: string | null) => createHash("sha256").update(value ?? "").digest("hex");
+  const localBefore = hashLocal(await page.evaluate(key => sessionStorage.getItem(key), originalKey));
+  const preparation = await holdReply("naming", request => request.method() === "GET", value => { const current = currentNamingSchema.parse(value); return current.state === "named" ? { state: current.state, code: current.association.profile.code } : { state: current.state }; });
+  try {
+    await inspector.getByRole("button", { name: "Output pass", exact: true }).click(); expect(await preparation.started).toEqual({ state: "named", code }); expect(writes).toEqual([]);
+    await select(1); events.push({ event: "active-traveller-departed-before-output-retention", at: Date.now() }); preparation.release(); await preparation.delivered;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const cancelled = await currentNativeRun(page, fixture.run.runId), localAfter = hashLocal(await page.evaluate(key => sessionStorage.getItem(key), originalKey));
+    await info.attach("native-output-preparation-cancelled-facts", { body: JSON.stringify({ writes, localBeforeDigest: localBefore, localAfterDigest: localAfter, exactTargets: legs.map(row => row.id), noNativeEffects: cancelled.state.printJobs.length === before.state.printJobs.length, events }), contentType: "application/json" });
+    expect(writes).toEqual([]); expect(localAfter).toBe(localBefore); expect(cancelled.state).toEqual(before.state); expect(cancelled.clock).toEqual(before.clock);
+    await expect(inspector.getByRole("button", { name: "Output pass", exact: true })).toBeEnabled(); await expect(inspector.getByText("Unconfirmed", { exact: true })).toHaveCount(0);
+    await select(0); await expect(inspector.getByRole("button", { name: "Output pass", exact: true })).toBeEnabled(); await expect(inspector.getByRole("status", { name: "Pass output request for " + names[0], exact: true })).toHaveCount(0);
+  } finally { await preparation.close(); }
+  const first = await holdReply("output", request => request.method() === "POST" && request.postDataJSON().command === "printDocument", receiptSchema.parse);
+  try {
+    await inspector.getByRole("button", { name: "Output pass", exact: true }).click(); await first.started;
+    expect(writes).toHaveLength(1); const envelope = writes[0]!;
+    expect(envelope).toMatchObject({ command: "printDocument", workstationId: lobby.workstationId, expected: { documentRevision: documents[0]!.revision }, payload: { documentId: documents[0]!.id, documentKind: "pass", deviceId: printer.id } });
+    const committedReply = await page.request.get(originalPath(envelope.operationId)); expect(committedReply.status()).toBe(200); const committed = originalRunResultSchema.parse(await committedReply.json()); expect(committed.envelope).toEqual(envelope);
+    expect(committed.receipt.changes.updates.flatMap(row => row.collection === "printJobs" ? [row.entity] : [])).toHaveLength(1);
+    await select(1); events.push({ event: "active-traveller-replaced-before-output-release", at: Date.now() });
+    await expect(inspector.getByRole("textbox", { name: "Virtual boarding pass token", exact: true })).toHaveValue(documents[1]!.token);
+    first.release(); await first.delivered; expect(first.valid()).toBe(true);
+    await expect(inspector.getByRole("status", { name: "Pass output request for " + names[0], exact: true })).toHaveCount(0);
+    await expect(inspector.getByText("Pass output could not be confirmed", { exact: true })).toHaveCount(0);
+    await expect(inspector.getByRole("button", { name: "Output pass", exact: true })).toBeEnabled(); expect(writes).toHaveLength(1);
+    await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + envelope.operationId)?.state).toBe("succeeded");
+    const afterFirst = await currentNativeRun(page, fixture.run.runId); expect(afterFirst.state.passengerLegs).toEqual(before.state.passengerLegs); expect(afterFirst.state.boardingDocuments.find(row => row.id === documents[1]!.id)).toEqual(documents[1]);
+    await info.attach("native-output-replacement-result", { body: JSON.stringify({ operation: envelope, recorded: committed.receipt.outcome, newActiveLegId: legs[1]!.id, oldPersonResultAbsent: true, noRepeatPost: writes.length === 1 }), contentType: "application/json" });
+  } finally { await first.close(); }
+  await select(0); await command("loseNextReply", { workstationId: lobby.workstationId });
+  await inspector.getByRole("button", { name: "Reprint pass", exact: true }).click();
+  const mayaRequest = inspector.getByRole("status", { name: "Pass output request for " + names[0], exact: true }); await expect(mayaRequest).toContainText("Unconfirmed");
+  expect(writes).toHaveLength(2); const lost = writes[1]!;
+  expect(lost).toMatchObject({ command: "reprintDocument", expected: { documentRevision: 1 }, payload: { documentId: documents[0]!.id, documentKind: "pass", deviceId: printer.id } });
+  await expect(mayaRequest).toContainText(lost.operationId);
+  const independentReply = await page.request.get(originalPath(lost.operationId)); expect(independentReply.status()).toBe(200); const independent = originalRunResultSchema.parse(await independentReply.json()); expect(independent.envelope).toEqual(lost); expect(independent.receipt.outcome.status).toBe("committed");
+  if (lost.command !== "reprintDocument") throw Error("The captured lost pass request must be the asserted reprintDocument command.");
+  const recovery = await holdReply("recovery", request => request.method() === "GET" && new URL(request.url()).pathname === originalPath(lost.operationId), originalRunResultSchema.parse);
+  try {
+    await mayaRequest.getByRole("button", { name: "Resolve original pass output for " + names[0], exact: true }).click(); await recovery.started;
+    await select(1); events.push({ event: "active-traveller-replaced-before-recovery-release", at: Date.now() });
+    recovery.release(); await recovery.delivered; expect(recovery.valid()).toBe(true);
+    await expect(inspector.getByRole("status", { name: "Pass output request for " + names[0], exact: true })).toHaveCount(0);
+    await expect(inspector.getByRole("button", { name: "Output pass", exact: true })).toBeEnabled(); expect(writes).toHaveLength(2);
+    await expect(inspector.getByText("Pass output could not be confirmed", { exact: true })).toHaveCount(0);
+    await info.attach("native-output-exact-original-recovery", { body: JSON.stringify({ envelope: independent.envelope, receipt: independent.receipt, actualNewActiveLegId: legs[1]!.id, noRepeatPost: true }), contentType: "application/json" });
+  } finally { await recovery.close(); }
+  await command("failNextOutput", { deviceId: printer.id });
+  await inspector.getByRole("button", { name: "Output pass", exact: true }).click(); await expect.poll(() => writes.length).toBe(3); const failed = writes[2]!;
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + failed.operationId)?.state).toBe("failed");
+  const noahRequest = inspector.getByRole("status", { name: "Pass output request for " + names[1], exact: true }); await expect(noahRequest).toContainText("Output request recorded");
+  await expect(inspector.getByText("Output failed", { exact: true })).toHaveCount(2); await expect(inspector.getByRole("button", { name: "Reprint pass", exact: true })).toBeEnabled();
+  await inspector.getByRole("button", { name: "Reprint pass", exact: true }).click(); await expect.poll(() => writes.length).toBe(4); const repaired = writes[3]!;
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + repaired.operationId)?.state).toBe("succeeded");
+  if (failed.command !== "printDocument" || repaired.command !== "reprintDocument") throw Error("The captured pass output and deliberate reprint must retain their exact asserted command kinds.");
+  expect([failed.payload.documentId, repaired.payload.documentId]).toEqual([documents[1]!.id, documents[1]!.id]); expect([failed.expected.documentRevision, repaired.expected.documentRevision]).toEqual([1, 1]); expect(failed.operationId).not.toBe(repaired.operationId);
+  const beforeMove = await currentNativeRun(page, fixture.run.runId), mayaLeg = beforeMove.state.passengerLegs.find(row => row.id === legs[0]!.id)!, newSeat = beforeMove.state.seats.find(row => row.flightLegId === mayaLeg.flightLegId && row.label === "20C")!; expect(newSeat.passengerLegId).toBeNull();
+  await command("assignSeat", { passengerLegId: mayaLeg.id, seat: newSeat.label }, { passengerLegRevision: mayaLeg.revision, targetSeatRevision: newSeat.revision });
+  await select(0); const final = await currentNativeRun(page, fixture.run.runId), currentDocument = final.state.boardingDocuments.find(row => row.id === documents[0]!.id)!;
+  expect(currentDocument).toMatchObject({ id: documents[0]!.id, revision: 2, seat: "20C", outputState: "issued" }); expect(currentDocument.token).not.toBe(documents[0]!.token);
+  await expect(inspector.getByRole("textbox", { name: "Virtual boarding pass token", exact: true })).toHaveValue(currentDocument.token);
+  await expect(mayaRequest).toContainText(lost.operationId); await expect(mayaRequest).toContainText("document revision 1"); await expect(mayaRequest).toContainText("Output request recorded");
+  expect(final.state.boardingDocuments.filter(row => legs.some(leg => leg.id === row.passengerLegId))).toHaveLength(2);
+  expect(final.state.printJobs.filter(row => documents.some(document => document.id === row.documentId))).toHaveLength(4); expect(final.state.bags).toEqual(before.state.bags); expect(final.clock).toEqual(before.clock);
+  for (const [index, leg] of legs.entries()) expect(final.state.passengerLegs.find(row => row.id === leg.id)).toMatchObject({ accepted: true, boarded: false, boardingDocumentId: documents[index]!.id });
+  for (const envelope of writes) { const reply = await page.request.get(originalPath(envelope.operationId)); expect(reply.status()).toBe(200); const original = originalRunResultSchema.parse(await reply.json()); expect(original.envelope).toEqual(envelope); expect(original.receipt.outcome.status).toBe("committed"); expect(final.state.audit.filter(row => row.operationId === envelope.operationId)).toHaveLength(1); }
+  await writeFile(info.outputPath("native-output-transition-order.json"), JSON.stringify({ events, writes }, null, 2)); await info.attach("native-output-transition-order", { path: info.outputPath("native-output-transition-order.json"), contentType: "application/json" });
+  await info.attach("native-output-transition-independent-facts", { body: JSON.stringify({ writes, currentDocument: { id: currentDocument.id, revision: currentDocument.revision, seat: currentDocument.seat }, capturedOldDocumentRevision: lost.expected.documentRevision, jobs: final.state.printJobs.filter(row => documents.some(document => document.id === row.documentId)), currentTargetOnly: true, sameIssuances: true, noRepeatedAcceptance: true, samePausedClock: true }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-output-traveller-replacement.png"), fullPage: true }); page.off("request", noteWrite);
+});
+
+test("Passenger recovers an exact lost bag acceptance without replacing newer traveller weight or loading the bag", async ({ page }, info) => {
+  const { copyFile, writeFile } = await import("node:fs/promises");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
+  await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  const { readFile } = await import("node:fs/promises");
+  const { currentNamingSchema, productBootstrapSchema } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { namingHeaders } = await import("@airline/operational-client");
+  const { createHash } = await import("node:crypto");
+  const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8")); await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const bootstrapReply = await page.request.get("/api/v1/app/bootstrap"); expect(bootstrapReply.status()).toBe(200); const grantBefore = productBootstrapSchema.parse(await bootstrapReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  const stations = ["JFK", "ATL", "BOS", "ORD"], changedGrant = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: grantBefore.role, airlines: grantBefore.airlines, stations, capabilities: grantBefore.capabilities } }); expect(changedGrant.status()).toBe(201);
+  const grantAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantAfterReply.status()).toBe(200); const grantAfter = productBootstrapSchema.parse(await grantAfterReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!; expect([...grantAfter.stations].sort()).toEqual([...stations].sort()); expect([grantAfter.role, grantAfter.airlines, grantAfter.capabilities]).toEqual([grantBefore.role, grantBefore.airlines, grantBefore.capabilities]);
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming"; await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming"); const code = await registerNativePortable(page, "Synthetic Passenger output and bag preparation client"); await associateNativeProfile(page);
+  const currentReply = await page.request.get(namingPath + "/current"); expect(currentReply.status()).toBe(200); const named = currentNamingSchema.parse(await currentReply.json()); expect(named.state).toBe("named"); if (named.state !== "named") throw Error("A configured current Native naming association is required before preparation.");
+  const setupHeaders = { ...fixture.headers, ...namingHeaders({ associationId: named.association.associationId, captureReference: named.association.captureReference }) };
+  await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json(); const lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
+  async function command(command: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId: lobby.workstationId, expected, payload });
+    const response = await page.request.post(root + "/commands", { headers: setupHeaders, data: envelope }); expect(response.status()).toBe(200); const receipt = receiptSchema.parse(await response.json()); expect(receipt.outcome.status).toBe("committed"); return receipt;
+  }
+  for (const [id, label] of [["pax-001-leg-102", "20A"], ["pax-002-leg-102", "20B"]]) {
+    const view = await currentNativeRun(page, fixture.run.runId), leg = view.state.passengerLegs.find(row => row.id === id)!, seat = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === label)!;
+    expect(leg).toMatchObject({ accepted: false, boarded: false, hold: null }); expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(view.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision });
+    const seated = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === id)!;
+    await command("checkIn", { passengerLegId: id }, { passengerLegRevision: seated.revision });
+  }
+  const before = await currentNativeRun(page, fixture.run.runId), legs = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(row => row.id === id)!);
+  const names = legs.map(leg => { const person = before.state.passengers.find(row => row.id === leg.passengerId)!; return person.givenName + " " + person.familyName; }); expect(new Set(names).size).toBe(2);
+  const reservation = before.state.reservations.find(row => row.passengerIds.includes(legs[0]!.passengerId))!; expect(reservation.passengerIds).toContain(legs[1]!.passengerId);
+  const workstation = before.state.workstations.find(row => row.id === lobby.workstationId)!, printer = before.state.devices.find(row => row.type === "bagTagPrinter" && workstation.deviceIds.includes(row.id))!; expect(printer).toMatchObject({ state: "online" });
+  expect(before.state.bags.filter(row => legs.some(leg => leg.id === row.passengerLegId))).toEqual([]);
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await admission.json()).module.status).toBe("ready");
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true });
+  async function select(index: number) { await page.getByRole("tab", { name: "Overview", exact: true }).click(); const button = roster.getByRole("button", { name: names[index], exact: true }); await expect(button).toHaveAttribute("id", "passenger-traveller-" + legs[index]!.id); await button.click(); await page.getByRole("tab", { name: "Bags", exact: true }).click(); await expect(page.getByRole("region", { name: "Bags for " + names[index], exact: true })).toBeVisible(); }
+  const bags = (index: number) => page.getByRole("region", { name: "Bags for " + names[index], exact: true });
+  const weight = (index: number) => bags(index).getByRole("spinbutton", { name: "Bag weight (kg)", exact: true });
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [];
+  const noteWrite = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); }; page.on("request", noteWrite);
+  await select(0);
+  const originalKey = "airline-original-runs-v1:named:" + fixture.actorId, hashLocal = (value: string | null) => createHash("sha256").update(value ?? "").digest("hex");
+  const localBefore = hashLocal(await page.evaluate(key => sessionStorage.getItem(key), originalKey));
+  const prepStarted = deferred<void>(), prepGate = deferred<void>(), prepDelivered = deferred<void>(), prepEvents: { event: string; at: number; released: boolean; status?: number }[] = [];
+  let prepClaimed = false, prepReleased = false, prepClosed = false, prepPremature = false, prepCaptured: import("@playwright/test").Request | null = null;
+  const prepPattern = (url: URL) => url.pathname === namingPath + "/current", prepRecord = (event: string, status?: number) => prepEvents.push({ event, at: Date.now(), released: prepReleased, status });
+  const prepObserve = (response: import("@playwright/test").Response) => { if (response.request() !== prepCaptured) return; prepRecord("exact-browser-response", response.status()); if (!prepReleased) { prepPremature = true; prepStarted.reject(Error("The owned bag naming response arrived before release.")); } };
+  const prepAbandon = () => { prepClosed = true; prepRecord("page-closed"); prepGate.resolve(); if (!prepClaimed) { prepStarted.reject(Error("Page closed before bag preparation capture.")); prepDelivered.reject(Error("Page closed before bag preparation capture.")); } };
+  const prepHandler = async (route: import("@playwright/test").Route) => {
+    if (prepClaimed || route.request().method() !== "GET") { await route.fallback(); return; } prepClaimed = true; prepCaptured = route.request();
+    try { const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); const current = currentNamingSchema.parse(JSON.parse(bytes.toString())); expect(current.state).toBe("named"); if (current.state !== "named") throw Error("The held Native bag naming capture must remain named."); expect(current.association.profile.code).toBe(code);
+      prepRecord("native-response-fetched", response.status()); prepStarted.resolve(); await prepGate.promise; if (prepClosed) throw Error("The page closed before bag naming delivery."); prepRecord("delivery-attempt"); await route.fulfill({ response, body: bytes }); const received = await prepCaptured.response(); expect(received).not.toBeNull(); expect(await received!.finished()).toBeNull(); expect(prepPremature).toBe(false); prepDelivered.resolve();
+    } catch (failure) { prepStarted.reject(failure); prepDelivered.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(prepPattern, prepHandler).catch(() => {}); page.off("response", prepObserve); page.off("close", prepAbandon); prepRecord("owner-cleanup"); }
+  };
+  const prepRelease = () => { if (!prepReleased) { prepReleased = true; prepRecord("caller-release"); prepGate.resolve(); } };
+  page.on("response", prepObserve); page.once("close", prepAbandon); await page.route(prepPattern, prepHandler);
+  try {
+    await weight(0).fill("18.5"); await bags(0).getByRole("button", { name: "Accept one bag", exact: true }).click(); await prepStarted.promise; expect(writes).toEqual([]);
+    await select(1); await weight(1).fill("17.6"); prepRecord("active-traveller-departed-before-bag-retention"); prepRelease(); await prepDelivered.promise;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const cancelled = await currentNativeRun(page, fixture.run.runId), localAfter = hashLocal(await page.evaluate(key => sessionStorage.getItem(key), originalKey));
+    await info.attach("native-bag-preparation-cancelled-facts", { body: JSON.stringify({ writes, localBeforeDigest: localBefore, localAfterDigest: localAfter, exactTargets: legs.map(row => row.id), newerSiblingWeight: await weight(1).inputValue(), nativeTargetBags: cancelled.state.bags.filter(row => legs.some(leg => leg.id === row.passengerLegId)), prepEvents }), contentType: "application/json" });
+    expect(writes).toEqual([]); expect(localAfter).toBe(localBefore); expect(cancelled.state).toEqual(before.state); expect(cancelled.clock).toEqual(before.clock); await expect(weight(1)).toHaveValue("17.6"); await expect(bags(1).getByText("Unconfirmed", { exact: true })).toHaveCount(0);
+    await select(0); await expect(weight(0)).toHaveValue("18.5"); await expect(bags(0).getByRole("button", { name: "Accept one bag", exact: true })).toBeEnabled(); await expect(bags(0).getByRole("status", { name: "Bag request for " + names[0], exact: true })).toHaveCount(0);
+  } finally { prepRelease(); if (prepClaimed) await prepDelivered.promise.catch(() => {}); await page.unroute(prepPattern, prepHandler).catch(() => {}); page.off("response", prepObserve); page.off("close", prepAbandon); await writeFile(info.outputPath("native-bag-preparation-held-order.json"), JSON.stringify({ prepEvents, premature: prepPremature }, null, 2)); await info.attach("native-bag-preparation-held-order", { path: info.outputPath("native-bag-preparation-held-order.json"), contentType: "application/json" }); }
+  for (const [value, invalid] of [["", "valueMissing"], ["0", "rangeUnderflow"], ["18.25", "stepMismatch"], ["24", "rangeOverflow"]]) {
+    await weight(0).fill(value!); await bags(0).getByRole("button", { name: "Accept one bag", exact: true }).click();
+    const validity = await weight(0).evaluate(input => input instanceof HTMLInputElement ? { valueMissing: input.validity.valueMissing, rangeUnderflow: input.validity.rangeUnderflow, stepMismatch: input.validity.stepMismatch, rangeOverflow: input.validity.rangeOverflow } : null);
+    expect(validity).not.toBeNull(); expect(Object.entries(validity!).find(([key]) => key === invalid)?.[1]).toBe(true); expect(writes).toEqual([]);
+  }
+  for (const value of ["0.1", "23"]) { await weight(0).fill(value); expect(await weight(0).evaluate(input => input instanceof HTMLInputElement && input.validity.valid)).toBe(true); }
+  await weight(0).fill("18.5"); await command("failNextOutput", { deviceId: printer.id }); await command("loseNextReply", { workstationId: lobby.workstationId });
+  await bags(0).getByRole("button", { name: "Accept one bag", exact: true }).click();
+  const originalStatus = bags(0).getByRole("status", { name: "Bag request for " + names[0], exact: true }); await expect(originalStatus).toContainText("Unconfirmed"); expect(writes).toHaveLength(1);
+  const acceptedEnvelope = writes[0]!; expect(acceptedEnvelope).toMatchObject({ command: "acceptBag", workstationId: lobby.workstationId, expected: { passengerLegRevision: legs[0]!.revision }, payload: { passengerLegId: legs[0]!.id, weightKg: 18.5, deviceId: printer.id } });
+  const path = nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + acceptedEnvelope.operationId;
+  const originalReply = await page.request.get(path); expect(originalReply.status()).toBe(200); const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(acceptedEnvelope); expect(original.receipt.outcome.status).toBe("committed");
+  const acceptedRows = original.receipt.changes.updates.flatMap(row => row.collection === "bags" ? [row.entity] : []); expect(acceptedRows).toHaveLength(1); const acceptedBag = acceptedRows[0]!;
+  expect(acceptedBag).toMatchObject({ passengerLegId: legs[0]!.id, weightKg: 18.5, accepted: true, loaded: false, revision: 1 }); expect(acceptedBag.licensePlate).toMatch(/^\d{10}$/);
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + acceptedEnvelope.operationId)?.state).toBe("failed");
+  await expect(bags(0)).toContainText("18.5 kg · Accepted · Not yet loaded"); await expect(bags(0)).toContainText("Output failed");
+  await weight(0).fill("19.4"); await select(1); await expect(weight(1)).toHaveValue("17.6"); await select(0);
+  await expect(weight(0)).toHaveValue("19.4"); await expect(originalStatus).toContainText("Requested weight 18.5 kg"); await expect(originalStatus).toContainText(acceptedEnvelope.operationId); expect(writes).toHaveLength(1);
+  function deferred<T>() { let resolve!: (value: T) => void, reject!: (failure: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); void promise.catch(() => {}); return { promise, resolve, reject }; }
+  const started = deferred<void>(), gate = deferred<void>(), delivered = deferred<void>(), events: { event: string; at: number; released: boolean; status?: number }[] = [];
+  let claimed = false, released = false, closed = false, premature = false, captured: import("@playwright/test").Request | null = null;
+  const pattern = (url: URL) => url.pathname === path, record = (event: string, status?: number) => events.push({ event, at: Date.now(), released, status });
+  const observe = (response: import("@playwright/test").Response) => { if (response.request() !== captured) return; record("exact-browser-response", response.status()); if (!released) { premature = true; started.reject(Error("An owned bag original reply arrived before release.")); } };
+  const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { started.reject(Error("Page closed before the bag original was fetched.")); delivered.reject(Error("Page closed before the bag original was fetched.")); } };
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (claimed || route.request().method() !== "GET") { await route.fallback(); return; } claimed = true; captured = route.request();
+    try { const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); const fetched = originalRunResultSchema.parse(JSON.parse(bytes.toString())); expect(fetched.envelope).toEqual(acceptedEnvelope); expect(fetched.receipt).toEqual(original.receipt);
+      record("native-response-fetched", response.status()); started.resolve(); await gate.promise; if (closed) throw Error("The original bag page closed before delivery."); record("delivery-attempt"); await route.fulfill({ response, body: bytes }); const received = await captured.response(); expect(received).not.toBeNull(); expect(await received!.finished()).toBeNull(); expect(premature).toBe(false); delivered.resolve();
+    } catch (failure) { started.reject(failure); delivered.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); record("owner-cleanup"); }
+  };
+  const release = () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } };
+  page.on("response", observe); page.once("close", abandon); await page.route(pattern, handler);
+  try {
+    await originalStatus.getByRole("button", { name: "Resolve original bag request for " + names[0], exact: true }).click(); await started.promise;
+    await select(1); await expect(weight(1)).toHaveValue("17.6"); record("active-traveller-replaced-before-release");
+    expect((await currentNativeRun(page, fixture.run.runId)).state.bags.filter(row => row.passengerLegId === legs[1]!.id)).toEqual([]);
+    release(); await delivered.promise; expect(premature).toBe(false); expect(events.filter(row => row.event === "exact-browser-response")).toHaveLength(1); expect(events.find(row => row.event === "exact-browser-response")!.released).toBe(true);
+    await expect(bags(1).getByRole("status", { name: "Bag request for " + names[0], exact: true })).toHaveCount(0); await expect(bags(1).getByText("Bag request could not be confirmed", { exact: true })).toHaveCount(0);
+    await expect(weight(1)).toHaveValue("17.6"); await expect(bags(1).getByRole("button", { name: "Accept one bag", exact: true })).toBeEnabled(); expect(writes).toHaveLength(1);
+  } finally { release(); if (claimed) await delivered.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); await writeFile(info.outputPath("native-bag-recovery-held-order.json"), JSON.stringify({ events, claimed, premature }, null, 2)); await info.attach("native-bag-recovery-held-order", { path: info.outputPath("native-bag-recovery-held-order.json"), contentType: "application/json" }); }
+  await bags(1).getByRole("button", { name: "Accept one bag", exact: true }).click(); await expect.poll(() => writes.length).toBe(2); const siblingEnvelope = writes[1]!; expect(siblingEnvelope).toMatchObject({ command: "acceptBag", payload: { passengerLegId: legs[1]!.id, weightKg: 17.6, deviceId: printer.id } });
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + siblingEnvelope.operationId)?.state).toBe("succeeded");
+  await select(0); await expect(weight(0)).toHaveValue("19.4"); await expect(originalStatus).toContainText("Bag request recorded"); await expect(originalStatus).toContainText("Requested weight 18.5 kg");
+  await bags(0).getByRole("button", { name: "Reprint bag tag", exact: true }).click(); await expect.poll(() => writes.length).toBe(3); const reprinted = writes[2]!;
+  expect(reprinted).toMatchObject({ command: "reprintDocument", expected: { documentRevision: acceptedBag.revision }, payload: { documentId: acceptedBag.id, documentKind: "bag", deviceId: printer.id } }); expect(reprinted.operationId).not.toBe(acceptedEnvelope.operationId);
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + reprinted.operationId)?.state).toBe("succeeded");
+  const beforeReuse = await currentNativeRun(page, fixture.run.runId); const changed = await page.request.post(root + "/commands", { headers: setupHeaders, data: { ...acceptedEnvelope, payload: { ...acceptedEnvelope.payload, weightKg: 20 } } }); expect(changed.status()).toBe(409);
+  const after = await currentNativeRun(page, fixture.run.runId); expect(after.state).toEqual(beforeReuse.state); expect(after.clock).toEqual(before.clock);
+  const targetBags = after.state.bags.filter(row => legs.some(leg => leg.id === row.passengerLegId)); expect(targetBags).toHaveLength(2); expect(new Set(targetBags.map(row => row.licensePlate)).size).toBe(2);
+  expect(targetBags.find(row => row.id === acceptedBag.id)).toEqual({ ...acceptedBag, tagOutputState: "succeeded" }); expect(targetBags.find(row => row.passengerLegId === legs[1]!.id)).toMatchObject({ weightKg: 17.6, accepted: true, loaded: false, revision: 1, tagOutputState: "succeeded" });
+  expect(after.state.bags.filter(row => !legs.some(leg => leg.id === row.passengerLegId))).toEqual(before.state.bags); expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.seats).toEqual(before.state.seats); expect(targetBags.map(row => row.loaded)).toEqual([false, false]);
+  expect(after.state.printJobs.filter(row => targetBags.some(bag => bag.id === row.documentId))).toHaveLength(3); expect(writes).toHaveLength(3);
+  for (const envelope of writes) { const reply = await page.request.get(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + envelope.operationId); expect(reply.status()).toBe(200); const result = originalRunResultSchema.parse(await reply.json()); expect(result.envelope).toEqual(envelope); expect(result.receipt.outcome.status).toBe("committed"); expect(after.state.audit.filter(row => row.operationId === envelope.operationId)).toHaveLength(1); }
+  await info.attach("native-bag-lost-original-independent-result", { body: JSON.stringify({ writes, original: { envelope: original.envelope, receipt: original.receipt }, bags: targetBags, newerDrafts: ["19.4", "17.6"], changedOriginalReuseStatus: changed.status(), noAdditionalAcceptanceOrIssuance: true, noLoadingEffect: true, samePausedClock: true }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-bag-lost-original-newer-draft.png"), fullPage: true }); page.off("request", noteWrite);
+});
+
+test("Passenger merges live History with held older pages and preserves admitted naming across current task and grant changes", async ({ page }, info) => {
+  const { copyFile, readFile, writeFile } = await import("node:fs/promises");
+  const { operationalHistorySchema, currentNamingSchema, productBootstrapSchema, FULL_RUN_READ_CAPABILITIES } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { namingHeaders } = await import("@airline/operational-client");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json")); await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page), configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const beforeGrantReply = await page.request.get("/api/v1/app/bootstrap"); expect(beforeGrantReply.status()).toBe(200); const beforeGrant = productBootstrapSchema.parse(await beforeGrantReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  const stations = ["JFK", "ATL", "BOS", "ORD"];
+  const grantReply = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: beforeGrant.role, airlines: beforeGrant.airlines, stations, capabilities: beforeGrant.capabilities } }); expect(grantReply.status()).toBe(201);
+  const afterGrantReply = await page.request.get("/api/v1/app/bootstrap"); expect(afterGrantReply.status()).toBe(200); const grant = productBootstrapSchema.parse(await afterGrantReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect([...grant.stations].sort()).toEqual([...stations].sort()); expect([grant.role, grant.airlines, grant.capabilities]).toEqual([beforeGrant.role, beforeGrant.airlines, beforeGrant.capabilities]);
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming";
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming"); const oldLabel = "Original Native Passenger history client", newLabel = "Current Native Passenger history client";
+  const oldCode = await registerNativePortable(page, oldLabel); await associateNativeProfile(page);
+  const namedReply = await page.request.get(namingPath + "/current"); expect(namedReply.status()).toBe(200); const named = currentNamingSchema.parse(await namedReply.json()); expect(named.state).toBe("named"); if (named.state !== "named") throw Error("The Native current naming association must exist.");
+  let commandHeaders = { ...fixture.headers, ...namingHeaders({ associationId: named.association.associationId, captureReference: named.association.captureReference }) };
+  await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId, ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json(), lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
+  async function command(command: import("@airline/contracts").CommandName, payload: Record<string, unknown>, expected: Record<string, number> = {}) {
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command, workstationId: lobby.workstationId, expected, payload });
+    const response = await page.request.post(root + "/commands", { headers: commandHeaders, data: envelope }); expect(response.status()).toBe(200); const receipt = receiptSchema.parse(await response.json()); expect(receipt.outcome.status).toBe("committed"); return { envelope, receipt };
+  }
+  const initial = await currentNativeRun(page, fixture.run.runId), person = initial.state.passengers.find(row => row.id === "pax-001")!, reservation = initial.state.reservations.find(row => row.id === person.reservationId)!;
+  let leg = initial.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const seat = initial.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!; expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(initial.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+  await command("assignSeat", { passengerLegId: leg.id, seat: seat.label }, { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }); leg = (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === leg.id)!;
+  await command("checkIn", { passengerLegId: leg.id }, { passengerLegRevision: leg.revision });
+  const accepted = await currentNativeRun(page, fixture.run.runId), document = accepted.state.boardingDocuments.find(row => row.passengerLegId === leg.id)!;
+  const workstation = accepted.state.workstations.find(row => row.id === lobby.workstationId)!, printer = accepted.state.devices.find(row => row.type === "passPrinter" && workstation.deviceIds.includes(row.id))!; expect(document).toMatchObject({ revision: 1, seat: "20A", outputState: "issued" }); expect(printer.state).toBe("online");
+  const passengerPath = (id: string, task: string) => "/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + id + "/" + task + "?runId=" + fixture.run.runId;
+  await page.goto(passengerPath(reservation.id, "overview")); const name = person.givenName + " " + person.familyName;
+  const traveller = page.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("button", { name, exact: true }); await expect(traveller).toHaveAttribute("id", "passenger-traveller-" + leg.id); await traveller.click();
+  const inspector = page.getByRole("region", { name: "Active traveller", exact: true });
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], noteWrite = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); }; page.on("request", noteWrite);
+  await command("loseNextReply", { workstationId: lobby.workstationId }); await inspector.getByRole("button", { name: "Output pass", exact: true }).click();
+  const outputStatus = inspector.getByRole("status", { name: "Pass output request for " + name, exact: true }); await expect(outputStatus).toContainText("Unconfirmed"); expect(writes).toHaveLength(1); const originalEnvelope = writes[0]!;
+  const originalPath = nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + originalEnvelope.operationId;
+  const originalReply = await page.request.get(originalPath); expect(originalReply.status()).toBe(200); const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(originalEnvelope); expect(original.clientAttribution).toMatchObject({ code: oldCode, friendlyLabel: oldLabel });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming"); const newCode = await registerNativePortable(page, newLabel); expect(newCode).not.toBe(oldCode); await associateNativeProfile(page);
+  const replacementReply = await page.request.get(namingPath + "/current"); expect(replacementReply.status()).toBe(200); const replacement = currentNamingSchema.parse(await replacementReply.json()); expect(replacement.state).toBe("named"); if (replacement.state !== "named") throw Error("The replacement Native naming association must exist.");
+  expect(replacement.association.profile.code).toBe(newCode); commandHeaders = { ...fixture.headers, ...namingHeaders({ associationId: replacement.association.associationId, captureReference: replacement.association.captureReference }) };
+  await page.goto(passengerPath(reservation.id, "overview")); await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(newCode); await expect(traveller).toHaveAttribute("id", "passenger-traveller-" + leg.id); await traveller.click();
+  await expect(outputStatus).toContainText(originalEnvelope.operationId); await outputStatus.getByRole("button", { name: "Resolve original pass output for " + name, exact: true }).click(); await expect(outputStatus).toContainText("Output request recorded"); expect(writes).toHaveLength(1);
+  await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.printJobs.find(row => row.id === "print-" + originalEnvelope.operationId)?.state).toBe("succeeded");
+  let moved = await currentNativeRun(page, fixture.run.runId); leg = moved.state.passengerLegs.find(row => row.id === leg.id)!; const layout = new Map(moved.state.seats.filter(row => row.flightLegId === leg.flightLegId).map(row => [row.label, row]));
+  for (let index = 0; index < 105; index++) {
+    const target = layout.get(index % 2 === 0 ? "20C" : "20A")!; expect(target.passengerLegId).toBeNull();
+    const result = await command("assignSeat", { passengerLegId: leg.id, seat: target.label }, { passengerLegRevision: leg.revision, targetSeatRevision: target.revision });
+    leg = result.receipt.changes.updates.flatMap(row => row.collection === "passengerLegs" ? [row.entity] : []).find(row => row.id === leg.id)!;
+    for (const updated of result.receipt.changes.updates.flatMap(row => row.collection === "seats" ? [row.entity] : [])) layout.set(updated.label, updated);
+  }
+  const historyPath = root + "/history?" + new URLSearchParams({ reservationId: reservation.id, flightLegId: leg.flightLegId });
+  const readHistory = async (path: string) => { const reply = await page.request.get(path); expect(reply.status()).toBe(200); return operationalHistorySchema.parse(await reply.json()); };
+  const latest = await readHistory(historyPath); expect(latest.entries).toHaveLength(100); expect(latest.nextBefore).toBeDefined();
+  const older = await readHistory(historyPath + "&before=" + latest.nextBefore); expect(older.entries.length).toBeGreaterThan(0); expect(older.nextBefore).toBeUndefined();
+  const originalEntry = older.entries.find(row => row.operationId === originalEnvelope.operationId)!; expect(originalEntry).toBeTruthy(); expect(originalEntry.facts).toContainEqual({ label: "Client code", value: oldCode }); expect(originalEntry.facts).toContainEqual({ label: "Client label", value: oldLabel }); expect(originalEntry.facts).toContainEqual({ label: "Seat", value: "20A" }); expect(originalEntry.facts).toContainEqual({ label: "Pass revision", value: "1" });
+  expect(latest.entries[0]!.facts).toContainEqual({ label: "Client code", value: newCode });
+  const events: { event: string; barrier: string; at: number; released: boolean; status?: number }[] = [];
+  function deferred<T>() { let resolve!: (value: T) => void, reject!: (failure: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); void promise.catch(() => {}); return { promise, resolve, reject }; }
+  async function holdHistory(label: string, before?: number) {
+    const started = deferred<ReturnType<typeof operationalHistorySchema.parse>>(), gate = deferred<void>(), finished = deferred<void>(); let claimed = false, released = false, closed = false, premature = false, captured: import("@playwright/test").Request | null = null;
+    let navigation: import("@playwright/test").Request | null = null, documentRetired = false;
+    const pattern = (url: URL) => url.pathname === root + "/history" && url.searchParams.get("reservationId") === reservation.id && url.searchParams.get("flightLegId") === leg.flightLegId && (before === undefined ? !url.searchParams.has("before") : url.searchParams.get("before") === String(before));
+    const record = (event: string, status?: number) => events.push({ event, barrier: label, at: Date.now(), released, status });
+    const observe = (response: import("@playwright/test").Response) => { if (response.request() !== captured) return; record("exact-browser-response", response.status()); if (!released) { premature = true; started.reject(Error("Owned History arrived before explicit release.")); } };
+    const observeNavigation = (request: import("@playwright/test").Request) => { if (captured && request.isNavigationRequest() && request.frame() === page.mainFrame()) navigation = request; };
+    const observeDocument = (frame: import("@playwright/test").Frame) => { if (navigation && frame === page.mainFrame() && navigation.frame() === frame) { documentRetired = true; record("originating-main-document-retired"); } };
+    const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { started.reject(Error("Page closed before owned History was fetched.")); finished.reject(Error("Page closed before owned History was fetched.")); } };
+    const handler = async (route: import("@playwright/test").Route) => {
+      if (claimed || route.request().method() !== "GET") { await route.fallback(); return; } claimed = true; captured = route.request();
+      try { const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); const body = operationalHistorySchema.parse(JSON.parse(bytes.toString())); expect(body.runId).toBe(fixture.run.runId); expect(body.reservationId).toBe(reservation.id); expect(body.flightLegId).toBe(leg.flightLegId);
+        record("native-response-fetched", response.status()); started.resolve(body); await gate.promise; if (closed) throw Error("History page closed before delivery."); record("delivery-attempt");
+        try { await route.fulfill({ response, body: bytes }); } catch (failure) { if (!captured.failure()) throw failure; record("delivery-cancelled"); }
+        if (documentRetired) record("retired-document-delivery-unobservable");
+        else { const received = await captured.response(); if (received) { expect(await received.finished()).toBeNull(); record("delivered", received.status()); } else { expect(captured.failure()).not.toBeNull(); record("retired-request-cancelled"); } }
+        expect(premature).toBe(false); finished.resolve();
+      } catch (failure) { started.reject(failure); finished.reject(failure); await route.abort("failed").catch(() => {}); }
+      finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("request", observeNavigation); page.off("framenavigated", observeDocument); page.off("close", abandon); record("owner-cleanup"); }
+    };
+    page.on("response", observe); page.on("request", observeNavigation); page.on("framenavigated", observeDocument); page.once("close", abandon); await page.route(pattern, handler);
+    const release = () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } };
+    return { started: started.promise, finished: finished.promise, release, close: async () => { release(); if (claimed) await finished.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("request", observeNavigation); page.off("framenavigated", observeDocument); page.off("close", abandon); await writeFile(info.outputPath("native-history-" + label + "-order.json"), JSON.stringify({ events: events.filter(row => row.barrier === label), premature }, null, 2)); await info.attach("native-history-" + label + "-order", { path: info.outputPath("native-history-" + label + "-order.json"), contentType: "application/json" }); } };
+  }
+  await page.getByRole("tab", { name: "History", exact: true }).click(); const history = page.getByRole("region", { name: "Reservation history", exact: true }), records = history.getByRole("region", { name: "Reservation history records", exact: true });
+  const operationIds = () => records.getByRole("cell", { name: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ }).allTextContents();
+  await expect(records.getByRole("row")).toHaveCount(101); expect(await operationIds()).toEqual(latest.entries.map(row => row.operationId));
+  const pendingOlder = await holdHistory("older", latest.nextBefore);
+  let all: ReturnType<typeof operationalHistorySchema.parse>["entries"] = [];
+  try {
+    await history.getByRole("button", { name: "Load older", exact: true }).click(); expect(await pendingOlder.started).toEqual(older);
+    moved = await currentNativeRun(page, fixture.run.runId); leg = moved.state.passengerLegs.find(row => row.id === leg.id)!; const free = moved.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!; expect(free.passengerLegId).toBeNull();
+    const newOperation = await command("assignSeat", { passengerLegId: leg.id, seat: free.label }, { passengerLegRevision: leg.revision, targetSeatRevision: free.revision });
+    const newLatest = await readHistory(historyPath); expect(newLatest.entries[0]!.operationId).toBe(newOperation.envelope.operationId);
+    await expect(records.getByRole("cell", { name: newOperation.envelope.operationId, exact: true })).toBeVisible(); await expect(history.getByRole("button", { name: "Load older", exact: true })).toBeDisabled();
+    pendingOlder.release(); await pendingOlder.finished;
+    const allNative = await readHistory(historyPath + "&before=" + newLatest.nextBefore); all = [...newLatest.entries, ...allNative.entries]; expect(new Set(all.map(row => row.sequence)).size).toBe(all.length); expect(all.map(row => row.sequence)).toEqual(all.map(row => row.sequence).toSorted((a, b) => b - a));
+    await expect(records.getByRole("row")).toHaveCount(all.length + 1); expect(await operationIds()).toEqual(all.map(row => row.operationId)); await expect(history.getByRole("button", { name: "Load older", exact: true })).toBeDisabled();
+    const originalRow = records.getByRole("row").filter({ has: page.getByRole("cell", { name: originalEnvelope.operationId, exact: true }) }); await expect(originalRow).toContainText(oldCode); await expect(originalRow).toContainText(oldLabel); await expect(originalRow).not.toContainText(newCode); await expect(originalRow).not.toContainText(newLabel); await expect(originalRow).toContainText("20A"); await expect(originalRow).toContainText("Pass revision");
+    await info.attach("native-history-naming-and-merge", { body: JSON.stringify({ originalEnvelope, receipt: original.receipt, oldCode, oldLabel, newCode, newLabel, originalEntry, allSequences: all.map(row => row.sequence), allOperationIds: all.map(row => row.operationId), independentLatestOperationId: newOperation.envelope.operationId, noRepeatedOriginal: writes.length === 1 }), contentType: "application/json" });
+  } finally { await pendingOlder.close(); }
+  const retired = await holdHistory("retired-task");
+  let current: Awaited<ReturnType<typeof holdHistory>> | null = null;
+  try {
+    await history.getByRole("button", { name: "Refresh History", exact: true }).click(); await retired.started;
+    await page.getByRole("tab", { name: "Overview", exact: true }).click(); current = await holdHistory("current-task"); await page.getByRole("tab", { name: "History", exact: true }).click(); await current.started;
+    const refresh = history.getByRole("button", { name: "Refresh History", exact: true }); await expect(refresh).toBeDisabled();
+    retired.release(); await retired.finished; await expect(refresh).toBeDisabled(); await expect(page.getByText("Reading latest History", { exact: true })).toBeVisible();
+    current.release(); await current.finished; await expect(refresh).toBeEnabled(); await expect(page.getByText("History could not be refreshed", { exact: true })).toHaveCount(0); expect(await operationIds()).toEqual(all.map(row => row.operationId));
+  } finally { await retired.close(); if (current) await current.close(); }
+  const other = accepted.state.reservations.find(row => row.id !== reservation.id && row.passengerIds.includes("pax-003"))!; expect(other).toBeTruthy(); const otherLegs = accepted.state.passengerLegs.filter(row => other.passengerIds.includes(row.passengerId)); expect(new Set(otherLegs.map(row => row.flightLegId)).size).toBe(1);
+  const otherHistory = await readHistory(root + "/history?" + new URLSearchParams({ reservationId: other.id, flightLegId: otherLegs[0]!.flightLegId })); expect(otherHistory.entries).toEqual([]);
+  const oldScope = await holdHistory("retired-reservation");
+  try {
+    await history.getByRole("button", { name: "Refresh History", exact: true }).click(); await oldScope.started; await page.goto(passengerPath(other.id, "history"));
+    await expect(history.getByRole("heading", { name: "History · " + other.locator, exact: true })).toBeVisible(); await expect(page.getByText("No reservation History", { exact: true })).toBeVisible(); oldScope.release(); await oldScope.finished;
+    await expect(history.getByRole("region", { name: "Reservation history records", exact: true })).toHaveCount(0); await expect(history).not.toContainText(originalEnvelope.operationId); await expect(history).not.toContainText(oldLabel); await expect(page.getByText("History could not be refreshed", { exact: true })).toHaveCount(0);
+  } finally { await oldScope.close(); }
+  await page.goto(passengerPath(reservation.id, "history")); await expect(history.getByRole("heading", { name: "History · " + reservation.locator, exact: true })).toBeVisible(); await expect(records.getByRole("row")).toHaveCount(101); expect(await operationIds()).toEqual((await readHistory(historyPath)).entries.map(row => row.operationId));
+  const observerGrant = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: "observer", airlines: grant.airlines, stations: grant.stations, capabilities: [...FULL_RUN_READ_CAPABILITIES] } }); expect(observerGrant.status()).toBe(201);
+  await page.getByRole("button", { name: "Refresh access", exact: true }).click(); await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText("Read only"); await expect(records.getByRole("row")).toHaveCount(101);
+  await expect(inspector.getByRole("button", { name: "Reprint pass", exact: true })).toBeDisabled(); await expect(history.getByRole("button", { name: "Refresh History", exact: true })).toBeEnabled(); await history.getByRole("button", { name: "Refresh History", exact: true }).click(); await expect(history.getByRole("button", { name: "Refresh History", exact: true })).toBeEnabled();
+  const readonly = await currentNativeRun(page, fixture.run.runId), finalOriginalReply = await page.request.get(originalPath); expect(finalOriginalReply.status()).toBe(200); const finalOriginal = originalRunResultSchema.parse(await finalOriginalReply.json()); expect(finalOriginal.envelope).toEqual(originalEnvelope); expect(finalOriginal.receipt).toEqual(original.receipt); expect(finalOriginal.clientAttribution).toMatchObject({ code: oldCode, friendlyLabel: oldLabel });
+  const withdrawal = await holdHistory("withdrawn-module");
+  try {
+    await history.getByRole("button", { name: "Refresh History", exact: true }).click(); await withdrawal.started; const currentConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8")); await writeFile(fixture.configurationPath, JSON.stringify({ ...currentConfiguration, passengerDesk: { enabled: false, available: true } }));
+    const denied = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(denied.status()).toBe(404); expect(await denied.json()).toMatchObject({ error: { code: "MODULE_WITHDRAWN" } });
+    await page.getByRole("button", { name: "Refresh access", exact: true }).click(); await expect(history).toHaveCount(0); withdrawal.release(); await withdrawal.finished; await expect(history).toHaveCount(0);
+    const home = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/home"); expect(home.status()).toBe(200); expect(productModuleAdmissionSchema.parse(await home.json()).module.status).toBe("ready");
+  } finally { await withdrawal.close(); }
+  expect(writes).toHaveLength(1); const after = await currentNativeRun(page, fixture.run.runId); expect(after.state).toEqual(readonly.state); expect(after.clock).toEqual(readonly.clock);
+  await info.attach("native-history-lifetime-and-readonly-result", { body: JSON.stringify({ exactRunId: fixture.run.runId, reservationId: reservation.id, otherReservationId: other.id, oldOperationId: originalEnvelope.operationId, originalReceiptUnchanged: true, oldCode, oldLabel, newCode, newLabel, taskAndReservationRetirement: true, observerReads: true, passengerWithdrawnWhileHomeReady: true, browserCommandPosts: writes.length, unchangedNativeStateDuringReads: true, events }), contentType: "application/json" }); page.off("request", noteWrite);
+});
+
+test("Passenger retires a held History success after an independently denied current older read", async ({ page }, info) => {
+  const { copyFile, writeFile } = await import("node:fs/promises");
+  const { operationalHistorySchema, productBootstrapSchema, FULL_RUN_READ_CAPABILITIES } = await import("@airline/contracts");
+  await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
+  await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const bootstrap = await page.request.get("/api/v1/app/bootstrap"); expect(bootstrap.status()).toBe(200);
+  const grant = productBootstrapSchema.parse(await bootstrap.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  const grantCapabilities = grant.capabilities;
+  if (!grantCapabilities) throw Error("The Native fixture must return its explicit full-run capabilities.");
+  expect(FULL_RUN_READ_CAPABILITIES.every(capability => grantCapabilities.includes(capability))).toBe(true);
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
+  let view = await currentNativeRun(page, fixture.run.runId), leg = view.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const person = view.state.passengers.find(row => row.id === leg.passengerId)!, reservation = view.state.reservations.find(row => row.id === person.reservationId)!;
+  for (let index = 0; index < 102; index++) {
+    const target = view.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === (index % 2 === 0 ? "20A" : "20C"))!;
+    expect(target.passengerLegId).toBeNull(); expect(target.cabin).toBe(view.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: "assignSeat", workstationId: lobby.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: target.revision }, payload: { passengerLegId: leg.id, seat: target.label } });
+    const reply = await page.request.post(root + "/commands", { headers: fixture.headers, data: envelope }); expect(reply.status()).toBe(200); expect(receiptSchema.parse(await reply.json()).outcome.status).toBe("committed");
+    view = await currentNativeRun(page, fixture.run.runId); leg = view.state.passengerLegs.find(row => row.id === leg.id)!;
+  }
+  const historyPath = root + "/history?" + new URLSearchParams({ reservationId: reservation.id, flightLegId: leg.flightLegId });
+  const latestReply = await page.request.get(historyPath); expect(latestReply.status()).toBe(200); const latest = operationalHistorySchema.parse(await latestReply.json());
+  expect(latest.entries).toHaveLength(100); expect(latest.nextBefore).toBeDefined();
+  const olderPath = historyPath + "&before=" + latest.nextBefore, olderReply = await page.request.get(olderPath); expect(olderReply.status()).toBe(200);
+  expect(operationalHistorySchema.parse(await olderReply.json()).entries).toHaveLength(2);
+  const baseline = await currentNativeRun(page, fixture.run.runId);
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/history?runId=" + fixture.run.runId);
+  const history = page.getByRole("region", { name: "Reservation history", exact: true }), records = history.getByRole("region", { name: "Reservation history records", exact: true });
+  await expect(records.getByRole("row")).toHaveCount(101); await expect(history.getByRole("button", { name: "Load older", exact: true })).toBeEnabled();
+  const writes: string[] = [], events: { event: string; at: number; released?: boolean; status?: number; code?: string }[] = [];
+  const grantRevisions = [{ role: grant.role, capabilities: grantCapabilities, visibilityVersion: grant.visibilityVersion, moduleRevision: grant.modules.find(row => row.id === "passenger-desk")!.revision }];
+  const noteWrite = (request: import("@playwright/test").Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") writes.push(commandEnvelopeSchema.parse(request.postDataJSON()).operationId); }; page.on("request", noteWrite);
+  function deferred<T>() { let resolve!: (value: T) => void, reject!: (failure: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); void promise.catch(() => {}); return { promise, resolve, reject }; }
+  const held = deferred<void>(), releaseLatest = deferred<void>(), latestFinished = deferred<void>(), deniedFinished = deferred<void>(), restored = deferred<void>(), releaseContext = deferred<void>(), contextFinished = deferred<void>();
+  let capturedLatest: import("@playwright/test").Request | null = null, capturedContext: import("@playwright/test").Request | null = null;
+  let latestClaimed = false, olderClaimed = false, contextClaimed = false, latestReleased = false, contextReleased = false, premature = false, closed = false;
+  const latestPattern = (url: URL) => url.pathname === root + "/history" && url.searchParams.get("reservationId") === reservation.id && url.searchParams.get("flightLegId") === leg.flightLegId && !url.searchParams.has("before");
+  const olderPattern = (url: URL) => url.pathname === root + "/history" && url.searchParams.get("reservationId") === reservation.id && url.searchParams.get("flightLegId") === leg.flightLegId && url.searchParams.get("before") === String(latest.nextBefore);
+  const contextPattern = (url: URL) => url.pathname === root + "/context";
+  const record = (event: string, extra: { released?: boolean; status?: number; code?: string } = {}) => events.push({ event, at: Date.now(), ...extra });
+  const observe = (response: import("@playwright/test").Response) => {
+    if (response.request() === capturedLatest) { record("exact-late-history-browser-response", { status: response.status(), released: latestReleased }); if (!latestReleased) { premature = true; held.reject(Error("Held History arrived before caller release.")); } }
+    if (response.request() === capturedContext) { record("exact-context-browser-response", { status: response.status(), released: contextReleased }); if (!contextReleased) { premature = true; contextFinished.reject(Error("Runtime context arrived before caller release.")); } }
+  };
+  const abandon = () => { closed = true; releaseLatest.resolve(); releaseContext.resolve(); restored.resolve(); if (!latestClaimed) held.reject(Error("Page closed before a held Native History response.")); };
+  async function setGrant(role: typeof grant.role, capabilities: readonly string[]) {
+    const reply = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role, airlines: grant.airlines, stations: grant.stations, capabilities } }); expect(reply.status()).toBe(201);
+    const currentReply = await page.request.get("/api/v1/app/bootstrap"); expect(currentReply.status()).toBe(200); const current = productBootstrapSchema.parse(await currentReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+    if (!current.capabilities) throw Error("The Native grant read-back must return its explicit capability array.");
+    expect(current.role).toBe(role); expect(current.capabilities.toSorted()).toEqual([...capabilities].sort()); expect(current.stations).toEqual(grant.stations); expect(current.airlines).toEqual(grant.airlines);
+    expect(current.visibilityVersion).toBeGreaterThan(grantRevisions.at(-1)!.visibilityVersion); grantRevisions.push({ role: current.role, capabilities: current.capabilities, visibilityVersion: current.visibilityVersion, moduleRevision: current.modules.find(row => row.id === "passenger-desk")!.revision });
+  }
+  const latestHandler = async (route: import("@playwright/test").Route) => {
+    if (latestClaimed || route.request().method() !== "GET") { await route.fallback(); return; } latestClaimed = true; capturedLatest = route.request();
+    try {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); expect(operationalHistorySchema.parse(JSON.parse(bytes.toString()))).toEqual(latest);
+      record("native-latest-fetched", { status: response.status() }); held.resolve(); await releaseLatest.promise; if (closed) throw Error("Page closed before late History delivery."); record("late-history-delivery-attempt", { released: latestReleased });
+      try { await route.fulfill({ response, body: bytes }); } catch (failure) { if (!capturedLatest.failure()) throw failure; record("late-history-delivery-cancelled"); }
+      const received = await capturedLatest.response(); if (received) { expect(await received.finished()).toBeNull(); } else { expect(capturedLatest.failure()).not.toBeNull(); record("late-history-request-retired"); }
+      expect(premature).toBe(false); latestFinished.resolve();
+    } catch (failure) { held.reject(failure); latestFinished.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(latestPattern, latestHandler).catch(() => {}); record("latest-owner-cleanup"); }
+  };
+  const olderHandler = async (route: import("@playwright/test").Route) => {
+    if (olderClaimed || route.request().method() !== "GET") { await route.fallback(); return; } olderClaimed = true;
+    try {
+      const partial = FULL_RUN_READ_CAPABILITIES.filter(capability => capability !== "loading.read"); await setGrant("observer", partial); record("current-read-grant-withdrawn");
+      const independent = await page.request.get(olderPath); expect(independent.status()).toBe(403); expect(await independent.json()).toMatchObject({ error: { code: "FULL_RUN_READ_REQUIRED" } });
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(403); expect(JSON.parse(bytes.toString())).toMatchObject({ error: { code: "FULL_RUN_READ_REQUIRED" } }); record("native-older-denied", { status: response.status(), code: "FULL_RUN_READ_REQUIRED" });
+      await setGrant(grant.role, grantCapabilities); record("original-grant-restored"); restored.resolve(); await route.fulfill({ response, body: bytes }); const received = await route.request().response(); expect(received).not.toBeNull(); expect(received!.status()).toBe(403); expect(await received!.finished()).toBeNull(); record("exact-older-browser-denial", { status: received!.status() }); deniedFinished.resolve();
+    } catch (failure) { restored.resolve(); deniedFinished.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(olderPattern, olderHandler).catch(() => {}); record("older-owner-cleanup"); }
+  };
+  const contextHandler = async (route: import("@playwright/test").Route) => {
+    if (contextClaimed || route.request().method() !== "GET") { await route.fallback(); return; } contextClaimed = true; capturedContext = route.request();
+    try {
+      await restored.promise; const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), bytes = await response.body(); expect(response.status()).toBe(200); record("native-current-context-fetched", { status: response.status() });
+      await releaseContext.promise; if (closed) throw Error("Page closed before current context delivery."); record("current-context-delivery-attempt", { released: contextReleased }); await route.fulfill({ response, body: bytes }); const received = await capturedContext.response(); if (received) expect(await received.finished()).toBeNull(); else expect(capturedContext.failure()).not.toBeNull(); expect(premature).toBe(false); contextFinished.resolve();
+    } catch (failure) { contextFinished.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(contextPattern, contextHandler).catch(() => {}); record("context-owner-cleanup"); }
+  };
+  page.on("response", observe); page.once("close", abandon); await page.route(contextPattern, contextHandler); await page.route(latestPattern, latestHandler); await page.route(olderPattern, olderHandler);
+  try {
+    await history.getByRole("button", { name: "Refresh History", exact: true }).click(); await held.promise;
+    await history.getByRole("button", { name: "Load older", exact: true }).click(); await deniedFinished.promise;
+    await expect(history.getByText("Older History could not be read", { exact: true })).toBeVisible(); await expect(records).toHaveCount(0);
+    record("denied-current-history-cleared"); latestReleased = true; record("caller-late-history-release", { released: latestReleased }); releaseLatest.resolve(); await latestFinished.promise;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    const restoredNative = await currentNativeRun(page, fixture.run.runId); expect(restoredNative.state).toEqual(baseline.state); expect(restoredNative.clock).toEqual(baseline.clock); expect(writes).toEqual([]);
+    await info.attach("native-history-denial-late-response-facts", { body: JSON.stringify({ exactRunId: fixture.run.runId, reservationId: reservation.id, flightId: leg.flightLegId, latestSequences: latest.entries.map(row => row.sequence), deniedOlderCursor: latest.nextBefore, nativeDeniedStatus: 403, nativeDeniedCode: "FULL_RUN_READ_REQUIRED", rowsAfterDenial: 0, rowsAfterLateReply: await records.count(), commandPosts: writes, noOperationalEffects: true, grantRevisions, events, premature }), contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("native-history-after-denial-and-late-success.png"), fullPage: true });
+    await expect(records).toHaveCount(0); await expect(history).not.toContainText(latest.entries[0]!.operationId); expect(premature).toBe(false);
+  } finally {
+    latestReleased = true; contextReleased = true; releaseLatest.resolve(); releaseContext.resolve(); restored.resolve();
+    if (latestClaimed) await latestFinished.promise.catch(() => {}); if (contextClaimed) await contextFinished.promise.catch(() => {}); if (olderClaimed) await deniedFinished.promise.catch(() => {});
+    await page.unroute(latestPattern, latestHandler).catch(() => {}); await page.unroute(olderPattern, olderHandler).catch(() => {}); await page.unroute(contextPattern, contextHandler).catch(() => {}); page.off("response", observe); page.off("close", abandon); page.off("request", noteWrite);
+    await writeFile(info.outputPath("native-history-denial-held-order.json"), JSON.stringify({ events, grantRevisions, latestClaimed, olderClaimed, contextClaimed, premature }, null, 2)); await info.attach("native-history-denial-held-order", { path: info.outputPath("native-history-denial-held-order.json"), contentType: "application/json" });
+  }
+});

@@ -24,6 +24,8 @@ export interface HoldFeedback {
 }
 export interface HoldDraft { reason: string; revision: number; busy: boolean; feedback: HoldFeedback | null }
 const emptyHoldDraft = (): HoldDraft => ({ reason: "", revision: 0, busy: false, feedback: null });
+export interface BagDraft { weight: string; revision: number }
+const emptyBagDraft = (): BagDraft => ({ weight: "18", revision: 0 });
 export interface PassengerIntentState {
   filter: string;
   category: PassengerCategory;
@@ -37,8 +39,9 @@ export interface PassengerIntentState {
   problem: string | null;
   seats: Record<string, SeatDraft>;
   holds: Record<string, HoldDraft>;
+  bags: Record<string, BagDraft>;
 }
-const emptyState = (): PassengerIntentState => ({ filter: "", category: "all", scroll: { top: 0, left: 0 }, rows: [], order: [], revision: 0, draftTargets: null, busy: false, restoring: true, problem: null, seats: {}, holds: {} });
+const emptyState = (): PassengerIntentState => ({ filter: "", category: "all", scroll: { top: 0, left: 0 }, rows: [], order: [], revision: 0, draftTargets: null, busy: false, restoring: true, problem: null, seats: {}, holds: {}, bags: {} });
 
 /** Bounded reservation intent survives view return, but never its admitted run. */
 export class PassengerIntent {
@@ -140,6 +143,12 @@ export class PassengerIntent {
     const draft = this.holdDraft(passengerLegId);
     if (this.closed || draft.feedback?.submission !== submission) return;
     this.publish({ holds: { ...this.state.holds, [passengerLegId]: { ...draft, busy: false, feedback: draft.feedback.status === "Recording" ? { ...draft.feedback, status: draft.feedback.operationId ? "Unconfirmed" : "Not attempted", message: draft.feedback.operationId ? "Result not confirmed. Resolve this exact original before another action." : "This exact hold resolution was not submitted." } : draft.feedback } } });
+  }
+  bagDraft(passengerLegId: string) { return this.state.bags[passengerLegId] ?? emptyBagDraft(); }
+  editBagWeight(passengerLegId: string, weight: string) {
+    const draft = this.bagDraft(passengerLegId);
+    if (draft.weight === weight) return;
+    this.publish({ bags: { ...this.state.bags, [passengerLegId]: { weight, revision: draft.revision + 1 } } });
   }
 
   async restore(storage: FeatureStorage, originals: OriginalOperationsController) {

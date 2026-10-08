@@ -1394,7 +1394,7 @@ export async function createService(config: ServiceConfig = {}) {
           const currentScope=()=>{if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
           const revalidate=async()=>{await productPlatform!.revalidateOperating(admission);currentScope();};
           const admitCommand=async(command:CommandName)=>{
-            const moduleId=["checkIn","assignSeat","resolveHold"].includes(command)?"passenger-desk":"home";
+            const moduleId=["checkIn","assignSeat","resolveHold","acceptBag","printDocument","reprintDocument"].includes(command)?"passenger-desk":"home";
             const commandAdmission=admission.view.module.id===moduleId?admission:await productPlatform!.admitOperating(credential,workspaceId,moduleId);
             currentScope();
             return async()=>{await productPlatform!.revalidateOperating(commandAdmission);currentScope();};
