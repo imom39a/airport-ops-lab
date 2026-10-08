@@ -799,3 +799,450 @@ test("a committed hold original stays exact after run replacement without reopen
     await page.screenshot({ path: info.outputPath("native-passenger-hold-run-replaced.png"), fullPage: true });
   } finally { release.resolve(); }
 });
+
+
+test("a departed Party cannot submit its first command after held native naming capture while a fresh owner still can", async ({ page }, info) => {
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const { currentNamingSchema, retainedOriginalIndexSchema, productBootstrapSchema } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { namingHeaders } = await import("@airline/operational-client");
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming";
+  const grantBeforeReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantBeforeReply.status()).toBe(200);
+  const grantBefore = productBootstrapSchema.parse(await grantBeforeReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect(grantBefore.stations).toContain("LAX");
+  const configuredStations = ["JFK", "ATL", "BOS", "ORD"];
+  const narrowed = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: grantBefore.role, airlines: grantBefore.airlines, stations: configuredStations, capabilities: grantBefore.capabilities } }); expect(narrowed.status()).toBe(201);
+  const grantAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantAfterReply.status()).toBe(200);
+  const grantAfter = productBootstrapSchema.parse(await grantAfterReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect([...grantAfter.stations].sort()).toEqual([...configuredStations].sort());
+  expect([grantAfter.role, grantAfter.airlines, grantAfter.capabilities]).toEqual([grantBefore.role, grantBefore.airlines, grantBefore.capabilities]);
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming");
+  await expect(page.getByRole("heading", { name: "Client names", exact: true, level: 1 })).toBeVisible();
+  const code = await registerNativePortable(page, "Synthetic Passenger preparation client");
+  await associateNativeProfile(page);
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const currentReply = await page.request.get(namingPath + "/current"); expect(currentReply.status()).toBe(200);
+  const named = currentNamingSchema.parse(await currentReply.json());
+  expect(named.state).toBe("named"); if (named.state !== "named") throw Error("The native named association must exist before the capture probe.");
+  const setupHeaders = { ...fixture.headers, ...namingHeaders({ associationId: named.association.associationId, captureReference: named.association.captureReference }) };
+  await openHomeRun(page, fixture);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const workstation = owned.workstations.find(row => row.mode === "lobby")!; expect(workstation).toBeTruthy();
+  for (const [id, label] of [["pax-001-leg-102", "20A"], ["pax-002-leg-102", "20B"]]) {
+    const current = await currentNativeRun(page, fixture.run.runId), leg = current.state.passengerLegs.find(row => row.id === id)!, seat = current.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === label)!;
+    expect(seat.passengerLegId).toBeNull(); expect(seat.cabin).toBe(current.state.coupons.find(row => row.id === leg.couponId)!.cabin);
+    const reply = await page.request.post(root + "/commands", { headers: setupHeaders, data: { operationId: randomUUID(), command: "assignSeat", workstationId: workstation.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } } });
+    expect(reply.status()).toBe(200); expect(receiptSchema.parse(await reply.json()).outcome.status).toBe("committed");
+  }
+  const before = await currentNativeRun(page, fixture.run.runId), targets = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(row => row.id === id)!);
+  expect(targets.map(row => [row.accepted, row.boarded, row.hold, row.seat])).toEqual([[false, false, null, "20A"], [false, false, null, "20B"]]);
+  const names = targets.map(leg => { const person = before.state.passengers.find(row => row.id === leg.passengerId)!; return person.givenName + " " + person.familyName; });
+  const reservation = before.state.reservations.find(row => row.passengerIds.includes(targets[0]!.passengerId))!;
+  expect(reservation.passengerIds).toContain(targets[1]!.passengerId); expect(new Set(names).size).toBe(2);
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200);
+  expect(productModuleAdmissionSchema.parse(await admission.json()).module).toMatchObject({ id: "passenger-desk", status: "ready" });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), context = page.getByRole("region", { name: "Operating context", exact: true });
+  for (const [index, leg] of targets.entries()) {
+    const row = roster.getByRole("row").filter({ has: page.getByRole("button", { name: names[index], exact: true }) });
+    await expect(row.getByRole("button", { name: names[index], exact: true })).toHaveAttribute("id", "passenger-traveller-" + leg.id);
+    await expect(row.getByRole("checkbox", { name: "Select " + names[index], exact: true })).toBeChecked();
+  }
+  const submit = page.getByRole("button", { name: "Check in 2 selected travellers", exact: true }); await expect(submit).toBeEnabled();
+  const originalKey = "airline-original-runs-v1:named:" + fixture.actorId;
+  const localBefore = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+  expect(retainedOriginalIndexSchema.parse(JSON.parse(localBefore ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId)).toEqual([]);
+  const events: { order: number; event: string; released: boolean; status?: number }[] = [];
+  let released = false, claimed = false, closed = false, barrierError: Error | null = null, capturedRequest: import("@playwright/test").Request | null = null;
+  const record = (event: string, status?: number) => { if (events.length < 16) events.push({ order: events.length + 1, event, released, ...(status === undefined ? {} : { status }) }); };
+  const started = Promise.withResolvers<ReturnType<typeof currentNamingSchema.parse>>(), gate = Promise.withResolvers<void>(), delivered = Promise.withResolvers<void>();
+  void started.promise.catch(() => {}); void delivered.promise.catch(() => {});
+  const pattern = (url: URL) => url.pathname === namingPath + "/current";
+  const observe = (response: import("@playwright/test").Response) => {
+    if (response.request() !== capturedRequest) return;
+    record("exact-browser-response", response.status());
+    if (!released) { barrierError = Error("Native naming response arrived before the owned caller release."); started.reject(barrierError); }
+  };
+  const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { const failure = Error("The page closed before capture."); started.reject(failure); delivered.reject(failure); } };
+  page.on("response", observe); page.once("close", abandon);
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (claimed || route.request().method() !== "GET") { await route.fallback(); return; }
+    claimed = true; capturedRequest = route.request();
+    try {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), body = await response.body();
+      expect(response.status()).toBe(200); const capture = currentNamingSchema.parse(JSON.parse(body.toString())); expect(capture).toEqual(named);
+      record("native-response-fetched", response.status()); started.resolve(capture); await gate.promise;
+      if (closed) throw Error("The captured page closed before delivery.");
+      record("delivery-attempt"); await route.fulfill({ response, body });
+      const observed = await capturedRequest.response(); expect(observed).not.toBeNull();
+      expect(await observed!.finished()).toBeNull();
+      if (barrierError) throw barrierError;
+      delivered.resolve();
+    } catch (failure) { started.reject(failure); delivered.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); record("owner-cleanup"); }
+  };
+  await page.route(pattern, handler);
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], receiptPromises: Promise<ReturnType<typeof receiptSchema.parse>>[] = [];
+  const noteRequest = (request: import("@playwright/test").Request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") { writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); record("command-post"); }
+  };
+  const noteReceipt = (response: import("@playwright/test").Response) => {
+    if (response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands") {
+      expect(response.status()).toBe(200); const pending = response.json().then(value => receiptSchema.parse(value)); void pending.catch(() => {}); receiptPromises.push(pending);
+    }
+  };
+  page.on("request", noteRequest); page.on("response", noteReceipt);
+  const release = () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } };
+  try {
+    await submit.click(); await started.promise; expect(writes).toHaveLength(0);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), originalKey)).toBe(localBefore);
+    await page.getByRole("tab", { name: "Seats", exact: true }).click();
+    const map = page.getByRole("region", { name: "Seat map", exact: true }); await expect(map).toBeVisible(); await expect(roster).toBeHidden();
+    await expect(context).toContainText(fixture.run.runId.slice(0, 8)); await expect(context).toContainText(before.state.flights.find(row => row.id === targets[0]!.flightLegId)!.displayFlight);
+    record("party-departed");
+    await chooseOwned(page, "Seat traveller", names[1]!); await map.getByRole("button", { name: "Seat 20C, free", exact: true }).click();
+    await expect(map.getByRole("button", { name: "Seat 20C, free", exact: true })).toHaveAttribute("aria-pressed", "true");
+    release(); await delivered.promise;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await page.getByRole("tab", { name: "Overview", exact: true }).click(); await expect(roster).toBeVisible();
+    const after = await currentNativeRun(page, fixture.run.runId), localAfter = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+    const local = retainedOriginalIndexSchema.parse(JSON.parse(localAfter ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    const negative = { targets, returnedTargets: targets.map(leg => after.state.passengerLegs.find(row => row.id === leg.id)), writes, localOriginals: local.map(row => ({ kind: row.kind, state: row.state, operationId: row.kind === "run-command" ? row.envelope.operationId : null })), documentTargets: after.state.boardingDocuments.map(row => row.passengerLegId), checkInAuditIds: after.state.audit.filter(row => row.command === "checkIn").map(row => row.operationId), events, prematureDelivery: !!barrierError };
+    const negativePath = info.outputPath("native-party-preparation-negative-facts.json"); await writeFile(negativePath, JSON.stringify(negative, null, 2)); await info.attach("native-party-preparation-negative-facts", { path: negativePath, contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("native-party-preparation-return.png"), fullPage: true });
+    expect(barrierError).toBeNull(); expect(events.filter(row => row.event === "exact-browser-response")).toHaveLength(1);
+    expect(events.find(row => row.event === "exact-browser-response")!.released).toBe(true);
+    expect(writes).toHaveLength(0);
+    expect(localAfter).toBe(localBefore); expect(local).toEqual([]);
+    expect(after.state.passengerLegs).toEqual(before.state.passengerLegs); expect(after.state.seats).toEqual(before.state.seats); expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.audit).toEqual(before.state.audit);
+    for (const name of names) { const result = page.getByRole("group", { name: "Check-in result for " + name, exact: true }); await expect(result).toContainText("Not attempted"); await expect(result).not.toContainText("Unconfirmed"); }
+    await expect(page.getByText("Original request unresolved", { exact: true })).toHaveCount(0); await expect(submit).toBeEnabled();
+    for (const name of names) await expect(roster.getByRole("checkbox", { name: "Select " + name, exact: true })).toBeChecked();
+    await page.getByRole("tab", { name: "Seats", exact: true }).click();
+    await expect(map.getByRole("button", { name: "Seat 20C, free", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: "Overview", exact: true }).click();
+    const freshNaming = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === namingPath + "/current");
+    record("fresh-owner-submit"); await submit.click(); const fresh = await freshNaming; expect(fresh.status()).toBe(200); expect(currentNamingSchema.parse(await fresh.json())).toEqual(named);
+    for (const name of names) await expect(page.getByRole("group", { name: "Check-in result for " + name, exact: true })).toContainText("Completed");
+    expect(writes).toHaveLength(2); const receipts = await Promise.all(receiptPromises); expect(receipts).toHaveLength(2);
+    const accepted = await currentNativeRun(page, fixture.run.runId);
+    for (const [index, target] of targets.entries()) {
+      expect(writes[index]).toEqual({ operationId: receipts[index]!.operationId, command: "checkIn", workstationId: workstation.workstationId, expected: { passengerLegRevision: target.revision }, payload: { passengerLegId: target.id } });
+      expect(receipts[index]!.outcome.status).toBe("committed"); expect(accepted.state.passengerLegs.find(row => row.id === target.id)).toMatchObject({ accepted: true, seat: target.seat });
+      expect(accepted.state.boardingDocuments.filter(row => row.passengerLegId === target.id)).toHaveLength(1);
+      const originalReply = await page.request.get(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + receipts[index]!.operationId); expect(originalReply.status()).toBe(200);
+      const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(writes[index]); expect(original.receipt).toEqual(receipts[index]);
+      expect(original.clientAttribution).toMatchObject({ associationId: named.association.associationId, associationRevision: named.association.revision, profileId: named.association.profile.id, code, station: named.association.station });
+    }
+    expect(accepted.state.audit.filter(row => row.command === "checkIn").map(row => row.operationId)).toEqual(writes.map(row => row.operationId));
+    expect(accepted.state.seats).toEqual(before.state.seats); expect(accepted.state.printJobs).toEqual(before.state.printJobs); expect(accepted.state.bags).toEqual(before.state.bags);
+    const retained = retainedOriginalIndexSchema.parse(JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), originalKey) ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    expect(retained).toHaveLength(2); for (const row of retained) if (row.kind === "run-command") expect(row.naming).toEqual({ associationId: named.association.associationId, captureReference: named.association.captureReference });
+    await info.attach("native-party-preparation-current-owner-facts", { body: JSON.stringify({ writes, receipts, acceptedTargets: targets.map(leg => accepted.state.passengerLegs.find(row => row.id === leg.id)), events }), contentType: "application/json" });
+  } finally {
+    release(); if (claimed) await delivered.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {});
+    page.off("response", observe); page.off("close", abandon); page.off("request", noteRequest); page.off("response", noteReceipt);
+    const orderingPath = info.outputPath("native-party-preparation-held-order.json"); await writeFile(orderingPath, JSON.stringify({ events, claimed, released, closed, prematureDelivery: !!barrierError }, null, 2)); await info.attach("native-party-preparation-held-order", { path: orderingPath, contentType: "application/json" });
+  }
+});
+
+
+test("a departed Hold inspector cannot submit after held native naming capture while a fresh owner still can", async ({ page }, info) => {
+  const { currentNamingSchema, productBootstrapSchema } = await import("@airline/contracts");
+  const { retainedOriginalIndexSchema } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { readFile, writeFile } = await import("node:fs/promises");
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming";
+  const grantBeforeReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantBeforeReply.status()).toBe(200);
+  const grantBefore = productBootstrapSchema.parse(await grantBeforeReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect(grantBefore.stations).toContain("LAX");
+  const configuredStations = ["JFK", "ATL", "BOS", "ORD"];
+  const narrowed = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: grantBefore.role, airlines: grantBefore.airlines, stations: configuredStations, capabilities: grantBefore.capabilities } }); expect(narrowed.status()).toBe(201);
+  const grantAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantAfterReply.status()).toBe(200);
+  const grantAfter = productBootstrapSchema.parse(await grantAfterReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect([...grantAfter.stations].sort()).toEqual([...configuredStations].sort());
+  expect([grantAfter.role, grantAfter.airlines, grantAfter.capabilities]).toEqual([grantBefore.role, grantBefore.airlines, grantBefore.capabilities]);
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming");
+  await expect(page.getByRole("heading", { name: "Client names", exact: true, level: 1 })).toBeVisible();
+  const code = await registerNativePortable(page, "Synthetic Hold preparation client");
+  await associateNativeProfile(page);
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const currentReply = await page.request.get(namingPath + "/current"); expect(currentReply.status()).toBe(200);
+  const named = currentNamingSchema.parse(await currentReply.json());
+  expect(named.state).toBe("named"); if (named.state !== "named") throw Error("The native named association must exist before the capture probe.");
+  await openHomeRun(page, fixture);
+  const before = await currentNativeRun(page, fixture.run.runId), held = before.state.passengerLegs.find(row => row.id === "pax-003-leg-102")!, peer = before.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  expect(held).toMatchObject({ accepted: false, boarded: false }); expect(held.hold).toBeTruthy();
+  expect(peer.flightLegId).toBe(held.flightLegId); expect(peer.id).not.toBe(held.id);
+  const flight = before.state.flights.find(row => row.id === held.flightLegId)!, coupon = before.state.coupons.find(row => row.id === held.couponId)!, seat = before.state.seats.find(row => row.flightLegId === held.flightLegId && row.label === held.seat)!;
+  expect(seat).toMatchObject({ cabin: coupon.cabin, passengerLegId: held.id });
+  const person = before.state.passengers.find(row => row.id === held.passengerId)!, peerPerson = before.state.passengers.find(row => row.id === peer.passengerId)!;
+  const name = person.givenName + " " + person.familyName, peerName = peerPerson.givenName + " " + peerPerson.familyName;
+  expect(peerName).not.toBe(name);
+  const flightLegs = before.state.passengerLegs.filter(row => row.flightLegId === flight.id), heldIndex = flightLegs.findIndex(row => row.id === held.id), peerIndex = flightLegs.findIndex(row => row.id === peer.id);
+  expect(heldIndex).toBeGreaterThanOrEqual(0); expect(peerIndex).toBeGreaterThanOrEqual(0);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const workstation = owned.workstations.find(row => row.mode === "lobby")!; expect(workstation).toBeTruthy();
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200);
+  expect(productModuleAdmissionSchema.parse(await admission.json()).module).toMatchObject({ id: "passenger-desk", status: "ready" });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/flights/" + flight.id + "/overview?runId=" + fixture.run.runId);
+  await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), inspector = page.getByRole("region", { name: "Active traveller", exact: true }), context = page.getByRole("region", { name: "Operating context", exact: true });
+  await expect(roster.locator("tbody > tr")).toHaveCount(flightLegs.length);
+  const heldButton = roster.locator("tbody > tr").nth(heldIndex).getByRole("button", { name, exact: true }), peerButton = roster.locator("tbody > tr").nth(peerIndex).getByRole("button", { name: peerName, exact: true });
+  await expect(heldButton).toHaveAttribute("id", "passenger-traveller-" + held.id); await expect(peerButton).toHaveAttribute("id", "passenger-traveller-" + peer.id);
+  await heldButton.click(); await expect(inspector.getByRole("heading", { name, exact: true })).toBeVisible(); await expect(inspector).toContainText(held.hold!.reason);
+  const trigger = inspector.getByRole("button", { name: "Resolve review hold", exact: true }); await expect(trigger).toBeEnabled(); await trigger.click();
+  const modal = page.getByRole("dialog", { name: "Resolve review hold for " + name, exact: true }), reason = modal.getByRole("textbox", { name: "Resolution reason", exact: true }), submit = modal.getByRole("button", { name: "Resolve hold", exact: true });
+  await expect(reason).toBeFocused(); await reason.fill("  Synthetic eligibility preparation  "); await expect(submit).toBeEnabled();
+  const newerReason = "  Unsubmitted newer synthetic eligibility review  ";
+  const originalKey = "airline-original-runs-v1:named:" + fixture.actorId;
+  const localBefore = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+  expect(retainedOriginalIndexSchema.parse(JSON.parse(localBefore ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId)).toEqual([]);
+  const events: { order: number; event: string; released: boolean; status?: number }[] = [];
+  let released = false, claimed = false, closed = false, barrierError: Error | null = null, capturedRequest: import("@playwright/test").Request | null = null;
+  const record = (event: string, status?: number) => { if (events.length < 16) events.push({ order: events.length + 1, event, released, ...(status === undefined ? {} : { status }) }); };
+  const started = Promise.withResolvers<ReturnType<typeof currentNamingSchema.parse>>(), gate = Promise.withResolvers<void>(), delivered = Promise.withResolvers<void>();
+  void started.promise.catch(() => {}); void delivered.promise.catch(() => {});
+  const pattern = (url: URL) => url.pathname === namingPath + "/current";
+  const observe = (response: import("@playwright/test").Response) => {
+    if (response.request() !== capturedRequest) return;
+    record("exact-browser-response", response.status());
+    if (!released) { barrierError = Error("Native naming response arrived before the owned caller release."); started.reject(barrierError); }
+  };
+  const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { const failure = Error("The page closed before capture."); started.reject(failure); delivered.reject(failure); } };
+  page.on("response", observe); page.once("close", abandon);
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (claimed || route.request().method() !== "GET") { await route.fallback(); return; }
+    claimed = true; capturedRequest = route.request();
+    try {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), body = await response.body();
+      expect(response.status()).toBe(200); const capture = currentNamingSchema.parse(JSON.parse(body.toString())); expect(capture).toEqual(named);
+      record("native-response-fetched", response.status()); started.resolve(capture); await gate.promise;
+      if (closed) throw Error("The captured page closed before delivery.");
+      record("delivery-attempt"); await route.fulfill({ response, body });
+      const observed = await capturedRequest.response(); expect(observed).not.toBeNull(); expect(await observed!.finished()).toBeNull();
+      if (barrierError) throw barrierError;
+      delivered.resolve();
+    } catch (failure) { started.reject(failure); delivered.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); record("owner-cleanup"); }
+  };
+  await page.route(pattern, handler);
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], receiptPromises: Promise<ReturnType<typeof receiptSchema.parse>>[] = [];
+  const noteRequest = (request: import("@playwright/test").Request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") { writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); record("command-post"); }
+  };
+  const noteReceipt = (response: import("@playwright/test").Response) => {
+    if (response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands") {
+      expect(response.status()).toBe(200); const pending = response.json().then(value => receiptSchema.parse(value)); void pending.catch(() => {}); receiptPromises.push(pending);
+    }
+  };
+  page.on("request", noteRequest); page.on("response", noteReceipt);
+  const release = () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } };
+  try {
+    await submit.click(); await started.promise; expect(writes).toHaveLength(0);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), originalKey)).toBe(localBefore);
+    await reason.fill(newerReason); await modal.getByRole("button", { name: "Close dialog", exact: true }).click(); await expect(modal).toBeHidden();
+    await peerButton.click(); await expect(inspector.getByRole("heading", { name: peerName, exact: true })).toBeVisible();
+    await expect(peerButton).toHaveAttribute("aria-pressed", "true"); await expect(heldButton).toHaveAttribute("aria-pressed", "false");
+    await expect(context).toContainText(fixture.run.runId.slice(0, 8)); await expect(context).toContainText(flight.displayFlight); record("hold-inspector-departed");
+    release(); await delivered.promise;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await heldButton.click(); await expect(inspector.getByRole("heading", { name, exact: true })).toBeVisible();
+    const after = await currentNativeRun(page, fixture.run.runId), localAfter = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+    const local = retainedOriginalIndexSchema.parse(JSON.parse(localAfter ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    const negative = { target: held, returnedTarget: after.state.passengerLegs.find(row => row.id === held.id), writes, localOriginals: local.map(row => ({ kind: row.kind, state: row.state, operationId: row.kind === "run-command" ? row.envelope.operationId : null })), holdAuditIds: after.state.audit.filter(row => row.command === "resolveHold").map(row => row.operationId), checkInAuditIds: after.state.audit.filter(row => row.command === "checkIn").map(row => row.operationId), events, prematureDelivery: !!barrierError };
+    const negativePath = info.outputPath("native-hold-preparation-negative-facts.json"); await writeFile(negativePath, JSON.stringify(negative, null, 2)); await info.attach("native-hold-preparation-negative-facts", { path: negativePath, contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("native-hold-preparation-return.png"), fullPage: true });
+    expect(barrierError).toBeNull(); expect(events.filter(row => row.event === "exact-browser-response")).toHaveLength(1); expect(events.find(row => row.event === "exact-browser-response")!.released).toBe(true);
+    expect(writes).toHaveLength(0);
+    expect(localAfter).toBe(localBefore); expect(local).toEqual([]);
+    expect(after.state.passengerLegs).toEqual(before.state.passengerLegs); expect(after.state.seats).toEqual(before.state.seats); expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.audit).toEqual(before.state.audit);
+    await expect(trigger).toBeEnabled(); await trigger.click(); await expect(reason).toHaveValue(newerReason);
+    const feedback = modal.getByRole("status", { name: "Hold resolution for " + name, exact: true });
+    await expect(feedback).toContainText("Not attempted"); await expect(feedback).not.toContainText("Unconfirmed"); await expect(feedback).not.toContainText("Original ");
+    await expect(modal.getByRole("button", { name: "Resolve original hold for " + name, exact: true })).toHaveCount(0); await expect(page.getByText("Original request unresolved", { exact: true })).toHaveCount(0); await expect(submit).toBeEnabled();
+    const freshNaming = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === namingPath + "/current");
+    record("fresh-owner-submit"); await submit.click(); const fresh = await freshNaming; expect(fresh.status()).toBe(200); expect(currentNamingSchema.parse(await fresh.json())).toEqual(named);
+    await expect(modal).toBeHidden(); expect(writes).toHaveLength(1); const receipts = await Promise.all(receiptPromises); expect(receipts).toHaveLength(1); const receipt = receipts[0]!;
+    expect(writes[0]).toEqual({ operationId: receipt.operationId, command: "resolveHold", workstationId: workstation.workstationId, expected: { passengerLegRevision: held.revision }, payload: { passengerLegId: held.id, reason: newerReason.trim() } }); expect(receipt.outcome.status).toBe("committed");
+    const resolved = await currentNativeRun(page, fixture.run.runId), resolvedTarget = resolved.state.passengerLegs.find(row => row.id === held.id)!;
+    expect(resolvedTarget).toMatchObject({ hold: null, accepted: false, boarded: false, seat: held.seat, revision: held.revision + 1 });
+    expect(resolved.state.passengerLegs.filter(row => row.id !== held.id)).toEqual(before.state.passengerLegs.filter(row => row.id !== held.id));
+    expect(resolved.state.seats).toEqual(before.state.seats); expect(resolved.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(resolved.state.bags).toEqual(before.state.bags); expect(resolved.state.printJobs).toEqual(before.state.printJobs);
+    expect(resolved.state.audit.filter(row => row.command === "resolveHold").map(row => row.operationId)).toEqual([receipt.operationId]); expect(resolved.state.audit.filter(row => row.command === "checkIn")).toEqual(before.state.audit.filter(row => row.command === "checkIn"));
+    const originalReply = await page.request.get(nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + receipt.operationId); expect(originalReply.status()).toBe(200);
+    const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(writes[0]); expect(original.receipt).toEqual(receipt);
+    expect(original.clientAttribution).toMatchObject({ associationId: named.association.associationId, associationRevision: named.association.revision, profileId: named.association.profile.id, code, station: named.association.station });
+    const retained = retainedOriginalIndexSchema.parse(JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), originalKey) ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    expect(retained).toHaveLength(1); if (retained[0]!.kind === "run-command") expect(retained[0]!.naming).toEqual({ associationId: named.association.associationId, captureReference: named.association.captureReference });
+    await info.attach("native-hold-preparation-current-owner-facts", { body: JSON.stringify({ writes, receipts, resolvedTarget, original, events }), contentType: "application/json" });
+  } finally {
+    release(); if (claimed) await delivered.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {});
+    page.off("response", observe); page.off("close", abandon); page.off("request", noteRequest); page.off("response", noteReceipt);
+    const orderingPath = info.outputPath("native-hold-preparation-held-order.json"); await writeFile(orderingPath, JSON.stringify({ events, claimed, released, closed, prematureDelivery: !!barrierError }, null, 2)); await info.attach("native-hold-preparation-held-order", { path: orderingPath, contentType: "application/json" });
+  }
+});
+
+test("a departed Seats task cannot submit after held native naming capture while a fresh owner still can", async ({ page }, info) => {
+  const { currentNamingSchema, retainedOriginalIndexSchema, productBootstrapSchema } = await import("@airline/contracts");
+  const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
+  const { readFile, writeFile } = await import("node:fs/promises");
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const fixture = await nativeHomeFixture(page);
+  const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  const namingPath = nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/client-naming";
+  const grantBeforeReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantBeforeReply.status()).toBe(200);
+  const grantBefore = productBootstrapSchema.parse(await grantBeforeReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect(grantBefore.stations).toContain("LAX");
+  const configuredStations = ["JFK", "ATL", "BOS", "ORD"];
+  const narrowed = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: grantBefore.role, airlines: grantBefore.airlines, stations: configuredStations, capabilities: grantBefore.capabilities } }); expect(narrowed.status()).toBe(201);
+  const grantAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(grantAfterReply.status()).toBe(200);
+  const grantAfter = productBootstrapSchema.parse(await grantAfterReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
+  expect([...grantAfter.stations].sort()).toEqual([...configuredStations].sort());
+  expect([grantAfter.role, grantAfter.airlines, grantAfter.capabilities]).toEqual([grantBefore.role, grantBefore.airlines, grantBefore.capabilities]);
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/client-naming");
+  await expect(page.getByRole("heading", { name: "Client names", exact: true, level: 1 })).toBeVisible();
+  const code = await registerNativePortable(page, "Synthetic Seats preparation client");
+  await associateNativeProfile(page);
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const currentReply = await page.request.get(namingPath + "/current"); expect(currentReply.status()).toBe(200);
+  const named = currentNamingSchema.parse(await currentReply.json());
+  expect(named.state).toBe("named"); if (named.state !== "named") throw Error("The native named association must exist before the capture probe.");
+  await openHomeRun(page, fixture);
+  const before = await currentNativeRun(page, fixture.run.runId), leg = before.state.passengerLegs.find(row => row.id === "pax-002-leg-102")!;
+  const person = before.state.passengers.find(row => row.id === leg.passengerId)!, reservation = before.state.reservations.find(row => row.id === person.reservationId)!, flight = before.state.flights.find(row => row.id === leg.flightLegId)!, coupon = before.state.coupons.find(row => row.id === leg.couponId)!;
+  const target = before.state.seats.find(row => row.flightLegId === flight.id && row.label === "20C")!, newer = before.state.seats.find(row => row.flightLegId === flight.id && row.label === "20D")!;
+  expect(leg).toMatchObject({ accepted: false, boarded: false, hold: null, seat: null }); expect(target).toBeTruthy(); expect(newer).toBeTruthy(); expect(target.id).not.toBe(newer.id);
+  expect([target, newer].map(row => [row.cabin, row.passengerLegId])).toEqual([[coupon.cabin, null], [coupon.cabin, null]]);
+  const name = person.givenName + " " + person.familyName, reservationLegs = before.state.passengerLegs.filter(row => row.flightLegId === flight.id && reservation.passengerIds.includes(row.passengerId)), targetIndex = reservationLegs.findIndex(row => row.id === leg.id);
+  expect(targetIndex).toBeGreaterThanOrEqual(0);
+  const reservationNames = reservationLegs.map(row => { const passenger = before.state.passengers.find(person => person.id === row.passengerId)!; return passenger.givenName + " " + passenger.familyName; });
+  expect(new Set(reservationNames).size).toBe(reservationLegs.length);
+  const root = nativeOperating + "/runs/" + fixture.run.runId;
+  const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
+  const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
+  const workstation = owned.workstations.find(row => row.mode === "lobby")!; expect(workstation).toBeTruthy();
+  const admission = await page.request.get("/api/v1/app/workspaces/" + fixture.workspace.id + "/modules/passenger-desk"); expect(admission.status()).toBe(200);
+  expect(productModuleAdmissionSchema.parse(await admission.json()).module).toMatchObject({ id: "passenger-desk", status: "ready" });
+  await page.goto("/app/workspaces/" + fixture.workspace.id + "/passenger-desk/reservations/" + reservation.id + "/overview?runId=" + fixture.run.runId);
+  await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Current client", { exact: true }).locator("code")).toHaveText(code);
+  const roster = page.getByRole("region", { name: "Passenger roster", exact: true }), context = page.getByRole("region", { name: "Operating context", exact: true });
+  await expect(roster.locator("tbody > tr")).toHaveCount(reservationLegs.length);
+  const targetButton = roster.locator("tbody > tr").nth(targetIndex).getByRole("button", { name, exact: true }); await expect(targetButton).toHaveAttribute("id", "passenger-traveller-" + leg.id); await targetButton.click(); await expect(targetButton).toHaveAttribute("aria-pressed", "true");
+  const seatsTab = page.getByRole("tab", { name: "Seats", exact: true }), overviewTab = page.getByRole("tab", { name: "Overview", exact: true }); await seatsTab.click();
+  const map = page.getByRole("region", { name: "Seat map", exact: true }); await expect(map).toBeVisible(); await expect(roster).toBeHidden();
+  await expect(map.getByRole("heading", { name: "Choose a seat for " + name, exact: true })).toBeVisible(); await expect(map.getByRole("combobox", { name: "Seat traveller", exact: true })).toContainText(name);
+  const chooseTarget = map.getByRole("button", { name: "Seat " + target.label + ", free", exact: true }), chooseNewer = map.getByRole("button", { name: "Seat " + newer.label + ", free", exact: true });
+  await expect(chooseTarget).toBeEnabled(); await expect(chooseNewer).toBeEnabled(); await chooseTarget.click(); await expect(chooseTarget).toHaveAttribute("aria-pressed", "true");
+  const submit = map.getByRole("button", { name: "Assign " + target.label, exact: true }); await expect(submit).toBeEnabled();
+  const originalKey = "airline-original-runs-v1:named:" + fixture.actorId;
+  const localBefore = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+  expect(retainedOriginalIndexSchema.parse(JSON.parse(localBefore ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId)).toEqual([]);
+  const events: { order: number; event: string; released: boolean; status?: number }[] = [];
+  let released = false, claimed = false, closed = false, barrierError: Error | null = null, capturedRequest: import("@playwright/test").Request | null = null;
+  const record = (event: string, status?: number) => { if (events.length < 16) events.push({ order: events.length + 1, event, released, ...(status === undefined ? {} : { status }) }); };
+  const started = Promise.withResolvers<ReturnType<typeof currentNamingSchema.parse>>(), gate = Promise.withResolvers<void>(), delivered = Promise.withResolvers<void>();
+  void started.promise.catch(() => {}); void delivered.promise.catch(() => {});
+  const pattern = (url: URL) => url.pathname === namingPath + "/current";
+  const observe = (response: import("@playwright/test").Response) => {
+    if (response.request() !== capturedRequest) return;
+    record("exact-browser-response", response.status());
+    if (!released) { barrierError = Error("Native naming response arrived before the owned caller release."); started.reject(barrierError); }
+  };
+  const abandon = () => { closed = true; record("page-closed"); gate.resolve(); if (!claimed) { const failure = Error("The page closed before capture."); started.reject(failure); delivered.reject(failure); } };
+  page.on("response", observe); page.once("close", abandon);
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (claimed || route.request().method() !== "GET") { await route.fallback(); return; }
+    claimed = true; capturedRequest = route.request();
+    try {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), body = await response.body();
+      expect(response.status()).toBe(200); const capture = currentNamingSchema.parse(JSON.parse(body.toString())); expect(capture).toEqual(named);
+      record("native-response-fetched", response.status()); started.resolve(capture); await gate.promise;
+      if (closed) throw Error("The captured page closed before delivery.");
+      record("delivery-attempt"); await route.fulfill({ response, body });
+      const observed = await capturedRequest.response(); expect(observed).not.toBeNull(); expect(await observed!.finished()).toBeNull();
+      if (barrierError) throw barrierError;
+      delivered.resolve();
+    } catch (failure) { started.reject(failure); delivered.reject(failure); await route.abort("failed").catch(() => {}); }
+    finally { await page.unroute(pattern, handler).catch(() => {}); page.off("response", observe); page.off("close", abandon); record("owner-cleanup"); }
+  };
+  await page.route(pattern, handler);
+  const writes: ReturnType<typeof commandEnvelopeSchema.parse>[] = [], receiptPromises: Promise<ReturnType<typeof receiptSchema.parse>>[] = [];
+  const noteRequest = (request: import("@playwright/test").Request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === root + "/commands") { writes.push(commandEnvelopeSchema.parse(request.postDataJSON())); record("command-post"); }
+  };
+  const noteReceipt = (response: import("@playwright/test").Response) => {
+    if (response.request().method() === "POST" && new URL(response.url()).pathname === root + "/commands") {
+      expect(response.status()).toBe(200); const pending = response.json().then(value => receiptSchema.parse(value)); void pending.catch(() => {}); receiptPromises.push(pending);
+    }
+  };
+  page.on("request", noteRequest); page.on("response", noteReceipt);
+  const release = () => { if (!released) { released = true; record("caller-release"); gate.resolve(); } };
+  try {
+    await submit.click(); await started.promise; expect(writes).toHaveLength(0);
+    expect(await page.evaluate(key => sessionStorage.getItem(key), originalKey)).toBe(localBefore);
+    await chooseNewer.click(); await expect(chooseNewer).toHaveAttribute("aria-pressed", "true");
+    await overviewTab.click(); await expect(map).toBeHidden(); await expect(roster).toBeVisible(); await expect(targetButton).toHaveAttribute("aria-pressed", "true");
+    await expect(context).toContainText(fixture.run.runId.slice(0, 8)); await expect(context).toContainText(flight.displayFlight); record("seats-departed");
+    release(); await delivered.promise;
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await seatsTab.click(); await expect(map).toBeVisible(); await expect(map.getByRole("heading", { name: "Choose a seat for " + name, exact: true })).toBeVisible();
+    const after = await currentNativeRun(page, fixture.run.runId), localAfter = await page.evaluate(key => sessionStorage.getItem(key), originalKey);
+    const local = retainedOriginalIndexSchema.parse(JSON.parse(localAfter ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    const negative = { leg, target, newer, returnedLeg: after.state.passengerLegs.find(row => row.id === leg.id), returnedTarget: after.state.seats.find(row => row.id === target.id), returnedNewer: after.state.seats.find(row => row.id === newer.id), writes, localOriginals: local.map(row => ({ kind: row.kind, state: row.state, operationId: row.kind === "run-command" ? row.envelope.operationId : null })), assignmentAuditIds: after.state.audit.filter(row => row.command === "assignSeat").map(row => row.operationId), events, prematureDelivery: !!barrierError };
+    const negativePath = info.outputPath("native-seat-preparation-negative-facts.json"); await writeFile(negativePath, JSON.stringify(negative, null, 2)); await info.attach("native-seat-preparation-negative-facts", { path: negativePath, contentType: "application/json" });
+    await page.screenshot({ path: info.outputPath("native-seat-preparation-return.png"), fullPage: true });
+    expect(barrierError).toBeNull(); expect(events.filter(row => row.event === "exact-browser-response")).toHaveLength(1); expect(events.find(row => row.event === "exact-browser-response")!.released).toBe(true);
+    expect(writes).toHaveLength(0);
+    expect(localAfter).toBe(localBefore); expect(local).toEqual([]);
+    expect(after.state.passengerLegs).toEqual(before.state.passengerLegs); expect(after.state.seats).toEqual(before.state.seats); expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.audit).toEqual(before.state.audit);
+    await expect(chooseNewer).toHaveAttribute("aria-pressed", "true");
+    const feedback = map.getByRole("status", { name: "Seat assignment for " + name, exact: true }); await expect(feedback).toContainText("Not attempted"); await expect(feedback).not.toContainText("Unconfirmed"); await expect(feedback).not.toContainText("Original ");
+    await expect(map.getByRole("button", { name: "Resolve original seat assignment for " + name, exact: true })).toHaveCount(0); await expect(page.getByText("Original request unresolved", { exact: true })).toHaveCount(0);
+    const freshSubmit = map.getByRole("button", { name: "Assign " + newer.label, exact: true }); await expect(freshSubmit).toBeEnabled();
+    const freshNaming = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === namingPath + "/current");
+    record("fresh-owner-submit"); await freshSubmit.click(); const fresh = await freshNaming; expect(fresh.status()).toBe(200); expect(currentNamingSchema.parse(await fresh.json())).toEqual(named);
+    await expect(feedback).toContainText("Completed"); expect(writes).toHaveLength(1); const receipts = await Promise.all(receiptPromises); expect(receipts).toHaveLength(1); const receipt = receipts[0]!;
+    expect(writes[0]).toEqual({ operationId: receipt.operationId, command: "assignSeat", workstationId: workstation.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: newer.revision }, payload: { passengerLegId: leg.id, seat: newer.label } }); expect(receipt.outcome.status).toBe("committed");
+    const assigned = await currentNativeRun(page, fixture.run.runId), assignedLeg = assigned.state.passengerLegs.find(row => row.id === leg.id)!, assignedSeat = assigned.state.seats.find(row => row.id === newer.id)!;
+    expect(assignedLeg).toMatchObject({ accepted: false, boarded: false, hold: null, seat: newer.label, revision: leg.revision + 1 }); expect(assignedSeat).toMatchObject({ passengerLegId: leg.id, revision: newer.revision + 1 }); expect(assigned.state.seats.find(row => row.id === target.id)).toEqual(target);
+    expect(assigned.state.passengerLegs.filter(row => row.id !== leg.id)).toEqual(before.state.passengerLegs.filter(row => row.id !== leg.id)); expect(assigned.state.seats.filter(row => row.id !== newer.id)).toEqual(before.state.seats.filter(row => row.id !== newer.id));
+    expect(assigned.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(assigned.state.bags).toEqual(before.state.bags); expect(assigned.state.printJobs).toEqual(before.state.printJobs);
+    expect(assigned.state.audit.filter(row => row.command === "assignSeat").map(row => row.operationId)).toEqual([receipt.operationId]);
+    const originalPath = nativeOperating + "/originals/runs/" + fixture.run.runId + "/operations/" + receipt.operationId;
+    const originalReply = await page.request.get(originalPath); expect(originalReply.status()).toBe(200);
+    const original = originalRunResultSchema.parse(await originalReply.json()); expect(original.envelope).toEqual(writes[0]); expect(original.receipt).toEqual(receipt);
+    expect(original.clientAttribution).toMatchObject({ associationId: named.association.associationId, associationRevision: named.association.revision, profileId: named.association.profile.id, code, station: named.association.station });
+    await chooseTarget.click(); await expect(chooseTarget).toHaveAttribute("aria-pressed", "true");
+    const lookup = page.waitForResponse(response => response.request().method() === "GET" && new URL(response.url()).pathname === originalPath);
+    record("exact-original-recovery"); await map.getByRole("button", { name: "Resolve original seat assignment for " + name, exact: true }).click(); const recoveredReply = await lookup; expect(recoveredReply.status()).toBe(200); const recovered = originalRunResultSchema.parse(await recoveredReply.json()); expect(recovered).toEqual(original);
+    await expect(feedback).toContainText("Completed"); await expect(chooseTarget).toHaveAttribute("aria-pressed", "true"); await expect(map.getByRole("button", { name: "Assign " + target.label, exact: true })).toBeEnabled(); expect(writes).toHaveLength(1);
+    await overviewTab.click(); await expect(map).toBeHidden(); await seatsTab.click(); await expect(map).toBeVisible(); await expect(chooseTarget).toHaveAttribute("aria-pressed", "true"); expect(writes).toHaveLength(1);
+    const final = await currentNativeRun(page, fixture.run.runId); expect(final.state.passengerLegs).toEqual(assigned.state.passengerLegs); expect(final.state.seats).toEqual(assigned.state.seats); expect(final.state.audit).toEqual(assigned.state.audit);
+    const retained = retainedOriginalIndexSchema.parse(JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), originalKey) ?? "[]")).filter(row => row.kind === "run-command" && row.runId === fixture.run.runId);
+    expect(retained).toHaveLength(1); if (retained[0]!.kind === "run-command") { expect(retained[0]!.envelope).toEqual(writes[0]); expect(retained[0]!.naming).toEqual({ associationId: named.association.associationId, captureReference: named.association.captureReference }); }
+    await info.attach("native-seat-preparation-current-owner-facts", { body: JSON.stringify({ writes, receipts, assignedLeg, assignedSeat, original, recovered, retained, events }), contentType: "application/json" });
+  } finally {
+    release(); if (claimed) await delivered.promise.catch(() => {}); await page.unroute(pattern, handler).catch(() => {});
+    page.off("response", observe); page.off("close", abandon); page.off("request", noteRequest); page.off("response", noteReceipt);
+    const orderingPath = info.outputPath("native-seat-preparation-held-order.json"); await writeFile(orderingPath, JSON.stringify({ events, claimed, released, closed, prematureDelivery: !!barrierError }, null, 2)); await info.attach("native-seat-preparation-held-order", { path: orderingPath, contentType: "application/json" });
+  }
+});

@@ -31,14 +31,17 @@ export async function sourceActionUI(page: Page, fixture: SourcesBrowserFixture,
   const path = `${fixture.root}/connections/${connection.id}/${action}`, pattern = "**" + path;
   let complete!: (value: { request: Request; status: number; raw: string }) => void, fail!: (error: unknown) => void;
   const reply = new Promise<{ request: Request; status: number; raw: string }>((resolve, reject) => { complete = resolve; fail = reject; });
+  let collected = false;
   const collect = async (route: import("@playwright/test").Route) => {
+    if (collected) { await route.fallback(); return; }
+    collected = true;
     try {
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), raw = (await response.body()).toString();
       const actual = { request: route.request(), status: response.status(), raw };
       await route.fulfill({ response, body: raw }); complete(actual);
     } catch (error) { fail(error); }
   };
-  await page.route(pattern, collect, { times: 1 });
+  await page.route(pattern, collect);
   try {
     const [actual] = await Promise.all([reply, sourceCard(page, connection).getByRole("button", { name, exact: true }).click()]);
     expect(actual.request.method()).toBe("POST"); expect(new URL(actual.request.url()).pathname).toBe(path);
@@ -47,9 +50,53 @@ export async function sourceActionUI(page: Page, fixture: SourcesBrowserFixture,
   } finally { await page.unroute(pattern, collect); }
 }
 export async function holdSourceReply(page: Page, url: string, info: TestInfo, delivery: "reply" | "drop" | "deny" = "reply") {
-  let release!: () => void, reached!: (value: { request: Request; status: number; payload: unknown; raw: string }) => void;
-  const waiting = new Promise<void>(resolve => { release = resolve; }), started = new Promise<{ request: Request; status: number; payload: unknown; raw: string }>(resolve => { reached = resolve; });
-  await page.route("**" + url, async route => { const response = await route.fetch(), raw = (await response.body()).toString(); await info.attach("held-original-reply", { body: JSON.stringify({ path: new URL(route.request().url()).pathname, method: route.request().method(), submitted: route.request().postData(), status: response.status(), returned: raw }), contentType: "application/json" }); reached({ request: route.request(), status: response.status(), payload: JSON.parse(raw), raw }); await waiting; if (delivery === "drop") await route.abort("failed").catch(() => {}); else if (delivery === "deny") await route.fulfill({ status: 403, json: { error: { code: "CONTROLLED_DELIVERY_DENIAL", message: "The reply could not be delivered." } } }).catch(() => {}); else await route.fulfill({ response, body: raw }).catch(() => {}); }, { times: 1 });
+  const pattern = "**" + url, orderPath = info.outputPath(`held-source-delivery-order-${process.hrtime.bigint()}.json`);
+  let wake!: () => void, reached!: (value: { request: Request; status: number; payload: unknown; raw: string }) => void, failStarted!: (error: unknown) => void;
+  const waiting = new Promise<void>(resolve => { wake = resolve; }), started = new Promise<{ request: Request; status: number; payload: unknown; raw: string }>((resolve, reject) => { reached = resolve; failStarted = reject; });
+  void started.catch(() => {});
+  let captured: Request | undefined, claimed = false, released = false, closed = false, observed = false, cleaned = false, premature: Error | undefined;
+  const events: { order: number; event: string; at: number; released: boolean; status?: number }[] = [];
+  const record = (event: string, status?: number) => { if (events.length < 16) events.push({ order: events.length + 1, event, at: Date.now(), released, ...(status === undefined ? {} : { status }) }); };
+  const observe = (response: import("@playwright/test").Response) => {
+    if (response.request() !== captured || observed) return;
+    observed = true; record("browser-response", response.status());
+    if (!released) { premature = new Error("The held native reply reached the browser before caller release."); failStarted(premature); }
+  };
+  const cleanup = async () => {
+    if (cleaned) return;
+    cleaned = true; page.off("response", observe); page.off("close", abandon);
+    let cleanupError: unknown;
+    try { await page.unroute(pattern, handler); } catch (error) { if (!page.isClosed()) cleanupError = error; }
+    record("owned-cleanup");
+    await writeFile(orderPath, JSON.stringify({ path: url, delivery, released, closed, browserResponseObserved: observed, prematureDelivery: Boolean(premature), events }));
+    await info.attach("held-source-delivery-order", { path: orderPath, contentType: "application/json" }).catch(() => {});
+    if (cleanupError) throw cleanupError;
+  };
+  const abandon = () => {
+    closed = true; record("page-closed"); wake();
+    if (!claimed) { failStarted(new Error("The page closed before the held native request was captured.")); void cleanup().catch(() => {}); }
+  };
+  const handler = async (route: import("@playwright/test").Route) => {
+    if (claimed) { await route.fallback(); return; }
+    claimed = true; captured = route.request(); record("request-captured");
+    try {
+      const response = await route.fetch(), raw = (await response.body()).toString(); record("native-reply-fetched", response.status());
+      await info.attach("held-original-reply", { body: JSON.stringify({ path: new URL(route.request().url()).pathname, method: route.request().method(), submitted: route.request().postData(), status: response.status(), returned: raw }), contentType: "application/json" });
+      reached({ request: route.request(), status: response.status(), payload: JSON.parse(raw), raw });
+      await waiting;
+      if (closed) { record("context-abandoned"); return; }
+      if (premature) throw premature;
+      record("delivery-attempt");
+      if (delivery === "drop") await route.abort("failed").catch(() => {}); else if (delivery === "deny") await route.fulfill({ status: 403, json: { error: { code: "CONTROLLED_DELIVERY_DENIAL", message: "The reply could not be delivered." } } }).catch(() => {}); else await route.fulfill({ response, body: raw }).catch(() => {});
+      record("delivery-attempt-settled");
+      const browserResponse = await captured.response(); if (browserResponse) observe(browserResponse); else record("request-ended-without-response");
+    } catch (error) { failStarted(error); await route.abort("failed").catch(() => {}); }
+    finally { await cleanup(); }
+  };
+  const release = () => { if (!released) { released = true; record("caller-release"); wake(); } if (premature) throw premature; };
+  page.on("response", observe); page.on("close", abandon);
+  try { await page.route(pattern, handler); } catch (error) { failStarted(error); await cleanup(); throw error; }
+  record("barrier-registered");
   return { started, release };
 }
 export async function holdSourceDispatch(page: Page, url: string) {

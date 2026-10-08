@@ -8,7 +8,7 @@ export interface SeatFeedback {
   submission: number;
   seat: string;
   operationId?: string;
-  status: "Recording" | "Unconfirmed" | "Completed" | "Review required";
+  status: "Recording" | "Not attempted" | "Unconfirmed" | "Completed" | "Review required";
   message: string;
 }
 export interface SeatDraft { chosen: string; busy: boolean; feedback: SeatFeedback | null }
@@ -19,7 +19,7 @@ export interface HoldFeedback {
   reason: string;
   passengerLegRevision: number;
   operationId?: string;
-  status: "Recording" | "Unconfirmed" | "Completed" | "Review required";
+  status: "Recording" | "Not attempted" | "Unconfirmed" | "Completed" | "Review required";
   message: string;
 }
 export interface HoldDraft { reason: string; revision: number; busy: boolean; feedback: HoldFeedback | null }
@@ -104,7 +104,7 @@ export class PassengerIntent {
   finishSeat(passengerLegId: string, submission: number) {
     const draft = this.seatDraft(passengerLegId);
     if (this.closed || draft.feedback?.submission !== submission) return;
-    this.publish({ seats: { ...this.state.seats, [passengerLegId]: { ...draft, busy: false, feedback: draft.feedback.status === "Recording" ? { ...draft.feedback, status: "Unconfirmed", message: "Result not confirmed. Resolve this exact original before another action." } : draft.feedback } } });
+    this.publish({ seats: { ...this.state.seats, [passengerLegId]: { ...draft, busy: false, feedback: draft.feedback.status === "Recording" ? { ...draft.feedback, status: draft.feedback.operationId ? "Unconfirmed" : "Not attempted", message: draft.feedback.operationId ? "Result not confirmed. Resolve this exact original before another action." : "This exact seat assignment was not submitted." } : draft.feedback } } });
   }
   holdDraft(passengerLegId: string) { return this.state.holds[passengerLegId] ?? emptyHoldDraft(); }
   editHoldReason(passengerLegId: string, reason: string) {
@@ -139,7 +139,7 @@ export class PassengerIntent {
   finishHold(passengerLegId: string, submission: number) {
     const draft = this.holdDraft(passengerLegId);
     if (this.closed || draft.feedback?.submission !== submission) return;
-    this.publish({ holds: { ...this.state.holds, [passengerLegId]: { ...draft, busy: false, feedback: draft.feedback.status === "Recording" ? { ...draft.feedback, status: "Unconfirmed", message: "Result not confirmed. Resolve this exact original before another action." } : draft.feedback } } });
+    this.publish({ holds: { ...this.state.holds, [passengerLegId]: { ...draft, busy: false, feedback: draft.feedback.status === "Recording" ? { ...draft.feedback, status: draft.feedback.operationId ? "Unconfirmed" : "Not attempted", message: draft.feedback.operationId ? "Result not confirmed. Resolve this exact original before another action." : "This exact hold resolution was not submitted." } : draft.feedback } } });
   }
 
   async restore(storage: FeatureStorage, originals: OriginalOperationsController) {

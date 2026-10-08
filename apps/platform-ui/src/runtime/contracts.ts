@@ -57,7 +57,7 @@ export interface OperatingRuntimeController {
   refresh(): Promise<boolean>;
   register(mode: "lobby" | "gate", station: string): Promise<RegisteredWorkstation>;
   search(input: HomeSearchDraft): Promise<HomeSearchResult>;
-  command(command: CommandName, payload?: Record<string, unknown>, expected?: Record<string, number>, feedback?: CommandFeedback, naming?: NamingCapture | null): Promise<Receipt | null>;
+  command(command: CommandName, payload?: Record<string, unknown>, expected?: Record<string, number>, feedback?: CommandFeedback, naming?: NamingCapture | null, preparation?: ContextLease): Promise<Receipt | null>;
   resource(moduleId: string): { capture(): ContextLease; dispose(): void; own(close: () => void): () => void };
   retireResources(moduleId: string): void;
   ownModuleState(moduleId: ProductWorkspaceModuleId, dispose: () => void): () => void;

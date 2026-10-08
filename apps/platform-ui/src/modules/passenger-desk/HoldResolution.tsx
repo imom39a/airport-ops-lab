@@ -45,7 +45,7 @@ export function HoldResolution({ state, leg, name, intent, canOperate }: { state
         started: envelope => { if (lease.isCurrent()) intent.holdFeedback(passengerLegId, submission, { operationId: envelope.operationId }); },
         unconfirmed: () => { if (lease.isCurrent()) intent.holdFeedback(passengerLegId, submission, { status: "Unconfirmed", message: "Result not confirmed. Resolve this exact original before another action." }); },
         failed: message => { if (lease.isCurrent()) intent.holdFeedback(passengerLegId, submission, { status: "Review required", message }); },
-      });
+      }, undefined, lease);
       if (!receipt || !lease.isCurrent()) return;
       if (intent.holdReceipt(passengerLegId, submission, receipt)) setOpen(false);
       if (receipt.outcome.status === "rejected") await runtime.refresh();
@@ -83,7 +83,7 @@ export function HoldResolution({ state, leg, name, intent, canOperate }: { state
       {!leg.hold && <p>This traveller has no current review hold. Check-in remains separate.</p>}
       {unresolved && <Notice tone="warning" title="Original request unresolved">Resolve the exact original before another action in this run.</Notice>}
       {error && <Notice tone="warning" title="Hold resolution could not be confirmed">{error}</Notice>}
-      {draft.feedback && <div className={styles.assignment} role="status" aria-label={`Hold resolution for ${name}`}><StatusBadge tone={draft.feedback.status === "Completed" ? "success" : draft.feedback.status === "Recording" ? "neutral" : "warning"}>{draft.feedback.status}</StatusBadge><strong>{name}</strong><p>{draft.feedback.message}</p>{draft.feedback.operationId && <small className={styles.originalId}>Original {draft.feedback.operationId}</small>}{original && <Button variant="secondary" disabled={!!resolving} loading={resolving === original.envelope.operationId} onClick={() => void resolve(original)}>Resolve original hold for {name}</Button>}</div>}
+      {draft.feedback && <div className={styles.assignment} role="status" aria-label={`Hold resolution for ${name}`}><StatusBadge tone={draft.feedback.status === "Completed" ? "success" : draft.feedback.status === "Recording" || draft.feedback.status === "Not attempted" ? "neutral" : "warning"}>{draft.feedback.status}</StatusBadge><strong>{name}</strong><p>{draft.feedback.message}</p>{draft.feedback.operationId && <small className={styles.originalId}>Original {draft.feedback.operationId}</small>}{original && <Button variant="secondary" disabled={!!resolving} loading={resolving === original.envelope.operationId} onClick={() => void resolve(original)}>Resolve original hold for {name}</Button>}</div>}
     </Dialog>
   </>;
 }

@@ -51,7 +51,7 @@ export function PartyCheckIn({ state, legs, selection, intent, canCheckIn }: { s
             started: envelope => { if (lease.isCurrent()) feedback.started?.(envelope); },
             unconfirmed: () => { if (lease.isCurrent()) feedback.unconfirmed?.(); },
             failed: message => { if (lease.isCurrent()) feedback.failed?.(message); },
-          });
+          }, undefined, lease);
           return lease.isCurrent() ? receipt : null;
         },
       });
