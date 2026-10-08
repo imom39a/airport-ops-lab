@@ -213,6 +213,9 @@
         "tsx",
         "--test",
         "tests/api/product-client-naming.test.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts",
         "tests/system/product-naming-restart.test.ts"
       ]
     },
@@ -392,6 +395,18 @@
         "tsx",
         "--test",
         "tests/client/operating-selection.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-09-development",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "exec",
+        "playwright",
+        "test",
+        "--config",
+        "tests/development/sources.config.ts"
       ]
     }
   ],
@@ -1231,11 +1246,18 @@
         "browser",
         "checks",
         "environment",
-        "ticket-06-public"
+        "ticket-06-public",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -1251,11 +1273,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
@@ -1267,11 +1296,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]
@@ -1283,11 +1319,18 @@
         "browser",
         "checks",
         "environment",
-        "ticket-06-public"
+        "ticket-06-public",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -1303,11 +1346,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
@@ -1319,11 +1369,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]
@@ -1335,11 +1392,18 @@
         "browser",
         "checks",
         "environment",
-        "ticket-06-public"
+        "ticket-06-public",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/06-passenger-seats.md",
@@ -1355,11 +1419,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         },
         {
@@ -1371,11 +1442,18 @@
             "browser",
             "checks",
             "environment",
-            "ticket-06-public"
+            "ticket-06-public",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
-            "tests/browser/platform-passenger.spec.ts"
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts",
+            "tests/browser/recovery.spec.ts",
+            "tests/browser/usability.spec.ts",
+            "tests/browser/transport-recovery.spec.ts"
           ]
         }
       ]
@@ -1708,11 +1786,14 @@
         "browser",
         "checks",
         "environment",
-        "ticket-09-public"
+        "ticket-09-public",
+        "ticket-09-development"
       ],
       "proofPaths": [
         "tests/api/product-sources.test.ts",
-        "tests/browser/platform-sources.spec.ts"
+        "tests/browser/platform-sources.spec.ts",
+        "tests/development/sources.spec.ts",
+        "tests/development/sources.config.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/09-source-administration.md",
@@ -1744,11 +1825,14 @@
             "browser",
             "checks",
             "environment",
-            "ticket-09-public"
+            "ticket-09-public",
+            "ticket-09-development"
           ],
           "proofPaths": [
             "tests/api/product-sources.test.ts",
-            "tests/browser/platform-sources.spec.ts"
+            "tests/browser/platform-sources.spec.ts",
+            "tests/development/sources.spec.ts",
+            "tests/development/sources.config.ts"
           ]
         }
       ]
@@ -2413,7 +2497,10 @@
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
         "tests/system/product-naming-restart.test.ts",
-        "tests/browser/platform-client-naming.spec.ts"
+        "tests/browser/platform-client-naming.spec.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/14-client-naming.md",
@@ -2434,7 +2521,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         },
         {
@@ -2451,7 +2541,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         }
       ]
@@ -2468,7 +2561,10 @@
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
         "tests/system/product-naming-restart.test.ts",
-        "tests/browser/platform-client-naming.spec.ts"
+        "tests/browser/platform-client-naming.spec.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/14-client-naming.md",
@@ -2489,7 +2585,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         },
         {
@@ -2506,7 +2605,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         }
       ]
@@ -2523,7 +2625,10 @@
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
         "tests/system/product-naming-restart.test.ts",
-        "tests/browser/platform-client-naming.spec.ts"
+        "tests/browser/platform-client-naming.spec.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/14-client-naming.md",
@@ -2544,7 +2649,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         },
         {
@@ -2561,7 +2669,10 @@
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
             "tests/system/product-naming-restart.test.ts",
-            "tests/browser/platform-client-naming.spec.ts"
+            "tests/browser/platform-client-naming.spec.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts"
           ]
         }
       ]
