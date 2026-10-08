@@ -280,3 +280,131 @@ test("P09-13 an obsolete preview completion cannot clear a new action after genu
   } finally { old.release(); current?.release(); }
   await expect(card.getByRole("button", { name: "Preview source", exact: true })).toBeEnabled(); await expect(card.getByRole("region", { name: "Source preview", exact: true })).toContainText("1 records · Complete"); expect((await nativeSourceSnapshot(page, fixture, info)).generation).toBe(2); expect((await providerInspection(page)).effects).toEqual([]);
 });
+
+test("P09-08 successful creation renders while an earlier catalog reply is still held", async ({ page }, info) => {
+  const { sourceCatalogSchema } = await import("@airline/contracts");
+  const { createHash } = await import("node:crypto");
+  const fixture = await nativeSourcesBrowserFixture(page);
+  const posts: string[] = [], reads: { order: number; at: string; path: string }[] = [];
+  const events: { order: number; at: string; event: string; status?: number; connectionIds?: string[]; bodySha256?: string; disposition?: "finished" | "failed"; requestFailure?: string; sameHeldRequest?: boolean }[] = [];
+  const record = (event: string, details: Omit<(typeof events)[number], "order" | "at" | "event"> = {}) => events.push({ order: events.length + 1, at: new Date().toISOString(), event, ...details });
+  const observe = (request: import("@playwright/test").Request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "POST") posts.push(path);
+    if (request.method() === "GET" && path === fixture.root + "/connections") reads.push({ order: reads.length + 1, at: new Date().toISOString(), path });
+  };
+  page.on("request", observe);
+  await openSources(page, fixture);
+  const first = await createSourceUI(page, fixture, "Client controlled station source", info);
+  await sourceActionUI(page, fixture, first, "Sync source", "sync", info);
+
+  let release!: () => void, reached!: (value: { status: number; connectionIds: string[]; bodySha256: string }) => void;
+  type OldCatalogDisposition = { kind: "finished"; status: number; bodySha256: string } | { kind: "failed"; errorText: string };
+  let failReached!: (error: unknown) => void, delivered!: (value: OldCatalogDisposition) => void;
+  let heldRequest: import("@playwright/test").Request | undefined, failedRequest!: (value: Extract<OldCatalogDisposition, { kind: "failed" }>) => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const held = new Promise<{ status: number; connectionIds: string[]; bodySha256: string }>((resolve, reject) => { reached = resolve; failReached = reject; });
+  const delivery = new Promise<OldCatalogDisposition>(resolve => { delivered = resolve; });
+  const failure = new Promise<Extract<OldCatalogDisposition, { kind: "failed" }>>(resolve => { failedRequest = resolve; });
+  const observeFailure = (request: import("@playwright/test").Request) => {
+    if (request !== heldRequest) return;
+    const actual = request.failure(); if (!actual?.errorText) return;
+    record("same-old-catalog-request-failed", { disposition: "failed", requestFailure: actual.errorText, sameHeldRequest: true });
+    failedRequest({ kind: "failed", errorText: actual.errorText });
+  };
+  page.on("requestfailed", observeFailure);
+  void held.catch(() => {});
+  let claimed = false, released = false;
+  const releaseOlder = () => { if (!released) { released = true; record("caller-release-old-catalog"); release(); } };
+  const pattern = "**" + fixture.root + "/connections";
+  const intercept = async (route: import("@playwright/test").Route) => {
+    if (route.request().method() !== "GET" || claimed) { await route.fallback(); return; }
+    try {
+      const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), raw = await response.text();
+      if (response.status() !== 200) { await route.fulfill({ response, body: raw }); failReached(new Error("The current catalog did not return 200.")); return; }
+      const catalog = sourceCatalogSchema.parse(JSON.parse(raw));
+      if (!catalog.connections.some(connection => connection.id === first.id && connection.generation === 1)) { await route.fulfill({ response, body: raw }); return; }
+      if (claimed) { await route.fulfill({ response, body: raw }); return; }
+      claimed = true; heldRequest = route.request();
+      observeFailure(heldRequest);
+      const original = { status: response.status(), connectionIds: catalog.connections.map(connection => connection.id), bodySha256: createHash("sha256").update(raw).digest("hex") };
+      record("old-catalog-native-response-captured", original); reached(original);
+      await waiting;
+      await route.fulfill({ response, body: raw });
+      const completion = heldRequest.response().then(async (browserResponse): Promise<OldCatalogDisposition> => {
+        if (!browserResponse) return failure;
+        const finishError = await browserResponse.finished();
+        if (finishError) return failure;
+        const browserBody = await browserResponse.text();
+        const bodySha256 = createHash("sha256").update(browserBody).digest("hex");
+        record("same-old-catalog-response-body-finished", { status: browserResponse.status(), connectionIds: original.connectionIds, bodySha256, disposition: "finished", sameHeldRequest: true });
+        return { kind: "finished", status: browserResponse.status(), bodySha256 };
+      });
+      delivered(await Promise.race([completion, failure]));
+    } catch (error) {
+      if (!claimed) { failReached(error); await route.abort("failed").catch(() => {}); return; }
+      // A retired read is accepted only through the actual same-request public
+      // failure fact. This catch never manufactures cancellation with abort().
+      observeFailure(route.request()); delivered(await failure);
+    }
+  };
+  await page.route(pattern, intercept);
+  try {
+    await sourceActionUI(page, fixture, first, "Activate source", "activate", info);
+    const original = await held;
+    expect(original.status).toBe(200); expect(original.connectionIds).toEqual([first.id]);
+    const before = await nativeSourceSnapshot(page, fixture, info);
+    expect(before.generation).toBe(1); expect(before.canAdmin).toBe(true);
+    expect(before.bindings.length).toBeGreaterThan(0);
+    expect(before.bindings.every(binding => binding.connectionId === first.id)).toBe(true);
+    await expect(sourceCard(page, first).getByText("Active", { exact: true })).toBeVisible();
+    const create = page.getByRole("button", { name: "Create prepared connection", exact: true });
+    await expect(create).toBeEnabled();
+    await sourceConnections(page); await chooseSource(page, "Approved profile", "Client flat station observations");
+    const reply = page.waitForResponse(response => response.url().endsWith(fixture.root + "/connections") && response.request().method() === "POST");
+    await create.click(); const response = await reply;
+    expect(response.status()).toBe(201); const flat = sourceConnectionSchema.parse(await response.json());
+    expect(flat.profileId).toBe("browser-connector-flat"); expect(flat.workspaceId).toBe(fixture.workspace.id);
+    record("second-create-native-201-delivered", { status: response.status(), connectionIds: [flat.id] });
+    const current = await nativeRead(page, fixture.root + "/connections", info);
+    expect(current.response.status()).toBe(200); const currentCatalog = sourceCatalogSchema.parse(current.body);
+    expect(currentCatalog.connections.map(connection => connection.id).sort()).toEqual([first.id, flat.id].sort());
+    record("independent-current-catalog-proves-second-connection", { status: current.response.status(), connectionIds: currentCatalog.connections.map(connection => connection.id) });
+    const after = await nativeSourceSnapshot(page, fixture, info);
+    expect(after.generation).toBe(before.generation); expect(after.canAdmin).toBe(true);
+    const owners = (view: typeof before) => view.bindings.map(binding => ({ capability: binding.capability, airline: binding.airline, station: binding.station, connectionId: binding.connectionId, namespace: binding.namespace, installation: binding.installation, configurationVersion: binding.configurationVersion, configurationFingerprint: binding.configurationFingerprint, mappingVersion: binding.mappingVersion, policyVersion: binding.policyVersion }));
+    expect(owners(after)).toEqual(owners(before));
+    expect(posts.filter(path => path.endsWith("/runs"))).toEqual([]);
+    expect(posts.filter(path => path === fixture.root + "/connections")).toHaveLength(2);
+    for (const port of [4372, 4374, 4378]) expect((await providerInspection(page, port)).effects).toEqual([]);
+    expect((await inventoryInspection(page)).effects).toEqual([]);
+    expect(released).toBe(false);
+    await expect(page.getByRole("status").filter({ hasText: "Source preparation result" })).toContainText("Prepared Client flat station observations. No source ownership changed.");
+    record("current-authority-and-effect-prerequisites-proven-old-catalog-still-held");
+
+    // The changed-behavior assertion follows real Native admission, exact current
+    // catalog identity and unchanged current ownership. Holding this older read
+    // must not serialize a confirmed new preparation behind stale observations.
+    await expect(sourceCard(page, flat)).toBeVisible();
+    await expect(create).toBeEnabled();
+    record("second-card-visible-and-create-settled-before-old-release", { connectionIds: [flat.id] });
+    releaseOlder(); const late = await delivery;
+    if (late.kind === "finished") { expect(late.status).toBe(200); expect(late.bodySha256).toBe(original.bodySha256); }
+    else expect(late.errorText).not.toBe("");
+    record("old-catalog-terminal-disposition-observed", { disposition: late.kind, sameHeldRequest: true, ...(late.kind === "failed" ? { requestFailure: late.errorText } : { status: late.status, bodySha256: late.bodySha256 }) });
+    await expect(sourceCard(page, flat)).toBeVisible();
+    await expect(create).toBeEnabled();
+    const final = await nativeRead(page, fixture.root + "/connections", info);
+    expect(final.response.status()).toBe(200);
+    expect(sourceCatalogSchema.parse(final.body).connections.map(connection => connection.id).sort()).toEqual([first.id, flat.id].sort());
+    await expect(sourceCard(page, flat)).toBeVisible();
+    await expect(create).toBeEnabled();
+    await expect(page.getByText("Current", { exact: true })).toBeVisible();
+    record("late-old-catalog-cannot-remove-new-connection-after-final-native-read", { connectionIds: [flat.id] });
+  } finally {
+    releaseOlder(); await page.unroute(pattern, intercept); page.off("request", observe);
+    page.off("requestfailed", observeFailure);
+    record("owned-catalog-interceptor-removed");
+    await info.attach("source-create-causal-safe-order", { body: JSON.stringify({ released, claimed, events, catalogRequestEntries: reads, postPaths: posts }), contentType: "application/json" });
+  }
+});

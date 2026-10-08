@@ -107,7 +107,12 @@ export class SourcesController {
     this.publish({ problem: failure instanceof Error ? failure.message : "Source observations could not be refreshed." });
     if (failure instanceof RequestError && [401, 403, 404, 409].includes(failure.status)) await this.options.refreshAccess();
   }
-  refresh = () => this.refreshing ??= this.read().finally(() => { this.refreshing = undefined; });
+  refresh = () => this.refreshing ?? this.refreshCurrent();
+  private refreshCurrent() {
+    const current = this.read().finally(() => { if (this.refreshing === current) this.refreshing = undefined; });
+    this.refreshing = current;
+    return current;
+  }
   private async read() {
     const lease = this.capture(), sequence = ++this.readSequence;
     this.publish({ loading: true });
@@ -185,7 +190,7 @@ export class SourcesController {
     if (this.state.createPending || !this.state.profileId || !this.state.view?.canAdmin) return;
     const lease = this.capture(), profileId = this.state.profileId;
     this.publish({ createPending: true, createFeedback: null });
-    try { const connection = await this.api.create(lease, profileId); if (!lease.isCurrent()) return; this.publish({ createFeedback: { tone: "success", text: `Prepared ${connection.label}. No source ownership changed.` } }); await this.refresh(); }
+    try { const connection = await this.api.create(lease, profileId); if (!lease.isCurrent()) return; this.publish({ createFeedback: { tone: "success", text: `Prepared ${connection.label}. No source ownership changed.` } }); await this.refreshCurrent(); }
     catch (failure) { if (lease.isCurrent()) this.publish({ createFeedback: { tone: "warning", text: `${failure instanceof Error ? failure.message : "The result could not be read."} Preparation outcome not confirmed. Refresh current connections before creating another.` } }); }
     finally { if (!this.closed) this.publish({ createPending: false }); }
   }
