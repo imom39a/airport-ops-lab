@@ -242,6 +242,10 @@ test("P09-11 abandoned replies and committed configuration delivery failures pre
 test("P09-12 keyboard themes and compact layouts keep the full source journey reachable", async ({ page }, info) => {
   const fixture = await nativeSourcesBrowserFixture(page); await openSources(page, fixture); await sourceConnections(page);
   const approved = page.getByRole("combobox", { name: "Approved profile", exact: true }); await approved.focus(); await page.keyboard.press("Space"); await page.getByRole("option", { name: "Controlled browser source", exact: true }).focus(); await page.keyboard.press("Enter");
+  await expect(approved).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(approved).toContainText("Controlled browser source");
+  await expect(approved).toBeFocused();
   const create = page.waitForResponse(response => response.url().endsWith(fixture.root + "/connections") && response.request().method() === "POST"); await page.getByRole("button", { name: "Create prepared connection", exact: true }).focus(); await page.keyboard.press("Enter"); const connection = sourceConnectionSchema.parse(await (await create).json()), card = sourceCard(page, connection), testButton = card.getByRole("button", { name: "Test source", exact: true });
   const tested = page.waitForResponse(response => response.url().endsWith(`/connections/${connection.id}/test`)); await testButton.focus(); await page.keyboard.press("Enter"); expect((await tested).status()).toBe(200); await expect(testButton).toBeEnabled();
   await sourceActionUI(page, fixture, connection, "Preview source", "preview", info); await sourceActionUI(page, fixture, connection, "Sync source", "sync", info); await sourceActionUI(page, fixture, connection, "Activate source", "activate", info);

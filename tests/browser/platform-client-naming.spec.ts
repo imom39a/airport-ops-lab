@@ -341,6 +341,10 @@ test("mobile native setup keeps its draft through dialog closure and supports ke
   const station = dialog.getByRole("combobox", { name: "Client work station", exact: true });
   await station.focus(); await page.keyboard.press("Space");
   await page.keyboard.press("j"); await page.keyboard.press("Enter");
+  await expect(station).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(station).toContainText("JFK · New York John F. Kennedy");
+  await expect(station).toBeFocused();
   await dialog.getByRole("button", { name: "Associate profile", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog.getByText("Client profile associated.", { exact: true })).toBeVisible();
