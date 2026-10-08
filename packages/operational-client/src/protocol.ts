@@ -53,7 +53,7 @@ export function namingHeaders(capture: NamingCapture | null): Record<string, str
 }
 export class RequestError extends Error {
   readonly confirmed = true;
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly response?: unknown) {
     super(message);
   }
 }

@@ -28,6 +28,8 @@ import { PlatformApplication } from "./platform-application.js";
 import { OperatingApplication } from "./operating-application.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
+import { NamingApplication, type CapturedNamingContext } from "./naming-application.js";
+import { RolledBackNamingError } from "./client-naming.js";
 import type { DeploymentConfig } from "./deployment-config.js";
 import {
   seedTraining,
@@ -211,6 +213,7 @@ export async function createService(config: ServiceConfig = {}) {
   const credentials = new CredentialAuthorities(store, productIdentity, origin, now);
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
+  const namingApplication = new NamingApplication(tenancy, clientNaming);
   const schedulerFailures = new Set<string>();
   const streams = new Map<
     string,
@@ -272,10 +275,7 @@ export async function createService(config: ServiceConfig = {}) {
     return platformApplication.context(credentials.legacy(s));
   }
   function currentNamingContext(credential: CredentialAuthority, workspaceId: string): NamingContext {
-    const current=()=>{const live=credential.current(),tenantId=tenancy.workspace(workspaceId).tenant_id,canNamingAdmin=tenancy.tenantAdmin(tenantId,live.actor_id);
-      return {...tenancy.access(workspaceId,live,"read"),canNamingAdmin,...(canNamingAdmin?{administrationStations:tenancy.access(workspaceId,live,"admin").stations}:{})};};
-    const realm=credential.reference.realm==="legacy"?"":credential.reference.realm+":";
-    return {access:current(),authorize:current,browserBootstrapKey:digest(realm+credential.reference.id+":"+workspaceId)};
+    return namingApplication.context(credential, workspaceId);
   }
   function namingContext(s: Session, workspaceId: string): NamingContext { return currentNamingContext(credentials.legacy(s), workspaceId); }
   function integrationContext(
@@ -511,22 +511,11 @@ export async function createService(config: ServiceConfig = {}) {
       });
     });
   };
-  interface CapturedNamingContext { associationId?: string; captureReference?: string; browserReferenceId?: string; requiredAssociationId?: string }
-  function captureNaming(req: IncomingMessage, workspaceId: string): CapturedNamingContext {
-    return { associationId: req.headers["x-client-association"]?.toString(),
-      captureReference: req.headers["x-client-context"]?.toString(), browserReferenceId: namingBrowserCookie(req, workspaceId), requiredAssociationId: namingAssociationCookie(req, workspaceId) };
+  function captureNaming(req: IncomingMessage, workspaceId: string, realm: "legacy" | "product" = "legacy"): CapturedNamingContext {
+    return namingApplication.capture(req, workspaceId, realm);
   }
   function admitCurrentNaming(credential: CredentialAuthority, workspaceId: string, captured: CapturedNamingContext): ClientAttribution | null {
-    const { associationId, captureReference, browserReferenceId } = captured;
-    const requiredAssociationId = browserReferenceId
-      ? clientNaming.browserAssociation(currentNamingContext(credential, workspaceId), browserReferenceId)
-      : clientNaming.browserAssociation(currentNamingContext(credential, workspaceId)) ?? captured.requiredAssociationId;
-    if (!associationId && !captureReference && !requiredAssociationId) return null;
-    if (!associationId || !captureReference)
-      throw new HttpError(409, "CLIENT_CONTEXT_REQUIRED", "Refresh and submit this named client's captured context.");
-    if (requiredAssociationId !== associationId)
-      throw new HttpError(409, "NAMING_ASSOCIATION_CHANGED", "Submit the association explicitly attached to this browser.");
-    return clientNaming.admit(currentNamingContext(credential, workspaceId), associationId, captureReference);
+    return namingApplication.admit(credential, workspaceId, captured);
   }
   function admitNaming(s: Session, workspaceId: string, captured: CapturedNamingContext) { return admitCurrentNaming(credentials.legacy(s), workspaceId, captured); }
   function namingInput(req: IncomingMessage, s: Session, workspaceId: string) {
@@ -540,18 +529,6 @@ export async function createService(config: ServiceConfig = {}) {
       if (clientAttribution) operationalAttribution.save("connected", ctx.tenantId, { contractVersion: 1, operationId,
         tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, actorId: ctx.actorId, clientAttribution, destinations });
     } };
-  }
-  function saveSimulatorNaming(runId: string, s: Session, envelope: CommandEnvelope, clientAttribution: ClientAttribution | null) {
-    if (!clientAttribution) return;
-    const access = tenancy.runAccess(runId, s, true);
-    if (clientAttribution.tenantId !== access.tenantId)
-      throw new HttpError(403, "TENANT_SCOPE_REQUIRED", "The original client naming belongs to another tenant.");
-    if (!store.get("SELECT id FROM workstations WHERE id=? AND run_id=? AND actor_id=?", envelope.workstationId, runId, s.actor_id))
-      throw new HttpError(403, "WORKSTATION_REQUIRED", "Register this workstation before acting.");
-    if (clientAttribution.station !== authority.snapshot(runId).state.workstations.find(item => item.id === envelope.workstationId)?.station)
-      throw new HttpError(409, "CLIENT_STATION_CHANGED", "Register an operating context at this client's current station.");
-    operationalAttribution.save("simulator", runId, { contractVersion: 1, operationId: envelope.operationId,
-      tenantId: access.tenantId, workspaceId: access.id, runId, actorId: s.actor_id, workstationId: envelope.workstationId, clientAttribution });
   }
   async function command(runId: string, s: Session, _role: Role, e: CommandEnvelope, naming: () => ClientAttribution | null = () => null) {
     return operatingApplication.command(runId, credentials.legacy(s), e, naming);
@@ -607,7 +584,7 @@ export async function createService(config: ServiceConfig = {}) {
         if (credential.reference.realm !== "legacy") throw new HttpError(404, "NOT_FOUND", "The scanner has its own document and authority adapter.");
         const legacy=auth(req);
         const input = req.method === "GET" ? undefined : await body(req);
-        const result = await scanner.http(runId, legacy, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, credential.current()).id));
+        const result = await scanner.http(runId, legacy, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, credential.current()).id, credential.reference.realm));
         operatingApplication.currentAccess(credential, runId);
         tenancy.runAccess(runId, credential.current());
         await revalidate(); credential.current(); json(res, result.status, result.body);
@@ -668,7 +645,7 @@ export async function createService(config: ServiceConfig = {}) {
           store.transaction(() => {
             if (authority.lookup(runId, s.actor_id, envelope.operationId))
               throw new HttpError(409, "OPERATION_ID_REUSED", "This operation already names an original command.");
-            operatingApplication.saveNaming(runId, credential, envelope, admitCurrentNaming(credential, access.id, captureNaming(req, access.id)));
+            operatingApplication.saveNaming(runId, credential, envelope, admitCurrentNaming(credential, access.id, captureNaming(req, access.id, credential.reference.realm)));
             store.run("INSERT INTO training_apply_requests VALUES(?,?,?,?,?)", runId, s.actor_id, envelope.operationId, request, JSON.stringify(envelope));
           });
         }
@@ -947,7 +924,7 @@ export async function createService(config: ServiceConfig = {}) {
         return;
       }
       if (route === "commands" && req.method === "POST") {
-        const capturedNaming = captureNaming(req, tenancy.runAccess(runId, credential.current()).id);
+        const capturedNaming = captureNaming(req, tenancy.runAccess(runId, credential.current()).id, credential.reference.realm);
         let envelope: CommandEnvelope;
         try {
           envelope = parseCommand(await body(req));
@@ -1346,6 +1323,44 @@ export async function createService(config: ServiceConfig = {}) {
           await revalidate();
           if (await integrations.handle(req, res, { ...context, revalidate, sourceAdministrationOnly: true }, route, () => body(req))) return;
           throw new HttpError(404, "NOT_FOUND", "This source administration endpoint is unavailable.");
+        }
+        const nativeNaming = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/client-naming(?:\/(.*))?$/);
+        if (nativeNaming) {
+          const workspaceId = decodeURIComponent(nativeNaming[1]!), route = nativeNaming[2] ?? "";
+          const reference = namingBrowserCookie(req, workspaceId, "product");
+          const setReference = (id: string) => { if (!reference) res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId, "product")}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`); };
+          // Current binding and exact original lookup outlive registry UI rollout.
+          if (req.method === "GET" && route === "current") {
+            const result = namingApplication.current(credential, workspaceId, reference);
+            credential.current(); namingApplication.context(credential, workspaceId).authorize(); setReference(result.reference.browserReferenceId);
+            json(res, 200, result); return;
+          }
+          if (req.method === "GET" && route === "browser-reference") {
+            const result = namingApplication.reference(credential, workspaceId, reference);
+            credential.current(); namingApplication.context(credential, workspaceId).authorize(); setReference(result.browserReferenceId);
+            json(res, 200, result); return;
+          }
+          if (req.method === "GET" && route.startsWith("associations/")) {
+            const result = namingApplication.association(credential, workspaceId, decodeURIComponent(route.slice(13)));
+            credential.current(); namingApplication.context(credential, workspaceId).authorize(); json(res, 200, result); return;
+          }
+          if (req.method === "GET" && route.startsWith("operations/")) {
+            const operationId = decodeURIComponent(route.slice(11));
+            const result = url.searchParams.get("original") === "1" ? namingApplication.original(credential, workspaceId, operationId) : namingApplication.receipt(credential, workspaceId, operationId);
+            credential.current(); namingApplication.context(credential, workspaceId).authorize(); json(res, 200, result); return;
+          }
+          const admission = await productPlatform.admitNaming(credential, workspaceId);
+          if (req.method === "GET" && route === "") {
+            const result = namingApplication.read(credential, workspaceId);
+            await productPlatform.revalidateNaming(admission); credential.current(); json(res, 200, result); return;
+          }
+          if (req.method === "POST") {
+            const input = await body(req);
+            await productPlatform.revalidateNaming(admission); credential.assertMutation(req);
+            const result = namingApplication.mutate(credential, workspaceId, route, input, reference);
+            await productPlatform.revalidateNaming(admission); credential.current(); json(res, 201, result); return;
+          }
+          throw new HttpError(404, "NOT_FOUND", "This naming route was not found.");
         }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
@@ -1891,6 +1906,7 @@ export async function createService(config: ServiceConfig = {}) {
       }
       if (error instanceof HttpError) {
         json(res, error.status, {
+          ...(error instanceof RolledBackNamingError ? { namingRejection: error.namingRejection } : {}),
           error: {
             code: error.code,
             message: error.message,

@@ -71,7 +71,7 @@ export function createOperationalTransport(options: TransportOptions): Operation
         current();
         if (!response.ok && !(request.allowOutcome && object(data) && data.outcome)) {
           const message = object(data) ? data.message ?? (object(data.error) ? data.error.message : data.error) : undefined;
-          throw new RequestError(typeof message === "string" ? message : "The request could not be completed. Try again.", response.status);
+          throw new RequestError(typeof message === "string" ? message : "The request could not be completed. Try again.", response.status, data);
         }
         const result = await request.decode(data);
         current();

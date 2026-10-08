@@ -1,0 +1,6 @@
+.strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 0.8rem 1rem; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 0.8rem; }
+.identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.8rem; min-width: 0; }
+.code { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.detail { color: var(--subtle); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.setup { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

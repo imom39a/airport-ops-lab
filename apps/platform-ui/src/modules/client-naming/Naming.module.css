@@ -1,0 +1,16 @@
+.page, .content, .form { display: grid; min-width: 0; gap: 1.25rem; }
+.heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1rem; }
+.heading h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.035em; }
+.heading p, .hint { margin-top: 0.4rem; color: var(--subtle); font-size: 0.85rem; }
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; }
+.code { display: block; font-family: var(--font-mono); font-size: 0.85rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.secondary { display: block; color: var(--subtle); font-size: 0.75rem; }
+.table { min-width: 38rem; }
+.facts { display: flex; flex-wrap: wrap; gap: 1rem 2rem; font-size: 0.8rem; }
+.facts dt { color: var(--subtle); margin-bottom: 0.25rem; }
+.facts dd { overflow-wrap: anywhere; }
+.empty { color: var(--subtle); font-size: 0.85rem; }
+@media (max-width: 1050px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .pair { grid-template-columns: minmax(0, 1fr); } }

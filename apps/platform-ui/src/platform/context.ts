@@ -29,7 +29,7 @@ class PlatformContext {
   readonly operations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
   readonly transport = createOperationalTransport({ realm: "named", csrfToken: () => this.state.bootstrap?.csrfToken ?? "" });
   readonly identityOperations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
-  readonly operatingHost = new OperatingHost({ transport: this.transport, captureIdentity: () => this.identityOperations.capture(), storage: window.sessionStorage });
+  readonly operatingHost = new OperatingHost({ transport: this.transport, captureIdentity: () => this.identityOperations.capture(), captureWorkspace: () => this.operations.capture(), refreshAccess: () => this.refresh(), storage: window.sessionStorage });
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
   private publish(state: PlatformState) {

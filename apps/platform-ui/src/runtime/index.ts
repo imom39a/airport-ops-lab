@@ -1,3 +1,7 @@
 export type * from "./contracts";
 export { OriginalOperations } from "./originals";
 export { OperatingRuntime } from "./operating-runtime";
+export { OperatingHost } from "./host";
+export { NamingController } from "./naming";
+export type { NamingFrame, NamingDrafts } from "./naming";
+export type { OriginalNamingOperation } from "./naming-original";

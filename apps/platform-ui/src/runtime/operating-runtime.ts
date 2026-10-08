@@ -3,7 +3,7 @@ import { OperationalContext, StaleContextError, RequestError, installSnapshot, m
 import type { HomeSearchDraft, HomeSearchResult, OperatingFrame, OperatingRuntimeController, OriginalRunOperation } from "./contracts";
 import { OperatingSelection } from "./selection";
 import { OriginalOperations, type OriginalStorage } from "./originals";
-export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage};
+export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage;captureNaming?:()=>Promise<NamingCapture|null>};
 type Path=Parameters<OperationalTransport["url"]>[0];
 
 /** One run projection/subscription owner. Feature resources derive leases from this owner. */
@@ -126,14 +126,19 @@ export class OperatingRuntime implements OperatingRuntimeController {
     try{return await this.get(this.path("/search?"+new URLSearchParams({q:input.q,station:input.station,date:input.date,type:input.kind})),operatingSearchSchema.parse,lease);}
     catch(failure){if(this.isCurrent(lease))this.fail(failure);throw failure;}
   }
-  async command(command:CommandName,payload:Record<string,unknown>={},expected:Record<string,number>={},feedback:CommandFeedback={},naming:NamingCapture|null=null):Promise<Receipt|null>{
+  async command(command:CommandName,payload:Record<string,unknown>={},expected:Record<string,number>={},feedback:CommandFeedback={},naming?:NamingCapture|null):Promise<Receipt|null>{
     const lease=this.scope.capture(),context=this.state.context,workstation=this.state.workstation;
     if(!lease.context.runId||!context||!workstation)throw Error("Register your current operating workstation before acting.");
     if(this.options.originals.snapshot().some(row=>row.runId===lease.context.runId&&row.workspaceId===context.workspaceId&&row.state!=="terminal")){const message="Resolve the original request before another action in this run.";this.publish({message});feedback.failed?.(message);return null;}
-    const envelope=operationEnvelope(command,workstation.workstationId,payload,expected);
+    const envelope=structuredClone(operationEnvelope(command,workstation.workstationId,payload,expected));
     let original:OriginalRunOperation;
-    try{original=this.options.originals.retain({kind:"run-command",realm:lease.context.realm,actorId:lease.context.actorId!,tenantId:context.tenantId,workspaceId:context.workspaceId,runId:lease.context.runId,sourceGeneration:context.sourceGeneration,envelope,naming});}
-    catch(failure){const message=failure instanceof Error?failure.message:"The original could not be retained. Keep existing originals before starting another operation.";this.publish({message});feedback.failed?.(message);return null;}
+    try{
+      const captured=naming===undefined?await this.options.captureNaming?.()??null:naming;
+      if(!this.isCurrent(lease))throw new StaleContextError();
+      if(this.options.originals.snapshot().some(row=>row.runId===lease.context.runId&&row.workspaceId===context.workspaceId&&row.state!=="terminal"))throw Error("Resolve the original request before another action in this run.");
+      original=this.options.originals.retain({kind:"run-command",realm:lease.context.realm,actorId:lease.context.actorId!,tenantId:context.tenantId,workspaceId:context.workspaceId,runId:lease.context.runId,sourceGeneration:context.sourceGeneration,envelope,naming:captured});
+    }
+    catch(failure){if(this.isCurrent(lease)&&!(failure instanceof StaleContextError)){const message=failure instanceof Error?failure.message:"The original could not be retained. Keep existing originals before starting another operation.";this.publish({message});feedback.failed?.(message);}return null;}
     feedback.started?.(original.envelope);
     try{
       const receipt=await this.post(this.path("/commands"),original.envelope,receiptSchema.parse,lease,original.naming,true);
@@ -142,7 +147,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
       if(receipt.outcome.status==="pending"){feedback.unconfirmed?.();return null;}
       if(receipt.outcome.status==="rejected")feedback.failed?.(receipt.outcome.message);
       return receipt;
-    }catch(failure){this.options.originals.noteUncertain(original,failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original.");feedback.unconfirmed?.();if(this.isCurrent(lease))this.publish({message:failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original."});return null;}
+    }catch(failure){this.options.originals.noteUncertain(original,failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original.");if(this.isCurrent(lease)){feedback.unconfirmed?.();this.publish({message:failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original."});}return null;}
   }
   resource(moduleId:string){
     const lease=this.scope.capture(),controller=new AbortController(),owned=new Set<()=>void>();

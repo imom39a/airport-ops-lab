@@ -68,6 +68,9 @@
         "tsx",
         "--test",
         "tests/api/product-client-naming.test.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts",
         "tests/system/product-naming-restart.test.ts"
       ]
     },
@@ -93,6 +96,9 @@
       ],
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts",
         "tests/system/product-naming-restart.test.ts",
         "tests/browser/platform-client-naming.spec.ts"
       ],
@@ -114,6 +120,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]
@@ -131,6 +140,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]
@@ -148,6 +160,9 @@
       ],
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts",
         "tests/system/product-naming-restart.test.ts",
         "tests/browser/platform-client-naming.spec.ts"
       ],
@@ -169,6 +184,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]
@@ -186,6 +204,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]
@@ -203,6 +224,9 @@
       ],
       "proofPaths": [
         "tests/api/product-client-naming.test.ts",
+        "tests/api/product-naming-ownership.test.ts",
+        "tests/api/product-naming-realm.test.ts",
+        "tests/api/product-naming-imported.test.ts",
         "tests/system/product-naming-restart.test.ts",
         "tests/browser/platform-client-naming.spec.ts"
       ],
@@ -224,6 +248,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]
@@ -241,6 +268,9 @@
           ],
           "proofPaths": [
             "tests/api/product-client-naming.test.ts",
+            "tests/api/product-naming-ownership.test.ts",
+            "tests/api/product-naming-realm.test.ts",
+            "tests/api/product-naming-imported.test.ts",
             "tests/system/product-naming-restart.test.ts",
             "tests/browser/platform-client-naming.spec.ts"
           ]

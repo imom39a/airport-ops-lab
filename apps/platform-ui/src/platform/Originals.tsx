@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { Button, Notice, Panel, StatusBadge } from "@airline/ui";
-import type { OriginalOperations, OriginalRunOperation } from "../runtime";
+import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation } from "../runtime";
 import { platform, usePlatform } from "./context";
 import styles from "./Originals.module.css";
 
@@ -29,7 +29,18 @@ function Original({ record, owner }: { record: OriginalRunOperation; owner: Orig
 
 function OriginalList({ owner }: { owner: OriginalOperations }) {
   const records = useSyncExternalStore(owner.subscribe, owner.snapshot);
-  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : records.length ? records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />) : <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</div>;
+  const naming = useSyncExternalStore(owner.subscribe, owner.namingSnapshot);
+  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
+}
+
+function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; owner: OriginalOperations }) {
+  const [resolving, setResolving] = useState(false), completed = record.state === "terminal";
+  const value = record.receipt?.value;
+  async function resolve() { setResolving(true); try { await owner.resolveNaming(record); } catch { /* The owner retains uncertainty. */ } finally { setResolving(false); } }
+  return <Panel title={`Original naming ${record.request.input.operationId}`} actions={<StatusBadge tone={completed && record.outcome?.status === "committed" ? "success" : "warning"}>{completed ? record.outcome?.status === "rejected" ? "Rejected" : "Completed" : "Result not confirmed"}</StatusBadge>}>
+    <dl className={styles.metadata}><div><dt>Actor</dt><dd>{record.actorId}</dd></div><div><dt>Credential realm</dt><dd>{record.realm}</dd></div><div><dt>Workspace</dt><dd>{record.workspaceId}</dd></div><div><dt>Operation</dt><dd>{record.request.action}</dd></div>{"targetId" in record.request && <div><dt>Target</dt><dd>{record.request.targetId}</dd></div>}{value && "code" in value && <div><dt>Confirmed client code</dt><dd><code>{value.code}</code></dd></div>}</dl>
+    <p className={styles.message}>{record.message}</p>{!completed && <Button variant="secondary" loading={resolving} onClick={() => void resolve()}>Resolve original naming</Button>}
+  </Panel>;
 }
 
 /** Exact original lookup has an identity lifetime independent of operating modules. */

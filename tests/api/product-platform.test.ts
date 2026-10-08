@@ -14,6 +14,7 @@ function externalFlags() {
   const homeRequests: typeof requests = [];
   const passengerRequests: typeof requests = [];
   const sourceRequests: typeof requests = [];
+  const namingRequests: typeof requests = [];
   const globalRequests: { key: string; targetingKey: unknown; realm: unknown; tenantId: unknown; workspaceId: unknown }[] = [];
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
     metadata: { name: "independent-synthetic-flags" }, runsOn: "server",
@@ -23,6 +24,7 @@ function externalFlags() {
       else if (key === "ui.home") homeRequests.push(target);
       else if (key === "ui.passenger-desk") passengerRequests.push(target);
       else if (key === "ui.sources") sourceRequests.push(target);
+      else if (key === "ui.client-naming") namingRequests.push(target);
       else globalRequests.push({ key, ...target, realm: context.realm });
       if (pending) { const hold = pending; pending = undefined; reached(); await hold; }
       return { value: true, reason: "STATIC" };
@@ -31,7 +33,7 @@ function externalFlags() {
     async resolveNumberEvaluation(_key, value) { return { value }; },
     async resolveObjectEvaluation(_key, value) { return { value }; },
   };
-  return { provider, requests, homeRequests, passengerRequests, sourceRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
+  return { provider, requests, homeRequests, passengerRequests, sourceRequests, namingRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
 }
 
 async function workspace(operator: LabClient, actorId: string, tenantName: string, name: string, capabilities = ["flight.read"]) {
@@ -121,6 +123,9 @@ test("current principal and workspace grants are rechecked after external rollou
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
   assert.deepEqual(flags.passengerRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
+    [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
+  ].sort());
+  assert.deepEqual(flags.namingRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
   assert.deepEqual(flags.globalRequests, [{ key: "ui.workspace-admin", targetingKey: actorId, realm: "product", tenantId: undefined, workspaceId: undefined }]);
