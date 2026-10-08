@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Flight, OperationalState, PassengerLeg, Receipt } from "@airline/contracts";
-import { Button, FormField, Notice, Panel, Select, StatusBadge } from "@airline/ui";
+import { Button, Notice, Panel, StatusBadge } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import type { OriginalRunOperation, OperatingRuntimeController, SelectionState } from "../../runtime";
 import { PassengerIntent } from "./intent";
+import { TravellerSelect } from "./TravellerSelect";
 import styles from "./PassengerDesk.module.css";
 
 type Resource = ReturnType<OperatingRuntimeController["resource"]>;
@@ -66,7 +67,7 @@ export function Seats({ state, flight, legs, selection, intent, canOperate }: { 
   }
 
   return <section aria-label="Seat map"><Panel title={`Choose a seat for ${name}`}>
-    <FormField id="seat-traveller" label="Seat traveller">{props => <Select {...props} aria-label="Seat traveller" value={selection.activeLegId} onValueChange={id => { if (legs.some(row => row.id === id)) runtime.selection.setParty(runtime.selection.snapshot().selectedLegIds, id); }} options={legs.map(leg => { const person = state.passengers.find(row => row.id === leg.passengerId); return { value: leg.id, label: person ? `${person.givenName} ${person.familyName}` : `Unavailable target ${leg.id}`, disabled: !person }; })} />}</FormField>
+    <TravellerSelect id="seat-traveller" label="Seat traveller" state={state} legs={legs} selection={selection} controller={runtime.selection} />
     <div className={styles.actions}><p>Current seat {active?.seat ?? "not assigned"} · {cabin ?? "Unavailable cabin"}</p><Button disabled={!canOperate || !active || !target || submitting || unresolved || active.boarded || !!target.passengerLegId || target.cabin !== cabin || !!resolving} loading={draft.busy} onClick={() => void assign()}>Assign {draft.chosen || "seat"}</Button></div>
     {!active || !person || !layout ? <Notice title="Exact seat context unavailable">This address cannot choose another traveller, flight or layout.</Notice> : null}
     {active?.boarded && <Notice title="Traveller already boarded">This traveller cannot move seats.</Notice>}

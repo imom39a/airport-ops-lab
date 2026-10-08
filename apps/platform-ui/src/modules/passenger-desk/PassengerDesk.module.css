@@ -10,6 +10,7 @@
 .roster { min-width: 44rem; }
 .roster small { display: block; color: var(--color-subtle); }
 .activeRow { background: var(--color-muted); }
+.travellerSelect { margin-bottom: .75rem; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .actions p { font-size: .8rem; color: var(--color-subtle); }
 .details { display: grid; gap: .5rem; }

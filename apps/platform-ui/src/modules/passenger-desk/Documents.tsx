@@ -1,19 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { BoardingDocument, OperationalState, PassengerLeg, PrintJob } from "@airline/contracts";
 import { Button, FormField, Input, Notice, StatusBadge } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
-import type { OriginalRunOperation, OperatingRuntimeController } from "../../runtime";
+import type { OriginalRunOperation } from "../../runtime";
+import { usePassengerAction } from "./usePassengerAction";
 import styles from "./PassengerDesk.module.css";
 
-type Resource = ReturnType<OperatingRuntimeController["resource"]>;
 const outputLabel = (state: BoardingDocument["outputState"] | PrintJob["state"]) => state === "issued" ? "Output required" : state === "pending" ? "Recording" : state === "failed" ? "Output failed" : "Completed";
 
 export function Documents({ state, leg, name, canOperate }: { state: OperationalState; leg: PassengerLeg; name: string; canOperate: boolean }) {
   const { runtime, originals, workspace } = useModuleContext();
   const records = useSyncExternalStore(originals.subscribe, originals.snapshot);
-  const [busy, setBusy] = useState(false), [resolving, setResolving] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
-  const resources = useRef(new Set<Resource>());
-  useEffect(() => () => { for (const resource of resources.current) resource.dispose(); resources.current.clear(); }, [runtime]);
+  const action = usePassengerAction(runtime, originals), { busy, resolving, error } = action;
   const document = state.boardingDocuments.find(row => row.id === leg.boardingDocumentId && row.passengerLegId === leg.id);
   const jobs = state.printJobs.filter(row => row.documentKind === "pass" && row.documentId === document?.id);
   const registered = runtime.snapshot().workstation;
@@ -22,33 +20,15 @@ export function Documents({ state, leg, name, canOperate }: { state: Operational
   const unresolved = records.some(row => row.runId === state.runId && row.workspaceId === workspace.id && row.state !== "terminal");
   const original = document && records.filter(row => row.runId === state.runId && row.workspaceId === workspace.id && (row.envelope.command === "printDocument" || row.envelope.command === "reprintDocument") && row.envelope.payload.documentKind === "pass" && row.envelope.payload.documentId === document.id).at(-1);
 
-  function acquire() { const resource = runtime.resource("passenger-desk"); resources.current.add(resource); return resource; }
-  function dispose(resource: Resource) { resource.dispose(); resources.current.delete(resource); }
   async function output() {
     if (!canOperate || !document || !printer || busy || resolving || unresolved) return;
-    const resource = acquire(), lease = resource.capture();
-    if (!lease.isCurrent()) { dispose(resource); return; }
     const command = jobs.length ? "reprintDocument" : "printDocument";
     const payload = { documentId: document.id, documentKind: "pass", deviceId: printer.id }, expected = { documentRevision: document.revision };
-    setBusy(true); setError(null);
-    try {
-      const receipt = await runtime.command(command, payload, expected, {
-        failed: message => { if (lease.isCurrent()) setError(message); },
-      }, undefined, lease);
-      if (receipt?.outcome.status === "rejected" && lease.isCurrent()) await runtime.refresh();
-    } catch (failure) { if (lease.isCurrent()) setError(failure instanceof Error ? failure.message : "The exact output request could not be confirmed."); }
-    finally { if (lease.isCurrent()) setBusy(false); dispose(resource); }
+    await action.submit({ command, payload, expected, failureMessage: "The exact output request could not be confirmed." });
   }
   async function resolve(record: OriginalRunOperation) {
     if (busy || resolving) return;
-    const resource = acquire(), lease = resource.capture();
-    if (!lease.isCurrent()) { dispose(resource); return; }
-    setResolving(record.envelope.operationId); setError(null);
-    try {
-      const receipt = await originals.resolve(record);
-      if (receipt && lease.isCurrent()) await runtime.refresh();
-    } catch (failure) { if (lease.isCurrent()) setError(failure instanceof Error ? failure.message : "The exact original output could not be confirmed."); }
-    finally { if (lease.isCurrent()) setResolving(null); dispose(resource); }
+    await action.resolve(record, "The exact original output could not be confirmed.");
   }
 
   return <section className={styles.documents} aria-label={`Virtual boarding pass for ${name}`}><h4>Virtual boarding pass</h4>

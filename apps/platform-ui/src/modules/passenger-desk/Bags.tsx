@@ -1,20 +1,17 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import type { OperationalState, PassengerLeg } from "@airline/contracts";
 import { Button, FormField, Input, Notice, StatusBadge } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
-import type { OriginalRunOperation, OperatingRuntimeController } from "../../runtime";
+import type { OriginalRunOperation } from "../../runtime";
 import type { PassengerIntent } from "./intent";
+import { usePassengerAction } from "./usePassengerAction";
 import styles from "./PassengerDesk.module.css";
-
-type Resource = ReturnType<OperatingRuntimeController["resource"]>;
 
 export function Bags({ state, leg, name, intent, canOperate }: { state: OperationalState; leg: PassengerLeg; name: string; intent: PassengerIntent; canOperate: boolean }) {
   const { runtime, originals, workspace } = useModuleContext();
   const local = useSyncExternalStore(intent.subscribe, intent.snapshot), records = useSyncExternalStore(originals.subscribe, originals.snapshot);
   const draft = local.bags[leg.id] ?? intent.bagDraft(leg.id);
-  const [busy, setBusy] = useState(false), [resolving, setResolving] = useState<string | null>(null), [error, setError] = useState<string | null>(null);
-  const resources = useRef(new Set<Resource>());
-  useEffect(() => () => { for (const resource of resources.current) resource.dispose(); resources.current.clear(); }, [runtime, intent]);
+  const action = usePassengerAction(runtime, originals, intent), { busy, resolving, error } = action;
   const bags = state.bags.filter(row => row.passengerLegId === leg.id);
   const registered = runtime.snapshot().workstation;
   const workstation = registered?.mode === "lobby" ? state.workstations.find(row => row.id === registered.workstationId) : undefined;
@@ -22,37 +19,19 @@ export function Bags({ state, leg, name, intent, canOperate }: { state: Operatio
   const unresolved = records.some(row => row.runId === state.runId && row.workspaceId === workspace.id && row.state !== "terminal");
   const original = records.filter(row => row.runId === state.runId && row.workspaceId === workspace.id && (row.envelope.command === "acceptBag" && row.envelope.payload.passengerLegId === leg.id || row.envelope.command === "reprintDocument" && row.envelope.payload.documentKind === "bag" && bags.some(bag => bag.id === row.envelope.payload.documentId))).at(-1);
 
-  function acquire() { const resource = runtime.resource("passenger-desk"); resources.current.add(resource); return resource; }
-  function dispose(resource: Resource) { resource.dispose(); resources.current.delete(resource); }
   async function submit(bagId?: string) {
-    if (!canOperate || !printer || busy || resolving || unresolved || resources.current.size || !bagId && (!leg.accepted || bags.length)) return;
+    if (!canOperate || !printer || busy || resolving || unresolved || !bagId && (!leg.accepted || bags.length)) return;
     const bag = bagId ? bags.find(row => row.id === bagId) : undefined;
     if (bagId && !bag) return;
-    const resource = acquire(), lease = resource.capture();
-    if (!lease.isCurrent()) { dispose(resource); return; }
     const draftRevision = draft.revision;
     const command = bag ? "reprintDocument" : "acceptBag";
     const payload = bag ? { documentId: bag.id, documentKind: "bag", deviceId: printer.id } : { passengerLegId: leg.id, weightKg: Number(draft.weight), deviceId: printer.id };
     const expected: Record<string, number> = bag ? { documentRevision: bag.revision } : { passengerLegRevision: leg.revision };
-    setBusy(true); setError(null);
-    try {
-      const receipt = await runtime.command(command, payload, expected, {
-        failed: message => { if (lease.isCurrent() && intent.bagDraft(leg.id).revision === draftRevision) setError(message); },
-      }, undefined, lease);
-      if (receipt?.outcome.status === "rejected" && lease.isCurrent()) await runtime.refresh();
-    } catch (failure) { if (lease.isCurrent() && intent.bagDraft(leg.id).revision === draftRevision) setError(failure instanceof Error ? failure.message : "This exact bag request could not be confirmed."); }
-    finally { if (lease.isCurrent()) setBusy(false); dispose(resource); }
+    await action.submit({ command, payload, expected, failureMessage: "This exact bag request could not be confirmed.", failureCurrent: () => intent.bagDraft(leg.id).revision === draftRevision });
   }
   async function resolve(record: OriginalRunOperation) {
-    if (busy || resolving || resources.current.size) return;
-    const resource = acquire(), lease = resource.capture();
-    if (!lease.isCurrent()) { dispose(resource); return; }
-    setResolving(record.envelope.operationId); setError(null);
-    try {
-      const receipt = await originals.resolve(record);
-      if (receipt && lease.isCurrent()) await runtime.refresh();
-    } catch (failure) { if (lease.isCurrent()) setError(failure instanceof Error ? failure.message : "The exact original bag request could not be confirmed."); }
-    finally { if (lease.isCurrent()) setResolving(null); dispose(resource); }
+    if (busy || resolving) return;
+    await action.resolve(record, "The exact original bag request could not be confirmed.");
   }
 
   return <section aria-label={`Bags for ${name}`} className={styles.bags}><div className={styles.taskHeading}><h3>Bags · {name}</h3><small>One bag · up to 23 kg · before cutoff</small></div>

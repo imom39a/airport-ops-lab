@@ -21,6 +21,12 @@ owner keeps checkbox order separate from the active traveller. The roster uses
 the public Table region and retains both scroll axes, category and filter across
 same-context task return.
 
+Seats, Bags and History use one Passenger-private owned traveller selector.
+Its values are the exact authorized passenger-leg IDs. Choosing a person keeps
+the current task URL and selected-party membership. The existing Seat traveller
+name stays stable. Bags keeps each person's unsaved weight. History keeps the
+reservation/dated-flight page and viewport when active-person intent changes.
+
 Each party submission freezes the displayed leg IDs and revisions in selection
 order. It preserves one canonical command UUID and outcome per person. A terminal
 rejection can be followed by the next explicitly selected person. An unresolved
@@ -92,7 +98,11 @@ revision rules. One accepted bag has one synthetic tag identity. A tag reprint
 creates another physical output job for that same identity. Accepted and Loading
 observed remain separate visible facts.
 
-Documents and Bags own action resources for their exact keyed traveller mount.
+Documents and Bags share one private action helper for each exact keyed
+traveller mount. A synchronous resource mutex prevents a second action while
+preparation or recovery is active. The helper shares lease-gated feedback and
+cleanup; each consumer keeps its payload, printer and exact original matching.
+Bag failure feedback also requires the submitted weight intent revision.
 The optional preparation lease prevents a departed caller from retaining or
 submitting a command after asynchronous naming capture. Submitted originals
 remain with the existing independent run/original owner. Recovery reads the
