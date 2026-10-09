@@ -176,7 +176,7 @@ export class SourcesController {
       const result = await work(lease); decoded = true;
       if (!lease.isCurrent() || !this.ownsAction(id, action, token)) return;
       confirmed(result); this.feedback(id, action, { tone: "success", text });
-      await this.refresh();
+      await this.refreshCurrent();
       if (parent.isCurrent() && this.ownsAction(id, action, token) && this.state.problem) this.publish({ problem: `The action is confirmed. Current observations could not be refreshed. ${this.state.problem}` });
     } catch (failure) {
       if (parent.isCurrent() && lease.isCurrent() && this.ownsAction(id, action, token)) {

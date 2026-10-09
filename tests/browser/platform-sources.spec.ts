@@ -408,3 +408,82 @@ test("P09-08 successful creation renders while an earlier catalog reply is still
     await info.attach("source-create-causal-safe-order", { body: JSON.stringify({ released, claimed, events, catalogRequestEntries: reads, postPaths: posts }), contentType: "application/json" });
   }
 });
+
+import { sourceCatalogSchema, sourceSnapshotSchema } from "@airline/contracts";
+
+test("P09-04 confirmed ingestion control settles independently of an older observation read", async ({ page }, info) => {
+  const fixture = await nativeSourcesBrowserFixture(page); await openSources(page, fixture);
+  await inventoryInspection(page, { publication: { publicationId: "held-health-initial", coverage: "complete", inventory: [{ key: "held-health-flight", category: "flight", carrier: "LAB", airport: "JFK", origin: "JFK", destination: "BOS", flightNo: "401", businessDate: "2026-10-07", stand: "H1" }] } });
+  const flat = await synchronized(page, fixture, "Client flat station observations", info, true);
+  await sourceConnections(page); const card = sourceCard(page, flat);
+  await card.getByRole("tab", { name: "Maintenance", exact: true }).click();
+  await sourceActionUI(page, fixture, flat, "Pause ingestion", "pause", info);
+  await expect(card.getByRole("button", { name: "Resume ingestion", exact: true })).toBeEnabled();
+  const before = await nativeSourceSnapshot(page, fixture, info);
+  const bindingOwners = (snapshot: typeof before) => snapshot.bindings.map(binding => ({ capability: binding.capability, airline: binding.airline, station: binding.station, connectionId: binding.connectionId, namespace: binding.namespace, installation: binding.installation, configurationVersion: binding.configurationVersion, configurationFingerprint: binding.configurationFingerprint, mappingVersion: binding.mappingVersion, policyVersion: binding.policyVersion }));
+  const observationFacts = (snapshot: typeof before) => ({ sourceHealth: snapshot.sourceHealth, ready: snapshot.ready, ingestionPaused: snapshot.ingestionPaused, dispatchPaused: snapshot.dispatchPaused, bindings: snapshot.bindings.map(binding => ({ capability: binding.capability, airline: binding.airline, station: binding.station, connectionId: binding.connectionId, ready: binding.ready, available: binding.available, dispatchPaused: binding.dispatchPaused, health: binding.health, freshness: binding.freshness })) });
+  const observations: { phase: string; facts: ReturnType<typeof observationFacts> }[] = [{ phase: "before-held-read", facts: observationFacts(before) }];
+  expect(before.canAdmin).toBe(true); expect(before.generation).toBe(1);
+  expect((await nativeSourceConnection(page, fixture, flat.id, info)).ingestionPaused).toBe(true);
+  type BrowserRequest = import("@playwright/test").Request;
+  type TerminalDisposition = { event: "requestfinished"; observedAt: string } | { event: "requestfailed"; observedAt: string; errorText: string | null };
+  const dispositions = new Map<BrowserRequest, TerminalDisposition>();
+  const awaitingTerminal = new Map<BrowserRequest, (value: TerminalDisposition) => void>();
+  const recordTerminal = (request: BrowserRequest, value: TerminalDisposition) => { dispositions.set(request, value); awaitingTerminal.get(request)?.(value); awaitingTerminal.delete(request); };
+  const requestFinished = (request: BrowserRequest) => recordTerminal(request, { event: "requestfinished", observedAt: new Date().toISOString() });
+  const requestFailed = (request: BrowserRequest) => recordTerminal(request, { event: "requestfailed", observedAt: new Date().toISOString(), errorText: request.failure()?.errorText ?? null });
+  const requestTerminal = (request: BrowserRequest): Promise<TerminalDisposition> => { const observed = dispositions.get(request); return observed ? Promise.resolve(observed) : new Promise(resolve => { awaitingTerminal.set(request, resolve); }); };
+  page.on("requestfinished", requestFinished); page.on("requestfailed", requestFailed);
+  try {
+    const catalogBarrier = await holdSourceReply(page, fixture.root + "/connections", info);
+    const snapshotBarrier = await holdSourceReply(page, fixture.root + "/snapshot", info);
+    const failures: unknown[] = [];
+    const check = async (work: () => Promise<void>) => { try { await work(); } catch (failure) { failures.push(failure); } };
+    try {
+      await card.getByRole("tab", { name: "Overview", exact: true }).click();
+      await sourceActionUI(page, fixture, flat, "Test source", "test", info);
+      const [oldCatalog, oldSnapshot] = await Promise.all([catalogBarrier.started, snapshotBarrier.started]);
+      expect(oldCatalog.request.method()).toBe("GET"); expect(oldSnapshot.request.method()).toBe("GET");
+      expect(new URL(oldCatalog.request.url()).pathname).toBe(fixture.root + "/connections");
+      expect(new URL(oldSnapshot.request.url()).pathname).toBe(fixture.root + "/snapshot");
+      expect(oldCatalog.status).toBe(200); expect(oldSnapshot.status).toBe(200);
+      const catalog = sourceCatalogSchema.parse(oldCatalog.payload), snapshot = sourceSnapshotSchema.parse(oldSnapshot.payload);
+      const heldConnection = catalog.connections.find(connection => connection.id === flat.id);
+      expect(heldConnection?.ingestionPaused).toBe(true);
+      expect(snapshot).toMatchObject({ generation: before.generation, canAdmin: true });
+      expect(bindingOwners(snapshot)).toEqual(bindingOwners(before)); expect(snapshot.cursor.viewId).toBe(before.cursor.viewId);
+    observations.push({ phase: "held-native-read", facts: observationFacts(snapshot) });
+      await inventoryInspection(page, { available: false });
+      await card.getByRole("tab", { name: "Maintenance", exact: true }).click();
+      const resumed = sourceConnectionSchema.parse(await sourceActionUI(page, fixture, flat, "Resume ingestion", "pause", info));
+      expect(resumed).toMatchObject({ id: flat.id, workspaceId: flat.workspaceId, ingestionPaused: false });
+      await expect.poll(async () => (await nativeSourceSnapshot(page, fixture)).sourceHealth.state).toBe("failed");
+      const current = await nativeSourceSnapshot(page, fixture, info);
+      expect(current).toMatchObject({ generation: before.generation, canAdmin: true }); expect(bindingOwners(current)).toEqual(bindingOwners(before)); expect(current.cursor.viewId).toBe(before.cursor.viewId);
+    observations.push({ phase: "after-confirmed-resume", facts: observationFacts(current) });
+      expect((await nativeSourceConnection(page, fixture, flat.id, info)).ingestionPaused).toBe(false);
+      await expect(card.getByText("Ingestion resume confirmed.", { exact: true })).toBeVisible();
+      await check(async () => { await expect(card.getByRole("button", { name: "Pause ingestion", exact: true })).toBeEnabled(); });
+      await check(async () => { await expect(card.getByRole("button", { name: "Pause ingestion", exact: true })).not.toHaveAttribute("aria-busy", "true"); });
+    } finally { catalogBarrier.release(); snapshotBarrier.release(); }
+    const [oldCatalog, oldSnapshot] = await Promise.all([catalogBarrier.started, snapshotBarrier.started]);
+    const terminal = async (held: typeof oldCatalog, resource: string) => {
+      const disposition = await requestTerminal(held.request);
+      if (disposition.event === "requestfailed") return { resource, kind: "same-request-failed", ...disposition };
+      const response = await held.request.response();
+      if (!response) throw new Error("The finished held request has no browser response.");
+      expect(await response.finished()).toBeNull();
+      expect(response.request()).toBe(held.request); expect(response.status()).toBe(200); expect(await response.text()).toBe(held.raw);
+      return { resource, kind: "same-request-body-finished", status: response.status(), ...disposition };
+    };
+    const terminals = await Promise.all([terminal(oldCatalog, "connections"), terminal(oldSnapshot, "snapshot")]);
+    const final = await nativeSourceSnapshot(page, fixture, info), connection = await nativeSourceConnection(page, fixture, flat.id, info);
+    expect(final).toMatchObject({ generation: before.generation, canAdmin: true }); expect(bindingOwners(final)).toEqual(bindingOwners(before)); expect(final.cursor.viewId).toBe(before.cursor.viewId);
+    observations.push({ phase: "after-same-request-terminal", facts: observationFacts(final) }); expect(connection.ingestionPaused).toBe(false);
+    await check(async () => { await expect(card.getByRole("button", { name: "Pause ingestion", exact: true })).toBeEnabled(); });
+    await check(async () => { await expect(card.getByRole("button", { name: "Pause ingestion", exact: true })).not.toHaveAttribute("aria-busy", "true"); });
+    expect((await inventoryInspection(page)).effects).toEqual([]);
+    await info.attach("confirmed-ingestion-held-read-safe-result", { body: JSON.stringify({ terminals, generation: final.generation, canAdmin: final.canAdmin, ingestionPaused: connection.ingestionPaused, behavioralFailures: failures.length, providerEffects: 0, observations }), contentType: "application/json" });
+    if (failures.length) throw new AggregateError(failures, "A confirmed ingestion control depended on an older observation read or installed its older state.");
+  } finally { page.off("requestfinished", requestFinished); page.off("requestfailed", requestFailed); }
+});
