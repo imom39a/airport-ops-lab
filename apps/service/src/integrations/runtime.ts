@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { z } from "zod";
 import {
   connectionNamespaceSchema,
   connectionPauseSchema,
@@ -13,12 +14,14 @@ import { OperationalAttribution } from "../operational-attribution.js";
 import type { ClientDestination } from "../../../../packages/contracts/src/operational-attribution.js";
 import { HttpError, canonical } from "../auth.js";
 import type { Store } from "../store.js";
+import { credentialReferenceSchema, type CredentialAuthority, type CredentialReference } from "../credential-authority.js";
 import { SourceLifecycle, type SourceRetention, type DispatchState } from "./lifecycle.js";
 import { createObservationAdapter, manifestFor, AdapterError, sourceIdentity, relationshipIdentities, operatingSubjectIdentity, authenticationHeaders } from "./adapters/index.js";
 import { SourceBindings, type SourceBinding } from "./bindings.js";
 import { PartyOperations, partyCapability, type PartyGroup, type PinnedPartyTarget } from "./party-operations.js";
 import { ControlledPartyAdapter } from "./adapters/controlled-party.js";
 import { stationBoardProfileSchema, type StationBoardProfile } from "../../../../packages/contracts/src/station-board.js";
+import { sourceOriginalResultSchema } from "../../../../packages/contracts/src/source-recovery.js";
 export interface IntegrationProfile {
   id: string;
   label: string;
@@ -54,11 +57,20 @@ export interface IntegrationContext {
   stations: string[];
   capabilities?: string[];
   authorize: () => boolean;
+  /** Exact admitted credential. Native commands always supply this authority. */
+  credential?: CredentialAuthority;
   /** Realm adapter admission, outside transactions and before effect/delivery. */
   revalidate?: () => Promise<void>;
   /** Bounded configuration/read projection; external originals retain their own purpose. */
   sourceAdministrationOnly?: boolean;
   admitClient?: (operationId: string, destinations: ClientDestination[]) => void;
+}
+export interface SourceCredentialScope {
+  credential: CredentialReference;
+  workspaceId: string;
+  tenantId: string;
+  actorId: string;
+  authorization: DispatchState["authorization"];
 }
 interface Connection {
   id: string;
@@ -122,6 +134,25 @@ export const CONTROLLED_LAB_SOURCE_LIMITS = Object.freeze({
 });
 const hash = (s: string) =>
   createHash("sha256").update(s).digest("hex").slice(0, 32);
+// SQL narrows candidates before the page limit. Retained provenance and the
+// canonical reference parser still validate every row before publication.
+const originalRealmPredicate = `COALESCE(
+  (SELECT CASE WHEN json_valid(original_state.value) THEN CASE WHEN json_extract(original_state.value,'$.originalCredential.actorId')=external_operations.actor_id THEN json_extract(original_state.value,'$.originalCredential.realm') END END
+   FROM source_operation_state AS original_state WHERE original_state.tenant_id=external_operations.tenant_id AND original_state.operation_id=external_operations.operation_id),
+  CASE WHEN json_valid(destination) THEN CASE WHEN json_type(destination,'$.installation') IS NULL AND json_type(destination,'$.credentialRealm') IS NULL
+    AND NOT EXISTS (SELECT 1 FROM source_operation_state AS historical_state WHERE historical_state.tenant_id=external_operations.tenant_id AND historical_state.operation_id=external_operations.operation_id
+      AND CASE WHEN json_valid(historical_state.value) THEN json_type(historical_state.value,'$.originalCredential') IS NOT NULL OR
+        (json_type(historical_state.value,'$.dispatchCredential') IS NOT NULL AND NOT
+          (json_extract(historical_state.value,'$.explicitlyResumedUnsent')=1 AND json_extract(historical_state.value,'$.dispatchCredential.realm')='legacy' AND json_extract(historical_state.value,'$.dispatchCredential.actorId')=external_operations.actor_id)) ELSE 1 END)
+    THEN 'legacy' END END)=?`;
+const historicalRouteSchema = z.strictObject({
+  baseUrl: z.string().min(1), secretRef: z.string().min(1), profileId: z.string().min(1),
+  externalId: z.string().min(1), airline: z.string().min(1), station: z.string().min(1), requestKey: z.string().min(1),
+  configurationFingerprint: z.string().min(1).optional(), mappingVersion: z.number().int().positive().optional(),
+  policyVersion: z.number().int().positive().optional(), adapterId: z.string().min(1).optional(), namespace: z.string().min(1).optional(),
+  operatingSubjectId: z.string().min(1).optional(), relationshipNamespaces: z.record(z.string(), z.string()).optional(),
+});
+const historicalArchivedRouteSchema = historicalRouteSchema.pick({ airline: true, station: true, requestKey: true });
 export class IntegrationRuntime {
   private clientAttribution: OperationalAttribution;
   private profiles: Map<string, IntegrationProfile>;
@@ -137,14 +168,16 @@ export class IntegrationRuntime {
   private lifecycle: SourceLifecycle;
   private bindings: SourceBindings;
   private deferredContexts = new Map<string, IntegrationContext>();
+  private restoreSourceContext?: (saved: SourceCredentialScope) => IntegrationContext;
   private callbackPending = new Set<string>();
   private parties: PartyOperations;
   private partySchemaRevision: (ctx: IntegrationContext, namespace?: string) => number = () => 0;
   constructor(
     private store: Store,
-    config: { profiles?: IntegrationProfile[]; now?: () => number } = {},
+    config: { profiles?: IntegrationProfile[]; now?: () => number; restoreSourceContext?: (saved: SourceCredentialScope) => IntegrationContext } = {},
   ) {
     this.now = config.now ?? Date.now;
+    this.restoreSourceContext = config.restoreSourceContext;
     this.clientAttribution = new OperationalAttribution(store);
     const environments = new Map<string, string>();
     for (const profile of config.profiles ?? []) {
@@ -433,20 +466,19 @@ export class IntegrationRuntime {
     return { ...comparison, reviewFingerprint: hash(canonical({ comparison, generation: w.generation, checkpoint: c.checkpoint, movementCollections: [...declarations].map(([connectionId, declaration]) => ({ connectionId, declaration: declaration ?? null })) })) };
   }
   private operationKey(tenantId: string, id: string) { return `${tenantId}:${id}`; }
-  private deferredContext(row: Record<string, any>, state: DispatchState): IntegrationContext {
+  private deferredContext(row: Record<string, any>, state: DispatchState): IntegrationContext | undefined {
+    if (state.recoveryRequired) return;
+    const original = credentialReferenceSchema.safeParse(state.originalCredential);
+    const active = credentialReferenceSchema.safeParse(state.dispatchCredential);
+    if (!active.success || active.data.actorId !== row.actor_id) return;
+    if (original.success) {
+      if (original.data.actorId !== row.actor_id || original.data.realm !== active.data.realm) return;
+    } else if (state.explicitlyResumedUnsent !== true || active.data.realm !== "legacy" || !this.historicalOriginal(row, state)) return;
     const saved = this.deferredContexts.get(this.operationKey(row.tenant_id, row.operation_id));
-    if (saved) return saved;
-    const access = state.authorization;
-    return {
-      workspaceId: row.workspace_id, tenantId: row.tenant_id, actorId: row.actor_id, canAdmin: false, canOperate: true, ...access,
-      authorize: () => {
-        const session = this.store.get("SELECT 1 FROM sessions WHERE actor_id=? AND expires>?", row.actor_id, this.now());
-        const member = this.store.get("SELECT revoked FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", row.tenant_id, row.actor_id);
-        const grant = this.store.get("SELECT * FROM workspace_grants WHERE workspace_id=? AND actor_id=?", row.workspace_id, row.actor_id);
-        if (!session || member?.revoked || !grant || grant.revoked || !["airport-agent", "facilitator"].includes(grant.role)) return false;
-        return grant.version === access.visibilityVersion && canonical(JSON.parse(grant.airlines)) === canonical(access.airlines) && canonical(JSON.parse(grant.stations)) === canonical(access.stations);
-      },
-    };
+    if (saved && canonical(saved.credential?.reference) === canonical(active.data)) return saved;
+    try {
+      return this.restoreSourceContext?.({ credential: active.data, workspaceId: row.workspace_id, tenantId: row.tenant_id, actorId: row.actor_id, authorization: state.authorization });
+    } catch { return; }
   }
   private dispatchDeferred() {
     const candidates = this.store.all(`SELECT operation.rowid,operation.* FROM external_operations AS operation JOIN source_operation_state AS state ON state.tenant_id=operation.tenant_id AND state.operation_id=operation.operation_id JOIN source_connections AS connection ON connection.id=operation.connection_id WHERE json_extract(operation.receipt,'$.status')='localaccepted' AND json_extract(state.value,'$.admission')='not-sent' AND json_extract(state.value,'$.nextAttemptAt')<=? AND json_extract(connection.value,'$.active')=1 AND json_extract(connection.value,'$.dispatchPaused')=0 AND json_extract(connection.value,'$.health.state')='healthy' ORDER BY operation.rowid`, this.now());
@@ -457,8 +489,10 @@ export class IntegrationRuntime {
       const c = this.connection(row.connection_id);
       const key = this.operationKey(row.tenant_id, row.operation_id);
       if (!state || state.admission !== "not-sent" || state.nextAttemptAt > this.now() || this.dispatching.has(key) || !c || !c.active || !this.dispatchReady(c)) continue;
+      const context = this.deferredContext(row, state);
+      if (!context) continue;
       tenants.add(row.tenant_id);
-      this.queueDispatch(this.deferredContext(row, state), row.operation_id);
+      this.queueDispatch(context, row.operation_id);
     }
   }
   private queueDispatch(ctx: IntegrationContext, id: string) {
@@ -541,6 +575,7 @@ export class IntegrationRuntime {
     return this.safeData(c, { ...value, installation: { id: `${c.tenantId}:${environment}:${c.namespace}`, environment, namespace: c.namespace } });
   }
   private check(ctx: IntegrationContext) {
+    ctx.credential?.current();
     if (this.closing || !ctx.authorize())
       fail(403, "FORBIDDEN", "Current workspace access is required.");
   }
@@ -556,8 +591,20 @@ export class IntegrationRuntime {
   /** Native configuration cannot hand over retained original dispatch authority. */
   private requireConfigurationResume(c: Connection, ctx: IntegrationContext) {
     if (!ctx.sourceAdministrationOnly) return;
-    if (this.parties.unresolved(c.id) || this.store.all("SELECT receipt FROM external_operations WHERE connection_id=?", c.id).some(row => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status)))
+    if (this.parties.unresolved(c.id) || this.store.all("SELECT * FROM external_operations WHERE connection_id=?", c.id).some(row => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status) && !this.currentExplicitUnsentResume(c, row)))
       fail(409, "RECONCILIATION_REQUIRED", "Reconcile the exact original requests before resuming dispatch. Source administration cannot adopt their credentials.");
+  }
+  /** Configuration may release a pause; it cannot establish a worker credential. */
+  private currentExplicitUnsentResume(c: Connection, row: Record<string, any>) {
+    const state = this.lifecycle.state(row.tenant_id, row.operation_id);
+    if (!state || state.explicitlyResumedUnsent !== true || state.recoveryRequired !== false || state.admission !== "not-sent" || state.attempts !== 0 || state.archived || JSON.parse(row.receipt).status !== "localaccepted" || state.configurationFingerprint !== c.configurationFingerprint) return false;
+    try {
+      const current = this.deferredContext(row, state);
+      if (!current || current.credential?.reference.realm !== "product" || !current.canOperate || (current.capabilities && !current.capabilities.includes("*") && !current.capabilities.includes("flight.setGate"))) return false;
+      this.check(current);
+      this.profile(c);
+      return this.operationVisible(current, row);
+    } catch { return false; }
   }
   private scoped(ctx: IntegrationContext, id: string) {
     const c = this.connection(id);
@@ -818,15 +865,7 @@ export class IntegrationRuntime {
     }
     if (route === "audit" && req.method === "GET") {
       this.admin(ctx);
-      const entries = this.store.all("SELECT created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100", ctx.workspaceId).flatMap(row => {
-        if (!ctx.sourceAdministrationOnly) return [{ ...row, details: JSON.parse(row.details) }];
-        // This supporting read exposes source administration, not original recovery.
-        const connection = row.connectionId ? this.connection(row.connectionId) : undefined;
-        if (!connection || connection.tenantId !== ctx.tenantId || !/^(connection\.|source\.)/.test(row.code) ||
-          !connection.airlines.every(airline => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) ||
-          !connection.stations.every(station => ctx.stations.includes("*") || ctx.stations.includes(station))) return [];
-        return [this.safeData(connection, { ...row, details: JSON.parse(row.details) })];
-      });
+      const entries = this.auditEntries(ctx);
       await respond(200, { entries });
       return true;
     }
@@ -1086,10 +1125,20 @@ export class IntegrationRuntime {
       await respond(202, this.accept(ctx, b));
       return true;
     }
+    if (parts[0] === "operations" && parts[1] && parts[2] === "resume" && req.method === "POST") {
+      const input = await body();
+      if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length) fail(400, "INVALID_SOURCE_RESUMPTION", "Resume the retained original without a replacement body.");
+      await respond(202, await this.resume(ctx, parts[1]));
+      return true;
+    }
+    if (parts[0] === "operations" && parts[1] && parts[2] === "original" && req.method === "GET") {
+      const original = await this.original(ctx, parts[1]);
+      await respond(["confirmed", "rejected"].includes(original.receipt.status) ? 200 : 202, original);
+      return true;
+    }
     if (parts[0] === "operations" && parts[1] && req.method === "GET") {
       const receipt = await this.lookup(ctx, parts[1]);
-      out(
-        res,
+      await respond(
         [
           "localaccepted",
           "dispatched",
@@ -1119,10 +1168,7 @@ export class IntegrationRuntime {
             ctx.workspaceId,
           )
           .map((r) => this.public(JSON.parse(r.value))),
-        audit: this.store.all(
-          "SELECT created,code,actor_id AS actorId,subject,details,connection_id AS connectionId FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100",
-          ctx.workspaceId,
-        ),
+        audit: this.auditEntries(ctx),
         quarantine: this.store.all(
           "SELECT created,code,connection_id AS connectionId FROM source_quarantine WHERE workspace_id=? ORDER BY id DESC LIMIT 100",
           ctx.workspaceId,
@@ -2009,11 +2055,27 @@ export class IntegrationRuntime {
     res.on("close", end);
     await send();
   }
+  private auditEntries(ctx: IntegrationContext) {
+    return this.store.all("SELECT created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100", ctx.workspaceId).flatMap(row => {
+      const connection = row.connectionId ? this.connection(row.connectionId) : undefined;
+      if (ctx.sourceAdministrationOnly) {
+        // This supporting read exposes source administration, not original recovery.
+        if (!connection || connection.tenantId !== ctx.tenantId || !/^(connection\.|source\.)/.test(row.code) ||
+          !connection.airlines.every(airline => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) ||
+          !connection.stations.every(station => ctx.stations.includes("*") || ctx.stations.includes(station))) return [];
+      } else if (row.code.startsWith("operation.")) {
+        const original = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, row.subject);
+        if (!original || !this.operationVisible(ctx, original)) return [];
+      }
+      const entry = { ...row, details: JSON.parse(row.details) };
+      return [connection ? this.safeData(connection, entry) : entry];
+    });
+  }
   private operationVisible(ctx: IntegrationContext, row: Record<string, any>) {
     const c = this.connection(row.connection_id);
     const destination = JSON.parse(row.destination);
     return (
-      !!c &&
+      !!c && !!this.originalReadRealm(ctx, row) &&
       c.tenantId === ctx.tenantId &&
       c.airlines.includes(destination.airline) &&
       c.stations.includes(destination.station) &&
@@ -2024,14 +2086,15 @@ export class IntegrationRuntime {
     );
   }
   private pendingCount(ctx: IntegrationContext) {
-    return this.store.all("SELECT connection_id,destination FROM external_operations WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?) AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')", ctx.tenantId, ctx.workspaceId, Number(ctx.canAdmin), ctx.actorId).filter((row) => this.operationVisible(ctx, row)).length;
+    return this.store.all(`SELECT operation_id,actor_id,connection_id,destination FROM external_operations WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?) AND ${originalRealmPredicate} AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')`, ctx.tenantId, ctx.workspaceId, Number(ctx.canAdmin), ctx.actorId, ctx.credential?.reference.realm ?? "").filter((row) => this.operationVisible(ctx, row)).length;
   }
   private unresolvedOperations(ctx: IntegrationContext) {
     // Oldest unresolved evidence stays discoverable even as newer receipts arrive.
     return this.store
       .all(
-        `SELECT receipt,connection_id,destination FROM external_operations
+        `SELECT operation_id,actor_id,receipt,connection_id,destination FROM external_operations
        WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?)
+       AND ${originalRealmPredicate}
        AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown')
        AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?)))
        AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?)))
@@ -2040,6 +2103,7 @@ export class IntegrationRuntime {
         ctx.workspaceId,
         Number(ctx.canAdmin),
         ctx.actorId,
+        ctx.credential?.reference.realm ?? "",
         Number(ctx.airlines.includes("*")),
         JSON.stringify(ctx.airlines),
         Number(ctx.stations.includes("*")),
@@ -2049,15 +2113,23 @@ export class IntegrationRuntime {
       .map((row) => { const receipt = JSON.parse(row.receipt); return { ...receipt, ...this.lifecycle.evidence(ctx.tenantId, receipt.operationId) }; });
   }
   private unresolvedPage(ctx: IntegrationContext, after: number, limit: number) {
-    const rows = this.store.all(`SELECT rowid,* FROM external_operations WHERE tenant_id=? AND workspace_id=? AND rowid>? AND (? OR actor_id=?) AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown') AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?))) AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?))) ORDER BY rowid LIMIT ?`, ctx.tenantId, ctx.workspaceId, after, Number(ctx.canAdmin), ctx.actorId, Number(ctx.airlines.includes("*")), JSON.stringify(ctx.airlines), Number(ctx.stations.includes("*")), JSON.stringify(ctx.stations), limit + 1);
+    const rows = this.store.all(`SELECT rowid,* FROM external_operations WHERE tenant_id=? AND workspace_id=? AND rowid>? AND (? OR actor_id=?) AND ${originalRealmPredicate} AND json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown') AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?))) AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?))) ORDER BY rowid LIMIT ?`, ctx.tenantId, ctx.workspaceId, after, Number(ctx.canAdmin), ctx.actorId, ctx.credential?.reference.realm ?? "", Number(ctx.airlines.includes("*")), JSON.stringify(ctx.airlines), Number(ctx.stations.includes("*")), JSON.stringify(ctx.stations), limit + 1);
     const page = rows.slice(0, limit);
     return { operations: page.filter((row) => this.operationVisible(ctx, row)).map((row) => ({ ...JSON.parse(row.receipt), ...this.lifecycle.evidence(ctx.tenantId, row.operation_id) })), nextCursor: rows.length > limit ? `${this.operationCursorScope(ctx)}:${page[page.length - 1].rowid}` : null };
   }
   private operationCursorScope(ctx: IntegrationContext) {
-    return hash(canonical({ tenant: ctx.tenantId, workspace: ctx.workspaceId, actor: ctx.actorId, visibilityVersion: ctx.visibilityVersion, airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, administrator: ctx.canAdmin }));
+    return hash(canonical({ tenant: ctx.tenantId, workspace: ctx.workspaceId, actor: ctx.actorId, realm: ctx.credential?.reference.realm, visibilityVersion: ctx.visibilityVersion, airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, administrator: ctx.canAdmin }));
   }
   private originalClientEvidence(ctx: IntegrationContext) {
-    const commands = this.operationsFor(ctx).map(receipt => ({ operationId: receipt.operationId, actorId: ctx.actorId }));
+    const commands = this.store.all(`SELECT operation_id,actor_id,connection_id,destination FROM external_operations
+      WHERE workspace_id=? AND tenant_id=? AND (? OR actor_id=?) AND ${originalRealmPredicate}
+      AND (? OR json_extract(destination,'$.airline') IN (SELECT value FROM json_each(?)))
+      AND (? OR json_extract(destination,'$.station') IN (SELECT value FROM json_each(?)))
+      ORDER BY CASE WHEN json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown') THEN 0 ELSE 1 END,
+        CASE WHEN json_extract(receipt,'$.status') IN ('localaccepted','dispatched','externallyaccepted','unknown') THEN rowid ELSE -rowid END
+      LIMIT 100`, ctx.workspaceId, ctx.tenantId, Number(ctx.canAdmin), ctx.actorId, ctx.credential?.reference.realm ?? "", Number(ctx.airlines.includes("*")), JSON.stringify(ctx.airlines), Number(ctx.stations.includes("*")), JSON.stringify(ctx.stations))
+      .filter(row => this.operationVisible(ctx, row))
+      .map(row => ({ operationId: row.operation_id as string, actorId: row.actor_id as string }));
     const parties = this.parties.list(ctx).operations.map(receipt => {
       const row = this.store.get("SELECT actor_id FROM party_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, receipt.operationId)!;
       return { operationId: receipt.operationId, actorId: row.actor_id as string };
@@ -2067,10 +2139,11 @@ export class IntegrationRuntime {
   private operationsFor(ctx: IntegrationContext) {
     return this.store
       .all(
-        "SELECT receipt,connection_id,destination FROM external_operations WHERE workspace_id=? AND tenant_id=? AND actor_id=? ORDER BY rowid DESC LIMIT 100",
+        `SELECT operation_id,actor_id,receipt,connection_id,destination FROM external_operations WHERE workspace_id=? AND tenant_id=? AND actor_id=? AND ${originalRealmPredicate} ORDER BY rowid DESC LIMIT 100`,
         ctx.workspaceId,
         ctx.tenantId,
         ctx.actorId,
+        ctx.credential?.reference.realm ?? "",
       )
       .filter((row) => this.operationVisible(ctx, row))
       .map((row) => { const receipt = JSON.parse(row.receipt); return { ...receipt, ...this.lifecycle.evidence(ctx.tenantId, receipt.operationId) }; });
@@ -2084,7 +2157,7 @@ export class IntegrationRuntime {
       );
     if (this.store.get("SELECT 1 FROM party_operations WHERE tenant_id=? AND operation_id=?", ctx.tenantId, b.operationId)) fail(409, "OPERATION_ID_REUSED", "This identity names an original passenger operation.");
     const old = this.store.get(
-      "SELECT envelope,receipt,workspace_id,actor_id,connection_id,destination FROM external_operations WHERE tenant_id=? AND operation_id=?",
+      "SELECT operation_id,envelope,receipt,workspace_id,actor_id,connection_id,destination FROM external_operations WHERE tenant_id=? AND operation_id=?",
       ctx.tenantId,
       b.operationId,
     );
@@ -2186,6 +2259,8 @@ export class IntegrationRuntime {
       policyVersion: c.policyVersion,
       adapterId: c.adapterId,
       namespace: c.namespace,
+      installation: { id: `${c.tenantId}:${this.profiles.get(c.profileId)?.environment ?? "controlled"}:${c.namespace}`, environment: this.profiles.get(c.profileId)?.environment ?? "controlled", namespace: c.namespace },
+      credentialRealm: ctx.credential?.reference.realm,
       operatingSubjectId: record!.operatingSubject!.id,
       relationshipNamespaces: this.profiles.get(c.profileId)?.relationshipNamespaces ?? {},
     };
@@ -2204,7 +2279,11 @@ export class IntegrationRuntime {
         JSON.stringify(receipt),
         JSON.stringify(destination),
       );
-      this.lifecycle.save(ctx.tenantId, b.operationId, { admission: "not-sent", attempts: 0, nextAttemptAt: 0, authorization: { airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, visibilityVersion: ctx.visibilityVersion }, configurationFingerprint: c.configurationFingerprint, mappingVersion: c.mappingVersion, policyVersion: c.policyVersion });
+      this.lifecycle.save(ctx.tenantId, b.operationId, { admission: "not-sent", attempts: 0, nextAttemptAt: 0,
+        originalCredential: ctx.credential ? { ...ctx.credential.reference } : undefined,
+        dispatchCredential: ctx.credential ? { ...ctx.credential.reference } : undefined,
+        authorization: { airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, visibilityVersion: ctx.visibilityVersion, canAdmin: ctx.canAdmin, canOperate: ctx.canOperate },
+        configurationFingerprint: c.configurationFingerprint, mappingVersion: c.mappingVersion, policyVersion: c.policyVersion });
       const row = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND operation_id=?", ctx.tenantId, b.operationId)!;
       this.lifecycle.transition(row, receipt, ctx.actorId, { configurationFingerprint: c.configurationFingerprint });
       this.bump(ctx.workspaceId, "operation.localaccepted", c.id, ctx.actorId, b.operationId);
@@ -2290,6 +2369,7 @@ export class IntegrationRuntime {
       this.assertGateAuthority(current, target);
     };
     try {
+      await ctx.revalidate?.();
       check();
       const adapter = this.adapter(c, (path, init) => this.operationRemote(c, dest, path, init, init?.method === "POST" ? () => {
         check();
@@ -2299,10 +2379,14 @@ export class IntegrationRuntime {
         this.setReceipt(row, r, ctx.actorId, { route: dest.configurationFingerprint, attempt: state.attempts, dispatchAdmission: "io-started" });
       } : undefined));
       const existing = await adapter.lookup(dest.requestKey);
+      await ctx.revalidate?.();
+      check();
       this.validateResult(row, existing, dest.requestKey);
       if (existing.status !== "not-found") { this.reconcileResult(row, r, existing, dest.requestKey, ctx.actorId); return; }
       check();
       const result = await adapter.setGate({ operationId: dest.requestKey, externalId: dest.externalId, expectedRevision: b.expectedRevision, payload: b.payload });
+      await ctx.revalidate?.();
+      this.check(ctx);
       this.reconcileResult(row, r, result, dest.requestKey, ctx.actorId);
     } catch (error) {
       if (this.closing) return;
@@ -2381,6 +2465,49 @@ export class IntegrationRuntime {
             : "The provider accepted the request. Confirmation remains pending.";
     this.setReceipt(row, r, actorId, { providerOperationId: requestKey, providerStatus: result.status, sourceRevision: result.record?.revision });
   }
+  private historicalOriginal(row: Record<string, any>, state: DispatchState | undefined) {
+    // Native admissions did not exist in this older protocol. Only its exact
+    // saved route/body shapes establish historical Legacy provenance. A missing
+    // pointer on a newer original is never a historical credential.
+    if (state !== undefined && (!state || typeof state !== "object" || Array.isArray(state) || Object.hasOwn(state, "originalCredential"))) return false;
+    if (state && Object.hasOwn(state, "dispatchCredential")) {
+      const active = credentialReferenceSchema.safeParse(state.dispatchCredential);
+      if (state.explicitlyResumedUnsent !== true || !active.success || active.data.realm !== "legacy" || active.data.actorId !== row.actor_id) return false;
+    }
+    const retained = typeof row.envelope === "string" && typeof row.receipt === "string" ? row :
+      this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND operation_id=?", row.tenant_id, row.operation_id);
+    if (!retained) return false;
+    try {
+      const receipt = JSON.parse(retained.receipt), destination = JSON.parse(retained.destination);
+      if (receipt.operationId !== retained.operation_id || receipt.connectionId !== retained.connection_id || receipt.command !== "setGate" ||
+        !["localaccepted", "dispatched", "externallyaccepted", "confirmed", "rejected", "unknown"].includes(receipt.status)) return false;
+      if (retained.envelope.startsWith("archived:")) return ["confirmed", "rejected"].includes(receipt.status) && historicalArchivedRouteSchema.safeParse(destination).success;
+      const envelope = connectedCommandSchema.safeParse(JSON.parse(retained.envelope));
+      return historicalRouteSchema.safeParse(destination).success && envelope.success && envelope.data.operationId === retained.operation_id && envelope.data.recordId === receipt.recordId;
+    } catch { return false; }
+  }
+  private originalReadRealm(ctx: IntegrationContext, row: Record<string, any>) {
+    if (!ctx.credential) return null;
+    let state: DispatchState | undefined;
+    try { state = this.lifecycle.state(ctx.tenantId, row.operation_id); }
+    catch (failure) { if (failure instanceof SyntaxError) return null; throw failure; }
+    const credential = credentialReferenceSchema.safeParse(state?.originalCredential);
+    let realm: CredentialReference["realm"] | null = null;
+    if (credential.success && credential.data.actorId === row.actor_id) {
+      try {
+        const destination = JSON.parse(row.destination);
+        if (destination.credentialRealm !== undefined && destination.credentialRealm !== credential.data.realm) return null;
+      } catch { return null; }
+      realm = credential.data.realm;
+    } else if (this.historicalOriginal({ ...row, tenant_id: ctx.tenantId }, state)) realm = "legacy";
+    return realm === ctx.credential.reference.realm ? realm : null;
+  }
+  private originalRealm(ctx: IntegrationContext, row: Record<string, any>) {
+    const realm = this.originalReadRealm(ctx, row);
+    if (!realm)
+      fail(404, "OPERATION_NOT_FOUND", "The original credential realm is not established in this recovery scope.");
+    return realm;
+  }
   async lookup(ctx: IntegrationContext, id: string) {
     this.check(ctx);
     const row = this.store.get(
@@ -2395,6 +2522,7 @@ export class IntegrationRuntime {
         "OPERATION_NOT_FOUND",
         "This operation is not available in the current workspace.",
       );
+    this.originalRealm(ctx, row!);
     const r = JSON.parse(row!.receipt) as ConnectedReceipt;
     const c = this.scoped(ctx, row!.connection_id);
     if (!this.operationVisible(ctx, row!))
@@ -2413,13 +2541,7 @@ export class IntegrationRuntime {
         const result = await this.adapter(c, (path, init) => this.operationRemote(c, dest, path, init)).lookup(dest.requestKey);
         this.check(ctx);
         this.validateResult(row!, result, dest.requestKey);
-        const state = this.lifecycle.state(ctx.tenantId, id);
-        if (result.status === "not-found" && state?.admission === "not-sent" && state.recoveryRequired && c.ready && c.health.state === "healthy" && manifestFor(c.adapterId).recovery.lookup && ctx.actorId === row!.actor_id && ctx.canOperate) {
-          state.recoveryRequired = false; state.nextAttemptAt = 0; this.lifecycle.save(ctx.tenantId, id, state);
-          r.status = "localaccepted"; r.code = "RECOVERED_NOT_SENT"; r.message = "The original provider established no result. Resume dispatch to retry the same protected request.";
-          this.deferredContexts.set(this.operationKey(ctx.tenantId, id), ctx);
-          this.setReceipt(row!, r, ctx.actorId, { providerOperationId: dest.requestKey, providerStatus: result.status });
-        } else this.reconcileResult(row!, r, result, dest.requestKey, ctx.actorId);
+        this.reconcileResult(row!, r, result, dest.requestKey, ctx.actorId);
       } catch (error) {
         if (
           error instanceof HttpError &&
@@ -2434,6 +2556,80 @@ export class IntegrationRuntime {
       }
     }
     return { ...r, ...this.lifecycle.evidence(ctx.tenantId, id) };
+  }
+  private async original(ctx: IntegrationContext, id: string) {
+    this.check(ctx);
+    const row = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, id);
+    if (!row || row.actor_id !== ctx.actorId && !ctx.canAdmin || !this.operationVisible(ctx, row)) fail(404, "OPERATION_NOT_FOUND", "The original is unavailable in the current recovery scope.");
+    const state = this.lifecycle.state(ctx.tenantId, id), realm = this.originalRealm(ctx, row);
+    const receipt = await this.lookup(ctx, id);
+    this.check(ctx);
+    const owner = { realm: realm === "product" ? "named" : "demo", actorId: row.actor_id, tenantId: row.tenant_id, workspaceId: row.workspace_id };
+    if (row.envelope.startsWith("archived:")) return sourceOriginalResultSchema.parse({ state: "archived", ...owner, envelopeDigest: row.envelope.slice(9), receipt });
+    const envelope = connectedCommandSchema.parse(JSON.parse(row.envelope)), destination = JSON.parse(row.destination);
+    if (!destination.installation) fail(409, "ORIGINAL_DETAILS_UNAVAILABLE", "The historical original has no retained installation identity. Its original receipt remains available.");
+    return sourceOriginalResultSchema.parse({ state: "retained", ...owner, envelope,
+      target: { connectionId: row.connection_id, profileId: destination.profileId, namespace: destination.namespace, installation: destination.installation,
+        configurationVersion: receipt.configurationVersion, configurationFingerprint: destination.configurationFingerprint, mappingVersion: destination.mappingVersion, policyVersion: destination.policyVersion,
+        externalId: destination.externalId, operatingSubjectId: destination.operatingSubjectId, airline: destination.airline, station: destination.station, providerOperationId: destination.requestKey },
+      clientAttribution: this.clientAttribution.read("connected", ctx.tenantId, row.actor_id, id) ?? null, receipt,
+      resumption: state?.recoveryRequired && state.admission === "not-sent" && state.attempts === 0 && row.actor_id === ctx.actorId && ctx.canOperate ? "eligible" : "unavailable",
+    });
+  }
+  private async resume(ctx: IntegrationContext, id: string) {
+    this.check(ctx);
+    const row = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, id);
+    if (!row || row.actor_id !== ctx.actorId || !this.operationVisible(ctx, row)) fail(404, "OPERATION_NOT_FOUND", "Only the original actor can resume this currently visible request.");
+    const state = this.lifecycle.state(ctx.tenantId, id);
+    const original = credentialReferenceSchema.safeParse(state?.originalCredential);
+    const active = credentialReferenceSchema.safeParse(state?.dispatchCredential);
+    const credential = ctx.credential;
+    const realm = this.originalRealm(ctx, row);
+    const exactOriginal = original.success && active.success && original.data.actorId === row.actor_id && active.data.actorId === row.actor_id && original.data.realm === active.data.realm;
+    const historical = !original.success && this.historicalOriginal(row, state);
+    if (!credential || (!exactOriginal && !historical) || credential.reference.actorId !== row.actor_id || credential.reference.realm !== realm)
+      fail(403, "ORIGINAL_CREDENTIAL_REQUIRED", "The established original realm and current same-actor authority are required.");
+    const receipt = JSON.parse(row.receipt) as ConnectedReceipt;
+    if (["confirmed", "rejected"].includes(receipt.status) && state?.admission === "io-started") return { ...receipt, ...this.lifecycle.evidence(ctx.tenantId, id) };
+    if (!state || state.admission !== "not-sent" || state.attempts !== 0 || !state.recoveryRequired || row.envelope.startsWith("archived:"))
+      fail(409, "ORIGINAL_RESUME_UNSAFE", "Only an established unsent original with zero dispatch attempts can be resumed.");
+    const envelope = connectedCommandSchema.parse(JSON.parse(row.envelope)), destination = JSON.parse(row.destination), capturedState = canonical(state);
+    const validate = () => {
+      this.check(ctx);
+      const connection = this.scoped(ctx, row.connection_id);
+      const profile = this.profile(connection), manifest = manifestFor(connection.adapterId);
+      const observed = this.store.get("SELECT value,deleted FROM source_current WHERE tenant_id=? AND namespace=? AND id=?", ctx.tenantId, destination.namespace, envelope.recordId);
+      const record = observed && !observed.deleted ? JSON.parse(observed.value) as ConnectedRecord : undefined;
+      if (!ctx.canOperate || (ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes("flight.setGate")) || !connection.active || !connection.ready || connection.health.state !== "healthy" || this.freshness(connection).stale || !this.owns(connection, "flight.setGate", destination.airline, destination.station) || connection.configurationFingerprint !== destination.configurationFingerprint || connection.namespace !== destination.namespace || connection.profileId !== destination.profileId || profile.baseUrl !== destination.baseUrl || !profile.secrets[destination.secretRef] || !manifest.recovery.lookup || manifest.recovery.idempotency !== "immutable request key" || !record || record.operatingSubject?.id !== destination.operatingSubjectId)
+        fail(409, "ORIGINAL_RESUME_UNSAFE", "Current original account, scope, capability owner and dated target must remain established.");
+      this.assertGateAuthority(connection, record);
+      return connection;
+    };
+    await ctx.revalidate?.();
+    const connection = validate();
+    const result = await this.adapter(connection, (path, init) => this.operationRemote(connection, destination, path, init)).lookup(destination.requestKey);
+    await ctx.revalidate?.();
+    validate();
+    this.validateResult(row, result, destination.requestKey);
+    if (result.status !== "not-found") {
+      this.reconcileResult(row, receipt, result, destination.requestKey, ctx.actorId);
+      fail(409, "ORIGINAL_RESUME_UNSAFE", "The provider has original result evidence. Reconcile it without dispatching again.");
+    }
+    this.store.transaction(() => {
+      validate();
+      if (canonical(this.lifecycle.state(ctx.tenantId, id)) !== capturedState) fail(409, "ORIGINAL_RESUME_CHANGED", "The original recovery state changed. Inspect its current evidence.");
+      const next: DispatchState = { ...state, recoveryRequired: false, explicitlyResumedUnsent: true, nextAttemptAt: 0, dispatchCredential: { ...credential.reference },
+        authorization: { airlines: ctx.airlines, stations: ctx.stations, capabilities: ctx.capabilities, visibilityVersion: ctx.visibilityVersion, canAdmin: ctx.canAdmin, canOperate: ctx.canOperate } };
+      this.lifecycle.save(ctx.tenantId, id, next);
+      receipt.status = "localaccepted"; receipt.code = "EXPLICIT_UNSENT_RESUMED"; receipt.message = "The current original actor explicitly resumed the protected unsent request.";
+      this.setReceipt(row, receipt, ctx.actorId, { providerOperationId: destination.requestKey, providerStatus: "not-found", explicitResume: true,
+        realm: credential.reference.realm, originalCredentialDigest: original.success ? hash(canonical(original.data)) : null, previousDispatchCredentialDigest: active.success ? hash(canonical(active.data)) : null, currentDispatchCredentialDigest: hash(canonical(credential.reference)) });
+      this.bump(ctx.workspaceId, "operation.unsent-resumed", row.connection_id, ctx.actorId, id, { realm: credential.reference.realm,
+        originalCredentialDigest: original.success ? hash(canonical(original.data)) : null, previousDispatchCredentialDigest: active.success ? hash(canonical(active.data)) : null, currentDispatchCredentialDigest: hash(canonical(credential.reference)) });
+    });
+    this.deferredContexts.set(this.operationKey(ctx.tenantId, id), ctx);
+    const task = setTimeout(() => this.queueDispatch(ctx, id), 10); task.unref();
+    return { ...receipt, ...this.lifecycle.evidence(ctx.tenantId, id) };
   }
   async close() {
     this.closing = true;

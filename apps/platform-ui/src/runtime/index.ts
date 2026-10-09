@@ -5,3 +5,4 @@ export { OperatingHost } from "./host";
 export { NamingController } from "./naming";
 export type { NamingFrame, NamingDrafts } from "./naming";
 export type { OriginalNamingOperation } from "./naming-original";
+export type { OriginalSourceOperation, RetainedSourceInput, SourceOriginalOperationsController } from "./source-original";

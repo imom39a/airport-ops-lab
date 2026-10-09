@@ -1,8 +1,9 @@
-import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, namingMutationReceiptSchema, namingRequestSchema, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary } from "@airline/contracts";
-import { StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
+import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, retainedSourceSummarySchema, sourceOperationReceiptSchema, namingMutationReceiptSchema, namingRequestSchema, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary, type SourceOperationReceipt, type SourceOriginalResult } from "@airline/contracts";
+import { createSourceOriginalClient, sourceOriginalEnvelopeDigest, sourceProviderOperationId, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import type { OriginalRunOperation } from "./contracts";
 import { namingApi, namingRoute, matchedNamingRejection } from "./naming-api";
 import { namingCredentialDigest, type OriginalNamingOperation, type RetainedNamingInput } from "./naming-original";
+import type { OriginalSourceOperation, RetainedSourceInput } from "./source-original";
 
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
@@ -21,16 +22,23 @@ function namingSummary(record: OriginalNamingOperation): RetainedNamingSummary {
   return retainedNamingSummarySchema.parse({ kind, realm, actorId, tenantId, workspaceId, credentialDigest, request, browserReferenceId, state, ...(outcome ? { outcome } : {}) });
 }
 const safeNamingMessage = (record: Pick<RetainedNamingSummary, "state" | "outcome">) => record.state === "terminal" ? record.outcome?.status === "rejected" ? "The original naming change was rejected before any effect." : "The original naming change was confirmed." : "Naming result not confirmed. Resolve this exact original before another naming change.";
+function sourceSummary(record: OriginalSourceOperation) {
+  const { kind, realm, actorId, tenantId, workspaceId, envelope, target, naming, state, outcome } = record;
+  return retainedSourceSummarySchema.parse({ kind, realm, actorId, tenantId, workspaceId, envelope, target, naming, state, ...(outcome ? { outcome } : {}) });
+}
+const safeSourceMessage = (record: Pick<OriginalSourceOperation, "state" | "outcome">) => record.state === "terminal" ? record.outcome?.status === "confirmed" ? "The original provider confirmed the request." : "The original provider rejected the request." : record.state === "pending" ? "The original request is pending. Reconcile its exact identity before another action." : "The original result remains uncertain. Reconcile its exact identity before another action.";
 
 export type OriginalStorage = Pick<Storage, "getItem" | "setItem">;
 export type RetainedRunInput = Omit<OriginalRunOperation, "state" | "message" | "outcome" | "receipt">;
 export class OriginalOperations {
   private rows: readonly OriginalRunOperation[] = Object.freeze([]);
   private namingRows: readonly OriginalNamingOperation[] = Object.freeze([]);
+  private sourceRows: readonly OriginalSourceOperation[] = Object.freeze([]);
   private listeners = new Set<() => void>();
   private receiptLifetimes = new Map<string, () => void>();
   private receiptEpoch = 0;
   private namingReceiptEpoch = 0;
+  private sourceReceiptEpoch = 0;
   private readonly storageKey: string;
   private readIssue: string | null = null;
   constructor(private readonly options: { realm: "named" | "demo"; actorId: string; transport: OperationalTransport; capture: () => ContextLease; storage: OriginalStorage }) {
@@ -46,17 +54,19 @@ export class OriginalOperations {
         if (!safe.success) options.storage.setItem(this.storageKey, JSON.stringify(values));
         this.rows = freeze(values.filter(record => record.kind === "run-command").map(record => ({ ...record, message: safeMessage(record) })));
         this.namingRows = freeze(values.filter(record => record.kind === "naming-request").map(record => ({ ...record, message: safeNamingMessage(record) })));
+        this.sourceRows = freeze(values.filter(record => record.kind === "source-command").map(record => ({ ...record, message: safeSourceMessage(record) })));
       }
     } catch { this.readIssue = "The stored original index cannot be read. Keep it for recovery before starting another operation."; }
   }
   snapshot = () => this.rows;
   namingSnapshot = () => this.namingRows;
+  sourceSnapshot = () => this.sourceRows;
   problem = () => this.readIssue;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); for (const listener of this.listeners) listener(); }
+  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); this.sourceRows = freeze(this.sourceRows); for (const listener of this.listeners) listener(); }
   private publish() {
     if (this.readIssue) throw Error(this.readIssue);
-    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary)]));
+    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary), ...this.sourceRows.map(sourceSummary)]));
     this.notify();
   }
   retain(input: RetainedRunInput) {
@@ -76,6 +86,117 @@ export class OriginalOperations {
       return { ...summary(record), message: safeMessage(record) };
     });
     this.forgetNamingReceipts(workspaceId);
+    this.forgetSourceReceipts(workspaceId);
+  }
+  private sourceReceiptKey(record: OriginalSourceOperation) { return "source:" + record.workspaceId + ":" + record.envelope.operationId; }
+  forgetSourceReceipts(workspaceId?: string) {
+    ++this.sourceReceiptEpoch;
+    this.sourceRows = this.sourceRows.map(record => {
+      if (workspaceId && record.workspaceId !== workspaceId) return record;
+      const key = this.sourceReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+      return { ...sourceSummary(record), message: safeSourceMessage(record) };
+    });
+    this.notify();
+  }
+  retainSource(input: RetainedSourceInput): OriginalSourceOperation {
+    if (this.readIssue) throw Error(this.readIssue);
+    if (input.realm !== this.options.realm || input.actorId !== this.options.actorId) throw Error("The source original belongs to another actor or credential realm.");
+    const record: OriginalSourceOperation = { ...retainedSourceSummarySchema.parse({ ...input, state: "uncertain" }), message: safeSourceMessage({ state: "uncertain" }) };
+    if (this.sourceRows.some(row => row.envelope.operationId === record.envelope.operationId)) throw Error("This source original is already retained.");
+    this.sourceRows = [...this.sourceRows, structuredClone(record)]; this.publish(); return record;
+  }
+  private currentSource(record: OriginalSourceOperation, context: ContextLease) {
+    if (!context.isCurrent() || record.realm !== this.options.realm || record.actorId !== this.options.actorId || context.context.realm !== record.realm || context.context.actorId !== record.actorId || context.context.workspaceId && context.context.workspaceId !== record.workspaceId) throw new StaleContextError();
+  }
+  private matchedSource(record: OriginalSourceOperation, input: unknown): SourceOperationReceipt {
+    const receipt = sourceOperationReceiptSchema.parse(input);
+    if (receipt.operationId !== record.envelope.operationId || receipt.command !== record.envelope.command || receipt.recordId !== record.envelope.recordId || receipt.connectionId !== record.target.connectionId || receipt.configurationVersion !== record.target.configurationVersion || receipt.generation !== record.envelope.generation || receipt.result && receipt.result.recordId !== record.envelope.recordId)
+      throw Error("The source result does not match its immutable original identity, route or generation.");
+    if (receipt.status === "confirmed" && receipt.result?.gate !== undefined && receipt.result.gate !== record.envelope.payload.gate)
+      throw Error("The confirmed source gate does not match its immutable original input.");
+    return receipt;
+  }
+  settleSource(record: OriginalSourceOperation, input: unknown, context: ContextLease): SourceOperationReceipt {
+    const receipt = this.matchedSource(record, input); this.currentSource(record, context);
+    const key = this.sourceReceiptKey(record), terminal = ["confirmed", "rejected"].includes(receipt.status);
+    this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.sourceRows = this.sourceRows.map(row => this.sourceReceiptKey(row) === key ? { ...sourceSummary(row), state: terminal ? "terminal" : receipt.status === "unknown" ? "uncertain" : "pending", outcome: { status: receipt.status }, receipt, message: receipt.message ?? safeSourceMessage({ state: terminal ? "terminal" : "pending", outcome: { status: receipt.status } }) } : row);
+    const retired = () => this.forgetSourceReceipts(record.workspaceId);
+    context.signal.addEventListener("abort", retired, { once: true }); this.receiptLifetimes.set(key, () => context.signal.removeEventListener("abort", retired));
+    this.publish(); this.currentSource(record, context); return receipt;
+  }
+  noteSourceUncertain(record: OriginalSourceOperation) {
+    this.sourceRows = this.sourceRows.map(row => this.sourceReceiptKey(row) === this.sourceReceiptKey(record) && row.state !== "terminal" ? { ...sourceSummary(row), state: "uncertain", message: safeSourceMessage({ state: "uncertain" }) } : row);
+    this.publish();
+  }
+  private async lookupSource(record: OriginalSourceOperation, context: ContextLease): Promise<SourceOriginalResult> {
+    this.currentSource(record, context);
+    const api = createSourceOriginalClient(this.options.transport, record.workspaceId);
+    this.matchedSource(record, await api.receipt(context, record.envelope.operationId));
+    return this.matchedSourceObservation(record, await api.original(context, record.envelope.operationId), context);
+  }
+  private async matchedSourceObservation(record: OriginalSourceOperation, result: SourceOriginalResult, context: ContextLease): Promise<SourceOriginalResult> {
+    if (result.realm !== record.realm || result.actorId !== record.actorId || result.tenantId !== record.tenantId || result.workspaceId !== record.workspaceId) throw Error("The source observation belongs to another original owner or scope.");
+    if (result.state === "archived") {
+      const receipt = this.matchedSource(record, result.receipt);
+      if (!["confirmed", "rejected"].includes(receipt.status) || !receipt.detailsArchived || result.envelopeDigest !== await sourceOriginalEnvelopeDigest(record.envelope))
+        throw Error("The archived evidence does not match this exact terminal original.");
+      this.currentSource(record, context); return result;
+    }
+    if (JSON.stringify(result.envelope) !== JSON.stringify(record.envelope) || JSON.stringify(result.target) !== JSON.stringify(record.target)) throw Error("The source observation does not match the immutable original body and provider route.");
+    const attribution = result.clientAttribution;
+    if (attribution && (attribution.actorId !== record.actorId || attribution.tenantId !== record.tenantId || attribution.workspaceId !== record.workspaceId || attribution.operationId !== record.envelope.operationId) || (attribution?.clientAttribution?.associationId ?? null) !== (record.naming?.associationId ?? null)) throw Error("The source attribution does not match its original owner and Naming capture.");
+    this.matchedSource(record, result.receipt); return result;
+  }
+  /** Restore only an observed exact original; this never captures Naming or dispatches. */
+  async restoreSource(workspaceId: string, operationId: string, context: ContextLease): Promise<SourceOperationReceipt> {
+    if (this.readIssue) throw Error(this.readIssue);
+    const epoch = this.sourceReceiptEpoch;
+    const current = () => {
+      if (!context.isCurrent() || epoch !== this.sourceReceiptEpoch || context.context.realm !== this.options.realm || context.context.actorId !== this.options.actorId || !context.context.credentialReference || context.context.workspaceId && context.context.workspaceId !== workspaceId) throw new StaleContextError();
+    };
+    current();
+    const result = await createSourceOriginalClient(this.options.transport, workspaceId).original(context, operationId);
+    current();
+    if (result.realm !== this.options.realm || result.actorId !== this.options.actorId || result.workspaceId !== workspaceId || result.receipt.operationId !== operationId || context.context.tenantId && result.tenantId !== context.context.tenantId) throw Error("The source original does not match this actor, credential realm or requested scope.");
+    const existing = this.sourceRows.find(row => row.envelope.operationId === operationId);
+    if (result.state === "archived" && !existing) throw Error("The original details are archived. This browser has no retained original input to match.");
+    const record: OriginalSourceOperation = existing ?? {
+      ...retainedSourceSummarySchema.parse({ kind: "source-command", realm: result.realm, actorId: result.actorId, tenantId: result.tenantId, workspaceId,
+        ...(result.state === "retained" ? { envelope: result.envelope, target: result.target, naming: result.clientAttribution?.clientAttribution ? { associationId: result.clientAttribution.clientAttribution.associationId, provenance: "retained-attribution" } : null } : {}), state: "uncertain" }),
+      message: safeSourceMessage({ state: "uncertain" }),
+    };
+    if (result.state === "retained") {
+      if (result.envelope.operationId !== operationId || result.target.providerOperationId !== await sourceProviderOperationId(result.tenantId, operationId)) throw Error("The source original does not match its requested identity and provider key.");
+      if (result.clientAttribution?.clientAttribution && result.clientAttribution.clientAttribution.tenantId !== result.tenantId) throw Error("The original client attribution belongs to another tenant.");
+    }
+    await this.matchedSourceObservation(record, result, context); current();
+    if (!existing) { this.retainSource(sourceSummary(record)); current(); }
+    const receipt = this.settleSource(record, result.receipt, context); current();
+    const key = this.sourceReceiptKey(record);
+    this.sourceRows = this.sourceRows.map(row => this.sourceReceiptKey(row) === key ? { ...row, observation: result } : row); this.notify(); return receipt;
+  }
+  async resolveSource(record: OriginalSourceOperation, context = this.options.capture()): Promise<SourceOperationReceipt> {
+    const epoch = this.sourceReceiptEpoch;
+    try {
+      const result = await this.lookupSource(record, context); this.currentSource(record, context);
+      if (epoch !== this.sourceReceiptEpoch) throw new StaleContextError();
+      const receipt = this.settleSource(record, result.receipt, context), key = this.sourceReceiptKey(record);
+      this.sourceRows = this.sourceRows.map(row => this.sourceReceiptKey(row) === key ? { ...row, observation: result } : row); this.notify(); return receipt;
+    } catch (failure) { this.noteSourceUncertain(record); throw failure; }
+  }
+  async resumeSource(record: OriginalSourceOperation, context: ContextLease): Promise<SourceOperationReceipt> {
+    this.currentSource(record, context);
+    const result = await this.lookupSource(record, context);
+    if (result.state !== "retained" || result.resumption !== "eligible") throw Error("This original has no authoritative safe unsent Resume admission.");
+    const receipt = await createSourceOriginalClient(this.options.transport, record.workspaceId).resume(context, record.envelope.operationId);
+    return this.settleSource(record, receipt, context);
+  }
+  acknowledgeSource(record: OriginalSourceOperation) {
+    const current = this.sourceRows.find(row => this.sourceReceiptKey(row) === this.sourceReceiptKey(record));
+    if (!current || current.state !== "terminal") throw Error("Resolve the exact original before acknowledging a terminal result.");
+    const key = this.sourceReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.sourceRows = this.sourceRows.filter(row => this.sourceReceiptKey(row) !== key); this.publish();
   }
   forgetNamingReceipts(workspaceId?: string) {
     ++this.namingReceiptEpoch;

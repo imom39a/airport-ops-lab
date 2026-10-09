@@ -42,6 +42,7 @@ import {
   IntegrationRuntime,
   type IntegrationProfile,
   type IntegrationContext,
+  type SourceCredentialScope,
 } from "./integrations/runtime.js";
 import { operationalHistory } from "./history.js";
 import { OperationalAttribution } from "./operational-attribution.js";
@@ -183,6 +184,7 @@ export async function createService(config: ServiceConfig = {}) {
     integrations = new IntegrationRuntime(store, {
       profiles: config.integrationProfiles,
       now,
+      restoreSourceContext,
     });
     stationBoards = new StationBoardReader(store, now);
     stationRuns = new StationRuns(store, tenancy, now);
@@ -212,6 +214,13 @@ export async function createService(config: ServiceConfig = {}) {
   }
   let closing = false;
   const credentials = new CredentialAuthorities(store, productIdentity, origin, now);
+  function restoreSourceContext(saved: SourceCredentialScope): IntegrationContext {
+    const credential = credentials.restore(saved.credential);
+    const access = tenancy.access(saved.workspaceId, credential.current(), "read");
+    const authorization = { airlines: access.airlines, stations: access.stations, capabilities: access.capabilities, visibilityVersion: access.visibilityVersion, canAdmin: access.canAdmin, canOperate: access.canOperate && access.mode === "connected" };
+    if (access.tenantId !== saved.tenantId || access.actorId !== saved.actorId || canonical(authorization) !== canonical(saved.authorization)) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The original captured source authority is no longer current.");
+    return { ...workspaceReadContext(access, () => tenancy.access(saved.workspaceId, credential.current(), "read")), credential };
+  }
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
   const namingApplication = new NamingApplication(tenancy, clientNaming);
@@ -300,7 +309,7 @@ export async function createService(config: ServiceConfig = {}) {
   ): IntegrationContext {
     const action = administrative ? "admin" : "read";
     const access = tenancy.access(workspaceId, s, action);
-    return workspaceReadContext(access, () => {
+    return { ...workspaceReadContext(access, () => {
         const live = store.get<Session>(
           "SELECT * FROM sessions WHERE token_hash=?",
           s.token_hash,
@@ -312,7 +321,7 @@ export async function createService(config: ServiceConfig = {}) {
             "Your session expired. Open a new session.",
           );
         return tenancy.access(workspaceId, live, action);
-    });
+    }), credential: credentials.legacy(s) };
   }
   function stationRead(route: string, ctx: IntegrationContext, source: StationReadSource, url: URL) {
     if (route.startsWith("station-board/flights/")) return stationFlightDetail(ctx, source, {
@@ -511,7 +520,7 @@ export async function createService(config: ServiceConfig = {}) {
   }
   function namedIntegrationContext(req: IncomingMessage, s: Session, workspaceId: string, administrative = false): IntegrationContext {
     const ctx = integrationContext(s, workspaceId, administrative), naming = namingInput(req, s, workspaceId);
-    return { ...ctx, admitClient: (operationId, destinations) => {
+    return { ...ctx, credential: credentials.legacy(s), admitClient: (operationId, destinations) => {
       const clientAttribution = naming();
       if (clientAttribution) operationalAttribution.save("connected", ctx.tenantId, { contractVersion: 1, operationId,
         tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, actorId: ctx.actorId, clientAttribution, destinations });
@@ -1321,7 +1330,7 @@ export async function createService(config: ServiceConfig = {}) {
           throw new HttpError(404, "NOT_FOUND", "This schema administration endpoint is unavailable.");
         }
         const sourceRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(connections(?:\/[^/]+(?:\/(?:comparison|update|test|preview|sync|activate|pause|rotate))?)?|snapshot|events|audit)$/);
-        if (sourceRoute) {
+        if (sourceRoute && (sourceRoute[2] !== "audit" || url.searchParams.get("purpose") !== "originals")) {
           const workspaceId = sourceRoute[1]!, route = sourceRoute[2]!;
           const admission = await productPlatform.admitSources(credential, workspaceId);
           if (admission.access.mode === "demo") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "This workspace uses the simulator. Select a connected or training workspace to administer sources.");
@@ -1330,6 +1339,30 @@ export async function createService(config: ServiceConfig = {}) {
           await revalidate();
           if (await integrations.handle(req, res, { ...context, revalidate, sourceAdministrationOnly: true }, route, () => body(req))) return;
           throw new HttpError(404, "NOT_FOUND", "This source administration endpoint is unavailable.");
+        }
+        const sourceOriginalRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(commands|operations(?:\/[^/]+(?:\/(?:resume|original))?)?|diagnostics|export|retention|audit)$/);
+        if (sourceOriginalRoute) {
+          const workspaceId = sourceOriginalRoute[1]!, route = sourceOriginalRoute[2]!;
+          const capturedNaming = route === "commands" && req.method === "POST" ? captureNaming(req, workspaceId, "product") : undefined;
+          const admission = route === "commands" ? await productPlatform.admitSources(credential, workspaceId) : productPlatform.admitSourceOriginals(credential, workspaceId);
+          if (admission.access.mode !== "connected") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "Select a connected workspace for external original requests.");
+          const context = workspaceReadContext(admission.access, () => tenancy.access(workspaceId, credential.current(), "read"));
+          const revalidate = async () => {
+            if ("view" in admission) await productPlatform!.revalidateSources(admission);
+            else productPlatform!.revalidateSourceOriginals(admission);
+            if (req.method !== "GET") credential.assertMutation(req);
+            context.authorize();
+          };
+          await revalidate();
+          const originalContext: IntegrationContext = { ...context, credential, revalidate,
+            admitClient: capturedNaming ? (operationId, destinations) => {
+              const clientAttribution = admitCurrentNaming(credential, workspaceId, capturedNaming);
+              if (clientAttribution) operationalAttribution.save("connected", context.tenantId, { contractVersion: 1, operationId,
+                tenantId: context.tenantId, workspaceId, actorId: context.actorId, clientAttribution, destinations });
+            } : undefined,
+          };
+          if (await integrations.handle(req, res, originalContext, route, async () => { const input = await body(req); await revalidate(); return input; })) return;
+          throw new HttpError(404, "NOT_FOUND", "This source original endpoint is unavailable.");
         }
         const nativeNaming = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/client-naming(?:\/(.*))?$/);
         if (nativeNaming) {
