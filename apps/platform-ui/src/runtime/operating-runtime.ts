@@ -5,7 +5,7 @@ import { OperatingSelection } from "./selection";
 import { OriginalOperations, type OriginalStorage } from "./originals";
 export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage;captureNaming?:()=>Promise<NamingCapture|null>};
 type Path=Parameters<OperationalTransport["url"]>[0];
-type RunMemberScope={lease:ContextLease;runId:string;workspaceId:string;isCurrent():boolean};
+type FacilitatorLabScope={lease:ContextLease;runId:string;workspaceId:string;isCurrent():boolean};
 
 /** One run projection/subscription owner. Feature resources derive leases from this owner. */
 export class OperatingRuntime implements OperatingRuntimeController {
@@ -62,6 +62,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
       createRunInvitation:(...args)=>{enter();return this.createRunInvitation(...args);},
       readRunMembers:(...args)=>{enter();return this.readRunMembers(...args);},
       revokeRunMember:(...args)=>{enter();return this.revokeRunMember(...args);},
+      readRunExperiment:(...args)=>{enter();return this.readRunExperiment(...args);},
       rejoin:()=>{enter();return this.rejoin();},refresh:()=>{enter();return this.refresh();},
       register:(mode,station)=>{enter();return this.register(mode,station);},search:input=>{enter();return this.search(input);},
       command:(...args)=>{enter();return this.command(...args);},resource:moduleId=>{enter();return this.resource(moduleId);},
@@ -168,17 +169,17 @@ export class OperatingRuntime implements OperatingRuntimeController {
     if(invitation.runId!==runId||invitation.role!==role)throw Error("The invitation does not match the captured run and role.");
     return invitation;
   }
-  private memberScope(preparation:ContextLease):RunMemberScope|null{
+  private facilitatorScope(preparation:ContextLease):FacilitatorLabScope|null{
     this.selectPurpose("lab");
     const lease=this.capture(),runId=lease.context.runId,workspaceId=lease.context.workspaceId;
     const sameContext=()=>this.isCurrent(lease)&&preparation.isCurrent()&&preparation.context.moduleId==="lab"&&preparation.context.realm===lease.context.realm&&preparation.context.actorId===lease.context.actorId&&preparation.context.credentialReference===lease.context.credentialReference&&preparation.context.tenantId===lease.context.tenantId&&preparation.context.workspaceId===workspaceId&&preparation.context.runId===runId&&preparation.context.installationId===lease.context.installationId&&preparation.context.sourceGeneration===lease.context.sourceGeneration&&preparation.context.visibilityVersion===lease.context.visibilityVersion;
     if(!sameContext())return null;
-    if(!runId||!workspaceId||!lease.context.actorId)throw Error("Select an exact current run before inspecting its members.");
+    if(!runId||!workspaceId||!lease.context.actorId)throw Error("Select an exact current run before using facilitator controls.");
     const authorized=()=>this.state.phase==="ready"&&this.state.view?.snapshot.runId===runId&&this.state.view.snapshot.run.status==="active"&&this.state.context?.workspaceId===workspaceId&&this.state.context.runRole==="facilitator"&&this.state.connection==="Current";
-    if(!authorized())throw Error("Only the current facilitator of an active run can inspect or revoke its members.");
+    if(!authorized())throw Error("Only the current facilitator of an active run can use Lab facilitator controls.");
     return {lease,runId,workspaceId,isCurrent:()=>sameContext()&&authorized()};
   }
-  private async readMemberRows(scope:RunMemberScope):Promise<OperatingMembers|null>{
+  private async readMemberRows(scope:FacilitatorLabScope):Promise<OperatingMembers|null>{
     if(!scope.isCurrent())return null;
     const reply=await this.get(this.path("/memberships",scope.runId),operatingMembersSchema.parse,scope.lease);
     if(!scope.isCurrent())return null;
@@ -186,10 +187,10 @@ export class OperatingRuntime implements OperatingRuntimeController {
     return reply;
   }
   async readRunMembers(preparation:ContextLease):Promise<OperatingMembers|null>{
-    const scope=this.memberScope(preparation);return scope?this.readMemberRows(scope):null;
+    const scope=this.facilitatorScope(preparation);return scope?this.readMemberRows(scope):null;
   }
   async revokeRunMember(actorId:string,preparation:ContextLease):Promise<OperatingMembers|null>{
-    const scope=this.memberScope(preparation);if(!scope)return null;
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
     if(actorId===scope.lease.context.actorId)throw Error("Your own run membership cannot be revoked.");
     if(!scope.isCurrent())return null;
     await this.options.transport.request({method:"DELETE",path:this.path("/memberships/"+encodeURIComponent(actorId),scope.runId),naming:null,context:scope.lease,decode:runMembershipRevokedSchema.parse});
@@ -202,6 +203,17 @@ export class OperatingRuntime implements OperatingRuntimeController {
     if(!members||!scope.isCurrent())return null;
     if(!members.members.some(member=>member.actorId===actorId&&member.revoked))throw Error("The current member list does not confirm that exact revocation. Refresh run members before acting again.");
     return members;
+  }
+  async readRunExperiment(preparation:ContextLease):Promise<string|null>{
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
+    const lease={...scope.lease,signal:AbortSignal.any([scope.lease.signal,preparation.signal]),isCurrent:scope.isCurrent};
+    const json=await this.get(this.path("/export",scope.runId),input=>{
+      if(!input||typeof input!=="object"||!("schemaVersion" in input)||input.schemaVersion!==1||!("runId" in input)||input.runId!==scope.runId||!("finalSnapshot" in input)||snapshotSchema.parse(input.finalSnapshot).runId!==scope.runId)
+        throw Error("The experiment does not match the captured run.");
+      // Preserve the complete server export, including immutable attribution and its redaction policy.
+      return JSON.stringify(input,null,2)+"\n";
+    },lease);
+    return scope.isCurrent()?json:null;
   }
   async refresh():Promise<boolean>{
     if(this.refreshing)return this.refreshing;

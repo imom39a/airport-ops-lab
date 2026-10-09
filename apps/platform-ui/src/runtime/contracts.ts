@@ -68,6 +68,8 @@ export interface OperatingRuntimeController {
   createRunInvitation(role: RunInvitationRole, preparation: ContextLease): Promise<RunInvitationReply | null>;
   readRunMembers(preparation: ContextLease): Promise<OperatingMembers | null>;
   revokeRunMember(actorId: string, preparation: ContextLease): Promise<OperatingMembers | null>;
+  /** Exact server experiment JSON, admitted for the current facilitator and mounted Lab lifetime. */
+  readRunExperiment(preparation: ContextLease): Promise<string | null>;
   rejoin(): Promise<void>;
   refresh(): Promise<boolean>;
   register(mode: "lobby" | "gate", station: string): Promise<RegisteredWorkstation>;

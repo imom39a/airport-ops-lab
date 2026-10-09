@@ -77,7 +77,8 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-lab.spec.ts"
+        "tests/browser/platform-lab.spec.ts",
+        "tests/browser/platform-lab-controls.spec.ts"
       ]
     }
   ],
@@ -149,7 +150,8 @@
       "proofPaths": [
         "tests/api/product-lab.test.ts",
         "tests/system/product-operations-lifecycle.test.ts",
-        "tests/browser/platform-lab.spec.ts"
+        "tests/browser/platform-lab.spec.ts",
+        "tests/browser/platform-lab-controls.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/08-lab-controls.md",
@@ -170,7 +172,8 @@
           "proofPaths": [
             "tests/api/product-lab.test.ts",
             "tests/system/product-operations-lifecycle.test.ts",
-            "tests/browser/platform-lab.spec.ts"
+            "tests/browser/platform-lab.spec.ts",
+            "tests/browser/platform-lab-controls.spec.ts"
           ]
         },
         {
@@ -187,7 +190,8 @@
           "proofPaths": [
             "tests/api/product-lab.test.ts",
             "tests/system/product-operations-lifecycle.test.ts",
-            "tests/browser/platform-lab.spec.ts"
+            "tests/browser/platform-lab.spec.ts",
+            "tests/browser/platform-lab-controls.spec.ts"
           ]
         }
       ]
