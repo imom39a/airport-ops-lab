@@ -1,43 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { createHash, randomUUID } from "node:crypto";
 import { nativeSourceRecoveryFixture, sourceFlightExternalId } from "../support/product-source-recovery-fixture.js";
 import { ProductClient, employee } from "../support/product-identity.js";
 import { eventually } from "../support/source-lab.js";
-import type { IntegrationProfile } from "../../apps/service/src/integrations/runtime.js";
+import { launchProductSourceProcess as launch } from "../support/product-source-process-fixture.js";
 import { sourcePlatform } from "../support/product-sources-fixture.js";
 import { sourceSnapshotSchema } from "@airline/contracts";
-
-async function launch(databasePath: string, profile: IntegrationProfile, now: number) {
-  const child = spawn(process.execPath, ["--import", "tsx", "tests/support/product-source-process.ts"], {
-    env: { ...process.env, SOURCE_PROCESS_DB: databasePath, SOURCE_PROCESS_PROFILES: JSON.stringify([profile]), SOURCE_PROCESS_NOW: String(now) },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let diagnostic = "";
-  child.stderr.on("data", chunk => { diagnostic = (diagnostic + String(chunk)).slice(-2000); });
-  const exited = once(child, "exit");
-  const stop = async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    await exited;
-  };
-  try {
-    const base = await new Promise<string>((resolve, reject) => {
-      let output = "";
-      const deadline = setTimeout(() => reject(new Error("The Native source process did not become ready.")), 5000);
-      child.once("exit", () => { clearTimeout(deadline); reject(new Error("The Native source process exited before readiness: " + diagnostic)); });
-      child.stdout.on("data", chunk => {
-        output = (output + String(chunk)).slice(-2000);
-        const line = output.split("\n")[0];
-        if (!line) return;
-        try { const ready = JSON.parse(line); if (typeof ready.base === "string") { clearTimeout(deadline); resolve(ready.base); } } catch { /* Wait for the complete handshake. */ }
-      });
-    });
-    assert.equal((await fetch(base + "/health/ready")).status, 200);
-    return { child, base, stop };
-  } catch (error) { await stop(); throw error; }
-}
 
 for (const change of ["credential", "grant"]) {
   test("an explicitly resumed Native unsent original cannot be unpaused after current worker " + change + " loss", async t => {
