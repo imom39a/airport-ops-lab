@@ -1,4 +1,4 @@
-import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId } from "@airline/contracts";
+import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
 
 export type HomeSearchDraft = { q: string; station: string; date: string; kind: "all" | "flight" | "pnr" };
@@ -44,15 +44,30 @@ export interface OperatingFrame {
   headSequence: number;
   message: string | null;
 }
+/** Prepared creation keeps mounted UI intent separate from the run lease that attach replaces. */
+export interface RunCreationPreparation {
+  readonly lease: ContextLease;
+  isCurrent(): boolean;
+}
 /** One scoped operating owner, mounted above feature/task views. */
 export interface OperatingRuntimeController {
   readonly selection: OperatingSelectionController;
+  /** Server-selected Lab purpose over the same run and Original Operations owner. */
+  forPurpose(purpose: "lab"): OperatingRuntimeController;
   snapshot(): OperatingFrame;
   subscribe(listener: () => void): () => void;
+  /** Capture the current owner lifetime in an event; it outlives a disposed feature request. */
+  capture(): ContextLease;
+  /** Pure owner-lease check. It never changes read purpose or creates a resource. */
+  isCurrent(lease: ContextLease): boolean;
   refreshRuns(): Promise<void>;
   rememberedRun(): string | null;
   attach(runId: string): Promise<void>;
-  create(preset: Preset, importRecordId?: string): Promise<void>;
+  create(preset: Preset, importRecordId?: string, preparation?: RunCreationPreparation): Promise<string | null>;
+  redeemRunInvitation(token: string, preparation: ContextLease): Promise<string | null>;
+  createRunInvitation(role: RunInvitationRole, preparation: ContextLease): Promise<RunInvitationReply | null>;
+  readRunMembers(preparation: ContextLease): Promise<OperatingMembers | null>;
+  revokeRunMember(actorId: string, preparation: ContextLease): Promise<OperatingMembers | null>;
   rejoin(): Promise<void>;
   refresh(): Promise<boolean>;
   register(mode: "lobby" | "gate", station: string): Promise<RegisteredWorkstation>;

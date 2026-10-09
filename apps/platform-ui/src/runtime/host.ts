@@ -50,7 +50,7 @@ export class OperatingHost {
   }
 
   private operatingModules(workspace: ProductWorkspace) {
-    return new Set(workspace.modules.filter(module => (module.id === "home" || module.id === "passenger-desk") && module.status === "ready").map(module => module.id));
+    return new Set(workspace.modules.filter(module => (module.id === "home" || module.id === "passenger-desk" || module.id === "lab") && module.status === "ready").map(module => module.id));
   }
 
   private workspaceKey(workspace: ProductWorkspace) {

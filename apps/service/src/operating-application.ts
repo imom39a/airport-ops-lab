@@ -159,6 +159,15 @@ export class OperatingApplication {
     })};
   }
 
+  members(credential: CredentialAuthority, runId: string) {
+    if (this.membership(credential, runId) !== "facilitator")
+      throw new HttpError(403, "FACILITATOR_REQUIRED", "Only a current run facilitator can inspect its members.");
+    const access = this.tenancy.runAccess(runId, credential.current());
+    const rows = this.store.all("SELECT actor_id AS actorId,role,revoked FROM memberships WHERE run_id=? ORDER BY actor_id LIMIT 1001", runId);
+    if (rows.length > 1000) throw new HttpError(503, "RUN_MEMBERS_UNAVAILABLE", "This run has too many members for the bounded Lab view.");
+    return { runId, workspaceId: access.id, members: rows.map(row => ({ actorId: row.actorId as string, role: row.role as Role, revoked: row.revoked === 1 })) };
+  }
+
   redeem(credential: CredentialAuthority, token: string) {
     const invitation=this.store.get("SELECT * FROM invitations WHERE token_hash=?",digest(token));
     if(!invitation||invitation.used||invitation.expires<=this.now()) throw new HttpError(422,"INVITATION_INVALID","The invitation expired or was already used.");

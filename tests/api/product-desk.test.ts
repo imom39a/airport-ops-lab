@@ -9,7 +9,7 @@ import { testOrigin } from "./helpers.js";
 import assert from "node:assert/strict";
 import { FULL_RUN_READ_CAPABILITIES, snapshotSchema, journalEventSchema, type JournalEvent } from "@airline/contracts";
 import { ProductClient } from "../support/product-identity.js";
-import { nativeDeskFixture, rolloutProvider } from "../support/product-desk-fixture.js";
+import { nativeDeskFixture, rolloutProvider, labRolloutProvider } from "../support/product-desk-fixture.js";
 import { startProcess } from "../system/process.js";
 import { productSecret } from "../support/product-identity.js";
 import type { ProductPlatformConfig } from "../../apps/service/src/product-platform.js";
@@ -196,7 +196,7 @@ test("an explicitly granted named facilitator creates a paused run in its exact 
 
 
 test("named operating reads, owned registration and original commands use the same current run authority", async t => {
-  const {client,headers,workspaceId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});
   assert.equal(created.status,201,JSON.stringify(created.body));
   const runId=created.body.runId, root=operating+"/runs/"+runId;
@@ -222,7 +222,7 @@ test("named operating reads, owned registration and original commands use the sa
 
 
 test("a full-read airport agent needs its explicit action capability before a passenger effect", async t=>{
-  const {client,headers,workspaceId,accounts}=await nativeDeskFixture(t,[{username:"native.read.only",role:"airport-agent",capabilities:[...FULL_RUN_READ_CAPABILITIES]}]);
+  const {client,headers,workspaceId,accounts}=await nativeDeskFixture(t,[{username:"native.read.only",role:"airport-agent",capabilities:[...FULL_RUN_READ_CAPABILITIES]}], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId;
   const invite=await client.request(root+"/invitations",{role:"airport-agent"},{headers});assert.equal(invite.status,201);
@@ -242,7 +242,7 @@ test("a full-read airport agent needs its explicit action capability before a pa
 
 
 test("named SSE delivers complete ordered transactions and closes at current scope replacement", async t=>{
-  const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId;
   const ws=await client.request(root+"/workstations",{mode:"lobby",station:"JFK"},{headers});assert.equal(ws.status,201);
@@ -271,7 +271,7 @@ test("named SSE delivers complete ordered transactions and closes at current sco
 });
 
 test("module withdrawal retains only current-authorized exact original recovery and no automatic resend",async t=>{
-  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
+  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.lab"||key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
   const {client,headers,workspaceId,actorId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId;
@@ -289,7 +289,7 @@ test("module withdrawal retains only current-authorized exact original recovery 
 
 
 test("persistent original owner resolves only its exact current-authorized receipt after feature withdrawal",async t=>{
-  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
+  let enabled=true;const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:key==="ui.lab"||key==="ui.home"||key==="ui.passenger-desk"?enabled:key==="ui.workspace-admin"?true:value,reason:"STATIC"};}};
   const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId,ws=await client.request(root+"/workstations",{mode:"lobby",station:"JFK"},{headers});assert.equal(ws.status,201);
@@ -316,7 +316,7 @@ test("persistent original owner resolves only its exact current-authorized recei
 
 
 test("the shared native runtime attaches actual scope and merges receipt facts without advancing delivery cursor",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:(url,init)=>fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}})});
@@ -337,7 +337,7 @@ test("the shared native runtime attaches actual scope and merges receipt facts w
 
 
 test("a retained native original freezes its actor scope and exact body before any dispatch",async t=>{
-  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:(url,init)=>fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}})});
   const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
@@ -378,7 +378,7 @@ test("native lost-reply delivery rechecks rollout after the independently commit
   const operationId=randomUUID();let records:DatabaseSync|undefined;
   const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){
     const committed=records?.prepare("SELECT receipt FROM receipts WHERE operation_id=?").get(operationId);
-    return {value:key==="ui.home"?!committed:key==="ui.workspace-admin"?true:value,reason:"STATIC"};
+    return {value:key==="ui.home"?!committed:key==="ui.lab"||key==="ui.workspace-admin"?true:value,reason:"STATIC"};
   }};
   const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
@@ -399,7 +399,7 @@ test("native lost-reply delivery rechecks rollout after the independently commit
 
 
 test("definite native authority loss retires run resources before held protected search bytes can install",async t=>{
-  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   let release=()=>{},arrived=()=>{};const held=new Promise<void>(resolve=>{release=resolve;}),seen=new Promise<void>(resolve=>{arrived=resolve;});t.after(async()=>{release();});
@@ -489,7 +489,7 @@ test("an old A registration completion cannot clear the current A request after 
 });
 
 test("a valid native Add Flight preview cannot introduce facts outside the current facilitator departure grant",async t=>{
-  const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"empty-lab",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const root=operating+"/runs/"+created.body.runId,registered=await client.request(root+"/workstations",{mode:"lobby",station:"JFK"},{headers});assert.equal(registered.status,201);
   const input={flightNumber:"410",departureStation:"BOS",arrivalStation:"JFK",departureLocalDate:"2026-10-04",departureLocalTime:"15:00",durationMinutes:75,gate:"C10",layoutId:"demo-narrowbody-120",profile:"small"};
@@ -519,7 +519,7 @@ test("native rejoin delivery rechecks its actual replacement membership after th
   const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value,context){
     const member=records&&replacement&&recipient?records.prepare("SELECT role,revoked FROM memberships WHERE run_id=? AND actor_id=?").get(replacement,recipient):undefined;
     if(armed&&!intercepted&&key==="ui.home"&&context.targetingKey===recipient&&member?.revoked===0){intercepted=true;t.diagnostic(JSON.stringify({stage:"post-insertion protected delivery",replacementMembership:member}));arrived();await held;}
-    return {value:key==="ui.home"||key==="ui.workspace-admin"?true:value,reason:"STATIC"};
+    return {value:key==="ui.lab"||key==="ui.home"||key==="ui.workspace-admin"?true:value,reason:"STATIC"};
   }};
   const {lab,client,headers,workspaceId,accounts}=await nativeDeskFixture(t,[{username:"native.rejoin.agent",role:"airport-agent",capabilities:[...FULL_RUN_READ_CAPABILITIES]}],provider);
   recipient=accounts[0]!.actorId;records=new DatabaseSync(lab.databasePath,{readOnly:true});
@@ -544,7 +544,7 @@ test("native rejoin delivery rechecks its actual replacement membership after th
 
 test("each required native whole-run read is independent of the movement-only Station view",async t=>{
   const reads=["flight.read","reservation.read","entitlement.read","passenger.read","acceptance.read","seat.read","document.read","output.read","bag.read","loading.read","boarding.read","closeout.read"];
-  const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:["ui.home","ui.workspace-admin","ui.station-board"].includes(key)?true:value,reason:"STATIC"};}};
+  const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){return {value:["ui.lab","ui.home","ui.workspace-admin","ui.station-board"].includes(key)?true:value,reason:"STATIC"};}};
   const {lab,client,headers,workspaceId,accounts,configurationPath}=await nativeDeskFixture(t,[{username:"native.full.observer",role:"observer",capabilities:reads}],provider);
   await (await import("node:fs/promises")).writeFile(configurationPath,JSON.stringify({workspaceAdmin:{available:true,enabled:true},stationBoard:{available:true,enabled:true}}));
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
@@ -570,7 +570,7 @@ test("each required native whole-run read is independent of the movement-only St
 });
 
 test("the shared native command supplies the existing party receipt and feedback contract without continuing an uncertain original",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const runId=created.body.runId,root=operating+"/runs/"+runId;
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
@@ -611,7 +611,7 @@ test("the shared native command supplies the existing party receipt and feedback
 });
 
 test("a real native pending clock original returns null and fences the next dispatch until exact recovery",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const runId=created.body.runId,root=operating+"/runs/"+runId;
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
@@ -644,7 +644,7 @@ test("a real native pending clock original returns null and fences the next disp
 });
 
 test("a newer native visibility version retires private selection while an unchanged refresh preserves its draft",async t=>{
-  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:(url,init)=>fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}})});
@@ -665,7 +665,7 @@ test("a newer native visibility version retires private selection while an uncha
 });
 
 test("an unrecognized stored original remains byte intact and blocks native dispatch instead of being silently replaced",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   let commandRequests=0;const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:(url,init)=>{if(new URL(String(url)).pathname.endsWith("/commands"))commandRequests++;return fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}});}});
@@ -683,7 +683,7 @@ test("an unrecognized stored original remains byte intact and blocks native disp
 });
 
 test("closing the native run owner removes its private projections and resources while retaining independent originals",async t=>{
-  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   const paths:string[]=[],transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:(url,init)=>{paths.push(new URL(String(url)).pathname);return fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}});}});
@@ -727,7 +727,7 @@ test("a held native registration cannot promote over the newer exact cached work
 });
 
 test("held original bytes cannot settle across exact native device replacement and a revoked device cannot recover them",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);const runId=created.body.runId,root=operating+"/runs/"+runId;
   const ws=await client.request(root+"/workstations",{mode:"lobby",station:"JFK"},{headers});assert.equal(ws.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});t.after(async()=>{identity.close();});
@@ -760,7 +760,7 @@ test("native commands recheck the exact credential after an incomplete body and 
   let phase:"body"|"queue"="body";
   const provider:NonNullable<ProductPlatformConfig["rolloutProvider"]>={...rolloutProvider,async resolveBooleanEvaluation(key,value){
     if(armed&&key==="ui.home"){evaluations++;if(phase==="body"&&evaluations===1)bodyAdmitted();if(phase==="queue"&&evaluations===2){queueHeld();await barrier;}if(phase==="queue"&&evaluations===3)secondAdmitted();}
-    return {value:key==="ui.home"||key==="ui.workspace-admin"?true:value,reason:"STATIC"};
+    return {value:key==="ui.lab"||key==="ui.home"||key==="ui.workspace-admin"?true:value,reason:"STATIC"};
   }};
   t.after(async()=>{release();});const {lab,client,headers,workspaceId,actorId}=await nativeDeskFixture(t,[],provider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);const runId=created.body.runId,root=operating+"/runs/"+runId;
@@ -783,9 +783,9 @@ test("native commands recheck the exact credential after an incomplete body and 
 
 test("an actual native lost reply remains exactly recoverable across forced and graceful service process restarts",async t=>{
   let server:Awaited<ReturnType<typeof startProcess>>|undefined;t.after(async()=>{await server?.stop("SIGKILL");});
-  const {lab,client,headers,workspaceId,actorId,tenantId,configurationPath}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId,configurationPath}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);const runId=created.body.runId;
-  await lab.stop();await writeFile(configurationPath,JSON.stringify({home:{available:true,enabled:true},workspaceAdmin:{available:true,enabled:true}}));
+  await lab.stop();await writeFile(configurationPath,JSON.stringify({lab:{available:true,enabled:true},home:{available:true,enabled:true},workspaceAdmin:{available:true,enabled:true}}));
   const environment={OPS_PRODUCT_AUTH_ENABLED:"true",OPS_AUTH_SECRET:productSecret,OPS_PRODUCT_PLATFORM_CONFIG_PATH:configurationPath};
   server=await startProcess(lab.databasePath,undefined,testOrigin,environment);client.base=server.base;
   assert.equal((await client.session()).status,200);assert.equal((await client.request(operating+"/runs/"+runId+"/context")).status,200);
@@ -811,7 +811,7 @@ test("an actual native lost reply remains exactly recoverable across forced and 
 });
 
 test("native run authority distinguishes admin discovery, full observers, ordinary agents and whole departure carrier grants",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId,accounts}=await nativeDeskFixture(t,[{username:"native.role.agent",role:"airport-agent"},{username:"native.role.observer",role:"observer",capabilities:[...FULL_RUN_READ_CAPABILITIES]},{username:"native.role.admin",role:"airport-agent"}]);
+  const {lab,client,headers,workspaceId,actorId,tenantId,accounts}=await nativeDeskFixture(t,[{username:"native.role.agent",role:"airport-agent"},{username:"native.role.observer",role:"observer",capabilities:[...FULL_RUN_READ_CAPABILITIES]},{username:"native.role.admin",role:"airport-agent"}], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);const runId=created.body.runId,root=operating+"/runs/"+runId,snapshot=snapshotSchema.parse(created.body);
   const agent=new ProductClient(client.base);assert.equal((await agent.login(accounts[0]!.value.username,accounts[0]!.value.password)).status,200);const agentHeaders={"X-CSRF-Token":(await agent.session()).body.csrfToken};
   assert.equal((await agent.request(root+"/context")).status,403,"A full workspace grant still needs actual current run membership.");
@@ -822,7 +822,7 @@ test("native run authority distinguishes admin discovery, full observers, ordina
   const db=new DatabaseSync(lab.databasePath,{readOnly:true});try{
     const totals=()=>({run:db.prepare("SELECT state,clock,pending,sequence FROM runs WHERE id=?").get(runId),receipts:db.prepare("SELECT COUNT(*) AS count FROM receipts WHERE run_id=?").get(runId)!.count,intents:db.prepare("SELECT COUNT(*) AS count FROM intents WHERE run_id=?").get(runId)!.count,journal:db.prepare("SELECT COUNT(*) AS count FROM journal WHERE run_id=?").get(runId)!.count});
     const before=totals();assert.equal(db.prepare("SELECT role FROM memberships WHERE run_id=? AND actor_id=?").get(runId,accounts[0]!.actorId)!.role,"airport-agent");
-    for(const command of ["pause","reset"]){const denied=await agent.request(root+"/commands",{operationId:randomUUID(),command,workstationId:registration.body.workstationId,expected:{},payload:{}},{headers:agentHeaders});assert.equal(denied.status,403);assert.equal(denied.body.error.code,"FORBIDDEN");}
+    for(const command of ["pause","reset"]){const denied=await agent.request(root+"/commands",{operationId:randomUUID(),command,workstationId:registration.body.workstationId,expected:{},payload:{}},{headers:agentHeaders});assert.equal(denied.status,403);assert.equal(denied.body.error.code,"MODULE_ACCESS_DENIED");}
     assert.deepEqual(totals(),before);
   }finally{db.close();}
   const observer=new ProductClient(client.base);assert.equal((await observer.login(accounts[1]!.value.username,accounts[1]!.value.password)).status,200);const observerHeaders={"X-CSRF-Token":(await observer.session()).body.csrfToken};
@@ -844,7 +844,7 @@ test("native run authority distinguishes admin discovery, full observers, ordina
 });
 
 test("a definite native search read denial retires its former protected run frame and feature leases immediately",async t=>{
-  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);const runId=created.body.runId;
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   let denied=false;const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:async(url,init)=>{const response=await fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}});if(new URL(String(url)).pathname.endsWith("/search")){assert.equal(response.status,403);assert.equal((await response.clone().json()).error.code,"FULL_RUN_READ_REQUIRED");denied=true;}return response;}});
@@ -860,7 +860,7 @@ test("a definite native search read denial retires its former protected run fram
 
 
 test("a returned older native snapshot cannot replace newer matched receipt facts or same-run selection intent",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], labRolloutProvider);
   const created=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(created.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
   let hold=false,release=()=>{},arrived=()=>{};const held=new Promise<void>(resolve=>{release=resolve;}),seen=new Promise<void>(resolve=>{arrived=resolve;});
@@ -899,7 +899,7 @@ test("named recovery storage keeps exact originals but no protected check-in or 
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
     ...rolloutProvider,
     async resolveBooleanEvaluation(key, value) {
-      return { value: key === "ui.home" || key === "ui.passenger-desk" ? enabled : key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
+      return { value: key === "ui.lab" || key === "ui.home" || key === "ui.passenger-desk" ? enabled : key === "ui.workspace-admin" ? true : value, reason: "STATIC" };
     },
   };
   const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t, [], provider);
@@ -1002,7 +1002,7 @@ test("named recovery storage keeps exact originals but no protected check-in or 
 });
 
 test("recognized old native recovery indexes migrate exact outcomes without private observations while pending and opaque work stays fenced", async t => {
-  const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t);
+  const { lab, client, headers, workspaceId, actorId, tenantId } = await nativeDeskFixture(t, [], labRolloutProvider);
   const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
   assert.equal(created.status, 201);
   const runId = created.body.runId, root = operating + "/runs/" + runId;
@@ -1148,8 +1148,8 @@ test("native Passenger output and bag policy retain exact issuance and receipt-e
 
   const facts: Record<string, unknown>[] = [], output = process.env.PASSENGER_07_FACTS;
   async function fact(row: Record<string, unknown>) { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Public native protocol observation, not a missing-UI RED.", facts }, null, 2)); }
-  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t);
-  await lab.stop(); client.base = await lab.start({ schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider } });
+  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t, [], labRolloutProvider);
+  await lab.stop(); client.base = await lab.start({ schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider: labRolloutProvider } });
   await fact({ phase: "fixture", directory: lab.directory, dynamicBase: client.base, isolation: "one private temporary database/configuration and listen0 service" });
   const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers }); assert.equal(created.status, 201);
   const initial = snapshotSchema.parse(created.body), runId = initial.runId, root = "/api/v1/app/operations/runs/" + runId;
@@ -1322,8 +1322,8 @@ test("native late output jobs and observed bag loading preserve exact issuance a
 
   const facts: Record<string, unknown>[] = [], output = process.env.PASSENGER_07_FACTS;
   async function fact(row: Record<string, unknown>) { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Existing public Native protocol observation; no missing-UI RED claim.", facts }, null, 2)); }
-  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t); let wall = Date.now();
-  await lab.stop(); client.base = await lab.start({ now: () => wall, schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider } });
+  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t, [], labRolloutProvider); let wall = Date.now();
+  await lab.stop(); client.base = await lab.start({ now: () => wall, schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider: labRolloutProvider } });
   await fact({ phase: "fixture", directory: lab.directory, dynamicBase: client.base, isolation: "one private temporary store/configuration/listen0; public now factory and 20ms owned scheduler; unchanged 500ms output due time" });
   const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers }); assert.equal(created.status, 201);
   const runId = snapshotSchema.parse(created.body).runId, root = "/api/v1/app/operations/runs/" + runId;
@@ -1403,7 +1403,7 @@ test("native incomplete bag requests revalidate current Passenger admission leg 
     const admissionObserved = new Promise<void>(resolve => { admitted = resolve; });
     const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = { ...rolloutProvider, async resolveBooleanEvaluation(key, value) {
       if (armed && key === "ui.home") { armed = false; admitted(); }
-      return { value: key === "ui.passenger-desk" ? passengerEnabled : ["ui.home", "ui.workspace-admin"].includes(key) ? true : value, reason: "STATIC" };
+      return { value: key === "ui.passenger-desk" ? passengerEnabled : ["ui.lab", "ui.home", "ui.workspace-admin"].includes(key) ? true : value, reason: "STATIC" };
     } };
     const { lab, client, headers, workspaceId } = await nativeDeskFixture(sub, [], provider);
     await fact({ phase: "fixture", mode, directory: lab.directory, dynamicBase: client.base, isolation: "private listen0/temp store and external public rollout provider admission observation" });

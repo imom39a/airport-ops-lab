@@ -14,7 +14,7 @@ const platform = "/api/v1/app/operations/platform";
 const provider: typeof rolloutProvider = {
   ...rolloutProvider,
   async resolveBooleanEvaluation(key, value) {
-    return { value: ["ui.home", "ui.workspace-admin", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" };
+    return { value: ["ui.lab", "ui.home", "ui.workspace-admin", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" };
   },
 };
 

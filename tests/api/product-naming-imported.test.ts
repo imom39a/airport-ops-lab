@@ -10,7 +10,7 @@ import { nativeSourcesFixture, sourcePlatform, sourcesRollout } from "../support
 import { testOrigin } from "./helpers.js";
 
 const rollout: typeof sourcesRollout = { ...sourcesRollout, metadata: { name: "native-naming-import-attribution" },
-  async resolveBooleanEvaluation(key, value) { return { value: ["ui.home", "ui.workspace-admin", "ui.sources", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" }; } };
+  async resolveBooleanEvaluation(key, value) { return { value: ["ui.lab", "ui.home", "ui.workspace-admin", "ui.sources", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" }; } };
 async function fact(value: unknown) {
   const path = process.env.OPS_NAMING_IMPORT_FACTS;
   if (!path) return;

@@ -5,10 +5,99 @@ import { LabClient } from "../api/helpers.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { productAdministrationContextSchema, productTenantAuditSchema } from "@airline/contracts";
+import { nativeDeskFixture, labRolloutProvider } from "../support/product-desk-fixture.js";
+import { snapshotSchema, originalRunResultSchema, receiptSchema } from "@airline/contracts";
+import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { spawn, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 
 const platform = "/api/v1/app/operations/platform";
 const dedicated = { mode: "dedicated" as const, tenantId: "named-dedicated-customer", tenantName: "Named Dedicated Customer" };
 const dedicatedEnvironment = { OPS_DEPLOYMENT_MODE: "dedicated", OPS_DEDICATED_TENANT_ID: dedicated.tenantId, OPS_DEDICATED_TENANT_NAME: dedicated.tenantName };
+
+test("Native Lab interrupted clock resumes its original nonempty unfinished beat checkpoint", { timeout: 45000 }, async t => {
+  const facts: Record<string, unknown>[] = [], ports: number[] = [], output = process.env.LAB_08_FACTS;
+  const fact = async (value: Record<string, unknown>) => { facts.push(value); if (output) await writeFile(output, JSON.stringify({ classification: "Real default-time Native Lab process interruption; no scheduler mock", facts }, null, 2) + "\n"); };
+  let cleanup: (() => Promise<void>) | undefined, child: ChildProcess | undefined;
+  const fixture = await nativeDeskFixture({ after: close => { cleanup = close; } }, [], labRolloutProvider);
+  t.after(async () => { await stop(); await cleanup?.(); await fact({ phase: "cleanup", ownedFixtureDirectory: fixture.lab.directory, ownedPorts: ports, processesStopped: true, fixtureDisposed: true }); });
+  const previousBootstrap = await fixture.client.request("/api/v1/app/bootstrap"), previousAdmission = await fixture.client.request(`/api/v1/app/workspaces/${fixture.workspaceId}/modules/lab`);
+  assert.equal(previousBootstrap.status, 200); assert.equal(previousAdmission.status, 200);
+  await fixture.lab.stop();
+  async function start() {
+    const entry = `import { once } from "node:events";
+import { createService } from ${JSON.stringify(new URL("../../apps/service/src/service.js", import.meta.url).href)};
+import { hashStaffPassword } from ${JSON.stringify(new URL("../../apps/service/src/auth.js", import.meta.url).href)};
+import { testOrigin, testPassword } from ${JSON.stringify(new URL("../api/helpers.js", import.meta.url).href)};
+import { productSecret } from ${JSON.stringify(new URL("../support/product-identity.js", import.meta.url).href)};
+import { labRolloutProvider } from ${JSON.stringify(new URL("../support/product-desk-fixture.js", import.meta.url).href)};
+const databasePath = process.env.LAB_08_STORE, configurationPath = process.env.LAB_08_CONFIGURATION;
+if (!databasePath || !configurationPath || !process.send) throw Error("The owned real-clock fixture requires its store, configuration and IPC parent.");
+let observedBeats=0;
+const log=entry=>{if(typeof entry.workId==="string"&&typeof entry.status==="string"&&process.env.LAB_08_STOP_AFTER_BEATS==="16"&&++observedBeats===16){process.send({phase:"postcommit-stop-notification",entry,observedBeats});process.kill(process.pid,"SIGSTOP");}};
+const service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), productIdentity: { secret: productSecret }, productPlatform: { rolloutProvider: labRolloutProvider }, log });
+service.server.listen(0,"127.0.0.1"); await once(service.server,"listening");
+const address=service.server.address(); if(!address||typeof address==="string") throw Error("The owned real-clock fixture requires its dynamic listener.");
+process.send({phase:"listening",base:"http://127.0.0.1:"+address.port,port:address.port});`;
+    child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", entry], { env: { ...process.env, LAB_08_STORE: fixture.lab.databasePath, LAB_08_CONFIGURATION: fixture.configurationPath, LAB_08_STOP_AFTER_BEATS: ports.length === 0 ? "16" : "" }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+    child.stdout!.on("data", bytes => process.stdout.write(bytes)); child.stderr!.on("data", bytes => process.stderr.write(bytes));
+    const message = await Promise.race([once(child, "message", { signal: AbortSignal.timeout(10000) }), once(child, "exit").then(() => { throw Error("The owned clock process exited before public startup."); })]);
+    const ready: unknown = message[0]; assert.ok(ready && typeof ready === "object" && "base" in ready && typeof ready.base === "string" && "port" in ready && typeof ready.port === "number");
+    fixture.client.base = ready.base; ports.push(ready.port);
+    assert.equal((await fixture.client.request("/health/ready")).status, 200);
+    await fact({ phase: "process-start", pid: child.pid, port: ready.port, defaultNow: true, defaultScheduler: true, sameStore: ports.length > 1, listener: "listen0/IPC" });
+  }
+  async function stop() {
+    const current = child; if (!current) return; child = undefined;
+    if (current.exitCode === null && current.signalCode === null) { const exited = once(current, "exit"); assert.ok(current.kill("SIGKILL")); await exited; }
+    await fact({ phase: "process-stop", pid: current.pid, actualSignal: current.signalCode, exitCode: current.exitCode });
+  }
+  await fact({ phase: "fixture", directory: fixture.lab.directory, databasePath: fixture.lab.databasePath, actorId: fixture.actorId, workspaceId: fixture.workspaceId, publicNativeSetup: true });
+  await start();
+  const currentBootstrap = await fixture.client.request("/api/v1/app/bootstrap"), currentAdmission = await fixture.client.request(`/api/v1/app/workspaces/${fixture.workspaceId}/modules/lab`);
+  assert.equal(currentBootstrap.status, 200); assert.equal(currentAdmission.status, 200); assert.deepEqual(currentBootstrap.body.workspaces, previousBootstrap.body.workspaces); assert.deepEqual(currentAdmission.body, previousAdmission.body);
+  await fact({ phase: "equivalent-public-admission", bootstrapStatus: currentBootstrap.status, labAdmissionStatus: currentAdmission.status, originalAdmission: previousAdmission.body, currentAdmission: currentAdmission.body, effectiveModuleAvailabilityEqual: true, sameNativeWorkspaceScope: true, optionalConfigurationFileIo: false });
+  const operating = "/api/v1/app/operations", created = await fixture.client.request(operating + "/lab/runs", { workspaceId: fixture.workspaceId, kind: "staff", preset: "normal" }, { headers: fixture.headers });
+  assert.equal(created.status, 201);
+  const run = snapshotSchema.parse(created.body), root = operating + "/lab/runs/" + run.runId;
+  const registered = await fixture.client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers: fixture.headers }); assert.equal(registered.status, 201);
+  const envelope = { operationId: randomUUID(), command: "advance", workstationId: registered.body.workstationId, expected: {}, payload: { flightLegId: "leg-102-20261004", milestone: "boarding-open" } };
+  const pending = await fixture.client.request(root + "/commands", envelope, { headers: fixture.headers, signal: AbortSignal.timeout(10000) }); assert.equal(pending.status, 202); assert.equal(receiptSchema.parse(pending.body).outcome.code, "CLOCK_CONTROL_PENDING");
+  const checkpoint = () => {
+    const database = new DatabaseSync(fixture.lab.databasePath, { readOnly: true });
+    try {
+      const intent = database.prepare("SELECT target,result,envelope,actor_id FROM intents WHERE run_id=? AND operation_id=?").get(run.runId, envelope.operationId);
+      const receipt = database.prepare("SELECT COUNT(*) AS count FROM receipts WHERE run_id=? AND operation_id=?").get(run.runId, envelope.operationId)!;
+      return { intent, terminalReceipts: receipt.count };
+    } finally { database.close(); }
+  };
+  assert.ok(child!.kill("SIGSTOP")); await delay(10);
+  let stopped = checkpoint();
+  for (let attempt = 0; stopped.intent && JSON.parse(String(stopped.intent.result)).length === 0 && attempt < 20; attempt++) {
+    assert.ok(child!.kill("SIGCONT"));
+    const rendezvous = await fixture.client.request(root + "/snapshot", undefined, { signal: AbortSignal.timeout(10000) }); assert.equal(rendezvous.status, 200);
+    assert.ok(child!.kill("SIGSTOP")); await delay(10); stopped = checkpoint();
+  }
+  assert.ok(stopped.intent, "A completed or empty run is diagnostic; this proof requires the same unfinished accepted intent.");
+  const previousBeats: { workId: string; outcome: string }[] = JSON.parse(String(stopped.intent.result));
+  assert.ok(previousBeats.length > 0 && previousBeats.length < 38, "The stopped durable checkpoint must contain a nonempty unfinished beat prefix.");
+  assert.equal(stopped.terminalReceipts, 0); assert.equal(stopped.intent.actor_id, fixture.actorId);
+  assert.deepEqual(JSON.parse(String(stopped.intent.envelope)), envelope); assert.equal(stopped.intent.target, "2026-10-04T17:30:00.000Z");
+  await fact({ phase: "stopped-unfinished-checkpoint", pid: child!.pid, actualSignal: "SIGSTOP", runId: run.runId, envelope, target: stopped.intent.target, retainedBeatPrefix: previousBeats, terminalReceipts: stopped.terminalReceipts });
+  await stop(); await start();
+  let recovered = originalRunResultSchema.parse((await fixture.client.request(operating + "/originals/runs/" + run.runId + "/operations/" + envelope.operationId)).body);
+  for (let attempt = 0; recovered.receipt.outcome.status === "pending" && attempt < 200; attempt++) { await delay(10); const lookup = await fixture.client.request(operating + "/originals/runs/" + run.runId + "/operations/" + envelope.operationId); assert.equal(lookup.status, 200); recovered = originalRunResultSchema.parse(lookup.body); }
+  assert.deepEqual(recovered.envelope, envelope); assert.equal(recovered.receipt.outcome.status, "committed"); assert.equal(recovered.receipt.outcome.details?.target, stopped.intent.target);
+  const beats = recovered.receipt.outcome.details?.beats; assert.ok(Array.isArray(beats)); assert.equal(beats.length, 38); assert.equal(new Set(beats.map(beat => beat.workId)).size, 38); assert.deepEqual(beats.slice(0, previousBeats.length), previousBeats);
+  const snapshotResponse = await fixture.client.request(root + "/snapshot"); assert.equal(snapshotResponse.status, 200); const after = snapshotSchema.parse(snapshotResponse.body);
+  assert.equal(after.clock.simulationTime, stopped.intent.target); assert.equal(after.clock.state, "paused"); assert.equal(after.state.passengerLegs.filter(leg => leg.flightLegId === "leg-102-20261004" && leg.accepted).length, 93);
+  const retry = await fixture.client.request(root + "/commands", envelope, { headers: fixture.headers }); assert.equal(retry.status, 200); assert.deepEqual(retry.body, recovered.receipt);
+  assert.deepEqual(snapshotSchema.parse((await fixture.client.request(root + "/snapshot")).body), after); assert.equal(checkpoint().intent, undefined); assert.equal(checkpoint().terminalReceipts, 1);
+  await fact({ phase: "current-original-recovered", runId: run.runId, currentOriginal: recovered, completedBeats: beats.length, uniqueBeats: 38, retainedPrefixLength: previousBeats.length, fixedTarget: after.clock.simulationTime, acceptedPassengers: 93, sameRetryReceipt: true, retryAdditionalEffects: 0 });
+  await stop();
+});
 async function administrationConfiguration(lab: Awaited<ReturnType<typeof productLab>>) {
   const configurationPath = join(lab.directory, "enabled-platform.json");
   await writeFile(configurationPath, JSON.stringify({ workspaceAdmin: { available: true, enabled: true } }));

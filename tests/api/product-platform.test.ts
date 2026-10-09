@@ -12,6 +12,7 @@ function externalFlags() {
   let pending: Promise<void> | undefined;
   const requests: { targetingKey: unknown; tenantId: unknown; workspaceId: unknown }[] = [];
   const homeRequests: typeof requests = [];
+  const labRequests: typeof requests = [];
   const passengerRequests: typeof requests = [];
   const sourceRequests: typeof requests = [];
   const namingRequests: typeof requests = [];
@@ -23,6 +24,7 @@ function externalFlags() {
       const target = { targetingKey: context.targetingKey, tenantId: context.tenantId, workspaceId: context.workspaceId };
       if (key === "ui.station-board") requests.push(target);
       else if (key === "ui.home") homeRequests.push(target);
+      else if (key === "ui.lab") labRequests.push(target);
       else if (key === "ui.passenger-desk") passengerRequests.push(target);
       else if (key === "ui.sources") sourceRequests.push(target);
       else if (key === "ui.client-naming") namingRequests.push(target);
@@ -35,7 +37,7 @@ function externalFlags() {
     async resolveNumberEvaluation(_key, value) { return { value }; },
     async resolveObjectEvaluation(_key, value) { return { value }; },
   };
-  return { provider, requests, homeRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
+  return { provider, requests, homeRequests, labRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
 }
 
 async function workspace(operator: LabClient, actorId: string, tenantName: string, name: string, capabilities = ["flight.read"]) {
@@ -119,6 +121,9 @@ test("current principal and workspace grants are rechecked after external rollou
   assert.deepEqual(flags.requests.map(value => value.tenantId).sort(), [north.tenantId, south.tenantId].sort());
   assert.ok(flags.requests.every(value => value.targetingKey === actorId));
   assert.deepEqual(flags.homeRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
+    [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
+  ].sort());
+  assert.deepEqual(flags.labRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
   assert.deepEqual(flags.sourceRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [

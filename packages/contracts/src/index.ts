@@ -1018,6 +1018,22 @@ export interface FlightPreview {
   departureUtc: string;
   arrivalUtc: string;
 }
+/** Shared response decoder for the exact generated manifest reviewed before commit. */
+const flightPreviewObject = z.strictObject({
+  id, expiresAt: instant, seed: z.number().int().nonnegative(), versions: versionSchema, input: addFlightInputSchema,
+  records: z.strictObject({ flights: z.array(flightSchema).length(1), reservations: z.array(reservationSchema), passengers: z.array(passengerSchema), segments: z.array(segmentSchema), coupons: z.array(couponSchema), passengerLegs: z.array(passengerLegSchema), boardingDocuments: z.array(boardingDocumentSchema), bags: z.array(bagSchema), seats: z.array(seatSchema) }),
+  counts: z.strictObject({ booked: z.number().int().nonnegative(), seatsAssigned: z.number().int().nonnegative(), accepted: z.number().int().nonnegative(), boarded: z.number().int().nonnegative(), bagsAccepted: z.number().int().nonnegative(), bagsLoaded: z.number().int().nonnegative() }),
+  schedule: z.array(z.strictObject({ workId: id, passengerLegId: id, dueTime: instant, kind: z.literal("check-in") })),
+  departureLocalTime: str, departureUtc: instant, arrivalUtc: instant,
+});
+export const flightPreviewSchema: z.ZodType<FlightPreview> = flightPreviewObject;
+export const flightPreviewReplySchema = z.strictObject({
+  ...flightPreviewObject.shape,
+  previewId: id, flight: flightSchema, validationFailures: z.tuple([]),
+}).superRefine((preview, context) => {
+  if (preview.previewId !== preview.id || JSON.stringify(preview.flight) !== JSON.stringify(preview.records.flights[0])) context.addIssue({ code: "custom", message: "The preview aliases do not match its exact flight records." });
+});
+export type FlightPreviewReply = z.infer<typeof flightPreviewReplySchema>;
 export type { ProductModuleId, ProductWorkspaceModuleId, ProductGlobalModuleId, ModuleStatus, ProductModuleDecision, ProductWorkspace, ProductBootstrap, ProductModuleAdmission, ProductGlobalModuleAdmission, ProductInvitationAdmission, ProductAdministrationContext, ProductAdministrationWorkspace, ProductTenantCreated, ProductTenantAudit, ProductMembershipList, ProductGrantList, ProductCapabilityCatalog, ProductWorkspaceInvitation, ProductInvitationRedeemed } from "./product-platform.js";
 export { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmissionSchema, productGlobalModuleAdmissionSchema, productInvitationAdmissionSchema, productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantCreatedSchema, productTenantAuditSchema, productOperatorAuditSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema } from "./product-platform.js";
 
@@ -1027,6 +1043,16 @@ export type OperatingContext=z.infer<typeof operatingContextSchema>;
 export const operatingRunsSchema=z.object({runs:z.array(z.object({runId:id,preset:presetSchema,status:z.enum(["active","replaced"]),role:roleSchema,createdAt:z.string()}))});
 export const operatingSearchSchema=z.object({flights:z.array(flightSchema),reservations:z.array(reservationSchema),passengers:z.array(passengerSchema)});
 export const operatingWorkstationsSchema=z.object({workstations:z.array(z.object({workstationId:id,mode:z.enum(["lobby","gate"]),readerId:z.string().nullable().optional()}))});
+/** Actual current-run rows. A stored role does not describe a peer's current workspace authority. */
+export const operatingMembersSchema=z.strictObject({runId:id,workspaceId:id,members:z.array(z.strictObject({actorId:id,role:roleSchema,revoked:z.boolean()})).max(1000)});
+export type OperatingMembers=z.infer<typeof operatingMembersSchema>;
+/** The existing current-run DELETE acknowledges only this exact terminal status. */
+export const runMembershipRevokedSchema=z.strictObject({status:z.literal("revoked")});
+/** These are the two roles accepted by current-run invitation creation. */
+export const runInvitationRoleSchema=z.enum(["airport-agent","observer"]);
+export type RunInvitationRole=z.infer<typeof runInvitationRoleSchema>;
+export const runInvitationReplySchema=z.strictObject({runId:id,role:runInvitationRoleSchema,token:id,expiresAt:instant});
+export type RunInvitationReply=z.infer<typeof runInvitationReplySchema>;
 export const workstationReplySchema=z.object({workstationId:id,readerId:id.optional(),workstation:workstationSchema,snapshot:snapshotSchema});
 export const runJoinSchema=z.object({runId:id,role:roleSchema,snapshot:snapshotSchema});
 export const originalRunResultSchema=z.object({actorId:id,workspaceId:id,runId:id,envelope:commandEnvelopeSchema,receipt:receiptSchema,clientAttribution:z.unknown().nullable()});
