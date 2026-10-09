@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { currentNamingSchema, productBootstrapSchema, sourceOriginalAuditSchema, sourceOriginalResultSchema, sourceSnapshotSchema, type ConnectedCommand } from "@airline/contracts";
+import { currentNamingSchema, productBootstrapSchema, sourceOriginalAuditSchema, sourceOriginalPageSchema, sourceOriginalResultSchema, sourceSnapshotSchema, type ConnectedCommand } from "@airline/contracts";
 import { namingHeaders } from "@airline/operational-client";
 import { nativeSourceRecoveryFixture, sourceFlightExternalId } from "../support/product-source-recovery-fixture.js";
 import { sourcePlatform, sourcesRollout } from "../support/product-sources-fixture.js";
@@ -47,12 +47,35 @@ test("Current scoped Native diagnostics preserve a visible original's naming bey
   const jfk = snapshot.records.find(record => record.externalId === sourceFlightExternalId), bos = snapshot.records.find(record => record.externalId === bosExternalId);
   assert.ok(jfk && bos); assert.equal(jfk.station, "JFK"); assert.equal(bos.station, "BOS");
   assert.ok(snapshot.bindings.some(binding => binding.station === "BOS" && binding.capability === "flight.setGate" && binding.connectionId === connectionId && binding.available && binding.ready && !binding.dispatchPaused));
+  const providerAdmissionBoundary: { operationId: string; providerOperationId: string }[] = [];
+  source.facts.providerAdmissionBoundary = providerAdmissionBoundary;
+  async function waitProviderAdmission(input: Pick<ConnectedCommand, "operationId" | "recordId">) {
+    const settled = await eventually(async () => {
+      const read = async (after?: string) => {
+        const reply = await source.client.request(root + "/operations?limit=100" + (after ? "&after=" + encodeURIComponent(after) : ""));
+        assert.equal(reply.status, 200); return sourceOriginalPageSchema.parse(reply.body);
+      };
+      let page = await read(), receipt = page.operations.find(value => value.operationId === input.operationId);
+      while (!receipt && page.nextCursor) { page = await read(page.nextCursor); receipt = page.operations.find(value => value.operationId === input.operationId); }
+      const providerOperationId = receipt?.transitions?.findLast(value => value.status === "externallyaccepted" && value.evidence.providerStatus === "accepted")?.evidence.providerOperationId;
+      return { receipt, providerOperationId, provider: await source.provider.control() };
+    }, value => value.receipt?.status === "externallyaccepted" && value.providerOperationId !== undefined &&
+      value.provider.operations.some((operation: { operationId: string; status: string }) => operation.operationId === value.providerOperationId && operation.status === "accepted"),
+    "The original must reach independent provider admission before the observation baseline.");
+    assert.ok(settled.receipt && settled.providerOperationId);
+    assert.equal(settled.receipt.operationId, input.operationId); assert.equal(settled.receipt.recordId, input.recordId);
+    assert.equal(settled.receipt.dispatchAdmission, "io-started");
+    assert.equal(settled.receipt.attempts, 1);
+    assert.deepEqual(settled.provider.effects, []);
+    providerAdmissionBoundary.push({ operationId: input.operationId, providerOperationId: settled.providerOperationId });
+  }
   const hiddenInputs = [];
   for (let index = 0; index < 100; index++) {
     const input: ConnectedCommand = { operationId: randomUUID(), command: "setGate", recordId: jfk.id, generation: snapshot.generation,
       expectedRevision: jfk.provenance.sourceRevision, payload: { gate: "H" + index } };
     const admitted = await source.client.request(root + "/commands", input, { headers: source.headers });
     assert.equal(admitted.status, 202); assert.equal(admitted.body.operationId, input.operationId); hiddenInputs.push(input);
+    await waitProviderAdmission(input);
   }
   const namingRoot = root + "/client-naming";
   const profile = await source.client.request(namingRoot + "/profiles", { operationId: randomUUID(), kind: "portable", friendlyLabel: "Visible BOS original beyond hidden rows" }, { headers: source.headers });
@@ -68,6 +91,11 @@ test("Current scoped Native diagnostics preserve a visible original's naming bey
     expectedRevision: bos.provenance.sourceRevision, payload: { gate: "V37" } };
   const admitted = await source.client.request(root + "/commands", input, { headers: { ...source.headers, ...namingHeaders({ associationId: named.association.associationId, captureReference: named.association.captureReference }) } });
   assert.equal(admitted.status, 202);
+  await waitProviderAdmission(input);
+  const submittedProviderKeys = source.wire.requests.filter(request => request.method === "POST" && request.path === "/commands").map(request => request.command?.operationId);
+  assert.equal(providerAdmissionBoundary.length, 101);
+  assert.deepEqual(submittedProviderKeys.toSorted(), providerAdmissionBoundary.map(value => value.providerOperationId).toSorted());
+  assert.equal(new Set(submittedProviderKeys).size, 101, "Each admitted original must have exactly one provider submission.");
   const database = new DatabaseSync(source.lab.databasePath, { readOnly: true });
   let rows;
   try { rows = database.prepare("SELECT operation_id AS operationId,json_extract(destination,'$.station') AS station,json_extract(receipt,'$.status') AS status FROM external_operations WHERE workspace_id=? ORDER BY rowid").all(workspaceId); }
