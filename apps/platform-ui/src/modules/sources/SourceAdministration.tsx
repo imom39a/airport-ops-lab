@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Button, FormField, Input, Notice, Panel, StatusBadge, Table } from "@airline/ui";
 import type { SourceOriginalResult, SourceRetentionPolicy } from "@airline/contracts";
 import type { SourceEvidenceController } from "./evidence-controller";
+import { SourceReceiptDetails } from "../../runtime/views";
 import styles from "./Sources.module.css";
 
 export function SourceReconciliation({ controller }: { controller: SourceEvidenceController }) {
@@ -21,9 +22,9 @@ export function SourceReconciliation({ controller }: { controller: SourceEvidenc
           <div><dt>Original connection</dt><dd>{receipt.connectionId}</dd></div>
           <div><dt>Original record</dt><dd>{receipt.recordId}</dd></div>
           <div><dt>Source generation</dt><dd>{receipt.generation}</dd></div>
-          <div><dt>Dispatch admission / attempts</dt><dd>{receipt.dispatchAdmission ?? "Unavailable"} / {receipt.attempts ?? "Unavailable"}</dd></div>
           {receipt.code && <div><dt>Original evidence code</dt><dd>{receipt.code}</dd></div>}
         </dl>
+        <SourceReceiptDetails receipt={receipt} />
         {receipt.message && <p>{receipt.message}</p>}
         <div className={styles.actions}><Button variant="secondary" disabled={state.busy} onClick={() => void controller.recover(receipt.operationId)}>Recover original result</Button>
           {original?.state === "retained" && original.resumption === "eligible" && <Button disabled={state.busy} onClick={() => void controller.resume(receipt.operationId)}>Resume unsent original</Button>}

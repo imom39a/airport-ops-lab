@@ -1,0 +1,7 @@
+.evidence { display: grid; gap: .75rem; min-width: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; margin: 0; }
+.facts > div { min-width: 0; }
+.facts dt { font-size: .85rem; color: var(--subtle); }
+.facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.history { min-width: 0; }
+.history summary { cursor: pointer; padding-block: .5rem; }

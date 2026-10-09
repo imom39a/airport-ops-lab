@@ -26,7 +26,7 @@ function sourceSummary(record: OriginalSourceOperation) {
   const { kind, realm, actorId, tenantId, workspaceId, envelope, target, naming, state, outcome } = record;
   return retainedSourceSummarySchema.parse({ kind, realm, actorId, tenantId, workspaceId, envelope, target, naming, state, ...(outcome ? { outcome } : {}) });
 }
-const safeSourceMessage = (record: Pick<OriginalSourceOperation, "state" | "outcome">) => record.state === "terminal" ? record.outcome?.status === "confirmed" ? "The original provider confirmed the request." : "The original provider rejected the request." : record.state === "pending" ? "The original request is pending. Reconcile its exact identity before another action." : "The original result remains uncertain. Reconcile its exact identity before another action.";
+const safeSourceMessage = (record: Pick<OriginalSourceOperation, "state" | "outcome">) => record.state === "terminal" ? record.outcome?.status === "confirmed" ? "The original provider confirmed the request." : "The original request was rejected. Resolve to read current original evidence." : record.state === "pending" ? "The original request is pending. Reconcile its exact identity before another action." : "The original result remains uncertain. Reconcile its exact identity before another action.";
 
 export type OriginalStorage = Pick<Storage, "getItem" | "setItem">;
 export type RetainedRunInput = Omit<OriginalRunOperation, "state" | "message" | "outcome" | "receipt">;
