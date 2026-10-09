@@ -18,7 +18,7 @@ const namingRollout: typeof rolloutProvider = {
   ...rolloutProvider,
   metadata: { name: "explicit-native-naming-fixture" },
   async resolveBooleanEvaluation(key, value) {
-    return { value: ["ui.home", "ui.workspace-admin", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" };
+    return { value: ["ui.lab", "ui.home", "ui.workspace-admin", "ui.client-naming"].includes(key) ? true : value, reason: "STATIC" };
   },
 };
 const configuredStations = ["JFK", "ATL", "BOS", "ORD"];

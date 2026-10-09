@@ -190,7 +190,8 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
 }
 export const Panel = forwardRef<HTMLElement, PanelProps>(function Panel({ title, description, actions, className, children, ...props }, ref) {
   const titleId = useId();
-  return <section {...props} ref={ref} aria-labelledby={titleId} className={classes("min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 text-foreground", className)}>
+  const labelledBy = props["aria-labelledby"] ?? (props["aria-label"] ? undefined : titleId);
+  return <section {...props} ref={ref} aria-labelledby={labelledBy} className={classes("min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 text-foreground", className)}>
     <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 id={titleId} className="text-base font-semibold">{title}</h2>{description && <p className="mt-1 text-sm text-subtle">{description}</p>}</div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
     {children}
   </section>;

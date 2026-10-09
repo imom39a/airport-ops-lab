@@ -26,6 +26,7 @@ import { CredentialAuthorities, type CredentialAuthority } from "./credential-au
 import { DeploymentOperators } from "./deployment-operators.js";
 import { PlatformApplication } from "./platform-application.js";
 import { OperatingApplication } from "./operating-application.js";
+import { labCommandNames, labRunRoute, labResourceRoute } from "./lab-policy.js";
 import { Tenancy, DEMO_WORKSPACE } from "./tenancy.js";
 import { ClientNamingRuntime, namingBrowserCookieName, namingBrowserCookie, namingAssociationCookie, type NamingContext } from "./client-naming.ts";
 import { NamingApplication, type CapturedNamingContext } from "./naming-application.js";
@@ -1051,6 +1052,10 @@ export async function createService(config: ServiceConfig = {}) {
         });
         return;
       }
+      if (route === "memberships" && req.method === "GET") {
+        await revalidate(); credential.current();
+        json(res, 200, operatingApplication.members(credential, runId)); return;
+      }
       if (route.startsWith("memberships/") && req.method === "DELETE") {
         if (role !== "facilitator")
           throw new HttpError(
@@ -1065,6 +1070,9 @@ export async function createService(config: ServiceConfig = {}) {
             "OWNER_MEMBERSHIP",
             "The owner membership cannot be revoked.",
           );
+        await revalidate(); credential.assertMutation(req);
+        if (operatingApplication.currentAccess(credential, runId, true) !== "facilitator")
+          throw new HttpError(403, "FACILITATOR_REQUIRED", "Only a current run facilitator can revoke membership.");
         store.run(
           "UPDATE memberships SET revoked=1 WHERE run_id=? AND actor_id=?",
           runId,
@@ -1102,6 +1110,7 @@ export async function createService(config: ServiceConfig = {}) {
                 wallTime: new Date(now()).toISOString(),
               },
             );
+            tenancy.assertRunStateScope(tenancy.runAccess(runId, credential.current(), true), p.records);
             store.run(
               "INSERT INTO previews VALUES(?,?,?,?,?)",
               p.id,
@@ -1112,6 +1121,7 @@ export async function createService(config: ServiceConfig = {}) {
             );
             return p;
           } catch (error) {
+            if (error instanceof HttpError) throw error;
             const code =
               error instanceof Error ? error.message : "PREVIEW_INVALID";
             const messages: Record<string, string> = {
@@ -1453,6 +1463,43 @@ export async function createService(config: ServiceConfig = {}) {
         }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
+        if (path === "/api/v1/app/operations/lab/runs" && req.method === "GET") {
+          const workspaceId = url.searchParams.get("workspaceId");
+          if (!workspaceId) throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select an explicit workspace.");
+          const admission = await productPlatform.admitLab(credential, workspaceId);
+          const result = operatingApplication.list(credential, workspaceId);
+          await productPlatform.revalidateOperating(admission);
+          json(res, 200, { runs: result.runs.filter(run => run.role === "facilitator") }); return;
+        }
+        if (path === "/api/v1/app/operations/lab/runs" && req.method === "POST") {
+          const input = await body(req);
+          if (typeof input.workspaceId !== "string") throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select your explicitly granted workspace.");
+          const admission = await productPlatform.admitLab(credential, input.workspaceId);
+          credential.assertMutation(req);
+          const result = operatingApplication.create(credential, input);
+          await productPlatform.revalidateOperating(admission);
+          if (operatingApplication.membership(credential, result.runId) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
+          json(res, 201, result); return;
+        }
+        const labRoute = path.match(/^\/api\/v1\/app\/operations\/lab\/runs\/([^/]+)\/(.+)$/);
+        if (labRoute) {
+          const runId = labRoute[1]!, route = labRoute[2]!;
+          if (!labRunRoute(req.method ?? "GET", route)) throw new HttpError(404, "NOT_FOUND", "This Lab endpoint is unavailable.");
+          const context = operatingApplication.context(credential, runId);
+          const admission = await productPlatform.admitLab(credential, context.workspaceId);
+          const stamp = operatingApplication.scopeStamp(credential, runId);
+          const currentScope = () => {
+            if (operatingApplication.membership(credential, runId) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
+            if (operatingApplication.scopeStamp(credential, runId) !== stamp) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The original run scope changed. Refresh before continuing.");
+          };
+          currentScope();
+          const revalidate = async () => { await productPlatform!.revalidateOperating(admission); currentScope(); };
+          const admitCommand = async (command: CommandName) => {
+            if (!labCommandNames.includes(command)) throw new HttpError(403, "LAB_COMMAND_REQUIRED", "This action belongs to its operating task.");
+            await revalidate(); return revalidate;
+          };
+          await operatingHttp(req, res, url, path.replace("/api/v1/app/operations/lab", "/api/v1"), credential, revalidate, admitCommand); return;
+        }
         if(path==="/api/v1/app/operations/runs"&&req.method==="GET"){
           const workspaceId=url.searchParams.get("workspaceId");if(!workspaceId)throw new HttpError(403,"WORKSPACE_SCOPE_REQUIRED","Select an explicit workspace.");
           const admission=await productPlatform.admitOperating(credential,workspaceId);const result=operatingApplication.list(credential,workspaceId);await productPlatform.revalidateOperating(admission);json(res,200,result);return;
@@ -1480,13 +1527,19 @@ export async function createService(config: ServiceConfig = {}) {
             const joined=operatingApplication.redeem(credential,String(input.token));await productPlatform.revalidateHome(admission);json(res,200,joined);return;
           }
           const admission=await productPlatform.admitOperating(credential,workspaceId),stamp=operatingApplication.scopeStamp(credential,runId!);
+          const route = path.slice(("/api/v1/app/operations/runs/" + runId + "/").length);
+          const resourceLabAdmission = labResourceRoute(req.method ?? "GET", route) ? await productPlatform.admitLab(credential, workspaceId) : null;
           const currentScope=()=>{if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
-          const revalidate=async()=>{await productPlatform!.revalidateOperating(admission);currentScope();};
+          const currentFacilitator = () => { if (operatingApplication.membership(credential, runId!) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab."); };
+          if (resourceLabAdmission) { currentScope(); currentFacilitator(); }
+          const revalidate=async()=>{await productPlatform!.revalidateOperating(admission);if(resourceLabAdmission){await productPlatform!.revalidateOperating(resourceLabAdmission);currentFacilitator();}currentScope();};
           const admitCommand=async(command:CommandName)=>{
             const moduleId=["checkIn","assignSeat","resolveHold","acceptBag","printDocument","reprintDocument"].includes(command)?"passenger-desk":"home";
             const commandAdmission=admission.view.module.id===moduleId?admission:await productPlatform!.admitOperating(credential,workspaceId,moduleId);
+            const commandLabAdmission = labCommandNames.includes(command) ? await productPlatform!.admitLab(credential, workspaceId) : null;
+            if (commandLabAdmission) currentFacilitator();
             currentScope();
-            return async()=>{await productPlatform!.revalidateOperating(commandAdmission);currentScope();};
+            return async()=>{await productPlatform!.revalidateOperating(commandAdmission);if(commandLabAdmission){await productPlatform!.revalidateOperating(commandLabAdmission);currentFacilitator();}currentScope();};
           };
           await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate,admitCommand);return;
         }

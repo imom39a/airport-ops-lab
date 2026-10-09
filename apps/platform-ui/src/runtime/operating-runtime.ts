@@ -1,10 +1,11 @@
-import { snapshotSchema, operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, workstationReplySchema, runJoinSchema, receiptSchema, journalEventSchema, type Snapshot, type Preset, type CommandName, type EntityCollection, type Receipt } from "@airline/contracts";
+import { snapshotSchema, operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, workstationReplySchema, runJoinSchema, runInvitationReplySchema, operatingMembersSchema, runMembershipRevokedSchema, receiptSchema, journalEventSchema, type Snapshot, type Preset, type CommandName, type EntityCollection, type Receipt, type Role, type RunInvitationRole, type RunInvitationReply, type OperatingMembers } from "@airline/contracts";
 import { OperationalContext, StaleContextError, RequestError, installSnapshot, mergeReceipt, applyTransaction, operationEnvelope, connectionFreshness, type ClientContext, type CommandFeedback, type ContextLease, type OperationalTransport, type NamingCapture, type RegisteredWorkstation } from "@airline/operational-client";
-import type { HomeSearchDraft, HomeSearchResult, OperatingFrame, OperatingRuntimeController, OriginalRunOperation } from "./contracts";
+import type { HomeSearchDraft, HomeSearchResult, OperatingFrame, OperatingRuntimeController, OriginalRunOperation, RunCreationPreparation } from "./contracts";
 import { OperatingSelection } from "./selection";
 import { OriginalOperations, type OriginalStorage } from "./originals";
 export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage;captureNaming?:()=>Promise<NamingCapture|null>};
 type Path=Parameters<OperationalTransport["url"]>[0];
+type FacilitatorLabScope={lease:ContextLease;runId:string;workspaceId:string;isCurrent():boolean};
 
 /** One run projection/subscription owner. Feature resources derive leases from this owner. */
 export class OperatingRuntime implements OperatingRuntimeController {
@@ -25,14 +26,51 @@ export class OperatingRuntime implements OperatingRuntimeController {
   private requestEpoch=0;
   private registrationIntent=0;
   private refreshing:Promise<boolean>|undefined;
+  private purpose:"operating"|"lab"="operating";
+  private readController=new AbortController();
+  private readEpoch=0;
+  private lab:OperatingRuntimeController|undefined;
+  private admittedRole:Role|null=null;
   constructor(private readonly options:RuntimeOptions){this.scope=new OperationalContext({...options.scope,moduleId:null});}
   snapshot=()=>this.state;
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return ()=>{this.listeners.delete(listener);};};
   private publish(patch:Partial<OperatingFrame>){if(this.closed)return;this.state={...this.state,...patch};for(const listener of this.listeners)listener();}
-  private path(suffix:string,runId=this.scope.capture().context.runId):Path {if(!runId)throw Error("Select an authorized run before continuing.");return `/runs/${encodeURIComponent(runId)}${suffix}`;}
-  private get<T>(path:Path,decode:(input:unknown)=>T,context=this.scope.capture()){return this.options.transport.request({method:"GET",path,context,decode});}
-  private post<T>(path:Path,body:unknown,decode:(input:unknown)=>T,context=this.scope.capture(),naming:NamingCapture|null=null,allowOutcome=false){return this.options.transport.request({method:"POST",path,body,context,naming,decode,allowOutcome});}
-  private isCurrent(lease:ContextLease){return !this.closed&&lease.isCurrent();}
+  capture():ContextLease{const domain=this.scope.capture(),epoch=this.readEpoch;return {context:domain.context,signal:AbortSignal.any([domain.signal,this.readController.signal]),isCurrent:()=>domain.isCurrent()&&epoch===this.readEpoch};}
+  private runsPath():Path{return this.purpose==="lab"?"/lab/runs":"/runs";}
+  private path(suffix:string,runId=this.scope.capture().context.runId):Path {if(!runId)throw Error("Select an authorized run before continuing.");return `${this.runsPath()}/${encodeURIComponent(runId)}${suffix}`;}
+  private get<T>(path:Path,decode:(input:unknown)=>T,context=this.capture()){return this.options.transport.request({method:"GET",path,context,decode});}
+  private post<T>(path:Path,body:unknown,decode:(input:unknown)=>T,context=this.capture(),naming:NamingCapture|null=null,allowOutcome=false){return this.options.transport.request({method:"POST",path,body,context,naming,decode,allowOutcome});}
+  private selectPurpose(purpose:"operating"|"lab"){
+    if(this.closed)throw new StaleContextError();
+    if(this.purpose===purpose)return;
+    this.purpose=purpose;this.retireReadPurpose();
+  }
+  private retireReadPurpose(){
+    ++this.readEpoch;++this.requestEpoch;this.readController.abort();this.readController=new AbortController();
+    this.stopDelivery();this.refreshing=undefined;this.registering.clear();
+    // Feature intent belongs to the admitted run. Protected observations belong to the current read purpose.
+    this.publish({phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
+  }
+  forPurpose(purpose:"lab"):OperatingRuntimeController{
+    if(this.lab)return this.lab;
+    const enter=()=>this.selectPurpose(purpose);
+    this.lab={selection:this.selection,snapshot:this.snapshot,subscribe:this.subscribe,forPurpose:()=>this.forPurpose(purpose),
+      capture:()=>this.capture(),isCurrent:lease=>this.isCurrent(lease),
+      refreshRuns:()=>{enter();return this.refreshRuns();},rememberedRun:()=>this.rememberedRun(),
+      attach:id=>{enter();return this.attach(id);},create:(...args)=>{enter();return this.create(...args);},
+      redeemRunInvitation:(token,preparation)=>this.redeemRunInvitation(token,preparation),
+      createRunInvitation:(...args)=>{enter();return this.createRunInvitation(...args);},
+      readRunMembers:(...args)=>{enter();return this.readRunMembers(...args);},
+      revokeRunMember:(...args)=>{enter();return this.revokeRunMember(...args);},
+      readRunExperiment:(...args)=>{enter();return this.readRunExperiment(...args);},
+      rejoin:()=>{enter();return this.rejoin();},refresh:()=>{enter();return this.refresh();},
+      register:(mode,station)=>{enter();return this.register(mode,station);},search:input=>{enter();return this.search(input);},
+      command:(...args)=>{enter();return this.command(...args);},resource:moduleId=>{enter();return this.resource(moduleId);},
+      retireResources:moduleId=>this.retireResources(moduleId),ownModuleState:(moduleId,close)=>this.ownModuleState(moduleId,close),
+      withdrawModule:moduleId=>this.withdrawModule(moduleId),pauseSubscription:paused=>this.pauseSubscription(paused)};
+    return this.lab;
+  }
+  isCurrent(lease:ContextLease):boolean{return !this.closed&&lease.isCurrent();}
   private fail(error:unknown){
     if(error instanceof StaleContextError||this.closed)return;
     this.stopDelivery();
@@ -46,27 +84,32 @@ export class OperatingRuntime implements OperatingRuntimeController {
   }
   async refreshRuns(){
     const workspaceId=this.options.scope.workspaceId;if(!workspaceId)throw Error("Select an explicit workspace.");
-    const lease=this.scope.capture();
-    try{const result=await this.get(`/runs?workspaceId=${encodeURIComponent(workspaceId)}`,operatingRunsSchema.parse,lease);if(this.isCurrent(lease))this.publish({runs:result.runs});}catch(failure){if(this.isCurrent(lease))this.fail(failure);throw failure;}
+    const lease=this.capture();
+    try{const result=await this.get(`${this.runsPath()}?workspaceId=${encodeURIComponent(workspaceId)}`,operatingRunsSchema.parse,lease);if(this.isCurrent(lease))this.publish({runs:result.runs});}catch(failure){if(this.isCurrent(lease))this.fail(failure);throw failure;}
   }
-  async attach(runId:string){
+  async attach(runId:string,continuing?:()=>boolean){
+    if(continuing&&!continuing())return;
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     const epoch=++this.requestEpoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
-    this.scope.replace({...this.options.scope,runId,sourceGeneration:null,moduleId:null});
-    const admission=this.scope.capture();this.publish({phase:"loading",view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
+    // Only prepared creation supplies this continuation. Other attach callers retain their current behavior.
+    const currentIntent=()=>{if(!continuing)return true;if(epoch!==this.requestEpoch)return false;if(continuing())return true;this.retireReadPurpose();return false;};
+    const previous=this.scope.capture().context,sameRun=previous.runId===runId;
+    if(!sameRun)this.scope.replace({...this.options.scope,runId,sourceGeneration:null,moduleId:null});
+    const admission=this.capture();this.publish({phase:"loading",view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
     try{
       const context=await this.get(this.path("/context",runId),operatingContextSchema.parse,admission);
-      if(!this.isCurrent(admission)||epoch!==this.requestEpoch)return;
+      if(!this.isCurrent(admission)||epoch!==this.requestEpoch||!currentIntent())return;
       if(context.workspaceId!==this.options.scope.workspaceId||context.tenantId!==this.options.scope.tenantId)throw Error("This run belongs to another workspace. Select your current scope.");
+      if(sameRun&&this.admittedRole!==null&&context.runRole!==this.admittedRole){this.scope.replace({...previous,runId:null});this.selection.clearContext();}
       this.scope.replace({...this.options.scope,runId,sourceGeneration:context.sourceGeneration,visibilityVersion:context.visibilityVersion,moduleId:null});
-      this.publish({context});const lease=this.scope.capture();
+      this.admittedRole=context.runRole;this.publish({context});const lease=this.capture();
       const snapshot=await this.get(this.path("/snapshot"),snapshotSchema.parse,lease);
-      if(!this.isCurrent(lease)||epoch!==this.requestEpoch)return;
+      if(!this.isCurrent(lease)||epoch!==this.requestEpoch||!currentIntent())return;
       this.install(snapshot);this.options.storage.setItem(this.runKey(),runId);
       const station=snapshot.state.flights[0]?.departureStation;
       if(context.runRole!=="observer"&&station&&snapshot.run.status==="active")await this.register("lobby",station);
-      if(this.isCurrent(lease)){this.publish({phase:"ready"});this.connect();this.startPresence();}
-    }catch(failure){if(epoch===this.requestEpoch)this.fail(failure);throw failure;}
+      if(this.isCurrent(lease)&&currentIntent()){this.publish({phase:"ready"});this.connect();this.startPresence();}
+    }catch(failure){if(epoch===this.requestEpoch&&currentIntent())this.fail(failure);throw failure;}
   }
   private runKey(){return "airline-runtime-run-v1:"+this.options.scope.realm+":"+this.options.scope.actorId+":"+this.options.scope.workspaceId;}
   rememberedRun(){return this.options.storage.getItem(this.runKey());}
@@ -85,15 +128,96 @@ export class OperatingRuntime implements OperatingRuntimeController {
     }
     const view=installSnapshot(snapshot);this.selection.reconcile(view.snapshot);this.publish({view,phase:"ready",headSequence:Math.max(this.state.headSequence,view.appliedSequence)});return true;
   }
-  async create(preset:Preset,importRecordId?:string){
-    const lease=this.scope.capture(),workspaceId=this.options.scope.workspaceId;if(!workspaceId)throw Error("Select an explicit workspace.");
-    const result=await this.post("/runs",{preset,kind:"staff",workspaceId,...(importRecordId?{importRecordId}:{})},snapshotSchema.parse,lease);
-    if(!this.isCurrent(lease))return;await this.attach(result.runId);await this.refreshRuns();
+  async create(preset:Preset,importRecordId?:string,preparation?:RunCreationPreparation):Promise<string|null>{
+    const lease=this.capture(),workspaceId=this.options.scope.workspaceId,purpose=this.purpose;if(!workspaceId)throw Error("Select an explicit workspace.");
+    const current=()=>this.isCurrent(lease)&&(!preparation||preparation.lease.isCurrent()&&preparation.isCurrent());
+    if(!current())return null;
+    const result=await this.post(this.runsPath(),{preset,kind:"staff",workspaceId,...(importRecordId?{importRecordId}:{})},snapshotSchema.parse,lease);
+    if(!current())return null;
+    // The captured reply supplies the target. Attach still revalidates its exact current context and snapshot.
+    const continuing=()=>!this.closed&&this.purpose===purpose&&(!preparation||preparation.isCurrent());
+    await this.attach(result.runId,continuing);
+    const attachedLease=this.capture();
+    const attached=()=>continuing()&&this.isCurrent(attachedLease)&&this.state.phase==="ready"&&this.state.view?.snapshot.runId===result.runId&&this.state.context?.workspaceId===workspaceId&&this.state.context?.tenantId===this.options.scope.tenantId;
+    if(!attached())return null;
+    await this.refreshRuns();
+    return attached()?result.runId:null;
   }
-  async rejoin(){const lease=this.scope.capture();const result=await this.post(this.path("/rejoin"),{},runJoinSchema.parse,lease);if(!this.isCurrent(lease))return;await this.attach(result.runId);await this.refreshRuns();}
+  async rejoin(){const lease=this.capture();const result=await this.post(this.path("/rejoin"),{},runJoinSchema.parse,lease);if(!this.isCurrent(lease))return;await this.attach(result.runId);await this.refreshRuns();}
+  async redeemRunInvitation(token:string,preparation:ContextLease):Promise<string|null>{
+    this.selectPurpose("operating");
+    const lease=this.capture(),current=()=>this.isCurrent(lease)&&preparation.isCurrent();
+    if(!current())return null;
+    const result=await this.post("/invitations/redeem",{token},runJoinSchema.parse,lease);
+    if(!current())return null;
+    // The reply is a target reference. Re-admit it through this same scoped owner.
+    await this.attach(result.runId);
+    const attached=()=>!this.closed&&this.state.phase==="ready"&&this.state.view?.snapshot.runId===result.runId&&this.state.context?.workspaceId===this.options.scope.workspaceId;
+    if(!attached())return null;
+    await this.refreshRuns();
+    return attached()?result.runId:null;
+  }
+  async createRunInvitation(role:RunInvitationRole,preparation:ContextLease):Promise<RunInvitationReply|null>{
+    this.selectPurpose("lab");
+    const lease=this.capture(),runId=lease.context.runId;
+    const current=()=>this.isCurrent(lease)&&preparation.isCurrent()&&preparation.context.actorId===lease.context.actorId&&preparation.context.tenantId===lease.context.tenantId&&preparation.context.workspaceId===lease.context.workspaceId&&preparation.context.runId===runId;
+    if(!current())return null;
+    const snapshot=this.state.view?.snapshot;
+    if(!runId||this.state.phase!=="ready"||!snapshot||snapshot.runId!==runId||snapshot.run.status!=="active"||this.state.context?.runRole!=="facilitator")throw Error("Select an active run as its current facilitator before issuing an invitation.");
+    const invitation=await this.post(this.path("/invitations",runId),{role},runInvitationReplySchema.parse,lease);
+    if(!current())return null;
+    if(invitation.runId!==runId||invitation.role!==role)throw Error("The invitation does not match the captured run and role.");
+    return invitation;
+  }
+  private facilitatorScope(preparation:ContextLease):FacilitatorLabScope|null{
+    this.selectPurpose("lab");
+    const lease=this.capture(),runId=lease.context.runId,workspaceId=lease.context.workspaceId;
+    const sameContext=()=>this.isCurrent(lease)&&preparation.isCurrent()&&preparation.context.moduleId==="lab"&&preparation.context.realm===lease.context.realm&&preparation.context.actorId===lease.context.actorId&&preparation.context.credentialReference===lease.context.credentialReference&&preparation.context.tenantId===lease.context.tenantId&&preparation.context.workspaceId===workspaceId&&preparation.context.runId===runId&&preparation.context.installationId===lease.context.installationId&&preparation.context.sourceGeneration===lease.context.sourceGeneration&&preparation.context.visibilityVersion===lease.context.visibilityVersion;
+    if(!sameContext())return null;
+    if(!runId||!workspaceId||!lease.context.actorId)throw Error("Select an exact current run before using facilitator controls.");
+    const authorized=()=>this.state.phase==="ready"&&this.state.view?.snapshot.runId===runId&&this.state.view.snapshot.run.status==="active"&&this.state.context?.workspaceId===workspaceId&&this.state.context.runRole==="facilitator"&&this.state.connection==="Current";
+    if(!authorized())throw Error("Only the current facilitator of an active run can use Lab facilitator controls.");
+    return {lease,runId,workspaceId,isCurrent:()=>sameContext()&&authorized()};
+  }
+  private async readMemberRows(scope:FacilitatorLabScope):Promise<OperatingMembers|null>{
+    if(!scope.isCurrent())return null;
+    const reply=await this.get(this.path("/memberships",scope.runId),operatingMembersSchema.parse,scope.lease);
+    if(!scope.isCurrent())return null;
+    if(reply.runId!==scope.runId||reply.workspaceId!==scope.workspaceId)throw Error("The member list does not match the captured run and workspace.");
+    return reply;
+  }
+  async readRunMembers(preparation:ContextLease):Promise<OperatingMembers|null>{
+    const scope=this.facilitatorScope(preparation);return scope?this.readMemberRows(scope):null;
+  }
+  async revokeRunMember(actorId:string,preparation:ContextLease):Promise<OperatingMembers|null>{
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
+    if(actorId===scope.lease.context.actorId)throw Error("Your own run membership cannot be revoked.");
+    if(!scope.isCurrent())return null;
+    await this.options.transport.request({method:"DELETE",path:this.path("/memberships/"+encodeURIComponent(actorId),scope.runId),naming:null,context:scope.lease,decode:runMembershipRevokedSchema.parse});
+    if(!scope.isCurrent())return null;
+    let members:OperatingMembers|null;
+    try{members=await this.readMemberRows(scope);}catch(failure){
+      if(!scope.isCurrent())return null;
+      throw new Error("The revocation was accepted, but the current member list could not be confirmed. Refresh run members before acting again.",{cause:failure});
+    }
+    if(!members||!scope.isCurrent())return null;
+    if(!members.members.some(member=>member.actorId===actorId&&member.revoked))throw Error("The current member list does not confirm that exact revocation. Refresh run members before acting again.");
+    return members;
+  }
+  async readRunExperiment(preparation:ContextLease):Promise<string|null>{
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
+    const lease={...scope.lease,signal:AbortSignal.any([scope.lease.signal,preparation.signal]),isCurrent:scope.isCurrent};
+    const json=await this.get(this.path("/export",scope.runId),input=>{
+      if(!input||typeof input!=="object"||!("schemaVersion" in input)||input.schemaVersion!==1||!("runId" in input)||input.runId!==scope.runId||!("finalSnapshot" in input)||snapshotSchema.parse(input.finalSnapshot).runId!==scope.runId)
+        throw Error("The experiment does not match the captured run.");
+      // Preserve the complete server export, including immutable attribution and its redaction policy.
+      return JSON.stringify(input,null,2)+"\n";
+    },lease);
+    return scope.isCurrent()?json:null;
+  }
   async refresh():Promise<boolean>{
     if(this.refreshing)return this.refreshing;
-    const lease=this.scope.capture();if(!lease.context.runId)return false;
+    const lease=this.capture();if(!lease.context.runId)return false;
     const request:Promise<boolean>=Promise.resolve().then(async()=>{try{
       const context=await this.get(this.path("/context"),operatingContextSchema.parse,lease);
       if(!this.isCurrent(lease))return false;
@@ -103,9 +227,9 @@ export class OperatingRuntime implements OperatingRuntimeController {
     }catch(failure){if(this.isCurrent(lease))this.fail(failure);return false;}finally{if(this.refreshing===request)this.refreshing=undefined;}});this.refreshing=request;return request;
   }
   async register(mode:"lobby"|"gate",station:string):Promise<RegisteredWorkstation>{
-    const lease=this.scope.capture(),runId=lease.context.runId;if(!runId||this.state.context?.runRole==="observer")throw Error("Observers read the run without registering devices.");
+    const lease=this.capture(),runId=lease.context.runId;if(!runId||this.state.context?.runRole==="observer")throw Error("Observers read the run without registering devices.");
     const intent=++this.registrationIntent;
-    const promote=(registration:RegisteredWorkstation)=>{if(!this.isCurrent(lease))throw new StaleContextError();if(intent===this.registrationIntent){const previous=this.state.workstation;this.publish({workstation:registration});if(previous&&previous.workstationId!==registration.workstationId)this.connect();}return registration;};
+    const promote=(registration:RegisteredWorkstation)=>{if(!this.isCurrent(lease))throw new StaleContextError();if(intent===this.registrationIntent){const previous=this.state.workstation;this.publish({workstation:registration});if(previous?.workstationId!==registration.workstationId)this.connect();}return registration;};
     const key=runId+":"+mode+":"+station,cached=this.registrations.get(key);if(cached)return promote(cached);
     const pending=this.registering.get(key);if(pending)return pending.then(promote);
     const storageKey="airline-runtime-workstation-v1:"+this.options.scope.realm+":"+this.options.scope.actorId+":"+this.options.scope.workspaceId+":"+key;
@@ -122,12 +246,12 @@ export class OperatingRuntime implements OperatingRuntimeController {
     })().finally(()=>{if(this.registering.get(key)===request)this.registering.delete(key);});this.registering.set(key,request);return request.then(promote);
   }
   async search(input:HomeSearchDraft):Promise<HomeSearchResult>{
-    const lease=this.scope.capture();
+    const lease=this.capture();
     try{return await this.get(this.path("/search?"+new URLSearchParams({q:input.q,station:input.station,date:input.date,type:input.kind})),operatingSearchSchema.parse,lease);}
     catch(failure){if(this.isCurrent(lease))this.fail(failure);throw failure;}
   }
   async command(command:CommandName,payload:Record<string,unknown>={},expected:Record<string,number>={},feedback:CommandFeedback={},naming?:NamingCapture|null,preparation?:ContextLease):Promise<Receipt|null>{
-    const lease=this.scope.capture(),context=this.state.context,workstation=this.state.workstation;
+    const lease=this.capture(),context=this.state.context,workstation=this.state.workstation;
     const canPrepare=()=>this.isCurrent(lease)&&(!preparation||preparation.isCurrent());
     if(!canPrepare())return null;
     if(!lease.context.runId||!context||!workstation)throw Error("Register your current operating workstation before acting.");
@@ -152,7 +276,9 @@ export class OperatingRuntime implements OperatingRuntimeController {
     }catch(failure){this.options.originals.noteUncertain(original,failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original.");if(this.isCurrent(lease)){feedback.unconfirmed?.();this.publish({message:failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original."});}return null;}
   }
   resource(moduleId:string){
-    const lease=this.scope.capture(),controller=new AbortController(),owned=new Set<()=>void>();
+    if(moduleId==="home"||moduleId==="passenger-desk")this.selectPurpose("operating");
+    if(moduleId==="lab")this.selectPurpose("lab");
+    const lease=this.capture(),controller=new AbortController(),owned=new Set<()=>void>();
     const context=Object.freeze({...lease.context,moduleId});
     const signal=AbortSignal.any([lease.signal,controller.signal]);
     const dispose=()=>{
@@ -176,18 +302,25 @@ export class OperatingRuntime implements OperatingRuntimeController {
     if(lease.signal.aborted)dispose();
     return release;
   }
-  withdrawModule(moduleId:import("@airline/contracts").ProductWorkspaceModuleId){this.retireResources(moduleId);for(const close of [...(this.moduleStates.get(moduleId)??[])])close();this.moduleStates.delete(moduleId);}
+  private retireModuleStates(moduleId:import("@airline/contracts").ProductWorkspaceModuleId){for(const close of [...(this.moduleStates.get(moduleId)??[])])close();this.moduleStates.delete(moduleId);}
+  withdrawModule(moduleId:import("@airline/contracts").ProductWorkspaceModuleId){this.retireResources(moduleId);this.retireModuleStates(moduleId);if(moduleId==="lab"&&this.purpose==="lab")this.retireReadPurpose();}
   private stopDelivery(){this.source?.close();this.source=null;this.validatedHead=false;if(this.reconnect)clearTimeout(this.reconnect);this.reconnect=undefined;if(this.presence)clearInterval(this.presence);this.presence=undefined;}
   private connect(){
     if(this.closed||this.paused||!this.state.view||this.state.view.snapshot.run.status!=="active")return;
-    this.source?.close();if(this.reconnect)clearTimeout(this.reconnect);this.reconnect=undefined;const lease=this.scope.capture(),runId=lease.context.runId!,view=this.state.view;
+    this.source?.close();if(this.reconnect)clearTimeout(this.reconnect);this.reconnect=undefined;const lease=this.capture(),runId=lease.context.runId!,view=this.state.view;
     this.validatedHead=false;this.publish({connection:"Reconnecting"});
     const path=this.path("/events?after="+view.appliedSequence+(this.state.workstation?"&workstationId="+encodeURIComponent(this.state.workstation.workstationId):""));
     const source=new EventSource(this.options.transport.url(path),{withCredentials:true});this.source=source;
     const current=()=>this.isCurrent(lease)&&this.source===source&&!this.paused;
     const recover=()=>{if(!current())return;source.close();this.source=null;this.validatedHead=false;this.publish({connection:"Reconnecting"});this.reconnect=setTimeout(()=>{void this.refresh().then(success=>{if(success)this.connect();});},500);};
     source.onopen=()=>{if(current())this.publish({connection:"Reconnecting"});};
-    source.addEventListener("transaction",raw=>{if(!current()||!this.state.view)return;try{const event=journalEventSchema.parse(JSON.parse((raw as MessageEvent<string>).data)),result=applyTransaction(this.state.view,event);if(result.resync){recover();return;}this.selection.reconcile(result.view.snapshot);this.publish({view:result.view,connection:connectionFreshness(this.validatedHead,result.view.appliedSequence,this.state.headSequence)});if(event.type==="run.replaced"){this.stopDelivery();for(const moduleId of [...this.resources.keys()])this.retireResources(moduleId);for(const moduleId of [...this.moduleStates.keys()])this.withdrawModule(moduleId);this.publish({connection:"Reconnecting",message:"Run replaced. Join its replacement explicitly."});}}catch{recover();}});
+    source.addEventListener("transaction",raw=>{if(!current()||!this.state.view)return;try{const event=journalEventSchema.parse(JSON.parse((raw as MessageEvent<string>).data)),result=applyTransaction(this.state.view,event);if(result.resync){recover();return;}this.selection.reconcile(result.view.snapshot);this.publish({view:result.view,connection:connectionFreshness(this.validatedHead,result.view.appliedSequence,this.state.headSequence)});if(event.type==="run.replaced"){
+      // Retire mounted input and registrations. The exact replaced projection stays unavailable for actions until explicit rejoin; the submitted Original can still settle.
+      this.stopDelivery();++this.registrationIntent;this.registrations.clear();this.registering.clear();this.selection.clearContext();
+      for(const moduleId of [...this.resources.keys()])this.retireResources(moduleId);
+      for(const moduleId of [...this.moduleStates.keys()])this.retireModuleStates(moduleId);
+      this.publish({workstation:null,connection:"Reconnecting",message:"Run replaced. Join its replacement explicitly."});
+    }}catch{recover();}});
     source.addEventListener("delivery.status",raw=>{if(!current()||!this.state.view)return;try{const notice:unknown=JSON.parse((raw as MessageEvent<string>).data);if(!notice||typeof notice!=="object"||!("schemaVersion" in notice)||notice.schemaVersion!==1||!("runId" in notice)||notice.runId!==runId||!("headSequence" in notice)||typeof notice.headSequence!=="number"||!Number.isSafeInteger(notice.headSequence)||notice.headSequence<this.state.view.appliedSequence||!("delayMs" in notice)||(notice.delayMs!==0&&notice.delayMs!==5000)){recover();return;}this.validatedHead=true;const headSequence=Math.max(this.state.headSequence,notice.headSequence);this.publish({headSequence,connection:connectionFreshness(true,this.state.view.appliedSequence,headSequence)});}catch{recover();}});
     source.addEventListener("resync.required",recover);source.onerror=recover;
   }
@@ -195,7 +328,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   pauseSubscription(paused:boolean){this.paused=paused;if(paused){this.stopDelivery();this.publish({connection:"Reconnecting"});}else{this.connect();this.startPresence();}}
   dispose(){
     if(this.closed)return;
-    this.closed=true;++this.requestEpoch;this.stopDelivery();this.scope.close();
+    this.closed=true;++this.requestEpoch;this.readController.abort();this.stopDelivery();this.scope.close();
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     this.refreshing=undefined;this.registrations.clear();this.registering.clear();this.resources.clear();this.moduleStates.clear();this.selection.clearContext();
     this.state={phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};

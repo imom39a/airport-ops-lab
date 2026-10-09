@@ -7,6 +7,7 @@ import { DeskOverview } from "./DeskOverview";
 import { HomeLists } from "./HomeLists";
 import { HomeSearch } from "./HomeSearch";
 import { HomeTask } from "./HomeTask";
+import { RunInvitation } from "./RunInvitation";
 import { presetLabel, roleLabels, stationTime } from "./presentation";
 import styles from "./Home.module.css";
 import { useHomeScroll } from "./use-home-scroll";
@@ -129,6 +130,7 @@ export default function Home() {
   }
   return <section className={styles.home}>
     <div className={styles.heading}><div><h1>Home</h1><p>Find the exact dated flight and reservation in your operating run.</p></div><div className={styles.runPicker}><FormField id="home-run" label="Operating run">{props => <Select {...props} aria-label="Operating run" value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { saveScroll(); ++navigation.current; setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
+    <RunInvitation runtime={runtime} destination={JSON.stringify([destination, explicitRunId])} onJoined={runId => { saveScroll(); ++navigation.current; setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />
     {runProblem && <Notice tone="warning" title="Operating run unavailable">{runProblem}</Notice>}
     {operatingMessage && <Notice tone={frame.phase === "blocked" ? "danger" : "warning"} title={frame.phase === "blocked" ? "Operating access unavailable" : "Operating update"} action={replacementRunId ? <Button variant="secondary" loading={joiningReplacement} onClick={() => void joinReplacement()}>Join replacement</Button> : <Button variant="secondary" onClick={() => void runtime.refresh()}>Refresh operating context</Button>}>{operatingMessage}</Notice>}
     {frame.phase === "idle" && <Notice title="Choose your operating run">An operator must assign your named account to a run in this workspace. Select its exact run above.</Notice>}

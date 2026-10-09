@@ -2,6 +2,7 @@
 export const modules = [
   { scope: "workspace", id: "home", label: "Home", path: "home", permission: "passenger.read", rolloutKey: "ui.home", load: () => import("../modules/home") },
   { scope: "workspace", id: "passenger-desk", label: "Passenger Desk", path: "passenger-desk", permission: "passenger.read", rolloutKey: "ui.passenger-desk", load: () => import("../modules/passenger-desk") },
+  { scope: "workspace", id: "lab", label: "Lab", path: "lab", permission: "run.control", rolloutKey: "ui.lab", load: () => import("../modules/lab") },
   { scope: "workspace", id: "station-board", label: "Station Board", path: "station-board", permission: "flight.read", rolloutKey: "ui.station-board", load: () => import("../modules/station-board") },
   { scope: "workspace", id: "sources", label: "Sources", path: "sources", permission: "source.read", rolloutKey: "ui.sources", load: () => import("../modules/sources") },
   { scope: "workspace", id: "client-naming", label: "Client names", path: "client-naming", permission: "workspace.read", rolloutKey: "ui.client-naming", load: () => import("../modules/client-naming") },

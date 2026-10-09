@@ -14,6 +14,11 @@ export const rolloutProvider: NonNullable<ProductPlatformConfig["rolloutProvider
   async resolveNumberEvaluation(_key, value) { return { value }; },
   async resolveObjectEvaluation(_key, value) { return { value }; },
 };
+/** Privileged simulator cohorts opt in explicitly; ordinary Home and Passenger remain independent. */
+export const labRolloutProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+  ...rolloutProvider, metadata: { name: "explicit-native-lab-fixture" },
+  async resolveBooleanEvaluation(key, value) { return { value: ["ui.lab", "ui.home", "ui.passenger-desk", "ui.workspace-admin"].includes(key) ? true : value, reason: "STATIC" }; },
+};
 
 export async function nativeDeskFixture(t: { after: (callback: () => Promise<void>) => void }, additional: {username:string;role:"airport-agent"|"observer";capabilities?:string[]}[] = [], provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = rolloutProvider) {
   const lab = await productLab(); t.after(() => lab.dispose());

@@ -211,3 +211,21 @@ test("the owned Table region restores both scroll axes after its actual catalog 
     await page.screenshot({ path: testInfo.outputPath("catalog-table-return-dark.png"), fullPage: true });
   } finally { await close(); }
 });
+
+test("owned panels retain explicit native names and their visible headings", async ({ page }, testInfo) => {
+  const close = await openCatalog(page, "controls-workflows--panel-names");
+  try {
+    const examples = [
+      { name: "Heading named panel", heading: "Heading named panel" },
+      { name: "Explicit panel name", heading: "Visible panel heading" },
+      { name: "Linked panel name", heading: "Visible linked panel heading" },
+      { name: "Preferred linked panel name", heading: "Visible dual named panel heading" },
+    ];
+    for (const example of examples) {
+      const panel = page.getByRole("region", { name: example.name, exact: true });
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("heading", { name: example.heading, exact: true })).toBeVisible();
+    }
+    await page.screenshot({ path: testInfo.outputPath("catalog-panel-names.png"), fullPage: true });
+  } finally { await close(); }
+});

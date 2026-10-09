@@ -62,7 +62,7 @@
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --z-index-dropdown: 30;
+  --z-index-dropdown: 60;
   --z-index-overlay: 40;
   --z-index-dialog: 50;
 }

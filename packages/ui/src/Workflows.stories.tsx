@@ -88,3 +88,13 @@ function ScrollExample() {
   return <main className="w-[min(90vw,32rem)] space-y-4 text-foreground"><ThemeControl /><Panel title="Retained worklist scroll" description="The caller retains view intent through the public table region."><Button onClick={() => setVisible(!visible)}>{visible ? "Leave worklist" : "Return to worklist"}</Button>{visible && <Table caption="Retained synthetic worklist" regionRef={region} regionClassName="max-h-40" className="min-w-[48rem]" onRegionScroll={event => { saved.current = { top: event.currentTarget.scrollTop, left: event.currentTarget.scrollLeft }; }}><thead><tr><th>Reference</th><th>Description</th><th>Desk</th></tr></thead><tbody>{Array.from({ length: 20 }, (_, index) => <tr key={index}><th scope="row">Sample {index + 1}</th><td>Synthetic worklist record</td><td>North desk</td></tr>)}</tbody></Table>}</Panel></main>;
 }
 export const ScrollRestoration: Story = { render: () => <ScrollExample /> };
+
+export const PanelNames: Story = { render: () => <main className="w-[min(90vw,32rem)] space-y-4 text-foreground">
+  <h1 className="text-base font-semibold">Panel accessible names</h1>
+  <Panel title="Heading named panel"><p>Uses the visible heading as its name.</p></Panel>
+  <Panel title="Visible panel heading" aria-label="Explicit panel name"><p>Keeps the caller's name separate from its heading.</p></Panel>
+  <p id="catalog-panel-linked-name">Linked panel name</p>
+  <Panel title="Visible linked panel heading" aria-labelledby="catalog-panel-linked-name"><p>Uses the caller's label reference.</p></Panel>
+  <p id="catalog-panel-preferred-name">Preferred linked panel name</p>
+  <Panel title="Visible dual named panel heading" aria-label="Fallback panel name" aria-labelledby="catalog-panel-preferred-name"><p>The caller's label reference takes precedence.</p></Panel>
+</main> };

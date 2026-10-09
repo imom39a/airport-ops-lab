@@ -37,7 +37,7 @@ async function provision(database: string) {
 test("real native process restarts recover allocation and immutable original attribution across retirement, forget and reset", { timeout: 45000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), "native-naming-restart-")), database = join(directory, "operations.sqlite"), configuration = join(directory, "platform.json");
   await provision(database);
-  await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, home: { enabled: true }, clientNaming: { enabled: true } }));
+  await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, lab: { enabled: true }, home: { enabled: true }, clientNaming: { enabled: true } }));
   const environment = { OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret, OPS_PRODUCT_PLATFORM_CONFIG_PATH: configuration };
   let child = await startProcess(database, undefined, testOrigin, environment);
   t.after(async () => { await child.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
