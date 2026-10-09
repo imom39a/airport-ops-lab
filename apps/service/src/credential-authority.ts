@@ -5,11 +5,11 @@ import type { Store } from "./store.js";
 import type { TenantSession } from "./tenancy.js";
 import { ProductIdentity, type ProductPrincipal } from "./product-identity.js";
 
-const referenceSchema = z.strictObject({
+export const credentialReferenceSchema = z.strictObject({
   realm: z.enum(["legacy", "product"]), actorId: z.string().min(1).max(160), id: z.string().min(1).max(200),
 });
 /** Internal admission pointer. Never a bearer token or an HTTP authentication input. */
-export type CredentialReference = z.infer<typeof referenceSchema>;
+export type CredentialReference = z.infer<typeof credentialReferenceSchema>;
 export type ProductCredentialReference = CredentialReference & { realm: "product" };
 export interface LegacySession extends TenantSession { csrf: string; expires: number; token_hash: string }
 export interface CredentialAuthority {
@@ -49,7 +49,7 @@ export class CredentialAuthorities {
    * This method must not be mounted as an authenticate-by-reference HTTP route.
    */
   restore(saved: CredentialReference): CredentialAuthority {
-    const reference = referenceSchema.parse(saved);
+    const reference = credentialReferenceSchema.parse(saved);
     if (reference.realm === "product") {
       const identity = this.requireProduct();
       return this.productPrincipal(identity, identity.restore({ ...reference, realm: "product" }));

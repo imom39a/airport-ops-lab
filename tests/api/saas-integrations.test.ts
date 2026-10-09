@@ -720,6 +720,9 @@ test("withdrawn targets and credential rotation retain original request lookup w
     }
     assert.equal(receipt.status, "externallyaccepted");
     const inspection = await x.control();
+    assert.equal(inspection.operations.length, 1);
+    assert.equal(inspection.operations[0].status, "accepted");
+    assert.deepEqual(inspection.effects, []);
     const r = inspection.records[0];
     r.deleted = true;
     r.revision = 2;
@@ -742,16 +745,21 @@ test("withdrawn targets and credential rotation retain original request lookup w
     await x.control({
       resolveOperationId: inspection.operations[0].operationId,
     });
-    assert.equal(
-      (await x.c.request(`${x.root}/operations/${request.operationId}`)).body
-        .status,
-      "confirmed",
-    );
-    assert.equal((await x.control()).effects.length, 1);
-    assert.equal(
-      (await x.c.request(`${x.root}/commands`, request)).body.status,
-      "confirmed",
-    );
+    const providerOutcome = await x.control();
+    assert.equal(providerOutcome.operations.length, 1);
+    assert.equal(providerOutcome.operations[0].operationId, inspection.operations[0].operationId);
+    assert.equal(providerOutcome.operations[0].status, "rejected");
+    assert.equal(providerOutcome.operations[0].code, "REVISION_CONFLICT");
+    assert.deepEqual(providerOutcome.effects, []);
+    const original = (await x.c.request(`${x.root}/operations/${request.operationId}`)).body;
+    assert.equal(original.operationId, request.operationId);
+    assert.equal(original.status, "rejected");
+    assert.equal(original.code, "REVISION_CONFLICT");
+    const retry = (await x.c.request(`${x.root}/commands`, request)).body;
+    assert.equal(retry.operationId, request.operationId);
+    assert.equal(retry.status, "rejected");
+    assert.equal(retry.code, "REVISION_CONFLICT");
+    assert.deepEqual((await x.control()).effects, []);
     const exported = (await x.c.request(`${x.root}/export`)).body;
     assert.ok(!JSON.stringify(exported).includes("provider-next-secret"));
   } finally {

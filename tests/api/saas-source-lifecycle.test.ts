@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { LabClient } from "./helpers.js";
 import { sourceLab, sourceProvider, sourceProfile, provisionSource, gateRequest, eventually } from "../support/source-lab.js";
@@ -93,7 +94,7 @@ async function launch(database: string, profiles: unknown[], now: number) {
 }
 async function kill(child: ChildProcess) { if (child.exitCode === null && child.signalCode === null) { const exited = once(child, "exit"); child.kill("SIGKILL"); await exited; } }
 
-test("actual process kill before command I/O requires source refresh and original-result lookup before safe retry", async () => {
+test("actual process kill before command I/O keeps passive lookup fenced until explicit audited same-actor resume", async () => {
   const source = await sourceProvider(); let app: Awaited<ReturnType<typeof launch>> | undefined; const now = Date.now();
   const profile = sourceProfile(source.base, { maxRequestsPerMinute: 5 });
   try {
@@ -106,16 +107,45 @@ test("actual process kill before command I/O requires source refresh and origina
     const request = gateRequest(snapshot, "K80"); await c.request(`${root}/commands`, request);
     await eventually(() => c.request(`${root}/operations/${request.operationId}`), (value) => value.body.code === "SOURCE_USAGE_LIMIT");
     assert.equal((await source.control()).effects.length, 0);
-    await kill(app.child); app = await launch(database, [profile], now + 61000);
+    // The initial admission still exhausts its five-request budget. Recovery has
+    // its own larger budget for passive observation, explicit Resume and dispatch.
+    await kill(app.child); app = await launch(database, [{ ...profile, maxRequestsPerMinute: 12 }], now + 61000);
     const recovered = await LabClient.create(app.base); recovered.cookie = c.cookie; recovered.csrf = c.csrf;
     assert.equal((await recovered.request(`${root}/commands`, { ...request, operationId: "14f75703-af60-470f-9d3e-2ce5b8427ac6" })).body.error.code, "DISPATCH_PAUSED");
     await recovered.request(`${root}/connections/${connection.id}/sync`, {});
     const reconciled = await recovered.request(`${root}/operations/${request.operationId}`);
-    assert.equal(reconciled.body.status, "localaccepted"); assert.equal(reconciled.body.code, "RECOVERED_NOT_SENT");
+    assert.equal(reconciled.body.status, "unknown"); assert.equal(reconciled.body.operationId, request.operationId);
+    assert.equal(reconciled.body.dispatchAdmission, "not-sent"); assert.equal(reconciled.body.attempts, 0);
+    assert.equal((await source.control()).effects.length, 0);
+    assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true);
+    assert.equal((await recovered.request(`${root}/connections/${connection.id}/pause`, { dispatchPaused: false })).status, 409);
+    const resumed = await recovered.request(`${root}/operations/${request.operationId}/resume`, {});
+    assert.equal(resumed.status, 202); assert.equal(resumed.body.status, "localaccepted"); assert.equal(resumed.body.code, "EXPLICIT_UNSENT_RESUMED");
+    assert.equal(resumed.body.operationId, request.operationId); assert.equal(resumed.body.recordId, request.recordId); assert.equal(resumed.body.connectionId, connection.id);
+    assert.equal(resumed.body.dispatchAdmission, "not-sent"); assert.equal(resumed.body.attempts, 0);
+    const resumeTransition = resumed.body.transitions.find((transition: { evidence: { explicitResume?: boolean } }) => transition.evidence.explicitResume);
+    assert.ok(resumeTransition); assert.equal(resumeTransition.evidence.realm, "legacy");
+    assert.match(resumeTransition.evidence.originalCredentialDigest, /^[a-f0-9]{32}$/);
+    assert.equal(resumeTransition.evidence.currentDispatchCredentialDigest, resumeTransition.evidence.originalCredentialDigest);
+    const audit = (await recovered.request(`${root}/audit`)).body.entries.filter((entry: { code: string; subject: string }) => entry.code === "operation.unsent-resumed" && entry.subject === request.operationId);
+    assert.equal(audit.length, 1); assert.equal(audit[0].actorId, resumed.body.transitions.at(-1).actorId);
+    assert.equal(audit[0].details.realm, "legacy");
+    assert.equal(audit[0].details.currentDispatchCredentialDigest, undefined, "The public audit retains identity and realm without credential fields.");
+    assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true);
     assert.equal((await source.control()).effects.length, 0);
     assert.equal((await recovered.request(`${root}/connections/${connection.id}/pause`, { dispatchPaused: false })).status, 200);
     const confirmed = await eventually(() => recovered.request(`${root}/operations/${request.operationId}`), (value) => value.body.status === "confirmed");
-    assert.equal(confirmed.body.attempts, 1); assert.equal((await source.control()).effects.length, 1);
+    assert.equal(confirmed.body.attempts, 1);
+    const effects = (await source.control()).effects;
+    assert.deepEqual(effects, [{ operationId: resumeTransition.evidence.providerOperationId, externalId: (await source.control()).records[0].externalId, gate: "K80" }]);
+    assert.equal((await recovered.request(`${root}/commands`, request)).body.status, "confirmed");
+    if (process.env.OPS_SOURCE_RECOVERY_EVIDENCE) {
+      await mkdir(process.env.OPS_SOURCE_RECOVERY_EVIDENCE, { recursive: true });
+      await writeFile(join(process.env.OPS_SOURCE_RECOVERY_EVIDENCE, "legacy-lifecycle-public.json"), JSON.stringify({
+        originalRequest: request, originalAdmissionBudget: 5, restartedRecoveryBudget: 12,
+        passiveLookup: reconciled.body, explicitResume: resumed.body, audit, confirmed: confirmed.body, effects,
+      }, null, 2) + "\n");
+    }
   } finally { if (app) await kill(app.child); await source.dispose(); }
 });
 

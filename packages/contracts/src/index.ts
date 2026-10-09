@@ -1,5 +1,6 @@
 import { connectedRecordSchema } from "./integrations.js";
 import { retainedNamingSummarySchema } from "./client-naming.ts";
+import { retainedSourceSummarySchema } from "./source-recovery.js";
 import { z } from "zod";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
@@ -10,6 +11,7 @@ export const SCHEMA_VERSION = 1 as const;
 export * from './platform.js';
 export * from './integrations.js';
 export * from './sources.js';
+export * from './source-recovery.js';
 export type Role =
   | "visitor-agent"
   | "airport-agent"
@@ -1080,5 +1082,5 @@ export const retainedRunSummarySchema=z.object({
 });
 export const retainedRunIndexSchema=z.array(retainedRunSummarySchema);
 export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;
-/** One actor/realm index holds only the two developed original protocols. */
-export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema]));
+/** One actor/realm index holds the developed original protocols. */
+export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedSourceSummarySchema]));

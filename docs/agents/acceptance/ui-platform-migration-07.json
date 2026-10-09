@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "name": "UI platform migration 07: Migrate bags, output and reservation history",
+  "name": "Accept completed migration 07: Passenger bags, documents and history",
   "sourceInputs": [
     "apps",
     "packages",
@@ -60,6 +60,14 @@
       ]
     },
     {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    },
+    {
       "id": "ticket-07-public",
       "argv": [
         "scripts/agent-env.sh",
@@ -71,12 +79,20 @@
       ]
     },
     {
-      "id": "ticket-07-browser",
+      "id": "frontier-browser",
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-passenger.spec.ts"
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/recovery.spec.ts",
+        "tests/browser/usability.spec.ts",
+        "tests/browser/transport-recovery.spec.ts",
+        "tests/browser/platform-sources.spec.ts",
+        "tests/browser/platform-client-naming.spec.ts"
       ]
     }
   ],
@@ -88,7 +104,8 @@
         "environment",
         "checks",
         "ticket-07-public",
-        "ticket-07-browser"
+        "frontier-browser",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
@@ -108,7 +125,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
@@ -124,7 +142,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
@@ -140,7 +159,8 @@
         "environment",
         "checks",
         "ticket-07-public",
-        "ticket-07-browser"
+        "frontier-browser",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
@@ -160,7 +180,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
@@ -176,7 +197,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
@@ -192,7 +214,8 @@
         "environment",
         "checks",
         "ticket-07-public",
-        "ticket-07-browser"
+        "frontier-browser",
+        "catalog"
       ],
       "proofPaths": [
         "tests/api/product-desk.test.ts",
@@ -212,7 +235,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",
@@ -228,7 +252,8 @@
             "environment",
             "checks",
             "ticket-07-public",
-            "ticket-07-browser"
+            "frontier-browser",
+            "catalog"
           ],
           "proofPaths": [
             "tests/api/product-desk.test.ts",

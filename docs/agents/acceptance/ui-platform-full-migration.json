@@ -167,7 +167,16 @@
         "tsx",
         "--test",
         "tests/api/product-source-recovery.test.ts",
-        "tests/system/product-source-restart.test.ts"
+        "tests/api/product-source-ownership.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/product-source-evidence.test.ts",
+        "tests/api/product-source-scope.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/system/product-source-worker-fence.test.ts",
+        "tests/api/saas-source-upgrade.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/api/saas-source-lifecycle.test.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts"
       ]
     },
     {
@@ -1952,8 +1961,12 @@
       ],
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-ownership.test.ts",
+        "tests/api/product-source-realm.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-upgrade.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -1973,8 +1986,12 @@
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-ownership.test.ts",
+            "tests/api/product-source-realm.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-upgrade.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         },
         {
@@ -1990,8 +2007,12 @@
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-ownership.test.ts",
+            "tests/api/product-source-realm.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-upgrade.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         }
       ]
@@ -2008,7 +2029,10 @@
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/system/product-source-worker-fence.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-lifecycle.test.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -2029,7 +2053,10 @@
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/system/product-source-worker-fence.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-lifecycle.test.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts"
           ]
         },
         {
@@ -2046,7 +2073,10 @@
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/system/product-source-worker-fence.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-lifecycle.test.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts"
           ]
         }
       ]
@@ -2062,8 +2092,13 @@
       ],
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/product-source-evidence.test.ts",
+        "tests/api/product-source-scope.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -2083,8 +2118,13 @@
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts",
+            "tests/api/product-source-evidence.test.ts",
+            "tests/api/product-source-scope.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         },
         {
@@ -2100,8 +2140,13 @@
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts",
+            "tests/api/product-source-evidence.test.ts",
+            "tests/api/product-source-scope.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         }
       ]
