@@ -47,8 +47,8 @@ export function prepareCustomerFieldBundle(draft: CustomerFieldDraft, options: {
 /** Realm transport owns credentials. These non-command configuration writes never auto-resend. */
 export function createCustomerSchemaClient(transport: OperationalTransport, workspaceId: string) {
   const root = `/platform/workspaces/${encodeURIComponent(workspaceId)}/customer-schema` as const;
-  const path = (route: string, namespace = "") => `${root}/${route}${namespace ? `?${new URLSearchParams({ namespace })}` : ""}` as const;
-  const get = <T,>(lease: ContextLease, route: string, namespace: string, decode: (value: unknown) => T) => transport.request({ method: "GET", path: path(route, namespace), context: lease, decode });
+  const path = (route: string, namespace = "", runId?: string) => `${root}/${route}${namespace || runId ? `?${new URLSearchParams({ ...(namespace ? { namespace } : {}), ...(runId ? { runId } : {}) })}` : ""}` as const;
+  const get = <T,>(lease: ContextLease, route: string, namespace: string, decode: (value: unknown) => T, runId?: string) => transport.request({ method: "GET", path: path(route, namespace, runId), context: lease, decode });
   const post = <T,>(lease: ContextLease, route: string, namespace: string, body: unknown, decode: (value: unknown) => T) => transport.request({ method: "POST", path: path(route, namespace), context: lease, body, naming: null, decode });
   const scoped = (route: string, scope: CustomerReadScope, input?: CustomerSnapshotRequest) => {
     if (!scope.namespace) throw Error("Select an operational source installation first.");
@@ -66,7 +66,7 @@ export function createCustomerSchemaClient(transport: OperationalTransport, work
     return `/originals/customer-fields/workspaces/${encodeURIComponent(workspaceId)}/operations/${encodeURIComponent(operationId)}${suffix}?${params}` as const;
   };
   return {
-    context: (lease: ContextLease, namespace = "") => get(lease, "context", namespace, customerSchemaContextSchema.parse),
+    context: (lease: ContextLease, namespace = "", runId?: string) => get(lease, "context", namespace, customerSchemaContextSchema.parse, runId),
     registry: (lease: ContextLease, namespace = "") => get(lease, "registry", namespace, customerRegistrySchema.parse),
     grants: (lease: ContextLease, namespace = "") => get(lease, "grants", namespace, schemaGrantListSchema.parse),
     registerPermission: (lease: ContextLease, namespace: string, id: string, label: string) => post(lease, "registry", namespace, { id, label }, permissionRegistrationSchema.parse),

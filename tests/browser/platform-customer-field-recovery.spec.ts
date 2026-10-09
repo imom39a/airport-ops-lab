@@ -390,3 +390,139 @@ test("P12-06 Native local original resend preserves Naming and newer capture int
       browserEditRequests: browserEdits.map(request => ({ method: request.method(), path: new URL(request.url()).pathname, submitted: request.postData() })), observations }), contentType: "application/json" }); await flushHTTP(); }
   }
 });
+
+import { customerSchemaContextSchema, operatingRunsSchema, operatingWorkstationsSchema, receiptSchema, snapshotSchema } from "@airline/contracts";
+import { operationEnvelope } from "@airline/operational-client";
+import { nativeHomeFixture, nativeOperating } from "./support/product-home.js";
+
+test("P12-07 Native Fields bind local capture to a permitted employee run and explicit replacement", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const fixture = await nativeHomeFixture(page), flushHTTP = await recordSourceBrowserHTTP(page, info);
+  const configurationBefore = await readFile(fixture.configurationPath, "utf8");
+  const configuration = JSON.parse(configurationBefore);
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, customerFields: { enabled: true, available: true } }));
+  const root = `/api/v1/app/operations/platform/workspaces/${fixture.workspace.id}/customer-schema`;
+  const namespace = `synthetic:${fixture.run.runId}`, params = new URLSearchParams({ namespace, runId: fixture.run.runId });
+  const selected = (route: string, scope = params) => `${root}/${route}?${scope}`;
+  const read = "customer.run-capture.read", write = "customer.run-capture.write";
+  const observations: unknown[] = [], edits: unknown[] = [], held: Awaited<ReturnType<typeof holdSourceReply>>[] = [], captured: Request[] = [];
+  const recordEdit = (request: Request) => { if (request.method() === "POST" && new URL(request.url()).pathname === `${root}/edits`) edits.push({ url: request.url(), request: request.postDataJSON() }); };
+  page.on("request", recordEdit);
+  const inspect = async (label: string, path: string, status: number, input?: unknown) => {
+    const response = input === undefined ? await page.request.get(path) : await page.request.post(path, { headers: fixture.headers, data: input });
+    const raw = await response.text(); observations.push({ label, method: input === undefined ? "GET" : "POST", path, input, status: response.status(), raw });
+    expect(response.status(), label).toBe(status); return JSON.parse(raw);
+  };
+  const grant = async (label: string, permissions: string[], scope = params) => inspect(label, selected("grants", scope), 201, { actorId: fixture.actorId, permissions, airlines: ["LAB"], stations: fixture.workspace.stations });
+  const effects = async (label: string) => { const provider = await schemaProviderInspection(page); observations.push({ label, provider }); expect(provider.effects, label).toEqual([]); expect(provider.partyEffects, label).toEqual([]); };
+  try {
+    const runs = operatingRunsSchema.parse(await inspect("actual-permitted-employee-runs", `${nativeOperating}/runs?workspaceId=${fixture.workspace.id}`, 200));
+    expect(runs.runs).toEqual([expect.objectContaining({ runId: fixture.run.runId, status: "active", role: "facilitator" })]);
+    const context = customerSchemaContextSchema.parse(await inspect("actual-run-selected-schema-context", selected("context"), 200));
+    expect(context.synthetic).toEqual({ runId: fixture.run.runId, resetGeneration: 0 }); expect(context.installation).toMatchObject({ namespace, environment: "synthetic" });
+    expect(context.canOperate).toBe(false); // Demo runs never acquire controlled provider write authority.
+    expect(context.permissions).toEqual([]);
+    for (const id of [read, write]) await inspect("register-run-capture-right", selected("registry"), 201, { id, label: id });
+    const custom = `custom.${fixture.tenant.id}`, field: FieldDefinition = {
+      fieldId: `${custom}.flightLeg.run-memo`, namespace: custom, tenantId: fixture.tenant.id, entityKind: "flightLeg", definitionRevision: 1,
+      label: "Run memo", meaning: "Synthetic local memo bound to the exact employee run", owner: "local", localScope: "workspace", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+      applicability: { airlines: ["LAB"], stations: fixture.workspace.stations, workspaceIds: [fixture.workspace.id] },
+      permissions: { read: [read], write: [write], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active",
+    };
+    const formId = "run-local-capture", bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: fixture.tenant.id, bundleId: "native-run-local-capture", revision: 1, fields: [field],
+      forms: [{ formId, entityKind: "flightLeg", label: "Run local capture", fieldIds: [field.fieldId], requiredFieldIds: [field.fieldId] }], layouts: [], packs: [], mappings: [] });
+    await inspect("publish-one-simulator-installation-release", selected("publish"), 201, { expectedActiveRevision: 0, bundle });
+    await grant("explicit-run-field-read-and-write", ["schema.preview", read, write]);
+    const query = customerReadRequestSchema.parse({ contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } });
+    const projection = customerProjectionSchema.parse(await inspect("real-run-canonical-records-before-ui", selected("query"), 200, query));
+    const flight = fixture.run.state.flights.find(value => value.departureStation === "JFK"); if (!flight) throw Error("The fixture has no exact JFK operating flight.");
+    const matches = projection.records.filter(value => value.record.kind === "flightLeg" && value.record.namespace === namespace && value.record.data.displayFlight === flight.displayFlight && value.record.data.originDate === flight.originDate);
+    expect(matches).toHaveLength(1); const row = matches[0]!; expect(row.contributionRevisions).toEqual({ tenant: 0, workspace: 0 });
+    await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`);
+    const records = page.getByRole("region", { name: "Operational records", exact: true });
+    const runChoice = records.getByRole("combobox", { name: "Fields operating run", exact: true });
+    await expect(runChoice).toBeVisible(); // Functional RED: Native Fields has no permitted-run entry point.
+    await chooseSchema(page, "Fields operating run", `Normal · ${fixture.run.runId.slice(0, 8)} · Active`);
+    await chooseSchema(page, "Operational source installation", `${namespace} · synthetic`); await chooseSchema(page, "Operational record type", "Flight leg");
+    await records.getByRole("button", { name: `Open record ${row.record.id}`, exact: true }).click();
+    const capture = page.getByRole("region", { name: "Local capture", exact: true });
+    await chooseSchema(page, "Local contribution scope", "Workspace"); await chooseSchema(page, "Local capture form", "Run local capture");
+    await chooseSchema(page, "Run memo value state", "Known value"); await capture.getByLabel("Run memo value", { exact: true }).fill("original-run-local-memo");
+    const lostSave = await holdSourceReply(page, selected("edits"), info, "drop"); held.push(lostSave);
+    await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+    const saved = await lostSave.started; captured.push(saved.request); expect(saved.status).toBe(201);
+    const request = localEditRequestSchema.parse(saved.request.postDataJSON()), receipt = localEditReceiptSchema.parse(saved.payload);
+    expect(request).toEqual({ operationId: request.operationId, entity: { tenantId: fixture.tenant.id, namespace, kind: "flightLeg", id: row.record.id },
+      scope: { tenantId: fixture.tenant.id, installationId: context.installation.id, environment: "synthetic", workspaceId: fixture.workspace.id, runId: fixture.run.runId, resetGeneration: 0 },
+      schemaRevision: 1, expectedContributionRevision: 0, formId, changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "original-run-local-memo" } } }] });
+    expect(receipt).toMatchObject({ operationId: request.operationId, scope: request.scope, entity: request.entity, schemaRevision: 1, contributionRevision: 1, changes: request.changes, capture: { formId, status: "complete", schemaRevision: 1 }, status: "committed" });
+    observations.push({ label: "actual-run-bound-held-save", request, receipt });
+    const originalPath = `${nativeOperating}/originals/customer-fields/workspaces/${fixture.workspace.id}/operations/${request.operationId}?${params}`;
+    expect(originalLocalEditResultSchema.parse(await inspect("exact-run-original-before-lost-delivery", originalPath, 200))).toEqual({ actorId: fixture.actorId, request, receipt });
+    lostSave.release(); expect(await saved.request.response()).toBeNull();
+    await expect(capture.getByText("Original local capture retained", { exact: true })).toBeVisible(); expect(edits).toHaveLength(1);
+    const indexKey = `airline-original-runs-v1:named:${fixture.actorId}`;
+    const summary = async (label: string) => {
+      const raw = await page.evaluate(key => sessionStorage.getItem(key), indexKey); if (!raw) throw Error("The shared Original index is absent.");
+      const index = retainedOriginalIndexSchema.parse(JSON.parse(raw)), found = index.find(value => value.kind === "customer-local-edit" && value.request.operationId === request.operationId);
+      if (!found) throw Error("The exact run-bound Local Original is absent."); const retained = retainedLocalEditSummarySchema.parse(found);
+      expect(retained.request).toEqual(request); observations.push({ label, retained }); return retained;
+    };
+    expect((await summary("lost-run-save-retained-before-reload")).state).toBe("uncertain");
+    await page.goto("/app/originals"); await page.reload();
+    const original = page.getByRole("region", { name: `Original local capture ${request.operationId}`, exact: true }), detail = original.getByRole("region", { name: "Original local capture receipt", exact: true });
+    await expect(original).toBeVisible(); await expect(detail).toHaveCount(0); await original.getByRole("button", { name: "Recover original local capture", exact: true }).click();
+    await expect(detail).toBeVisible(); await originalMetadata(detail, "Synthetic run", fixture.run.runId); await originalMetadata(detail, "Reset generation", "0");
+    await originalMetadata(detail, "Original schema release", "1"); await originalMetadata(detail, "Contribution revision", "1"); await expect(detail.getByText("original-run-local-memo", { exact: true })).toBeVisible();
+    expect((await summary("explicit-recovered-original-keeps-run-envelope")).state).toBe("terminal"); expect(edits).toHaveLength(1); await effects("run-save-and-recovery-have-no-provider-effect");
+    await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`);
+    await expect(page.getByRole("heading", { name: "Customer fields", exact: true, level: 1 })).toBeVisible(); await page.reload();
+    await expect(runChoice).toContainText(fixture.run.runId.slice(0, 8));
+    await chooseSchema(page, "Operational source installation", `${namespace} · synthetic`); await chooseSchema(page, "Operational record type", "Flight leg");
+    await records.getByRole("button", { name: `Open record ${row.record.id}`, exact: true }).click();
+    await chooseSchema(page, "Local contribution scope", "Workspace"); await chooseSchema(page, "Run memo value state", "Known value"); await capture.getByLabel("Run memo value", { exact: true }).fill("old-run-unsaved-intent");
+    const olderQuery = await holdSourceReply(page, selected("query"), info); held.push(olderQuery);
+    await records.getByRole("button", { name: "Refresh records", exact: true }).click();
+    const older = await olderQuery.started; captured.push(older.request); expect(older.status).toBe(200); expect(customerProjectionSchema.parse(older.payload).records.some(value => value.record.id === row.record.id)).toBe(true);
+    const owned = operatingWorkstationsSchema.parse(await inspect("current-shared-run-owner-workstations", `${nativeOperating}/runs/${fixture.run.runId}/workstations`, 200));
+    expect(owned.workstations).toHaveLength(1); const resetRequest = operationEnvelope("reset", owned.workstations[0]!.workstationId, { preset: "normal" });
+    const reset = receiptSchema.parse(await inspect("actual-reset-replaces-the-run", `${nativeOperating}/runs/${fixture.run.runId}/commands`, 200, resetRequest));
+    expect(reset.outcome).toMatchObject({ status: "committed", code: "RUN_REPLACED" }); const replacementId = reset.outcome.details?.replacementRunId;
+    if (typeof replacementId !== "string") throw Error("The committed reset has no exact replacement run.");
+    await expect(capture).toHaveCount(0); await expect(records.getByRole("button", { name: `Open record ${row.record.id}`, exact: true })).toHaveCount(0);
+    await expect.poll(() => older.request.failure()?.errorText ?? null, { message: "The held old-run query must abort before caller release." }).toBe("net::ERR_ABORTED");
+    expect(edits).toHaveLength(1); await expect(runChoice).not.toContainText(replacementId.slice(0, 8));
+    olderQuery.release(); expect(await older.request.response()).toBeNull(); await expect(capture).toHaveCount(0); await summary("reset-keeps-original-request-immutable");
+    expect(await inspect("retired-run-schema-cannot-recover-under-replacement", originalPath, 409)).toMatchObject({ error: { code: "VIEW_REPLACEMENT_REQUIRED" } });
+    const replacementParams = new URLSearchParams({ namespace: `synthetic:${replacementId}`, runId: replacementId });
+    const replacement = snapshotSchema.parse(await inspect("actual-active-replacement", `${nativeOperating}/runs/${replacementId}/snapshot`, 200)); expect(replacement.run.status).toBe("active");
+    const beforeNew = customerProjectionSchema.parse(await inspect("replacement-starts-with-independent-contribution", selected("query", replacementParams), 200, query));
+    expect(beforeNew.records.every(value => value.record.namespace === `synthetic:${replacementId}` && value.contributionRevisions?.workspace === 0)).toBe(true);
+    expect(JSON.stringify(beforeNew)).not.toContain("original-run-local-memo");
+    await records.getByRole("button", { name: "Refresh Fields runs", exact: true }).click(); await chooseSchema(page, "Fields operating run", `Normal · ${replacementId.slice(0, 8)} · Active`);
+    await chooseSchema(page, "Operational source installation", `synthetic:${replacementId} · synthetic`); await chooseSchema(page, "Operational record type", "Flight leg");
+    const nextFlight = replacement.state.flights.find(value => value.departureStation === "JFK"); if (!nextFlight) throw Error("The replacement has no exact JFK flight.");
+    const nextRows = beforeNew.records.filter(value => value.record.kind === "flightLeg" && value.record.data.displayFlight === nextFlight.displayFlight && value.record.data.originDate === nextFlight.originDate); expect(nextRows).toHaveLength(1);
+    await records.getByRole("button", { name: `Open record ${nextRows[0]!.record.id}`, exact: true }).click();
+    await chooseSchema(page, "Local contribution scope", "Workspace"); await chooseSchema(page, "Local capture form", "Run local capture");
+    await chooseSchema(page, "Run memo value state", "Known value"); await capture.getByLabel("Run memo value", { exact: true }).fill("explicit-replacement-local-memo");
+    const nextSave = await holdSourceReply(page, selected("edits", replacementParams), info); held.push(nextSave);
+    await capture.getByRole("button", { name: "Save local capture", exact: true }).click(); const nextSaved = await nextSave.started; captured.push(nextSaved.request); expect(nextSaved.status).toBe(201);
+    const nextRequest = localEditRequestSchema.parse(nextSaved.request.postDataJSON()), nextReceipt = localEditReceiptSchema.parse(nextSaved.payload);
+    expect(nextRequest.scope).toEqual({ ...request.scope, runId: replacementId }); expect(nextRequest.entity.namespace).toBe(`synthetic:${replacementId}`); expect(nextRequest.expectedContributionRevision).toBe(0);
+    expect(nextRequest.changes).toEqual([{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "explicit-replacement-local-memo" } } }]);
+    expect(nextReceipt).toMatchObject({ operationId: nextRequest.operationId, scope: nextRequest.scope, entity: nextRequest.entity, contributionRevision: 1, status: "committed" }); nextSave.release();
+    await expect(capture.getByText("Local capture confirmed · contribution 1", { exact: true })).toBeVisible(); expect(edits).toHaveLength(2);
+    await grant("withdraw-narrow-field-read-with-run-still-permitted", ["schema.preview", write], replacementParams); await expect(capture).toHaveCount(0);
+    const stillAssigned = operatingRunsSchema.parse(await inspect("run-membership-does-not-confer-field-read", `${nativeOperating}/runs?workspaceId=${fixture.workspace.id}`, 200));
+    expect(stillAssigned.runs.some(value => value.runId === replacementId && value.status === "active" && value.role === "facilitator")).toBe(true);
+    await expect(records).not.toContainText("explicit-replacement-local-memo"); await summary("final-original-run-envelope-remains-exact"); await effects("exact-two-local-contributions-with-no-provider-effects");
+    await page.screenshot({ path: info.outputPath("native-fields-run-scope.png"), fullPage: true });
+  } finally {
+    for (const barrier of held) barrier.release();
+    await Promise.all(captured.map(async request => observations.push({ label: "held-run-request-terminal", path: request.url(), status: (await request.response())?.status() ?? null, failure: request.failure() })));
+    page.off("request", recordEdit); await writeFile(fixture.configurationPath, configurationBefore);
+    try { await effects("terminal-independent-provider-facts"); }
+    finally { await info.attach("native-fields-run-public-facts", { body: JSON.stringify({ workspaceId: fixture.workspace.id, originalRunId: fixture.run.runId, edits, observations }), contentType: "application/json" }); await flushHTTP(); }
+  }
+});

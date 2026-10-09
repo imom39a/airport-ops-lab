@@ -1,7 +1,9 @@
 import { canonicalKindSchema, customerQuerySchema, customerSchemaEventSchema, type CanonicalKind, type CustomerFieldCatalog, type CustomerInstallation, type CustomerProjection, type CustomerQuery, type CustomerSchemaContext, type FieldDefinition, type ProductWorkspace } from "@airline/contracts";
 import { createCustomerSchemaClient, OperationalContext, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
+import type { OperatingRun, OperatingRuntimeController } from "../../runtime/contracts";
 
 export interface OperationalFieldsState {
+  runs: OperatingRun[]; runId: string; runsLoading: boolean; runProblem: string;
   installations: CustomerInstallation[]; namespace: string; kind: CanonicalKind | ""; layoutId: string; columns: string[];
   context: CustomerSchemaContext | null; catalog: CustomerFieldCatalog | null; projection: CustomerProjection | null;
   selectedEntity: string | null; loading: boolean; problem: string; cursor: string | undefined; previous: (string | undefined)[];
@@ -28,11 +30,13 @@ const witnessKey = ({ context, catalog }: FieldWitness) => JSON.stringify([ident
 
 /** A selected bounded query owns operational values. Administration remains a separate child. */
 export class OperationalFieldsController {
-  private state: OperationalFieldsState = { installations: [], namespace: "", kind: "", layoutId: "columns", columns: [], context: null, catalog: null, projection: null, selectedEntity: null, loading: true, problem: "", cursor: undefined, previous: [], find: "", filters: [{ fieldId: "", value: "" }], sorts: [{ fieldId: "", direction: "asc" }], live: "idle" };
+  private state: OperationalFieldsState = { runs: [], runId: "", runsLoading: false, runProblem: "", installations: [], namespace: "", kind: "", layoutId: "columns", columns: [], context: null, catalog: null, projection: null, selectedEntity: null, loading: true, problem: "", cursor: undefined, previous: [], find: "", filters: [{ fieldId: "", value: "" }], sorts: [{ fieldId: "", direction: "asc" }], live: "idle" };
   private readonly listeners = new Set<() => void>();
   private readonly scope: OperationalContext;
   private readonly api: ReturnType<typeof createCustomerSchemaClient>;
   private readonly parent: ContextLease;
+  private runResource: ReturnType<OperatingRuntimeController["resource"]> | null = null;
+  private readonly unlistenRun: () => void;
   private sequence = 0;
   private closed = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,19 +48,24 @@ export class OperationalFieldsController {
   private streamSequence = 0;
   private pendingQuery: number | undefined;
   private pendingStreamQuery = false;
-  constructor(private readonly options: { workspace: ProductWorkspace; transport: OperationalTransport; capture: () => ContextLease }) {
+  constructor(private readonly options: { workspace: ProductWorkspace; transport: OperationalTransport; capture: () => ContextLease; runtime: OperatingRuntimeController }) {
     this.parent = options.capture();
     this.scope = new OperationalContext({ ...this.parent.context, moduleId: "customer-fields", runId: null, installationId: null });
     this.api = createCustomerSchemaClient(options.transport, options.workspace.id);
+    this.unlistenRun = options.runtime.subscribe(() => {
+      const frame = options.runtime.snapshot();
+      this.publish({ runs: frame.runs.map(run => frame.view?.snapshot.runId === run.runId ? { ...run, status: frame.view.snapshot.run.status === "active" ? "active" : "replaced" } : run) });
+      if (this.runResource && (frame.view?.snapshot.runId !== this.state.runId || frame.view.snapshot.run.status !== "active")) this.retireRun();
+    });
   }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<OperationalFieldsState>) { if (this.closed) return; this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
   capture = (): ContextLease => {
-    const parent = this.options.capture(), local = this.scope.capture();
-    return { context: local.context, signal: AbortSignal.any([parent.signal, local.signal]), isCurrent: () => !this.closed && parent.isCurrent() && local.isCurrent() };
+    const parent = this.options.capture(), local = this.scope.capture(), run = this.runResource?.capture();
+    return { context: local.context, signal: AbortSignal.any([parent.signal, local.signal, ...(run ? [run.signal] : [])]), isCurrent: () => !this.closed && parent.isCurrent() && local.isCurrent() && (!this.state.runId || !!run?.isCurrent()) };
   };
-  readScope = () => ({ namespace: this.state.namespace, ...(this.state.context?.synthetic ? { runId: this.state.context.synthetic.runId } : {}) });
+  readScope = () => ({ namespace: this.state.namespace, ...(this.state.runId ? { runId: this.state.runId } : {}) });
   fields = (): FieldDefinition[] => this.state.catalog?.fields.filter(field => field.entityKind === this.state.kind) ?? [];
   searchFields = () => this.fields().filter(field => field.permissions.search.length > 0 && field.permissions.search.every(right => this.state.context?.permissions.includes(right)));
   visibleRecords = () => this.state.projection?.records.filter(row => `${fieldRecordTitle(row.record)} ${row.record.id} ${row.record.scope.airline} ${row.record.scope.station}`.toLowerCase().includes(this.state.find.toLowerCase())) ?? [];
@@ -66,7 +75,45 @@ export class OperationalFieldsController {
     try {
       const lease = this.capture(), context = await this.api.context(lease);
       if (lease.isCurrent() && !this.state.namespace) this.publish({ installations: context.installations ?? [context.installation], loading: false });
+      if (this.options.workspace.mode !== "connected") {
+        await this.refreshRuns();
+        const remembered = this.options.runtime.rememberedRun();
+        if (!this.closed && remembered && this.state.runs.some(run => run.runId === remembered && run.status === "active")) await this.chooseRun(remembered);
+      }
     } catch (failure) { if (!this.closed) this.publish({ loading: false, problem: failure instanceof Error ? failure.message : "Installation discovery is unavailable." }); }
+  };
+  refreshRuns = async () => {
+    this.publish({ runsLoading: true, runProblem: "" });
+    try { await this.options.runtime.refreshRuns(); this.publish({ runs: this.options.runtime.snapshot().runs }); }
+    catch (failure) { this.publish({ runs: [], runProblem: failure instanceof Error ? failure.message : "Current assigned runs are unavailable." }); }
+    finally { this.publish({ runsLoading: false }); }
+  };
+  private releaseRun() { const resource = this.runResource; this.runResource = null; resource?.dispose(); }
+  private retireRun = () => {
+    this.releaseRun();
+    this.retire("The selected run changed. Choose an explicitly assigned active run.");
+  };
+  chooseRun = async (choice: string) => {
+    const runId = choice === "runless" ? "" : choice;
+    if (runId && !this.state.runs.some(run => run.runId === runId && run.status === "active")) return;
+    const sequence = ++this.sequence;
+    this.releaseRun(); this.stopStream(); clearTimeout(this.timer); this.timer = undefined;
+    this.scope.replace({ ...this.options.capture().context, moduleId: "customer-fields", runId: runId || null, installationId: null });
+    this.publish({ runId, installations: [], namespace: "", context: null, catalog: null, projection: null, selectedEntity: null, columns: [], kind: "", layoutId: "columns", cursor: undefined, previous: [], problem: "", find: "", filters: [{ fieldId: "", value: "" }], sorts: [{ fieldId: "", direction: "asc" }], live: "idle", loading: true });
+    try {
+      if (runId) {
+        await this.options.runtime.attach(runId);
+        if (this.closed || sequence !== this.sequence) return;
+        const resource = this.options.runtime.resource("customer-fields");
+        this.runResource = resource;
+        resource.capture().signal.addEventListener("abort", () => { if (this.runResource === resource) this.retireRun(); }, { once: true });
+      }
+      const lease = this.capture(), context = await this.api.context(lease, "", runId || undefined);
+      if (!lease.isCurrent() || sequence !== this.sequence || (context.synthetic?.runId ?? "") !== runId) return;
+      this.publish({ installations: context.installations ?? [context.installation], loading: false, runProblem: "" });
+    } catch (failure) {
+      if (!this.closed && sequence === this.sequence) this.retire(failure instanceof Error ? failure.message : "The selected run is unavailable.");
+    }
   };
   private installedWitness(): FieldWitness | null {
     return this.state.context && this.state.catalog ? { context: this.state.context, catalog: this.state.catalog } : null;
@@ -97,7 +144,7 @@ export class OperationalFieldsController {
     if (!this.state.installations.some(installation => installation.namespace === namespace)) return;
     ++this.sequence;
     this.stopStream(); clearTimeout(this.timer); this.timer = undefined;
-    this.scope.replace({ ...this.options.capture().context, moduleId: "customer-fields", runId: null, installationId: namespace });
+    this.scope.replace({ ...this.options.capture().context, moduleId: "customer-fields", runId: this.state.runId || null, installationId: namespace });
     this.publish({ namespace, context: null, catalog: null, projection: null, selectedEntity: null, columns: [], kind: "", layoutId: "columns", cursor: undefined, previous: [], problem: "", find: "", filters: [{ fieldId: "", value: "" }], sorts: [{ fieldId: "", direction: "asc" }], live: "idle" });
     void this.refresh();
   };
@@ -313,5 +360,5 @@ export class OperationalFieldsController {
       this.schedule();
     }, 1000);
   }
-  dispose = () => { if (this.closed) return; this.closed = true; ++this.sequence; clearTimeout(this.timer); this.stopStream(); this.scope.close(); this.parent.signal.removeEventListener("abort", this.dispose); this.state = { ...this.state, context: null, catalog: null, projection: null }; this.listeners.clear(); };
+  dispose = () => { if (this.closed) return; this.closed = true; ++this.sequence; this.unlistenRun(); this.releaseRun(); clearTimeout(this.timer); this.stopStream(); this.scope.close(); this.parent.signal.removeEventListener("abort", this.dispose); this.state = { ...this.state, context: null, catalog: null, projection: null }; this.listeners.clear(); };
 }

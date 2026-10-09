@@ -11,12 +11,13 @@ import styles from "./Fields.module.css";
 export function OperationalFields() {
   const context = useModuleContext(), [controller, setController] = useState<OperationalFieldsController>();
   useEffect(() => {
-    const owner = new OperationalFieldsController({ workspace: context.workspace, transport: context.transport, capture: () => context.operations.capture() });
+    const owner = new OperationalFieldsController({ workspace: context.workspace, transport: context.transport, capture: () => context.operations.capture(), runtime: context.runtime });
     setController(owner); void owner.start(); return owner.dispose;
-  }, [context.contextKey, context.transport, context.operations]);
+  }, [context.contextKey, context.transport, context.operations, context.runtime]);
   return controller ? <Records controller={controller} /> : <Spinner label="Opening operational fields" />;
 }
 function Records({ controller }: { controller: OperationalFieldsController }) {
+  const context = useModuleContext();
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot), fields = controller.fields(), rows = controller.visibleRecords(), queryFields = controller.queryFieldIds();
   const selected = state.projection?.records.find(row => fieldEntityKey(row.record) === state.selectedEntity);
   async function exportPage() {
@@ -25,6 +26,11 @@ function Records({ controller }: { controller: OperationalFieldsController }) {
     const link = document.createElement("a"); link.href = url; link.download = `customer-fields-${state.kind}.json`; link.click(); URL.revokeObjectURL(url);
   }
   return <Panel title="Operational records" description="Select an exact installation and record type. Local contributions describe this desk's work." actions={<Button variant="secondary" disabled={!state.namespace || state.loading} onClick={() => void controller.refresh()}>Refresh records</Button>}>
+    {context.workspace.mode !== "connected" && <div className={styles.actions}>
+      <FormField id="fields-operating-run" label="Fields operating run">{props => <Select {...props} value={state.runId || "runless"} options={[{ value: "runless", label: "Runless field catalog" }, ...state.runs.map(run => ({ value: run.runId, label: `${run.preset.split("-").map(word => word[0]!.toUpperCase() + word.slice(1)).join(" ")} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}`, disabled: run.status !== "active" }))]} disabled={state.runsLoading} onValueChange={choice => void controller.chooseRun(choice)} />}</FormField>
+      <Button variant="secondary" loading={state.runsLoading} onClick={() => void controller.refreshRuns()}>Refresh Fields runs</Button>
+    </div>}
+    {state.runProblem && <Notice title="Assigned Fields runs" tone="warning">{state.runProblem}</Notice>}
     <div className={styles.grid}>
       <FormField id="operational-installation" label="Operational source installation">{props => <Select {...props} value={state.namespace} placeholder="Select an installation" options={state.installations.map(installation => ({ value: installation.namespace, label: `${installation.namespace} · ${installation.environment}` }))} onValueChange={controller.chooseInstallation} />}</FormField>
       <FormField id="operational-record-kind" label="Operational record type">{props => <Select {...props} value={state.kind} placeholder="Select a record type" disabled={!state.catalog} options={canonicalKindSchema.options.map(kind => ({ value: kind, label: fieldKindLabels[kind] }))} onValueChange={controller.chooseKind} />}</FormField>
