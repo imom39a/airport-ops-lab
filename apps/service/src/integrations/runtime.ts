@@ -2056,20 +2056,32 @@ export class IntegrationRuntime {
     await send();
   }
   private auditEntries(ctx: IntegrationContext) {
-    return this.store.all("SELECT created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? ORDER BY id DESC LIMIT 100", ctx.workspaceId).flatMap(row => {
-      const connection = row.connectionId ? this.connection(row.connectionId) : undefined;
-      if (ctx.sourceAdministrationOnly) {
-        // This supporting read exposes source administration, not original recovery.
-        if (!connection || connection.tenantId !== ctx.tenantId || !/^(connection\.|source\.)/.test(row.code) ||
-          !connection.airlines.every(airline => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) ||
-          !connection.stations.every(station => ctx.stations.includes("*") || ctx.stations.includes(station))) return [];
-      } else if (row.code.startsWith("operation.")) {
-        const original = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, row.subject);
-        if (!original || !this.operationVisible(ctx, original)) return [];
+    const entries: unknown[] = [];
+    const retained = this.lifecycle.retention(ctx.workspaceId).auditEntries;
+    let before: number | null = null;
+    // Retention bounds the scan. Hidden entries do not consume the public budget.
+    for (let scanned = 0; scanned < retained && entries.length < 100;) {
+      const rows: { id: number; created: string; code: string; actorId: string | null; subject: string | null; connectionId: string | null; details: string }[] = this.store.all("SELECT id,created,code,actor_id AS actorId,subject,connection_id AS connectionId,details FROM source_audit WHERE workspace_id=? AND (? IS NULL OR id<?) ORDER BY id DESC LIMIT ?", ctx.workspaceId, before, before, Math.min(100, retained - scanned));
+      if (!rows.length) break;
+      scanned += rows.length;
+      before = rows[rows.length - 1]!.id;
+      for (const { id: _id, ...row } of rows) {
+        const connection = row.connectionId ? this.connection(row.connectionId) : undefined;
+        if (ctx.sourceAdministrationOnly) {
+          // This supporting read exposes source administration, not original recovery.
+          if (!connection || connection.tenantId !== ctx.tenantId || !/^(connection\.|source\.)/.test(row.code) ||
+            !connection.airlines.every(airline => ctx.airlines.includes("*") || ctx.airlines.includes(airline)) ||
+            !connection.stations.every(station => ctx.stations.includes("*") || ctx.stations.includes(station))) continue;
+        } else if (row.code.startsWith("operation.")) {
+          const original = this.store.get("SELECT * FROM external_operations WHERE tenant_id=? AND workspace_id=? AND operation_id=?", ctx.tenantId, ctx.workspaceId, row.subject);
+          if (!original || !this.operationVisible(ctx, original)) continue;
+        }
+        const entry = { ...row, details: JSON.parse(row.details) };
+        entries.push(connection ? this.safeData(connection, entry) : entry);
+        if (entries.length === 100) break;
       }
-      const entry = { ...row, details: JSON.parse(row.details) };
-      return [connection ? this.safeData(connection, entry) : entry];
-    });
+    }
+    return entries;
   }
   private operationVisible(ctx: IntegrationContext, row: Record<string, any>) {
     const c = this.connection(row.connection_id);
