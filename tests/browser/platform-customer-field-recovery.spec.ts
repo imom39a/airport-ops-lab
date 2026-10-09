@@ -400,7 +400,7 @@ test("P12-07 Native Fields bind local capture to a permitted employee run and ex
   const fixture = await nativeHomeFixture(page), flushHTTP = await recordSourceBrowserHTTP(page, info);
   const configurationBefore = await readFile(fixture.configurationPath, "utf8");
   const configuration = JSON.parse(configurationBefore);
-  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, customerFields: { enabled: true, available: true } }));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, customerFields: { enabled: true, available: true }, lab: { available: true, enabled: true } }));
   const root = `/api/v1/app/operations/platform/workspaces/${fixture.workspace.id}/customer-schema`;
   const namespace = `synthetic:${fixture.run.runId}`, params = new URLSearchParams({ namespace, runId: fixture.run.runId });
   const selected = (route: string, scope = params) => `${root}/${route}?${scope}`;
