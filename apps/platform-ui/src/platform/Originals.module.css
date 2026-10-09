@@ -6,3 +6,4 @@
 .metadata dt { color: var(--color-subtle); }
 .metadata dd { margin-top: .25rem; overflow-wrap: anywhere; }
 .message { font-size: .875rem; line-height: 1.6; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }

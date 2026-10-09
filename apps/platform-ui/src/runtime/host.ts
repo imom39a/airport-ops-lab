@@ -20,6 +20,7 @@ export class OperatingHost {
     if (key !== this.identityKey) {
       this.closeRuntime();
       this.closeNaming();
+      this.owner?.dispose();
       this.identityKey = key;
       this.namingReceiptScopes.clear();
       this.owner = identity.actorId ? new OriginalOperations({ realm: identity.realm, actorId: identity.actorId, transport: this.options.transport, capture: this.options.captureIdentity, storage: this.options.storage }) : null;

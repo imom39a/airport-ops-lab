@@ -1,8 +1,10 @@
-import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, retainedSourceSummarySchema, sourceOperationReceiptSchema, namingMutationReceiptSchema, namingRequestSchema, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary, type SourceOperationReceipt, type SourceOriginalResult } from "@airline/contracts";
+import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, retainedSourceSummarySchema, sourceOperationReceiptSchema, namingMutationReceiptSchema, namingRequestSchema, retainedLocalEditSummarySchema, originalLocalEditResultSchema, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary, type LocalEditReceipt, type SourceOperationReceipt, type SourceOriginalResult } from "@airline/contracts";
 import { createSourceOriginalClient, sourceOriginalEnvelopeDigest, sourceProviderOperationId, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import type { OriginalRunOperation } from "./contracts";
 import { namingApi, namingRoute, matchedNamingRejection } from "./naming-api";
 import { namingCredentialDigest, type OriginalNamingOperation, type RetainedNamingInput } from "./naming-original";
+import { localEditSummary, localEditMessage, type OriginalLocalEditOperation, type RetainedLocalEditInput } from "./local-original";
+import { LocalOriginalObservation } from "./local-original-observation";
 import type { OriginalSourceOperation, RetainedSourceInput } from "./source-original";
 
 function freeze<T>(value: T): T {
@@ -33,9 +35,11 @@ export type RetainedRunInput = Omit<OriginalRunOperation, "state" | "message" | 
 export class OriginalOperations {
   private rows: readonly OriginalRunOperation[] = Object.freeze([]);
   private namingRows: readonly OriginalNamingOperation[] = Object.freeze([]);
+  private localRows: readonly OriginalLocalEditOperation[] = Object.freeze([]);
   private sourceRows: readonly OriginalSourceOperation[] = Object.freeze([]);
   private listeners = new Set<() => void>();
   private receiptLifetimes = new Map<string, () => void>();
+  private localObservations = new Map<string, LocalOriginalObservation>();
   private receiptEpoch = 0;
   private namingReceiptEpoch = 0;
   private sourceReceiptEpoch = 0;
@@ -54,19 +58,21 @@ export class OriginalOperations {
         if (!safe.success) options.storage.setItem(this.storageKey, JSON.stringify(values));
         this.rows = freeze(values.filter(record => record.kind === "run-command").map(record => ({ ...record, message: safeMessage(record) })));
         this.namingRows = freeze(values.filter(record => record.kind === "naming-request").map(record => ({ ...record, message: safeNamingMessage(record) })));
+        this.localRows = freeze(values.filter(record => record.kind === "customer-local-edit").map(record => ({ ...record, message: localEditMessage(record) })));
         this.sourceRows = freeze(values.filter(record => record.kind === "source-command").map(record => ({ ...record, message: safeSourceMessage(record) })));
       }
     } catch { this.readIssue = "The stored original index cannot be read. Keep it for recovery before starting another operation."; }
   }
   snapshot = () => this.rows;
   namingSnapshot = () => this.namingRows;
+  localSnapshot = () => this.localRows;
   sourceSnapshot = () => this.sourceRows;
   problem = () => this.readIssue;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); this.sourceRows = freeze(this.sourceRows); for (const listener of this.listeners) listener(); }
+  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); this.localRows = freeze(this.localRows); this.sourceRows = freeze(this.sourceRows); for (const listener of this.listeners) listener(); }
   private publish() {
     if (this.readIssue) throw Error(this.readIssue);
-    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary), ...this.sourceRows.map(sourceSummary)]));
+    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary), ...this.localRows.map(localEditSummary), ...this.sourceRows.map(sourceSummary)]));
     this.notify();
   }
   retain(input: RetainedRunInput) {
@@ -85,6 +91,7 @@ export class OriginalOperations {
       const key = this.receiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
       return { ...summary(record), message: safeMessage(record) };
     });
+    this.forgetLocalReceipts(workspaceId);
     this.forgetNamingReceipts(workspaceId);
     this.forgetSourceReceipts(workspaceId);
   }
@@ -198,6 +205,65 @@ export class OriginalOperations {
     const key = this.sourceReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
     this.sourceRows = this.sourceRows.filter(row => this.sourceReceiptKey(row) !== key); this.publish();
   }
+  private localReceiptKey(record: OriginalLocalEditOperation) { return "local:" + record.workspaceId + ":" + record.request.operationId; }
+  private forgetLocalReceiptsWhere(matches: (record: OriginalLocalEditOperation) => boolean) {
+    for (const record of this.localRows.filter(matches)) {
+      const key = this.localReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+      const observation = this.localObservations.get(key); this.localObservations.delete(key); observation?.close();
+    }
+    this.localRows = this.localRows.map(record => matches(record) ? { ...localEditSummary(record), message: localEditMessage(record) } : record);
+    this.notify();
+  }
+  forgetLocalReceipts(workspaceId?: string) { this.forgetLocalReceiptsWhere(record => !workspaceId || record.workspaceId === workspaceId); }
+  closeLocalReceipt(record: OriginalLocalEditOperation) {
+    const key = this.localReceiptKey(record);
+    this.forgetLocalReceiptsWhere(row => this.localReceiptKey(row) === key);
+  }
+  resolveLocal(record: OriginalLocalEditOperation): Promise<LocalEditReceipt> { return this.observeLocal(record, "recover"); }
+  resendLocal(record: OriginalLocalEditOperation): Promise<LocalEditReceipt> { return this.observeLocal(record, "resend"); }
+  private async observeLocal(record: OriginalLocalEditOperation, action: "recover" | "resend"): Promise<LocalEditReceipt> {
+    const key = this.localReceiptKey(record), original = this.localRows.find(row => this.localReceiptKey(row) === key);
+    if (!original || record.actorId !== this.options.actorId || record.realm !== this.options.realm || JSON.stringify(record.request) !== JSON.stringify(original.request)) throw Error("Use the exact local original retained by this actor and credential realm.");
+    if (action === "resend" && original.state === "terminal") throw Error("The original local capture is already confirmed. Recover its receipt instead.");
+    let observation = this.localObservations.get(key);
+    if (!observation) {
+      observation = new LocalOriginalObservation({ record: localEditSummary(original), transport: this.options.transport, parent: this.options.capture(), retired: () => this.closeLocalReceipt(original) });
+      this.localObservations.set(key, observation);
+    }
+    try {
+      const result = await (action === "resend" ? observation.resend() : observation.recover());
+      if (this.localObservations.get(key) !== observation) throw new StaleContextError();
+      return this.settleLocal(original, result.receipt, result.context);
+    } catch (failure) {
+      if (this.localObservations.get(key) === observation) this.closeLocalReceipt(original);
+      this.noteLocalUncertain(original); throw failure;
+    }
+  }
+  retainLocal(input: RetainedLocalEditInput): OriginalLocalEditOperation {
+    if (this.readIssue) throw Error(this.readIssue);
+    if (input.realm !== this.options.realm || input.actorId !== this.options.actorId) throw Error("The original belongs to another actor or credential realm.");
+    const record: OriginalLocalEditOperation = { ...retainedLocalEditSummarySchema.parse({ ...input, state: "uncertain" }), message: localEditMessage({ state: "uncertain" }) };
+    if (this.localRows.some(row => row.request.operationId === record.request.operationId)) throw Error("This original local capture is already retained.");
+    this.localRows = [...this.localRows, structuredClone(record)]; this.publish(); return record;
+  }
+  settleLocal(record: OriginalLocalEditOperation, input: unknown, context: ContextLease): LocalEditReceipt {
+    const result = originalLocalEditResultSchema.parse({ actorId: record.actorId, request: record.request, receipt: input });
+    if (!context.isCurrent() || context.context.realm !== record.realm || context.context.actorId !== record.actorId || context.context.tenantId !== record.tenantId
+      || context.context.workspaceId !== record.workspaceId || context.context.installationId !== record.request.scope.installationId || context.context.runId !== (record.request.scope.runId ?? null)) throw new StaleContextError();
+    const key = this.localReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.localRows = this.localRows.map(row => this.localReceiptKey(row) === key ? { ...localEditSummary(row), state: "terminal", outcome: { status: "committed" }, receipt: result.receipt, message: localEditMessage({ state: "terminal", outcome: { status: "committed" } }) } : row);
+    const retired = () => this.forgetLocalReceipts(record.workspaceId);
+    context.signal.addEventListener("abort", retired, { once: true });
+    this.receiptLifetimes.set(key, () => context.signal.removeEventListener("abort", retired));
+    this.publish();
+    if (!context.isCurrent()) throw new StaleContextError();
+    return result.receipt;
+  }
+  noteLocalUncertain(record: OriginalLocalEditOperation, message = localEditMessage({ state: "uncertain" })) {
+    this.localRows = this.localRows.map(row => this.localReceiptKey(row) === this.localReceiptKey(record) && row.state !== "terminal" ? { ...localEditSummary(row), message } : row);
+    this.publish();
+  }
+  dispose() { this.forgetReceipts(); this.listeners.clear(); }
   forgetNamingReceipts(workspaceId?: string) {
     ++this.namingReceiptEpoch;
     this.namingRows = this.namingRows.map(record => {

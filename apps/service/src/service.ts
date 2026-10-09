@@ -1319,15 +1319,33 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, platformApplication.context(credential)); return;
         }
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
-        const nativeSchema = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/customer-schema\/(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish)$/);
+        const nativeSchema = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/customer-schema\/(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish|field-catalog|staff-targets|snapshot|query|export|tool|edits|receipts\/[^/]+(?:\/client-attribution)?|events)$/);
         if (nativeSchema) {
           const workspaceId = decodeURIComponent(nativeSchema[1]!), route = nativeSchema[2]!;
           const admission = await productPlatform.admitFields(credential, workspaceId);
-          const context = schemaApplication.context(credential, workspaceId, url);
+          const consumer = !/^(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish)$/.test(route);
+          const context = consumer ? schemaApplication.consumerContext(credential, workspaceId, url) : schemaApplication.context(credential, workspaceId, url);
+          const captured = consumer ? schemaApplication.view(context) : undefined;
+          const naming = route === "edits" ? captureNaming(req, workspaceId, "product") : undefined;
           const input = req.method === "POST" ? await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes) : undefined;
-          await productPlatform.revalidateFields(admission);
-          if (req.method !== "GET") credential.assertMutation(req);
-          context.authorize();
+          const revalidate = async () => {
+            await productPlatform!.revalidateFields(admission);
+            if (req.method !== "GET") credential.assertMutation(req);
+            context.authorize();
+            if (captured) schemaApplication.revalidate(context, captured);
+          };
+          const deliver = async (status: number, value: unknown) => { await revalidate(); json(res, status, value); };
+          const readInput = () => {
+            const params = url.searchParams;
+            let reader: unknown;
+            if (params.has("reader")) {
+              const raw = params.get("reader")!;
+              if (raw.length > 4096) throw new HttpError(400, "INVALID_REQUEST", "Reader declarations exceed the supported limit.");
+              try { reader = JSON.parse(raw); } catch { throw new HttpError(400, "INVALID_REQUEST", "Supply a valid reader declaration."); }
+            }
+            return customerSnapshotRequestSchema.parse({ ...(params.has("fields") ? { fields: params.get("fields")!.split(",").filter(Boolean) } : {}), ...(params.has("cursor") ? { cursor: params.get("cursor")! } : {}), ...(reader !== undefined ? { reader } : {}) });
+          };
+          await revalidate();
           if (req.method === "GET" && route === "context") { json(res, 200, schemaApplication.view(context)); return; }
           if (req.method === "GET" && route === "registry") { json(res, 200, customerSchemas.registry(context)); return; }
           if (req.method === "GET" && route === "grants") { json(res, 200, customerSchemas.grants(context)); return; }
@@ -1337,7 +1355,38 @@ export async function createService(config: ServiceConfig = {}) {
           if (req.method === "POST" && route === "drafts") { json(res, 201, customerSchemas.saveDraft(context, input)); return; }
           if (req.method === "POST" && route === "preview") { json(res, 200, customerSchemas.preview(context, input)); return; }
           if (req.method === "POST" && route === "publish") { json(res, 201, customerSchemas.publish(context, input)); return; }
-          throw new HttpError(404, "NOT_FOUND", "This schema administration endpoint is unavailable.");
+          if (req.method === "GET" && route === "field-catalog") { await deliver(200, customerSchemas.fieldCatalog(context)); return; }
+          if (req.method === "GET" && route === "staff-targets") { await deliver(200, staffTargetListSchema.parse({ targets: approvedStaffTargets(context) })); return; }
+          if (req.method === "GET" && route === "snapshot") { await deliver(200, customerSchemas.snapshot(context, readInput())); return; }
+          if (req.method === "POST" && route === "query") { await deliver(200, customerSchemas.query(context, input)); return; }
+          if (route === "export" && (req.method === "GET" || req.method === "POST")) { await deliver(200, customerSchemas.export(context, req.method === "GET" ? readInput() : input)); return; }
+          if (route === "tool" && req.method === "POST") { await deliver(200, customerSchemas.tool(context, input)); return; }
+          if (route === "edits" && req.method === "POST") {
+            const receipt = customerSchemas.edit(context, input, request => {
+              const clientAttribution = admitCurrentNaming(credential, workspaceId, naming!);
+              if (clientAttribution) operationalAttribution.save("customer-edit", context.readContext.tenantId, { contractVersion: 1, operationId: request.operationId,
+                tenantId: context.readContext.tenantId, workspaceId, actorId: context.readContext.actorId, ...(request.scope.runId ? { runId: request.scope.runId } : {}), clientAttribution });
+            });
+            await deliver(201, receipt); return;
+          }
+          const attributionRoute = route.match(/^receipts\/([^/]+)\/client-attribution$/);
+          if (attributionRoute && req.method === "GET") {
+            const operationId = decodeURIComponent(attributionRoute[1]!), receipt = customerSchemas.receipt(context, operationId);
+            await deliver(200, operationClientAttributionSchema.parse(operationalAttribution.read("customer-edit", context.readContext.tenantId, context.readContext.actorId, operationId) ?? {
+              contractVersion: 1, operationId, tenantId: context.readContext.tenantId, workspaceId, actorId: context.readContext.actorId,
+              ...(receipt.scope.runId ? { runId: receipt.scope.runId } : {}), clientAttribution: null,
+            })); return;
+          }
+          if (route.startsWith("receipts/") && req.method === "GET") { await deliver(200, customerSchemas.receipt(context, decodeURIComponent(route.slice(9)))); return; }
+          if (route === "events" && req.method === "GET") { await customerSchemas.stream(req, res, { ...context, revalidate }, readInput()); return; }
+          throw new HttpError(404, "NOT_FOUND", "This customer schema endpoint is unavailable.");
+        }
+        const localOriginal = path.match(/^\/api\/v1\/app\/operations\/originals\/customer-fields\/workspaces\/([^/]+)\/operations\/([^/]+)(\/context)?$/);
+        if (localOriginal && req.method === "GET") {
+          const workspaceId = decodeURIComponent(localOriginal[1]!), operationId = decodeURIComponent(localOriginal[2]!);
+          const context = schemaApplication.consumerContext(credential, workspaceId, url);
+          const result = localOriginal[3] ? schemaApplication.originalContext(context, operationId) : customerSchemas.original(context, operationId);
+          credential.current(); context.authorize(); json(res, 200, result); return;
         }
         const sourceRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(connections(?:\/[^/]+(?:\/(?:comparison|update|test|preview|sync|activate|pause|rotate))?)?|snapshot|events|audit)$/);
         if (sourceRoute && (sourceRoute[2] !== "audit" || url.searchParams.get("purpose") !== "originals")) {
@@ -1647,6 +1696,13 @@ export async function createService(config: ServiceConfig = {}) {
       }
       const s = auth(req);
       if (req.method !== "GET") mutate(req, s);
+      const legacyLocalOriginal = path.match(/^\/api\/v1\/originals\/customer-fields\/workspaces\/([^/]+)\/operations\/([^/]+)(\/context)?$/);
+      if (legacyLocalOriginal && req.method === "GET") {
+        const credential = credentials.legacy(s), workspaceId = decodeURIComponent(legacyLocalOriginal[1]!), operationId = decodeURIComponent(legacyLocalOriginal[2]!);
+        const context = schemaApplication.consumerContext(credential, workspaceId, url);
+        const result = legacyLocalOriginal[3] ? schemaApplication.originalContext(context, operationId) : customerSchemas.original(context, operationId);
+        credential.current(); context.authorize(); json(res, 200, result); return;
+      }
       if (path === "/api/v1/session/signout" && req.method === "POST") {
         store.transaction(() => {
           scanner.revokeSession(s.token_hash);
@@ -1923,7 +1979,7 @@ export async function createService(config: ServiceConfig = {}) {
             })); return;
           }
           if (schemaRoute.startsWith("receipts/") && req.method === "GET") { json(res, 200, customerSchemas.receipt(ctx, decodeURIComponent(schemaRoute.slice(9)))); return; }
-          if (schemaRoute === "events" && req.method === "GET") { customerSchemas.stream(req, res, ctx, readInput()); return; }
+          if (schemaRoute === "events" && req.method === "GET") { await customerSchemas.stream(req, res, ctx, readInput()); return; }
           throw new HttpError(404, "NOT_FOUND", "This customer schema route was not found.");
         }
         const connectedAttribution = route.match(/^(operations|party-operations)\/([^/]+)\/client-attribution$/);

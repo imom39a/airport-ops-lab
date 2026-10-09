@@ -1,4 +1,4 @@
-import { customerInstallationSchema, customerSchemaContextSchema } from "@airline/contracts";
+import { customerInstallationSchema, customerSchemaContextSchema, localOriginalContextSchema, type CustomerSchemaContext } from "@airline/contracts";
 import { HttpError } from "./auth.js";
 import type { CredentialAuthority } from "./credential-authority.js";
 import { CustomerSchemaRuntime, type SchemaContext } from "./customer-schema.js";
@@ -44,6 +44,23 @@ export class SchemaApplication {
         return true;
       },
     };
+  }
+
+  /** Operational reads and edits never select a replacement installation implicitly. */
+  consumerContext(credential: CredentialAuthority, workspaceId: string, url: URL): SchemaContext {
+    if (!url.searchParams.get("namespace")) throw new HttpError(403, "INSTALLATION_SCOPE_REQUIRED", "Select an exact source installation before reading or capturing fields.");
+    return this.context(credential, workspaceId, url);
+  }
+
+  revalidate(context: SchemaContext, captured: CustomerSchemaContext) {
+    if (JSON.stringify(this.view(context)) !== JSON.stringify(captured))
+      throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The schema, installation or field access changed. Refresh the selected view.");
+  }
+
+  originalContext(context: SchemaContext, operationId: string) {
+    const result = localOriginalContextSchema.parse({ context: this.view(context), viewId: this.schemas.receiptViewId(context, operationId) });
+    context.authorize();
+    return result;
   }
 
   view(context: SchemaContext) {

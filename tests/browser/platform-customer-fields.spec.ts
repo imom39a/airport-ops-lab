@@ -1,7 +1,288 @@
 import { test, expect } from "@playwright/test";
-import { customerProjectionSchema, sourceComparisonSchema, sourceConnectionSchema, sourceSnapshotSchema } from "@airline/contracts";
+import { customerProjectionSchema, customerFieldCatalogSchema, customerSchemaEventSchema, schemaBundleSchema, sourceComparisonSchema, sourceConnectionSchema, sourceSnapshotSchema, type FieldDefinition, type FieldType } from "@airline/contracts";
 import { chooseSchema, nativeSchemaBrowserFixture, schemaContext, schemaGrants, schemaProviderControl, schemaProviderInspection, schemaRegistry } from "./support/product-customer-schema.js";
 import { holdSourceReply } from "./support/product-sources.js";
+
+test("P12-01 Native Fields opens exact installation and keeps selected bounded record queries", async ({ page }, info) => {
+  const fixture = await nativeSchemaBrowserFixture(page);
+  const rights = ["read", "write", "search", "export", "ai"].map(right => `customer.fields.${right}`);
+  for (const id of rights) expect((await page.request.post(`${fixture.root}/registry`, { headers: fixture.headers, data: { id, label: id } })).status()).toBe(201);
+  const namespace = `custom.${fixture.tenant.id}`;
+  const fields: FieldDefinition[] = Array.from({ length: 26 }, (_, index) => ({ fieldId: `${namespace}.flightLeg.memo-${index}`, namespace, tenantId: fixture.tenant.id, entityKind: "flightLeg", definitionRevision: 1,
+    label: `Operational memo ${index}`, meaning: `Synthetic bounded operational memo ${index}`, owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: fixture.tenant.id, bundleId: "browser-native-fields", revision: 1, fields,
+    forms: [], layouts: [{ layoutId: "late-fields", entityKind: "flightLeg", label: "Late operational fields", fieldIds: [fields[25]!.fieldId], placement: "columns" }], packs: [], mappings: [] });
+  expect((await page.request.post(`${fixture.root}/publish`, { headers: fixture.headers, data: { expectedActiveRevision: 0, bundle } })).status()).toBe(201);
+  expect((await page.request.post(`${fixture.root}/grants`, { headers: fixture.headers, data: { actorId: fixture.actorId, permissions: ["schema.preview", ...rights], airlines: ["LAB"], stations: ["JFK"] } })).status()).toBe(201);
+  const independent = await schemaProviderInspection(page), seed = independent.records.find((record: { kind: string }) => record.kind === "flightLeg");
+  expect(seed).toBeTruthy();
+  for (let index = 1; index <= 31; index++) await schemaProviderControl(page, { record: { ...seed, externalId: `browser-fields-${String(index).padStart(2, "0")}`, data: { ...seed.data, operatingFlightNumber: String(700 + index), displayFlight: `LAB ${700 + index}` } } });
+  expect((await page.request.post(`${fixture.sourceRoot}/connections/${fixture.connection.id}/sync`, { headers: fixture.headers, data: {} })).status()).toBe(200);
+  await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`);
+  const records = page.getByRole("region", { name: "Operational records", exact: true });
+  await expect(page.getByRole("heading", { name: "Operational records", exact: true })).toBeVisible();
+  await expect(records.getByRole("table")).toHaveCount(0);
+  await chooseSchema(page, "Operational source installation", "controlled-schema · controlled");
+  await chooseSchema(page, "Operational record type", "Flight leg");
+  await expect(records.getByRole("table").getByRole("row")).toHaveCount(26);
+  await chooseSchema(page, "Field layout", "Late operational fields");
+  await expect(records.getByRole("columnheader", { name: "Operational memo 25", exact: true })).toBeVisible();
+  await expect(records.getByRole("columnheader", { name: "Operational memo 0", exact: true })).toHaveCount(0);
+  const context = await schemaContext(page, fixture), params = new URLSearchParams({ namespace: context.installation.namespace });
+  const catalogReply = await page.request.get(`${fixture.root}/field-catalog?${params}`);
+  expect(catalogReply.status()).toBe(200); expect(customerFieldCatalogSchema.parse(await catalogReply.json()).fields).toHaveLength(26);
+  const firstIds = await records.getByRole("button", { name: /^Open record / }).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-entity-id")));
+  expect(firstIds).toHaveLength(25);
+  await records.getByRole("button", { name: "Next records", exact: true }).click();
+  await expect(records.getByRole("table").getByRole("row")).toHaveCount(8);
+  const nextIds = await records.getByRole("button", { name: /^Open record / }).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-entity-id")));
+  expect(nextIds).toHaveLength(7); expect(nextIds.every(id => !firstIds.includes(id))).toBe(true);
+  await chooseSchema(page, "Operational record type", "Passenger");
+  await expect(records.getByText("No authorized records match this view.", { exact: true })).toBeVisible();
+  await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(0);
+  const effects = await schemaProviderInspection(page); expect(effects.effects).toEqual([]); expect(effects.partyEffects).toEqual([]);
+  await info.attach("native-fields-query-pages", { body: JSON.stringify({ firstIds, nextIds, context, provider: effects }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-operational-fields.png"), fullPage: true });
+});
+
+test("P12-02 Native local capture preserves all nine exact types form requirements and a separate export", async ({ page }, info) => {
+  const fixture = await nativeSchemaBrowserFixture(page);
+  const rights = ["read", "write", "search", "export", "ai"].map(right => `customer.capture.${right}`);
+  for (const id of rights) expect((await page.request.post(`${fixture.root}/registry`, { headers: fixture.headers, data: { id, label: id } })).status()).toBe(201);
+  const types: { key: string; label: string; type: FieldType }[] = [
+    { key: "memo", label: "Local memo", type: { kind: "text", minLength: 0, maxLength: 256 } },
+    { key: "ready", label: "Local ready", type: { kind: "boolean" } },
+    { key: "count", label: "Local count", type: { kind: "integer", minimum: -100, maximum: 100 } },
+    { key: "decimal", label: "Local exact decimal", type: { kind: "decimal", precision: 38, scale: 8 } },
+    { key: "mass", label: "Local mass", type: { kind: "measurement", precision: 18, scale: 6, unit: "kg", conversion: "none", rounding: "reject" } },
+    { key: "day", label: "Local day", type: { kind: "date" } },
+    { key: "instant", label: "Local instant", type: { kind: "instant", precision: "millisecond" } },
+    { key: "priority", label: "Local priority", type: { kind: "enum", values: ["standard", "priority"] } },
+    { key: "owner", label: "Local owner", type: { kind: "reference", targetKinds: ["staffActor"], namespace: "tenant-staff", cardinality: "one", lifecycle: "unavailable-on-missing" } },
+  ];
+  const namespace = `custom.${fixture.tenant.id}`, fields: FieldDefinition[] = types.map(({ key, label, type }) => ({ fieldId: `${namespace}.flightLeg.${key}`, namespace, tenantId: fixture.tenant.id, entityKind: "flightLeg", definitionRevision: 1,
+    label, meaning: `Synthetic ${label}; local information only`, owner: "local", localScope: "tenant", type, nullable: true, applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] },
+    permissions: { read: [rights[0]!], write: [rights[1]!], search: [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: fixture.tenant.id, bundleId: "browser-native-typed-capture", revision: 1, fields,
+    forms: [{ formId: "nine-type-capture", entityKind: "flightLeg", label: "Nine type capture", fieldIds: fields.map(field => field.fieldId), requiredFieldIds: [fields[2]!.fieldId, fields[8]!.fieldId] }], layouts: [], packs: [], mappings: [] });
+  expect((await page.request.post(`${fixture.root}/publish`, { headers: fixture.headers, data: { expectedActiveRevision: 0, bundle } })).status()).toBe(201);
+  expect((await page.request.post(`${fixture.root}/grants`, { headers: fixture.headers, data: { actorId: fixture.actorId, permissions: ["schema.preview", "staff.reference.read", ...rights], airlines: ["LAB"], stations: ["JFK"] } })).status()).toBe(201);
+  const params = new URLSearchParams({ namespace: fixture.connection.namespace });
+  const targetsReply = await page.request.get(`${fixture.root}/staff-targets?${params}`); expect(targetsReply.status()).toBe(200);
+  const target = (await targetsReply.json()).targets.find((value: { id: string; available: boolean }) => value.id === fixture.actorId && value.available); expect(target).toBeTruthy();
+  await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`);
+  await chooseSchema(page, "Operational source installation", "controlled-schema · controlled"); await chooseSchema(page, "Operational record type", "Flight leg");
+  const records = page.getByRole("region", { name: "Operational records", exact: true });
+  const first = records.getByRole("button", { name: /^Open record / }).first(); await expect(first).toBeVisible(); const entityId = await first.getAttribute("data-entity-id"); expect(entityId).toBeTruthy(); await first.click();
+  const capture = page.getByRole("region", { name: "Local capture", exact: true });
+  await expect(page.getByRole("heading", { name: "Local capture", exact: true })).toBeVisible();
+  await chooseSchema(page, "Local contribution scope", "Tenant"); await chooseSchema(page, "Local capture form", "Nine type capture");
+  const requests: unknown[] = []; page.on("request", request => { if (request.method() === "POST" && request.url().includes("/customer-schema/edits?")) requests.push(request.postDataJSON()); });
+  for (const { label } of types) await chooseSchema(page, `${label} value state`, "Known value");
+  await capture.getByLabel("Local memo value", { exact: true }).fill("Synthetic desk memo");
+  await chooseSchema(page, "Local ready value", "False");
+  await capture.getByLabel("Local count value", { exact: true }).fill("");
+  await capture.getByLabel("Local exact decimal value", { exact: true }).fill("9007199254740993.12345678");
+  await capture.getByLabel("Local mass value", { exact: true }).fill("12.34");
+  await expect(capture.getByText("Fixed unit kg · conversion none · rounding reject", { exact: true })).toBeVisible();
+  await capture.getByLabel("Local day value", { exact: true }).fill("2026-11-01");
+  await capture.getByLabel("Local instant local time", { exact: true }).fill("2026-11-01T01:30"); await capture.getByLabel("Local instant time zone", { exact: true }).fill("America/New_York");
+  await chooseSchema(page, "Local priority value", "priority");
+  await chooseSchema(page, "Local owner approved target", `${target.label ?? target.id} · ${target.namespace} / ${target.id}`);
+  await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+  await expect(capture.getByRole("alert")).toContainText("Enter an integer without a fraction or exponent"); expect(requests).toHaveLength(0);
+  await capture.getByLabel("Local count value", { exact: true }).fill("0");
+  await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+  await expect(capture.getByRole("alert")).toContainText("Choose a UTC occurrence for the ambiguous local time"); expect(requests).toHaveLength(0);
+  await chooseSchema(page, "Local instant UTC occurrence", "2026-11-01T06:30:00.000Z");
+  await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+  await expect(capture.getByRole("status")).toContainText("Local capture confirmed · contribution 1");
+  expect(requests).toHaveLength(1);
+  const known = [
+    { type: "text", value: "Synthetic desk memo" }, { type: "boolean", value: false }, { type: "integer", value: 0 }, { type: "decimal", value: "9007199254740993.12345678" },
+    { type: "measurement", value: "12.34", unit: "kg" }, { type: "date", value: "2026-11-01" }, { type: "instant", value: "2026-11-01T06:30:00.000Z" }, { type: "enum", value: "priority" },
+    { type: "reference", value: { tenantId: fixture.tenant.id, namespace: "tenant-staff", kind: "staffActor", id: fixture.actorId } },
+  ];
+  expect(requests[0]).toMatchObject({ entity: { tenantId: fixture.tenant.id, namespace: "controlled-schema", kind: "flightLeg", id: entityId }, scope: { tenantId: fixture.tenant.id, installationId: `${fixture.tenant.id}:controlled:controlled-schema`, environment: "controlled" }, schemaRevision: 1, expectedContributionRevision: 0, formId: "nine-type-capture",
+    changes: fields.map((field, index) => ({ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: known[index] } })) });
+  await chooseSchema(page, "Local memo value state", "Null"); await chooseSchema(page, "Local ready value state", "Unset");
+  await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+  await expect(capture.getByRole("status")).toContainText("Local capture confirmed · contribution 2"); expect(requests).toHaveLength(2);
+  expect(requests[1]).toMatchObject({ expectedContributionRevision: 1, changes: [{ fieldId: fields[0]!.fieldId, definitionRevision: 1, op: "set", value: { state: "null" } }, { fieldId: fields[1]!.fieldId, definitionRevision: 1, op: "unset" }] });
+  const downloading = page.waitForEvent("download"); await records.getByRole("button", { name: "Export selected field page", exact: true }).click(); const download = await downloading;
+  const exportedPath = await download.path(); expect(exportedPath).toBeTruthy(); const { readFile } = await import("node:fs/promises");
+  const exported = customerProjectionSchema.parse(JSON.parse(await readFile(exportedPath!, "utf8"))), row = exported.records.find(row => row.record.id === entityId); expect(row).toBeTruthy();
+  expect(row!.fields.map(entry => entry.value)).toEqual([{ state: "null" }, { state: "unset" }, ...known.slice(2).map(value => ({ state: "known", value }))]);
+  await chooseSchema(page, "Local count value state", "Unset"); await capture.getByRole("button", { name: "Save local capture", exact: true }).click();
+  await expect(capture.getByRole("alert")).toContainText("Local count is required by this local capture form"); expect(requests).toHaveLength(2);
+  const provider = await schemaProviderInspection(page); expect(provider.effects).toEqual([]); expect(provider.partyEffects).toEqual([]);
+  await info.attach("native-fields-exact-types-and-export", { body: JSON.stringify({ entityId, target, requests, exported, provider }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-fields-local-capture.png"), fullPage: true });
+});
+
+test("P12-03 Native field query controls preserve current-page search typed states and complete masks", async ({ page }, info) => {
+  const fixture = await nativeSchemaBrowserFixture(page), rights = ["read", "write", "search", "export", "ai"].map(right => `customer.query.${right}`);
+  for (const id of rights) expect((await page.request.post(`${fixture.root}/registry`, { headers: fixture.headers, data: { id, label: id } })).status()).toBe(201);
+  const namespace = `custom.${fixture.tenant.id}`, definitions: { key: string; label: string; type: FieldType }[] = [
+    { key: "code", label: "Provider code", type: { kind: "text", minLength: 0, maxLength: 256 } },
+    { key: "empty", label: "Provider empty text", type: { kind: "text", minLength: 0, maxLength: 256 } },
+    { key: "none", label: "Provider null", type: { kind: "text", minLength: 0, maxLength: 256 } },
+    { key: "missing", label: "Provider missing", type: { kind: "text", minLength: 0, maxLength: 256 } },
+    { key: "category", label: "Provider quarantine", type: { kind: "enum", values: ["registered"] } },
+  ];
+  const providerFields: FieldDefinition[] = definitions.map(({ key, label, type }) => ({ fieldId: `${namespace}.flightLeg.${key}`, namespace, tenantId: fixture.tenant.id, entityKind: "flightLeg", definitionRevision: 1, label, meaning: `Synthetic ${label}`, owner: "provider", type, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [], search: [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const localFields: FieldDefinition[] = Array.from({ length: 195 }, (_, index) => ({ fieldId: `${namespace}.flightLeg.memo-${index}`, namespace, tenantId: fixture.tenant.id, entityKind: "flightLeg", definitionRevision: 1, label: `Operational memo ${index}`, meaning: `Synthetic local query memo ${index}`, owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: index === 193 ? [] : [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const fields = [...providerFields, ...localFields], late = fields[199]!, details = [...fields.slice(0, 6).map(field => field.fieldId), late.fieldId];
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: fixture.tenant.id, bundleId: "native-query-states", revision: 1, fields, forms: [],
+    layouts: [{ layoutId: "review-details", entityKind: "flightLeg", label: "Review field details", placement: "details", fieldIds: details }], packs: [],
+    mappings: definitions.map(({ key }, index) => ({ fieldId: fields[index]!.fieldId, sourceKind: "flightLeg", namespace: fixture.connection.namespace, selector: [key], conversion: key === "category" ? "enum" : "identity", ...(key === "category" ? { enumMap: { REGISTERED: "registered" } } : {}), onInvalid: "quarantine" })) });
+  expect((await page.request.post(`${fixture.root}/publish`, { headers: fixture.headers, data: { expectedActiveRevision: 0, bundle } })).status()).toBe(201);
+  const grant = (permissions: string[]) => page.request.post(`${fixture.root}/grants`, { headers: fixture.headers, data: { actorId: fixture.actorId, permissions, airlines: ["LAB"], stations: ["JFK"] } });
+  expect((await grant(["schema.preview", rights[0]!, rights[1]!, rights[3]!])).status()).toBe(201);
+  const before = await schemaProviderInspection(page), seed = before.records.find((record: { kind: string }) => record.kind === "flightLeg"); expect(seed).toBeTruthy();
+  for (const [index, code] of ["Alpha", "Beta", "Gamma"].entries()) await schemaProviderControl(page, { record: { ...seed, externalId: index ? `browser-query-${code}` : seed.externalId, revision: seed.revision + 1, observedAt: "2026-10-04T10:01:00.000Z", data: { ...seed.data, displayFlight: `LAB ${102 + index}`, operatingFlightNumber: String(102 + index) }, attributes: { code, empty: "", none: null, category: "UNRECOGNIZED" } } });
+  expect((await page.request.post(`${fixture.sourceRoot}/connections/${fixture.connection.id}/sync`, { headers: fixture.headers, data: {} })).status()).toBe(200);
+  const context = await schemaContext(page, fixture), params = new URLSearchParams({ namespace: fixture.connection.namespace });
+  const publicQuery = { contractVersion: 1, kind: "flightLeg", fields: { required: details, optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const setupReply = await page.request.post(`${fixture.root}/query?${params}`, { headers: fixture.headers, data: publicQuery }); expect(setupReply.status()).toBe(200);
+  const setup = customerProjectionSchema.parse(await setupReply.json()); expect(setup.records).toHaveLength(3);
+  const ids: Record<string, string> = {};
+  for (const row of setup.records) {
+    expect(row.fields.slice(0, 6).map(entry => entry.value)).toEqual([{ state: "known", value: { type: "text", value: row.record.kind === "flightLeg" ? ["Alpha", "Beta", "Gamma"][Number(row.record.data.operatingFlightNumber) - 102] : "" } }, { state: "known", value: { type: "text", value: "" } }, { state: "null" }, { state: "unavailable", reason: "not-provided" }, { state: "quarantined", code: "MAPPING_CODE_UNREGISTERED" }, { state: "unset" }]);
+    if (row.record.kind !== "flightLeg") throw Error("The selected public query returned a different kind.");
+    const code = row.fields[0]!.value; if (code.state !== "known" || code.value.type !== "text") throw Error("No current known provider code."); ids[code.value.value] = row.record.id;
+    if (code.value.value === "Gamma") continue;
+    expect((await page.request.post(`${fixture.root}/edits?${params}`, { headers: fixture.headers, data: { operationId: crypto.randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id }, scope: { tenantId: row.record.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+      changes: [{ fieldId: late.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: `synthetic ${code.value.value}` } } }] } })).status()).toBe(201);
+  }
+  const catalogBefore = await schemaProviderInspection(page), catalogReply = await page.request.get(`${fixture.root}/field-catalog?${params}`); expect(catalogReply.status()).toBe(200);
+  expect(customerFieldCatalogSchema.parse(await catalogReply.json()).fields).toHaveLength(200);
+  const catalogAfter = await schemaProviderInspection(page); expect(catalogAfter.records).toEqual(catalogBefore.records); expect(catalogAfter.effects).toEqual(catalogBefore.effects);
+  const queries: { fields: { required: string[]; optional: string[] }; filters: { fieldId: string; op: string; value?: string }[]; sorts: { fieldId: string; direction: string }[]; kind: string; limit: number }[] = [];
+  page.on("request", request => { if (request.method() === "POST" && request.url().includes("/customer-schema/query?")) queries.push(request.postDataJSON()); });
+  await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`); await chooseSchema(page, "Operational source installation", "controlled-schema · controlled"); await chooseSchema(page, "Operational record type", "Flight leg");
+  const records = page.getByRole("region", { name: "Operational records", exact: true }); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(3);
+  const find = records.getByRole("textbox", { name: "Find record on current page", exact: true }); await expect(find).toBeVisible();
+  const beforeFind = queries.length; await find.fill(ids.Alpha!); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(1); expect(queries).toHaveLength(beforeFind); await find.fill("");
+  await records.getByRole("combobox", { name: "Search customer field", exact: true }).click(); await expect(page.getByRole("option", { name: "Provider code", exact: true })).toHaveCount(0); await page.keyboard.press("Escape");
+  expect((await grant(["schema.preview", ...rights])).status()).toBe(201);
+  await records.getByRole("button", { name: "Refresh records", exact: true }).click(); await chooseSchema(page, "Search customer field", "Operational memo 194");
+  await records.getByLabel("Starts with", { exact: true }).fill("synthetic"); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(2);
+  await chooseSchema(page, "Sort customer field", "Operational memo 194"); await chooseSchema(page, "Sort direction", "Descending");
+  await expect.poll(async () => records.getByRole("button", { name: /^Open record / }).evaluateAll(nodes => nodes.map(node => node.getAttribute("data-entity-id")))).toEqual([ids.Beta, ids.Alpha]);
+  await records.getByRole("combobox", { name: "Search customer field", exact: true }).click(); await expect(page.getByRole("option", { name: "Operational memo 193", exact: true })).toHaveCount(0); await page.keyboard.press("Escape");
+  expect(queries.some(query => query.filters.some(filter => filter.fieldId === late.fieldId && filter.op === "startsWith") && query.sorts.some(sort => sort.fieldId === late.fieldId && sort.direction === "desc"))).toBe(true);
+  expect(queries.every(query => query.kind === "flightLeg" && query.limit === 25 && new Set([...query.fields.required, ...query.fields.optional, ...query.filters.map(filter => filter.fieldId), ...query.sorts.map(sort => sort.fieldId)]).size <= 20)).toBe(true);
+  await chooseSchema(page, "Field layout", "Review field details"); await records.getByRole("button", { name: `Open record ${ids.Beta}`, exact: true }).click();
+  const detail = records.getByRole("region", { name: "Operational record details", exact: true }); await expect(detail).toBeVisible();
+  for (const value of [fixture.tenant.id, fixture.connection.namespace, "LAB", "JFK", "Known · Empty text", "Null", "Unset", "Unavailable · not-provided", "Quarantined · MAPPING_CODE_UNREGISTERED"]) await expect(detail).toContainText(value);
+  await expect(detail.getByText("Record revision", { exact: true })).toBeVisible(); await expect(detail.getByText("Provider provenance", { exact: true }).first()).toBeVisible();
+  await expect(detail).not.toContainText("adult"); await expect(detail).not.toContainText("coupon");
+  const independent = await schemaProviderInspection(page); expect(independent.effects).toEqual([]); expect(independent.partyEffects).toEqual([]);
+  await info.attach("native-fields-query-states-and-mask", { body: JSON.stringify({ setup, ids, queries, catalog: await catalogReply.json(), provider: independent }), contentType: "application/json" });
+  await page.screenshot({ path: info.outputPath("native-fields-query-controls.png"), fullPage: true });
+});
+
+// Ignored preparation only. Add to the canonical browser file only after Root grants it.
+// Public imports already used by that file plus customerSchemaEventSchema / CustomerSchemaEvent / Page.
+async function observeNativeFieldStream(page: import("@playwright/test").Page, path: string) {
+  const url = new URL(path, page.url()), abort = new AbortController();
+  const cookies = await page.context().cookies(url.origin);
+  const response = await fetch(url, { headers: { Cookie: cookies.map(cookie => `${cookie.name}=${cookie.value}`).join("; ") }, signal: abort.signal });
+  expect(response.status).toBe(200); expect(response.headers.get("content-type")).toContain("text/event-stream");
+  if (!response.body) throw Error("The actual public Native SSE response has no body.");
+  const reader = response.body.getReader(), decoder = new TextDecoder(), frames: import("@airline/contracts").CustomerSchemaEvent[] = [];
+  let pending = "", ended = false, failure: unknown;
+  const pumping = (async () => {
+    try {
+      while (true) {
+        const chunk = await reader.read(); if (chunk.done) break;
+        pending += decoder.decode(chunk.value, { stream: true });
+        let boundary: number;
+        while ((boundary = pending.indexOf("\n\n")) >= 0) {
+          const raw = pending.slice(0, boundary); pending = pending.slice(boundary + 2);
+          const lines = raw.split("\n"), event = lines.find(line => line.startsWith("event: "))?.slice(7);
+          if (!event) continue;
+          const id = lines.find(line => line.startsWith("id: "))?.slice(4), data = lines.find(line => line.startsWith("data: "))?.slice(6);
+          if (!data) throw Error("An actual Native SSE event omitted its data.");
+          frames.push(customerSchemaEventSchema.parse({ event, ...(id ? { id } : {}), data: JSON.parse(data) }));
+        }
+      }
+    } catch (error) { if (!abort.signal.aborted) failure = error; }
+    finally { ended = true; reader.releaseLock(); }
+  })();
+  return { frames, status: response.status, ended: () => ended, close: async () => { abort.abort(); await pumping; if (failure) throw failure; } };
+}
+
+test("P12-04 Native live field invalidation reruns the selected query and retires a held older authority", async ({ page }, info) => {
+  const fixture = await nativeSchemaBrowserFixture(page, { stations: ["JFK", "BOS"] }), rights = ["read", "write", "search"].map(right => `customer.live.${right}`);
+  for (const id of rights) expect((await page.request.post(`${fixture.root}/registry`, { headers: fixture.headers, data: { id, label: id } })).status()).toBe(201);
+  const namespace = `custom.${fixture.tenant.id}`, common = { namespace, tenantId: fixture.tenant.id, entityKind: "flightLeg" as const, definitionRevision: 1, type: { kind: "text" as const, minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, dependencies: [], lifecycle: "active" as const };
+  const code: FieldDefinition = { ...common, fieldId: `${namespace}.flightLeg.live-code`, label: "Stream code", meaning: "Synthetic provider order for the selected query.", owner: "provider", permissions: { read: [rights[0]!], write: [], search: [rights[2]!], export: [], ai: [] } };
+  const memo: FieldDefinition = { ...common, fieldId: `${namespace}.flightLeg.live-memo`, label: "Stream memo", meaning: "Synthetic local stream contribution.", owner: "local", localScope: "tenant", permissions: { read: [rights[0]!], write: [rights[1]!], search: [rights[2]!], export: [], ai: [] } };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: fixture.tenant.id, bundleId: "native-live-fields", revision: 1, fields: [code, memo], forms: [], layouts: [], packs: [],
+    mappings: [{ fieldId: code.fieldId, sourceKind: "flightLeg", namespace: fixture.connection.namespace, selector: ["streamCode"], conversion: "identity", onInvalid: "quarantine" }] });
+  expect((await page.request.post(`${fixture.root}/publish`, { headers: fixture.headers, data: { expectedActiveRevision: 0, bundle } })).status()).toBe(201);
+  expect((await page.request.post(`${fixture.root}/grants`, { headers: fixture.headers, data: { actorId: fixture.actorId, permissions: ["schema.preview", ...rights], airlines: ["LAB"], stations: ["JFK"] } })).status()).toBe(201);
+  const initialProvider = await schemaProviderInspection(page), seed = initialProvider.records.find((record: { kind: string; deleted?: boolean }) => record.kind === "flightLeg" && !record.deleted); expect(seed).toBeTruthy();
+  for (let index = 0; index < 27; index++) await schemaProviderControl(page, { record: { ...seed, externalId: index ? `native-stream-${index}` : seed.externalId, revision: seed.revision + 1, observedAt: "2026-10-04T10:02:00.000Z",
+    data: { ...seed.data, displayFlight: `LAB ${300 + index}`, operatingFlightNumber: String(300 + index) }, attributes: { streamCode: `STREAM-${String(index).padStart(2, "0")}` } } });
+  expect((await page.request.post(`${fixture.sourceRoot}/connections/${fixture.connection.id}/sync`, { headers: fixture.headers, data: {} })).status()).toBe(200);
+  const context = await schemaContext(page, fixture), params = new URLSearchParams({ namespace: fixture.connection.namespace });
+  const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [code.fieldId, memo.fieldId], optional: [] }, filters: [{ fieldId: code.fieldId, op: "startsWith", value: { type: "text", value: "STREAM-" } }], sorts: [{ fieldId: code.fieldId, direction: "asc" }], limit: 25, reader: { versions: [1], features: [] } };
+  const currentQuery = async () => { const reply = await page.request.post(`${fixture.root}/query?${params}`, { headers: fixture.headers, data: query }); expect(reply.status()).toBe(200); return customerProjectionSchema.parse(await reply.json()); };
+  const first = await currentQuery(); expect(first.records).toHaveLength(25); expect(first.nextCursor).not.toBeNull();
+  const target = first.records.find(row => row.fields.some(entry => entry.fieldId === code.fieldId && entry.value.state === "known" && entry.value.value.type === "text" && entry.value.value.value === "STREAM-00")); expect(target).toBeTruthy();
+  const edit = async (expectedContributionRevision: number, value: string) => {
+    const input = { operationId: crypto.randomUUID(), entity: { tenantId: fixture.tenant.id, namespace: fixture.connection.namespace, kind: "flightLeg", id: target!.record.id }, scope: { tenantId: fixture.tenant.id, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision,
+      changes: [{ fieldId: memo.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value } } }] };
+    const reply = await page.request.post(`${fixture.root}/edits?${params}`, { headers: fixture.headers, data: input }); expect(reply.status()).toBe(201); return { input, receipt: await reply.json() };
+  };
+  const original = await edit(0, "stream-contribution-one"), queries: unknown[] = [];
+  page.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname === `${fixture.root}/query`) queries.push(request.postDataJSON()); });
+  const stream = await observeNativeFieldStream(page, `${fixture.root}/events?${params}&fields=${encodeURIComponent([code.fieldId, memo.fieldId].join(","))}`);
+  let held: Awaited<ReturnType<typeof holdSourceReply>> | undefined;
+  const observations: unknown[] = [original];
+  try {
+    await expect.poll(() => stream.frames.some(event => event.event !== "context" && event.data.records.length === 27)).toBe(true);
+    await page.goto(`/app/workspaces/${fixture.workspace.id}/customer-fields`); await chooseSchema(page, "Operational source installation", "controlled-schema · controlled"); await chooseSchema(page, "Operational record type", "Flight leg");
+    const records = page.getByRole("region", { name: "Operational records", exact: true }); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(25);
+    await chooseSchema(page, "Search customer field", "Stream code"); await records.getByLabel("Starts with", { exact: true }).fill("STREAM-"); await chooseSchema(page, "Sort customer field", "Stream code");
+    await expect(records).toContainText("stream-contribution-one"); const beforeLive = queries.length;
+    const changed = await edit(1, "stream-contribution-two"); observations.push(changed);
+    await expect.poll(() => stream.frames.some(event => event.event === "replacement" && event.data.records.some(row => row.record.id === target!.record.id && row.contributionRevisions?.tenant === 2 && row.fields.some(entry => entry.fieldId === memo.fieldId && entry.value.state === "known" && entry.value.value.type === "text" && entry.value.value.value === "stream-contribution-two")))).toBe(true);
+    // First expected functional RED: the current consumer does not subscribe/rerun its query.
+    await expect(records).toContainText("stream-contribution-two"); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(25); expect(queries.length).toBeGreaterThan(beforeLive);
+    for (const input of queries.slice(beforeLive)) expect(input).toMatchObject({ kind: "flightLeg", limit: 25, fields: { required: [code.fieldId, memo.fieldId] }, filters: query.filters, sorts: query.sorts });
+    await records.getByRole("button", { name: `Open record ${target!.record.id}`, exact: true }).click();
+    await expect(records.getByRole("region", { name: "Local capture", exact: true })).toBeVisible();
+    const catalogBefore = customerFieldCatalogSchema.parse(await (await page.request.get(`${fixture.root}/field-catalog?${params}`)).json());
+    held = await holdSourceReply(page, `${fixture.root}/query?${params}`, info);
+    await records.getByRole("button", { name: "Refresh records", exact: true }).click(); const old = await held.started; expect(old.status).toBe(200);
+    expect(customerProjectionSchema.parse(old.payload).viewId).toBe(catalogBefore.viewId);
+    await records.getByRole("textbox", { name: "Find record on current page", exact: true }).fill(target!.record.id);
+    const workspaceGrant = async (stations: string[]) => { const reply = await page.request.post(`${fixture.sourceRoot}/grants`, { headers: fixture.headers, data: { actorId: fixture.actorId, role: "administrator", airlines: ["LAB"], stations, capabilities: ["flight.read"] } }); expect(reply.status()).toBe(201); return reply.json(); };
+    const narrowed = await workspaceGrant(["JFK"]), sameFields = await schemaContext(page, fixture), narrowedCatalog = customerFieldCatalogSchema.parse(await (await page.request.get(`${fixture.root}/field-catalog?${params}`)).json());
+    expect(sameFields).toMatchObject({ permissions: context.permissions, permissionRevision: context.permissionRevision, activeRevision: 1, sourceGeneration: context.sourceGeneration }); expect(narrowedCatalog.viewId).not.toBe(catalogBefore.viewId);
+    await expect(records.getByRole("region", { name: "Operational record details", exact: true })).toHaveCount(0); await expect(records.getByRole("region", { name: "Local capture", exact: true })).toHaveCount(0); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(0);
+    const restored = await workspaceGrant(["JFK", "BOS"]), restoredCatalog = customerFieldCatalogSchema.parse(await (await page.request.get(`${fixture.root}/field-catalog?${params}`)).json());
+    expect(restoredCatalog.viewId).not.toBe(catalogBefore.viewId); expect(restoredCatalog.viewId).not.toBe(narrowedCatalog.viewId);
+    observations.push({ captured: old.payload, narrowed, narrowedCatalog, restored, restoredCatalog, oldProtectedViewRetiredBeforeRelease: true });
+    held.release(); const delivered = await old.request.response(); observations.push({ oldDelivery: delivered?.status() ?? null, failure: old.request.failure() });
+    await expect(records.getByRole("region", { name: "Operational record details", exact: true })).toHaveCount(0); await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(0);
+    await records.getByRole("button", { name: "Refresh records", exact: true }).click(); await expect(records.getByRole("textbox", { name: "Find record on current page", exact: true })).toHaveValue(target!.record.id); await records.getByRole("textbox", { name: "Find record on current page", exact: true }).fill("");
+    await expect(records.getByRole("button", { name: /^Open record / })).toHaveCount(25); await expect(records).toContainText("stream-contribution-two");
+    await page.screenshot({ path: info.outputPath("native-fields-current-live-query.png"), fullPage: true });
+  } finally {
+    held?.release(); await stream.close();
+    const provider = await schemaProviderInspection(page); expect(provider.effects).toEqual([]); expect(provider.partyEffects).toEqual([]);
+    await info.attach("native-fields-public-stream-and-authority", { body: JSON.stringify({ independentStream: { status: stream.status, frames: stream.frames, ended: stream.ended() }, queries, observations, provider }), contentType: "application/json" });
+  }
+});
 
 test("P11-01 Native schema administration publishes a bounded local field without granting preview", async ({ page }, info) => {
   const fixture = await nativeSchemaBrowserFixture(page);

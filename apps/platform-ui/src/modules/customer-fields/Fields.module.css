@@ -10,3 +10,12 @@
 .tableRegion { max-height: 22rem; }
 @media (max-width: 600px) { .page { padding: .75rem; } .grid { grid-template-columns: minmax(0, 1fr); } }
 .permissions { display: grid; min-width: 0; gap: .75rem; border: 1px solid var(--border); border-radius: .375rem; padding: .75rem; }
+.captureFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.captureField { display: grid; align-content: start; min-width: 0; gap: .75rem; border: 1px solid var(--border); border-radius: .375rem; padding: .75rem; }
+.captureField legend { font-weight: 600; }
+.queryRow { display: flex; flex-wrap: wrap; align-items: end; gap: .85rem; }
+.queryRow > :not(button) { flex: 1 1 15rem; min-width: 0; }
+.recordFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .75rem; margin-block: .5rem; }
+.recordFacts dt { color: var(--subtle); font-size: .85rem; }
+.recordFacts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+.typedValue { white-space: pre-wrap; overflow-wrap: anywhere; }

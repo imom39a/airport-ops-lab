@@ -1,5 +1,6 @@
-import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers } from "@airline/contracts";
+import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers, LocalEditReceipt } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
+import type { OriginalLocalEditOperation, RetainedLocalEditInput } from "./local-original";
 
 export type HomeSearchDraft = { q: string; station: string; date: string; kind: "all" | "flight" | "pnr" };
 export type HomeSearchResult = { flights: Flight[]; reservations: Reservation[]; passengers: Passenger[] };
@@ -86,4 +87,11 @@ export interface OriginalOperationsController {
   snapshot(): readonly OriginalRunOperation[];
   subscribe(listener: () => void): () => void;
   resolve(record: OriginalRunOperation): Promise<Receipt | null>;
+  localSnapshot(): readonly OriginalLocalEditOperation[];
+  resolveLocal(record: OriginalLocalEditOperation): Promise<LocalEditReceipt>;
+  resendLocal(record: OriginalLocalEditOperation): Promise<LocalEditReceipt>;
+  closeLocalReceipt(record: OriginalLocalEditOperation): void;
+  retainLocal(input: RetainedLocalEditInput): OriginalLocalEditOperation;
+  settleLocal(record: OriginalLocalEditOperation, input: unknown, context: ContextLease): LocalEditReceipt;
+  noteLocalUncertain(record: OriginalLocalEditOperation, message?: string): void;
 }

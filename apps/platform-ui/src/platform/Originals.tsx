@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Button, Notice, Panel, StatusBadge, Table } from "@airline/ui";
+import type { LocalChange } from "@airline/contracts";
+import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation, OriginalLocalEditOperation } from "../runtime";
 import { useParams } from "react-router";
-import { Button, Notice, Panel, StatusBadge } from "@airline/ui";
-import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation } from "../runtime";
 import { SourceOriginalView } from "../runtime/views";
 import { platform, usePlatform } from "./context";
 import styles from "./Originals.module.css";
@@ -32,9 +33,10 @@ function Original({ record, owner }: { record: OriginalRunOperation; owner: Orig
 function OriginalList({ owner }: { owner: OriginalOperations }) {
   const records = useSyncExternalStore(owner.subscribe, owner.snapshot);
   const naming = useSyncExternalStore(owner.subscribe, owner.namingSnapshot);
+  const local = useSyncExternalStore(owner.subscribe, owner.localSnapshot);
   const sources = useSyncExternalStore(owner.subscribe, owner.sourceSnapshot);
   useEffect(() => () => owner.forgetSourceReceipts(), [owner]);
-  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{!records.length && !naming.length && !sources.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
+  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
 }
 
 function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; owner: OriginalOperations }) {
@@ -44,6 +46,40 @@ function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; ow
   return <Panel title={`Original naming ${record.request.input.operationId}`} actions={<StatusBadge tone={completed && record.outcome?.status === "committed" ? "success" : "warning"}>{completed ? record.outcome?.status === "rejected" ? "Rejected" : "Completed" : "Result not confirmed"}</StatusBadge>}>
     <dl className={styles.metadata}><div><dt>Actor</dt><dd>{record.actorId}</dd></div><div><dt>Credential realm</dt><dd>{record.realm}</dd></div><div><dt>Workspace</dt><dd>{record.workspaceId}</dd></div><div><dt>Operation</dt><dd>{record.request.action}</dd></div>{"targetId" in record.request && <div><dt>Target</dt><dd>{record.request.targetId}</dd></div>}{value && "code" in value && <div><dt>Confirmed client code</dt><dd><code>{value.code}</code></dd></div>}</dl>
     <p className={styles.message}>{record.message}</p>{!completed && <Button variant="secondary" loading={resolving} onClick={() => void resolve()}>Resolve original naming</Button>}
+  </Panel>;
+}
+
+function localChangeValue(change: LocalChange): string {
+  if (change.op === "unset") return "Unset";
+  if (change.value.state === "null") return "Null";
+  const value = change.value.value;
+  if (value.type === "reference") return value.value.tenantId + " / " + value.value.namespace + " / " + value.value.kind + " / " + value.value.id;
+  if (value.type === "measurement") return value.value + " " + value.unit;
+  if (value.type === "boolean") return value.value ? "True" : "False";
+  return value.type === "text" && value.value === "" ? "Known empty text" : String(value.value);
+}
+
+function LocalOriginal({ record, owner }: { record: OriginalLocalEditOperation; owner: OriginalOperations }) {
+  const [resolving, setResolving] = useState(false), completed = record.state === "terminal", receipt = record.receipt;
+  async function recover() { setResolving(true); try { await owner.resolveLocal(record); } catch { /* The owner preserves the original and clears unavailable observations. */ } finally { setResolving(false); } }
+  async function resend() { setResolving(true); try { await owner.resendLocal(record); } catch { /* The owner keeps the same original uncertain for explicit recovery. */ } finally { setResolving(false); } }
+  return <Panel title={"Original local capture " + record.request.operationId} actions={<StatusBadge tone={completed && record.outcome?.status === "committed" ? "success" : "warning"}>{completed ? record.outcome?.status === "rejected" ? "Rejected" : "Completed" : "Result not confirmed"}</StatusBadge>}>
+    <dl className={styles.metadata}><div><dt>Actor</dt><dd>{record.actorId}</dd></div><div><dt>Credential realm</dt><dd>{record.realm}</dd></div><div><dt>Workspace</dt><dd>{record.workspaceId}</dd></div></dl>
+    {record.message && <p className={styles.message}>{record.message}</p>}
+    <div className={styles.actions}>
+      <Button variant="secondary" loading={resolving} onClick={() => void recover()}>Recover original local capture</Button>
+      {!completed && <Button variant="secondary" loading={resolving} onClick={() => void resend()}>Resend original local capture</Button>}
+    </div>
+    {receipt && <Panel title="Original local capture receipt" actions={<Button variant="secondary" onClick={() => owner.closeLocalReceipt(record)}>Close original local receipt</Button>}>
+      <dl className={styles.metadata}>
+        <div><dt>Original schema release</dt><dd>{receipt.schemaRevision}</dd></div><div><dt>Contribution revision</dt><dd>{receipt.contributionRevision}</dd></div>
+        <div><dt>Contribution scope</dt><dd>{receipt.scope.workspaceId ? "Workspace" : "Tenant"}</dd></div><div><dt>Capture form</dt><dd>{receipt.capture?.formId ?? "No capture form"}</dd></div>
+        <div><dt>Tenant</dt><dd>{receipt.entity.tenantId}</dd></div><div><dt>Installation</dt><dd>{receipt.scope.installationId}</dd></div><div><dt>Environment</dt><dd>{receipt.scope.environment}</dd></div>
+        <div><dt>Record type</dt><dd>{receipt.entity.kind}</dd></div><div><dt>Namespace</dt><dd>{receipt.entity.namespace}</dd></div><div><dt>Record ID</dt><dd>{receipt.entity.id}</dd></div>
+        {receipt.scope.workspaceId && <div><dt>Contribution workspace</dt><dd>{receipt.scope.workspaceId}</dd></div>}{receipt.scope.runId && <><div><dt>Synthetic run</dt><dd>{receipt.scope.runId}</dd></div><div><dt>Reset generation</dt><dd>{receipt.scope.resetGeneration}</dd></div></>}
+      </dl>
+      <Table caption="Original local capture changes"><thead><tr><th scope="col">Field</th><th scope="col">Definition revision</th><th scope="col">Saved value</th></tr></thead><tbody>{receipt.changes.map(change => <tr key={change.fieldId}><td>{change.fieldId}</td><td>{change.definitionRevision}</td><td>{localChangeValue(change)}</td></tr>)}</tbody></Table>
+    </Panel>}
   </Panel>;
 }
 
