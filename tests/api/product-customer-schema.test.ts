@@ -11,9 +11,504 @@ import { sourceProfile, sourceProvider } from "../support/source-lab.js";
 import { LabClient } from "./helpers.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { customerProjectionSchema, customerRegistrySchema, customerSchemaContextSchema, schemaBundleSchema, type FieldDefinition, type FieldType } from "../../packages/contracts/src/customer-schema.js";
+import { canonicalKindSchema, customerFieldCatalogSchema, customerProjectionSchema, customerRegistrySchema, customerSchemaContextSchema, schemaBundleSchema, type CustomerProjection, type FieldDefinition, type FieldType, type LocalChange, type LocalEditRequest } from "../../packages/contracts/src/customer-schema.js";
 import { heldSchemaRollout, nativeCustomerSchemaFixture } from "../support/product-customer-schema-fixture.js";
 import { ProductClient } from "../support/product-identity.js";
+
+test("Native Fields catalog and exact installation replace bounded query pages", async t => {
+  const x = await nativeCustomerSchemaFixture(t);
+  const seed = (await x.control()).records.find((record: { kind: string }) => record.kind === "flightLeg");
+  assert.ok(seed);
+  for (let index = 1; index <= 31; index++) await x.control({ record: { ...seed, externalId: `fields-flight-${String(index).padStart(2, "0")}`, data: { ...seed.data, operatingFlightNumber: String(700 + index), displayFlight: `LAB ${700 + index}` } } });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  const rights = ["read", "write", "search", "export", "ai"].map(right => `customer.fields.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`;
+  const fields: FieldDefinition[] = Array.from({ length: 26 }, (_, index) => ({ fieldId: `${namespace}.flightLeg.memo-${index}`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: `Bounded memo ${index}`, meaning: `Synthetic bounded flight memo ${index}`, owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "native-fields-pages", revision: 1, fields, forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: ["schema.preview", ...rights], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  const selected = (route: string) => `${x.root}/${route}?${new URLSearchParams({ namespace: x.profile.namespace })}`;
+  const catalogReply = await x.client.request(selected("field-catalog"));
+  assert.equal(catalogReply.status, 200, JSON.stringify(catalogReply.body));
+  const catalog = customerFieldCatalogSchema.parse(catalogReply.body);
+  assert.deepEqual(catalog.fields, fields, "Metadata discovery must retain late authorized definitions beyond the value mask.");
+  const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [], optional: [fields[25]!.fieldId] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const read = await x.client.request(selected("query"), query, { headers: x.headers });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const first = customerProjectionSchema.parse(read.body);
+  assert.equal(first.records.length, 25);
+  assert.ok(first.nextCursor);
+  assert.deepEqual(first.fields, [fields[25]!]);
+  assert.ok(first.records.every(row => row.record.kind === "flightLeg" && row.record.namespace === x.profile.namespace && row.fields[0]?.value.state === "unset"));
+  const nextReply = await x.client.request(selected("query"), { ...query, cursor: first.nextCursor }, { headers: x.headers });
+  assert.equal(nextReply.status, 200, JSON.stringify(nextReply.body));
+  const next = customerProjectionSchema.parse(nextReply.body);
+  assert.equal(next.records.length, 7); assert.equal(next.nextCursor, null);
+  assert.ok(next.records.every(row => !first.records.some(prior => prior.record.id === row.record.id)));
+  const drift = await x.client.request(selected("query"), { ...query, kind: "passengerLeg", cursor: first.nextCursor }, { headers: x.headers });
+  assert.equal(drift.status, 409); assert.equal(drift.body.error.code, "VIEW_REPLACEMENT_REQUIRED");
+  assert.equal((await x.client.request(`${x.root}/field-catalog`)).status, 403, "Consumer values require an exact deliberate installation.");
+  assert.equal((await x.client.request(`${x.root}/query?namespace=unavailable-account`, query, { headers: x.headers })).status, 403);
+  for (const kind of canonicalKindSchema.options) {
+    const result = await x.client.request(selected("query"), { ...query, kind, fields: { required: [], optional: [] } }, { headers: x.headers });
+    assert.equal(result.status, 200, JSON.stringify({ kind, result }));
+    assert.ok(customerProjectionSchema.parse(result.body).records.every(row => row.record.kind === kind));
+  }
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "catalog-pages.json"), JSON.stringify({ realm: "product", actorId: x.actorId, installation: (await x.client.request(selected("context"))).body.installation, query, catalog: catalogReply.body, first: read.body, next: nextReply.body, drift, provider: independent }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, firstRows: 25, replacementRows: 7, kinds: 16, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields complete query budgets cursor expiry and separate rights remain bounded", async t => {
+  let clock = Date.now();
+  const x = await nativeCustomerSchemaFixture(t); await x.lab.stop();
+  x.client.base = await x.lab.start({ now: () => clock, integrationProfiles: [x.profile], productPlatform: { rolloutProvider: schemaRollout } });
+  const seed = (await x.control()).records.find((record: { kind: string }) => record.kind === "flightLeg"); assert.ok(seed);
+  await x.control({ record: { ...seed, externalId: "native-budget-second-flight", data: { ...seed.data, operatingFlightNumber: "103", displayFlight: "LAB 103" } } });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  const rights = ["read", "write", "search", "export", "ai"].map(right => `customer.budget.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, fields: FieldDefinition[] = Array.from({ length: 200 }, (_, index) => ({ fieldId: `${namespace}.flightLeg.value-${index}`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: `Budget field ${index}`, meaning: "Synthetic bounded field value", owner: "local", localScope: "tenant", type: index >= 198 ? { kind: "decimal", precision: 38, scale: 6 } : { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [rights[2]!], export: [rights[3]!], ai: [rights[4]!] }, dependencies: [], lifecycle: "active" }));
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "native-bounded-query", revision: 1, fields, forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  const grant = (permissions: string[]) => x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  assert.equal((await grant(["schema.preview", rights[0]!, rights[1]!])).status, 201);
+  const selected = (route: string) => `${x.root}/${route}?${new URLSearchParams({ namespace: x.profile.namespace })}`;
+  const catalogReply = await x.client.request(selected("field-catalog")); assert.equal(catalogReply.status, 200); assert.deepEqual(customerFieldCatalogSchema.parse(catalogReply.body).fields, fields);
+  const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [fields[199]!.fieldId], optional: [] }, filters: [], sorts: [], limit: 100, reader: { versions: [1], features: [] } };
+  const current = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(current.status, 200);
+  const rows = customerProjectionSchema.parse(current.body).records; assert.equal(rows.length, 2); assert.deepEqual(current.body.fields, [fields[199]!]);
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body);
+  for (const [displayFlight, value] of [["LAB 102", "9007199254740992.000001"], ["LAB 103", "9007199254740992.000002"]]) {
+    const row = rows.find(row => row.record.kind === "flightLeg" && row.record.data.displayFlight === displayFlight); assert.ok(row);
+    const request = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id }, scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+      changes: [{ fieldId: fields[199]!.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "decimal", value } } }] };
+    assert.equal((await x.client.request(selected("edits"), request, { headers: x.headers })).status, 201);
+  }
+  const sorted = { ...query, sorts: [{ fieldId: fields[199]!.fieldId, direction: "asc" }] };
+  const searchDenied = await x.client.request(selected("query"), sorted, { headers: x.headers }); assert.equal(searchDenied.status, 403); assert.equal(searchDenied.body.error.code, "FIELD_UNAVAILABLE");
+  const exportDenied = await x.client.request(selected("export"), query, { headers: x.headers }); assert.equal(exportDenied.status, 422); assert.equal(exportDenied.body.error.code, "FIELD_UNAVAILABLE");
+  const toolDenied = await x.client.request(selected("tool"), query, { headers: x.headers }); assert.equal(toolDenied.status, 422); assert.equal(toolDenied.body.error.code, "FIELD_UNAVAILABLE");
+  assert.equal((await grant(["schema.preview", ...rights])).status, 201);
+  const ordered = await x.client.request(selected("query"), sorted, { headers: x.headers }); assert.equal(ordered.status, 200);
+  assert.deepEqual(ordered.body.records.map((row: CustomerProjection["records"][number]) => row.fields[0]!.value), [{ state: "known", value: { type: "decimal", value: "9007199254740992.000001" } }, { state: "known", value: { type: "decimal", value: "9007199254740992.000002" } }]);
+  const mask = [...fields.slice(0, 19).map(field => field.fieldId), fields[199]!.fieldId], within = { ...query, fields: { required: mask, optional: [] }, filters: Array.from({ length: 5 }, (_, index) => ({ fieldId: fields[index]!.fieldId, op: "isUnset" })), sorts: [{ fieldId: fields[199]!.fieldId, direction: "asc" }, { fieldId: fields[0]!.fieldId, direction: "desc" }, { fieldId: fields[1]!.fieldId, direction: "asc" }] };
+  const bounded = await x.client.request(selected("query"), within, { headers: x.headers }); assert.equal(bounded.status, 200); assert.equal(bounded.body.fields.length, 20);
+  const completeOverflow = await x.client.request(selected("query"), { ...within, sorts: [{ fieldId: fields[198]!.fieldId, direction: "asc" }] }, { headers: x.headers }); assert.equal(completeOverflow.status, 422); assert.equal(completeOverflow.body.error.code, "LIMIT_EXCEEDED");
+  const failures = [];
+  for (const invalid of [{ ...within, filters: [...within.filters, { fieldId: fields[5]!.fieldId, op: "isUnset" }] }, { ...within, sorts: [...within.sorts, { fieldId: fields[2]!.fieldId, direction: "asc" }] }, { ...query, limit: 101 }, { ...query, fields: { required: fields.slice(0, 21).map(field => field.fieldId), optional: [] } }]) {
+    const result = await x.client.request(selected("query"), invalid, { headers: x.headers }); assert.equal(result.status, 400); failures.push(result);
+  }
+  const unsupported = await x.client.request(selected("query"), { ...query, reader: { versions: [2], features: [] } }, { headers: x.headers }); assert.equal(unsupported.status, 422); assert.equal(unsupported.body.error.code, "SCHEMA_UPGRADE_REQUIRED");
+  const paged = { ...query, limit: 1 }, initial = await x.client.request(selected("query"), paged, { headers: x.headers }); assert.equal(initial.status, 200); assert.ok(initial.body.nextCursor);
+  clock += 60001;
+  const expired = await x.client.request(selected("query"), { ...paged, cursor: initial.body.nextCursor }, { headers: x.headers }); assert.equal(expired.status, 410); assert.equal(expired.body.error.code, "CURSOR_EXPIRED");
+  const oldest = await x.client.request(selected("query"), paged, { headers: x.headers }); assert.equal(oldest.status, 200); assert.ok(oldest.body.nextCursor);
+  for (let index = 0; index < 100; index++) { ++clock; assert.equal((await x.client.request(selected("query"), paged, { headers: x.headers })).status, 200); }
+  const evicted = await x.client.request(selected("query"), { ...paged, cursor: oldest.body.nextCursor }, { headers: x.headers }); assert.equal(evicted.status, 410); assert.equal(evicted.body.error.code, "CURSOR_EXPIRED");
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "query-budgets.json"), JSON.stringify({ definitions: catalogReply.body.fields.length, current, searchDenied, exportDenied, toolDenied, ordered, bounded, completeOverflow, failures, unsupported, initial, expired, oldest, evicted, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, definitions: 200, mask: 20, filters: 5, sorts: 3, cursorSeconds: 60, savedPageBound: 100, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields stream withdraws protected delivery with its rollout", async t => {
+  let enabled = true, clock = Date.now();
+  const rollout = { ...schemaRollout, async resolveBooleanEvaluation(key: string, fallback: boolean) {
+    return { value: key === "ui.customer-fields" ? enabled : ["ui.sources", "ui.workspace-admin"].includes(key) ? true : fallback, reason: "STATIC" };
+  } };
+  const x = await nativeCustomerSchemaFixture(t, { rollout });
+  await x.lab.stop();
+  x.client.base = await x.lab.start({ now: () => clock, integrationProfiles: [x.profile], productPlatform: { rolloutProvider: rollout } });
+  assert.equal((await x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: ["schema.preview"], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  const controller = new AbortController(); t.after(async () => { controller.abort(); });
+  const response = await fetch(`${x.client.base}${x.root}/events?${new URLSearchParams({ namespace: x.profile.namespace })}`, { headers: { Cookie: x.client.cookie }, signal: controller.signal });
+  assert.equal(response.status, 200); assert.ok(response.body);
+  const reader = response.body.getReader(), decoder = new TextDecoder(); let buffered = "";
+  const frame = async () => {
+    for (;;) {
+      const boundary = buffered.indexOf("\n\n");
+      if (boundary !== -1) { const value = buffered.slice(0, boundary); buffered = buffered.slice(boundary + 2); return value; }
+      const chunk = await reader.read(); if (chunk.done) return "closed";
+      buffered += decoder.decode(chunk.value, { stream: true });
+    }
+  };
+  const initial = await frame(); assert.match(initial, /event: snapshot/);
+  enabled = false; clock += 15001;
+  const afterWithdrawal = await frame();
+  assert.equal(afterWithdrawal.includes("WITHDRAWN-PRIVATE-GATE"), false, "A live connection cannot deliver protected source facts after rollout withdrawal.");
+  assert.match(afterWithdrawal, /event: context|^closed$/);
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "stream-withdrawal.json"), JSON.stringify({ initial, afterWithdrawal, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, withdrawal: true, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields local originals keep immutable edits outside rollout", async t => {
+  let enabled = true;
+  const rollout = { ...schemaRollout, async resolveBooleanEvaluation(key: string, fallback: boolean) {
+    return { value: key === "ui.customer-fields" ? enabled : ["ui.sources", "ui.workspace-admin"].includes(key) ? true : fallback, reason: "STATIC" };
+  } };
+  const x = await nativeCustomerSchemaFixture(t, { rollout });
+  const rights = ["read", "write"].map(right => `customer.original.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, field: FieldDefinition = { fieldId: `${namespace}.flightLeg.owner`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: "Local assistance owner", meaning: "Synthetic staff coordination; no airline operation", owner: "local", localScope: "tenant", type: { kind: "reference", targetKinds: ["staffActor"], namespace: "tenant-staff", cardinality: "one", lifecycle: "unavailable-on-missing" }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "native-local-original", revision: 1, fields: [field], forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  const permissions = ["schema.preview", "staff.reference.read", ...rights];
+  const grant = (current: string[]) => x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: current, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  assert.equal((await grant(permissions)).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), selected = (route: string) => `${x.root}/${route}?${params}`;
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body);
+  const targets = await x.client.request(selected("staff-targets")); assert.equal(targets.status, 200);
+  const target = targets.body.targets.find((value: { id: string; available: boolean }) => value.id === x.actorId && value.available); assert.ok(target);
+  const snapshot = await x.client.request(selected("query"), { contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } }, { headers: x.headers });
+  assert.equal(snapshot.status, 200);
+  const row = customerProjectionSchema.parse(snapshot.body).records[0]!; assert.ok(row);
+  const request = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+    changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "reference", value: { tenantId: x.tenantId, namespace: "tenant-staff", kind: "staffActor", id: target.id } } } }] };
+  const saved = await x.client.request(selected("edits"), request, { headers: x.headers }); assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  enabled = false;
+  const path = `/api/v1/app/operations/originals/customer-fields/workspaces/${x.workspaceId}/operations/${request.operationId}?${params}`;
+  const recovered = await x.client.request(path);
+  assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+  assert.deepEqual(recovered.body, { actorId: x.actorId, request, receipt: saved.body });
+  const denied = await x.client.request(selected("edits"), { ...request, operationId: randomUUID(), expectedContributionRevision: 1 }, { headers: x.headers });
+  assert.equal(denied.status, 404); assert.equal(denied.body.error.code, "MODULE_WITHDRAWN");
+  enabled = true;
+  const retired = schemaBundleSchema.parse({ ...bundle, revision: 2, fields: [{ ...field, definitionRevision: 2, lifecycle: "retired" }] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 1, bundle: retired }, { headers: x.headers })).status, 201);
+  assert.deepEqual((await x.client.request(path)).body, { actorId: x.actorId, request, receipt: saved.body });
+  assert.equal((await grant(["schema.preview", "staff.reference.read"])).status, 201);
+  const hidden = await x.client.request(path); assert.equal(hidden.status, 404); assert.equal(hidden.body.error.code, "RECEIPT_UNAVAILABLE");
+  assert.equal((await grant(permissions)).status, 201);
+  assert.deepEqual((await x.client.request(path)).body, { actorId: x.actorId, request, receipt: saved.body });
+  const changed = await x.client.request(selected("edits"), { ...request, changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "unset" }] }, { headers: x.headers });
+  assert.equal(changed.status, 409); assert.equal(changed.body.error.code, "OPERATION_ID_REUSED");
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "local-original.json"), JSON.stringify({ request, saved, recovered, rolloutDenial: denied, retiredRevision: 2, hidden, alteredReuse: changed, provider: independent }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, originalRelease: 1, currentRelease: 2, originalContribution: 1, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields local original context witness tracks current authorization", async t => {
+  let enabled = true;
+  const rollout = { ...schemaRollout, async resolveBooleanEvaluation(key: string, fallback: boolean) {
+    return { value: key === "ui.customer-fields" ? enabled : ["ui.sources", "ui.workspace-admin"].includes(key) ? true : fallback, reason: "STATIC" };
+  } };
+  const x = await nativeCustomerSchemaFixture(t, { rollout });
+  const rights = ["read", "write"].map(right => `customer.witness.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, field: FieldDefinition = { fieldId: `${namespace}.flightLeg.memo`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: "Retained witness memo", meaning: "A synthetic local memo with current receipt visibility", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "original-context-witness", revision: 1, fields: [field], forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  const permissions = ["schema.preview", ...rights], grant = (current: string[]) => x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: current, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  assert.equal((await grant(permissions)).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), selected = (route: string) => `${x.root}/${route}?${params}`;
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body);
+  const row = customerProjectionSchema.parse((await x.client.request(selected("query"), { contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } }, { headers: x.headers })).body).records[0]!; assert.ok(row);
+  const request = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+    changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "Protected original memo" } } }] };
+  const saved = await x.client.request(selected("edits"), request, { headers: x.headers }); assert.equal(saved.status, 201);
+  const originalRoot = `/api/v1/app/operations/originals/customer-fields/workspaces/${x.workspaceId}/operations/${request.operationId}`, path = `${originalRoot}/context?${params}`;
+  enabled = false;
+  const first = await x.client.request(path); assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual(Object.keys(first.body).sort(), ["context", "viewId"]);
+  assert.deepEqual(customerSchemaContextSchema.parse(first.body.context), context);
+  assert.match(first.body.viewId, /^[a-f0-9]{64}$/);
+  enabled = true;
+  assert.equal((await grant(["schema.preview", rights[1]!])).status, 201);
+  const hidden = await x.client.request(path); assert.equal(hidden.status, 404); assert.equal(hidden.body.error.code, "RECEIPT_UNAVAILABLE");
+  assert.equal((await grant(permissions)).status, 201);
+  const restored = await x.client.request(path); assert.equal(restored.status, 200);
+  assert.deepEqual(restored.body.context.permissions, first.body.context.permissions);
+  assert.notEqual(restored.body.context.permissionRevision, first.body.context.permissionRevision);
+  assert.notEqual(restored.body.viewId, first.body.viewId);
+  const currentWorkspace = await x.client.request(`${x.sourceRoot}/grants`, { actorId: x.actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }, { headers: x.headers });
+  assert.equal(currentWorkspace.status, 201);
+  const workspaceChanged = await x.client.request(path); assert.equal(workspaceChanged.status, 200);
+  assert.equal(workspaceChanged.body.context.permissionRevision, restored.body.context.permissionRevision);
+  assert.notEqual(workspaceChanged.body.viewId, restored.body.viewId, "The existing current workspace visibility version is part of the receipt witness.");
+  const retired = schemaBundleSchema.parse({ ...bundle, revision: 2, fields: [{ ...field, definitionRevision: 2, lifecycle: "retired" }] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 1, bundle: retired }, { headers: x.headers })).status, 201);
+  const afterRelease = await x.client.request(path); assert.equal(afterRelease.status, 200); assert.equal(afterRelease.body.context.activeRevision, 2);
+  assert.deepEqual((await x.client.request(`${originalRoot}?${params}`)).body, { actorId: x.actorId, request, receipt: saved.body });
+  const missingScope = await x.client.request(`${originalRoot}/context`); assert.equal(missingScope.status, 403); assert.equal(missingScope.body.error.code, "INSTALLATION_SCOPE_REQUIRED");
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "original-context-witness.json"), JSON.stringify({ request, saved, first, hidden, restored, workspaceChanged, afterRelease, missingScope, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, permissionWitnessChanged: true, workspaceWitnessChanged: true, originalRelease: 1, currentRelease: 2, effects: [], partyEffects: [] }));
+});
+
+test("Explicit Legacy Fields original recovery shares current schema authority", async t => {
+  const x = await nativeCustomerSchemaFixture(t), legacy = await LabClient.create(x.lab.base); await legacy.staff();
+  const actorId = (await legacy.request("/session")).body.actorId; assert.notEqual(actorId, x.actorId);
+  assert.equal((await x.client.request(`/api/v1/app/operations/platform/tenants/${x.tenantId}/memberships`, { actorId, role: "member" }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants`, { actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }, { headers: x.headers })).status, 201);
+  const rights = ["read", "write"].map(right => `customer.legacy-original.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, field: FieldDefinition = { fieldId: `${namespace}.flightLeg.memo`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: "Legacy retained local memo", meaning: "Synthetic information through explicit Legacy credentials", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "legacy-original-schema", revision: 1, fields: [field], forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  const permissions = ["schema.preview", ...rights], grant = (current: string[]) => x.client.request(`${x.root}/grants`, { actorId, permissions: current, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  assert.equal((await grant(permissions)).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), root = `/platform/workspaces/${x.workspaceId}/customer-schema`, selected = (route: string) => `${root}/${route}?${params}`;
+  const requestLegacy = async (path: string, input?: unknown) => {
+    const reply = await legacy.request(path, input);
+    await appendFile(join(x.evidence, "legacy-original-http.jsonl"), JSON.stringify({ realm: "legacy", method: input === undefined ? "GET" : "POST", path, submitted: input ?? null, status: reply.status, returned: reply.body }) + "\n");
+    return reply;
+  };
+  const context = customerSchemaContextSchema.parse((await requestLegacy(selected("context"))).body);
+  const query = await requestLegacy(selected("query"), { contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } }); assert.equal(query.status, 200);
+  const row = customerProjectionSchema.parse(query.body).records.find(row => row.record.kind === "flightLeg" && row.record.data.displayFlight === "LAB 102"); assert.ok(row);
+  const request = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+    changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "Original Legacy memo" } } }] };
+  const saved = await requestLegacy(selected("edits"), request); assert.equal(saved.status, 201);
+  const originalRoot = `/originals/customer-fields/workspaces/${x.workspaceId}/operations/${request.operationId}`, originalPath = `${originalRoot}?${params}`, witnessPath = `${originalRoot}/context?${params}`;
+  const recovered = await requestLegacy(originalPath); assert.equal(recovered.status, 200, JSON.stringify(recovered.body)); assert.deepEqual(recovered.body, { actorId, request, receipt: saved.body });
+  const witness = await requestLegacy(witnessPath); assert.equal(witness.status, 200); assert.deepEqual(witness.body.context, context); assert.match(witness.body.viewId, /^[a-f0-9]{64}$/);
+  const repeated = await requestLegacy(selected("edits"), request); assert.equal(repeated.status, 201); assert.deepEqual(repeated.body, saved.body);
+  assert.equal((await grant(["schema.preview", rights[1]!])).status, 201);
+  const hidden = await requestLegacy(originalPath); assert.equal(hidden.status, 404); assert.equal(hidden.body.error.code, "RECEIPT_UNAVAILABLE");
+  assert.equal((await requestLegacy(witnessPath)).status, 404);
+  assert.equal((await grant(permissions)).status, 201);
+  const restored = await requestLegacy(witnessPath); assert.equal(restored.status, 200); assert.notEqual(restored.body.viewId, witness.body.viewId); assert.notEqual(restored.body.context.permissionRevision, witness.body.context.permissionRevision);
+  const retired = schemaBundleSchema.parse({ ...bundle, revision: 2, fields: [{ ...field, definitionRevision: 2, lifecycle: "retired" }] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 1, bundle: retired }, { headers: x.headers })).status, 201);
+  assert.deepEqual((await requestLegacy(originalPath)).body, { actorId, request, receipt: saved.body });
+  assert.equal((await requestLegacy(witnessPath)).body.context.activeRevision, 2);
+  const missing = await requestLegacy(originalRoot); assert.equal(missing.status, 403); assert.equal(missing.body.error.code, "INSTALLATION_SCOPE_REQUIRED");
+  const wrongNative = new ProductClient(x.lab.base); wrongNative.cookie = legacy.cookie;
+  assert.equal((await wrongNative.request(`/api/v1/app/operations${originalPath}`)).status, 401);
+  const wrongLegacy = await LabClient.create(x.lab.base); wrongLegacy.cookie = x.client.cookie;
+  assert.equal((await wrongLegacy.request(originalPath)).status, 401);
+  const separateNative = await x.client.request(`/api/v1/app/operations${originalPath}`); assert.equal(separateNative.status, 403);
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "legacy-original.json"), JSON.stringify({ nativeActorId: x.actorId, legacyActorId: actorId, request, saved, recovered, repeated, witness, hidden, restored, missing, separateNative, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, originalRelease: 1, currentRelease: 2, originalContribution: 1, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields local original and ordered stream survive forced restart", async t => {
+  const children = new Set<ChildProcess>(), facts: Record<string, unknown>[] = [], evidence = join(".scratch/fields12/http", randomUUID());
+  await mkdir(evidence, { recursive: true });
+  const record = async (fact: Record<string, unknown>) => { facts.push(fact); await writeFile(join(evidence, `phase-${String(facts.length).padStart(2, "0")}.json`), JSON.stringify(fact, null, 2) + "\n"); };
+  t.after(async () => { for (const child of children) { await stopSchemaChild(child, "SIGKILL"); await record({ phase: "observed-child-disposal", pid: child.pid, exitCode: child.exitCode, signal: child.signalCode }); } });
+  const x = await nativeCustomerSchemaFixture(t);
+  const rights = ["read", "write"].map(right => `customer.local-restart.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, field: FieldDefinition = { fieldId: `${namespace}.flightLeg.memo`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: "Retained local memo", meaning: "A local synthetic note through a service process restart", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "local-restart", revision: 1, fields: [field], forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: ["schema.preview", ...rights], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), selected = (route: string) => `${x.root}/${route}?${params}`;
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body);
+  const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const row = customerProjectionSchema.parse((await x.client.request(selected("query"), query, { headers: x.headers })).body).records[0]!; assert.ok(row);
+  const request = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+    changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "Original local note" } } }] };
+  const saved = await x.client.request(selected("edits"), request, { headers: x.headers }); assert.equal(saved.status, 201); assert.equal(saved.body.contributionRevision, 1);
+  const originalPath = `/api/v1/app/operations/originals/customer-fields/workspaces/${x.workspaceId}/operations/${request.operationId}?${params}`;
+  const stream = async (lastId?: string) => {
+    const abort = new AbortController(); t.after(async () => { abort.abort(); });
+    const response = await fetch(`${x.client.base}${selected("events")}&${new URLSearchParams({ fields: field.fieldId })}`, { headers: { Cookie: x.client.cookie, ...(lastId ? { "Last-Event-ID": lastId } : {}) }, signal: abort.signal });
+    assert.equal(response.status, 200); assert.ok(response.body);
+    const reader = response.body.getReader(), decoder = new TextDecoder(); let buffered = "";
+    const frame = async () => {
+      for (;;) {
+        const boundary = buffered.indexOf("\n\n");
+        if (boundary >= 0) { const raw = buffered.slice(0, boundary); buffered = buffered.slice(boundary + 2); if (raw.startsWith(":")) continue; return raw; }
+        const chunk = await reader.read(); if (chunk.done) return "closed"; buffered += decoder.decode(chunk.value, { stream: true });
+      }
+    };
+    return { frame, abort };
+  };
+  const decode = (raw: string) => customerProjectionSchema.parse(JSON.parse(raw.split("\n").find(line => line.startsWith("data: "))!.slice(6)));
+  const initialStream = await stream(), initial = await initialStream.frame(); assert.match(initial, /event: snapshot/);
+  const initialProjection = decode(initial); assert.deepEqual(initialProjection.records.find(value => value.record.id === row.record.id)?.fields[0]?.value, { state: "known", value: { type: "text", value: "Original local note" } });
+  await x.lab.stop(); const closed = await initialStream.frame(); assert.equal(closed, "closed");
+  await record({ phase: "graceful-service-stop", initial, closed, originalRequest: request, receipt: saved.body });
+  const launch = async () => {
+    const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", childSource], { env: { ...process.env, SCHEMA_PROBE_DATABASE: x.lab.databasePath, SCHEMA_PROBE_PROFILES: JSON.stringify([x.profile]) }, stdio: ["ignore", "pipe", "pipe"] });
+    children.add(child); let stdout = "", stderr = ""; child.stderr.on("data", data => { stderr += data; });
+    const ready = await new Promise<{ base: string; pid: number }>((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error(stderr || "Owned local-restart process did not become ready.")), 10000);
+      child.once("exit", () => { clearTimeout(timer); reject(Error(stderr || "Owned local-restart process ended before readiness.")); });
+      child.stdout.on("data", data => { stdout += data; for (const line of stdout.split("\n")) { try { const value = JSON.parse(line); if (typeof value.base !== "string" || value.pid !== child.pid) continue; clearTimeout(timer); resolve(value); break; } catch {} } });
+    });
+    x.client.base = ready.base; await record({ phase: "owned-child-ready", ...ready, temporaryStore: x.lab.databasePath }); return child;
+  };
+  const first = await launch(), recovered = await x.client.request(originalPath); assert.equal(recovered.status, 200); assert.deepEqual(recovered.body, { actorId: x.actorId, request, receipt: saved.body });
+  const repeated = await x.client.request(selected("edits"), request, { headers: x.headers }); assert.equal(repeated.status, 201); assert.deepEqual(repeated.body, saved.body);
+  const live = await stream(initialProjection.cursor), current = await live.frame();
+  await record({ phase: "graceful-restart-registration", requestedLastEventId: initialProjection.cursor, current, recovered, repeated });
+  assert.match(current, /event: (snapshot|replacement)/); assert.equal(decode(current).schemaRevision, 1);
+  const resumedOriginal = decode(current).records.find(value => value.record.id === row.record.id); assert.deepEqual(resumedOriginal?.record, row.record);
+  assert.equal(resumedOriginal?.contributionRevisions?.tenant, 1); assert.deepEqual(resumedOriginal?.fields[0]?.value, { state: "known", value: { type: "text", value: "Original local note" } });
+  const second = { ...request, operationId: randomUUID(), expectedContributionRevision: 1, changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "Current local note" } } }] };
+  const secondSave = await x.client.request(selected("edits"), second, { headers: x.headers }); assert.equal(secondSave.status, 201); assert.equal(secondSave.body.contributionRevision, 2);
+  const replacement = await live.frame(); assert.match(replacement, /event: replacement/); assert.deepEqual(decode(replacement).records.find(value => value.record.id === row.record.id)?.fields[0]?.value, { state: "known", value: { type: "text", value: "Current local note" } });
+  await stopSchemaChild(first, "SIGKILL"); assert.equal(first.signalCode, "SIGKILL");
+  await record({ phase: "owned-child-forced-stop", pid: first.pid, signal: first.signalCode, current, replacement, recovered, repeated });
+  const next = await launch(), after = await x.client.request(originalPath); assert.equal(after.status, 200); assert.deepEqual(after.body, recovered.body);
+  const resumed = await stream(initialProjection.cursor), resumedFrame = await resumed.frame(); assert.match(resumedFrame, /event: replacement/);
+  const resumedCurrent = decode(resumedFrame).records.find(value => value.record.id === row.record.id);
+  assert.deepEqual(resumedCurrent?.record, row.record); assert.equal(decode(resumedFrame).schemaRevision, 1); assert.equal(resumedCurrent?.contributionRevisions?.tenant, 2);
+  assert.deepEqual(resumedCurrent?.fields[0]?.value, { state: "known", value: { type: "text", value: "Current local note" } });
+  resumed.abort.abort(); live.abort.abort(); await stopSchemaChild(next, "SIGTERM"); assert.equal(next.exitCode, 0);
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  await record({ phase: "owned-child-graceful-stop", pid: next.pid, exitCode: next.exitCode, after, requestedLastEventId: initialProjection.cursor, resumedFrame, effects: independent.effects, partyEffects: independent.partyEffects });
+  await writeFile(join(evidence, "local-restart-stream.json"), JSON.stringify(facts, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, gracefulClosure: true, forced: true, originalContribution: 1, currentContribution: 2, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields separate local contribution scopes and target withdrawal retain policy", async t => {
+  const x = await nativeCustomerSchemaFixture(t, { memberAdministrator: true }); assert.ok(x.member);
+  const read = "customer.scope.read", write = "customer.scope.write", retainedRead = "customer.scope.retained.read";
+  for (const id of [read, write, retainedRead]) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`;
+  const field = (key: string, localScope: "tenant" | "workspace", type: FieldType): FieldDefinition => ({ fieldId: `${namespace}.flightLeg.${key}`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1, label: key, meaning: `Synthetic declared ${localScope} ${key}`, owner: "local", localScope, type, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [read], write: [write], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" });
+  const tenantMemo = field("tenant-memo", "tenant", { kind: "text", minLength: 0, maxLength: 256 }), workspaceMemo = field("workspace-memo", "workspace", { kind: "text", minLength: 0, maxLength: 256 }), owner = field("tenant-owner", "tenant", { kind: "reference", targetKinds: ["staffActor"], namespace: "tenant-staff", cardinality: "one", lifecycle: "unavailable-on-missing" });
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "native-local-scopes", revision: 1, fields: [tenantMemo, workspaceMemo, owner],
+    forms: [{ formId: "mixed-scopes", entityKind: "flightLeg", label: "Scoped desk handoff", fieldIds: [tenantMemo.fieldId, workspaceMemo.fieldId], requiredFieldIds: [workspaceMemo.fieldId] }, { formId: "owner-handoff", entityKind: "flightLeg", label: "Owner handoff", fieldIds: [tenantMemo.fieldId, owner.fieldId], requiredFieldIds: [owner.fieldId] }], layouts: [], mappings: [], packs: [] });
+  const mixedPublication = await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers }); assert.equal(mixedPublication.status, 422); assert.equal(mixedPublication.body.error.code, "CAPTURE_SCOPE_MIXED");
+  const lawfulBundle = schemaBundleSchema.parse({ ...bundle, forms: [bundle.forms[1]] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle: lawfulBundle }, { headers: x.headers })).status, 201);
+  const grant = (permissions: string[]) => x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  const permissions = ["schema.preview", "staff.reference.read", read, write]; assert.equal((await grant(permissions)).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), selected = (route: string) => `${x.root}/${route}?${params}`;
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body), query = { contractVersion: 1, kind: "flightLeg", fields: { required: bundle.fields.map(field => field.fieldId), optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const currentReply = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(currentReply.status, 200); const row = customerProjectionSchema.parse(currentReply.body).records[0]; assert.ok(row);
+  const request = (changes: LocalChange[], localScope: "tenant" | "workspace", expectedContributionRevision: number, formId?: string): LocalEditRequest => ({ operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment, ...(localScope === "workspace" ? { workspaceId: x.workspaceId } : {}) }, schemaRevision: 1, expectedContributionRevision, changes, ...(formId ? { formId } : {}) });
+  const memoChange = (definition: FieldDefinition, value: string): LocalChange => ({ fieldId: definition.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value } } });
+  const incompleteBody = request([memoChange(tenantMemo, "Incomplete local form")], "tenant", 0, "owner-handoff"), incomplete = await x.client.request(selected("edits"), incompleteBody, { headers: x.headers });
+  assert.equal(incomplete.status, 422); assert.equal(incomplete.body.error.code, "CAPTURE_INCOMPLETE");
+  const ownerBody = request([{ fieldId: owner.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "reference", value: { tenantId: x.tenantId, namespace: "tenant-staff", kind: "staffActor", id: x.member.actorId } } } }], "tenant", 0);
+  const savedOwner = await x.client.request(selected("edits"), ownerBody, { headers: x.headers }); assert.equal(savedOwner.status, 201); assert.equal(savedOwner.body.contributionRevision, 1);
+  const wrongScope = await x.client.request(selected("edits"), request([memoChange(workspaceMemo, "Wrong scope")], "tenant", 1), { headers: x.headers }); assert.equal(wrongScope.status, 422); assert.equal(wrongScope.body.error.code, "LOCAL_SCOPE_MISMATCH");
+  const workspaceBody = request([memoChange(workspaceMemo, "This workspace only")], "workspace", 0), workspaceSaved = await x.client.request(selected("edits"), workspaceBody, { headers: x.headers });
+  assert.equal(workspaceSaved.status, 201); assert.equal(workspaceSaved.body.contributionRevision, 1); assert.equal(workspaceSaved.body.scope.workspaceId, x.workspaceId);
+  const completedBody = request([memoChange(tenantMemo, "Shared tenant note")], "tenant", 1, "owner-handoff"), completed = await x.client.request(selected("edits"), completedBody, { headers: x.headers }); assert.equal(completed.status, 201); assert.equal(completed.body.contributionRevision, 2); assert.equal(completed.body.capture.status, "complete");
+  const mixed = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(mixed.status, 200); const after = customerProjectionSchema.parse(mixed.body).records.find(value => value.record.id === row.record.id); assert.ok(after);
+  assert.deepEqual(after.contributionRevisions, { tenant: 2, workspace: 1 }); assert.equal(after.contributionRevision, 2);
+  const aggregateConflict = await x.client.request(selected("edits"), request([memoChange(workspaceMemo, "Must not use aggregate revision")], "workspace", after.contributionRevision), { headers: x.headers }); assert.equal(aggregateConflict.status, 409); assert.equal(aggregateConflict.body.error.code, "EDIT_CONFLICT");
+  assert.deepEqual((await x.client.request(selected("edits"), workspaceBody, { headers: x.headers })).body, workspaceSaved.body);
+  const secondWorkspace = await x.client.request(`/api/v1/app/operations/platform/tenants/${x.tenantId}/workspaces`, { name: "Synthetic second contribution desk", mode: "connected", airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers }); assert.equal(secondWorkspace.status, 201);
+  const secondRoot = `/api/v1/app/operations/platform/workspaces/${secondWorkspace.body.id}`;
+  assert.equal((await x.client.request(`${secondRoot}/grants`, { actorId: x.actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }, { headers: x.headers })).status, 201);
+  const secondConnection = await x.client.request(`${secondRoot}/connections`, { profileId: x.profile.id }, { headers: x.headers }); assert.equal(secondConnection.status, 201);
+  assert.equal((await x.client.request(`${secondRoot}/connections/${secondConnection.body.id}/sync`, {}, { headers: x.headers })).status, 200);
+  assert.equal((await x.client.request(`${secondRoot}/connections/${secondConnection.body.id}/activate`, {}, { headers: x.headers })).status, 200);
+  const sharedDenied = await x.client.request(`${secondRoot}/customer-schema/query?${params}`, { ...query, fields: { required: [tenantMemo.fieldId, workspaceMemo.fieldId], optional: [] } }, { headers: x.headers }); assert.equal(sharedDenied.status, 403); assert.equal(sharedDenied.body.error.code, "SCHEMA_PERMISSION_REQUIRED");
+  assert.equal((await x.client.request(`${secondRoot}/customer-schema/grants?${params}`, { actorId: x.actorId, permissions: ["schema.preview", read], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  const shared = await x.client.request(`${secondRoot}/customer-schema/query?${params}`, { ...query, fields: { required: [tenantMemo.fieldId, workspaceMemo.fieldId], optional: [] } }, { headers: x.headers }); assert.equal(shared.status, 200);
+  const otherRow = customerProjectionSchema.parse(shared.body).records.find(value => value.record.id === row.record.id); assert.ok(otherRow);
+  assert.deepEqual(otherRow.contributionRevisions, { tenant: 2, workspace: 0 }); assert.deepEqual(otherRow.fields.map(entry => entry.value), [{ state: "known", value: { type: "text", value: "Shared tenant note" } }, { state: "unset" }]);
+  const originalPath = `/api/v1/app/operations/originals/customer-fields/workspaces/${x.workspaceId}/operations/${ownerBody.operationId}?${params}`;
+  const beforeTarget = await x.client.request(originalPath); assert.equal(beforeTarget.status, 200); assert.deepEqual(beforeTarget.body.request, ownerBody);
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants/${x.member.actorId}`, undefined, { method: "DELETE", headers: x.headers })).status, 200);
+  const hiddenTarget = await x.client.request(originalPath); assert.equal(hiddenTarget.status, 422); assert.equal(hiddenTarget.body.error.code, "REFERENCE_UNAVAILABLE");
+  const hiddenProjection = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(hiddenProjection.status, 200); const hiddenRow = customerProjectionSchema.parse(hiddenProjection.body).records.find(value => value.record.id === row.record.id); assert.ok(hiddenRow);
+  assert.deepEqual(hiddenRow.fields.find(entry => entry.fieldId === owner.fieldId)?.value, { state: "unavailable", reason: "target-unavailable" }); assert.equal(hiddenRow.fields.find(entry => entry.fieldId === owner.fieldId)?.targetLabel, undefined);
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants`, { actorId: x.member.actorId, role: "administrator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }, { headers: x.headers })).status, 201);
+  const restoredTarget = await x.client.request(originalPath); assert.equal(restoredTarget.status, 200); assert.deepEqual(restoredTarget.body, beforeTarget.body);
+  const retiredOwner: FieldDefinition = { ...owner, definitionRevision: 2, lifecycle: "retired", permissions: { ...owner.permissions, read: [retainedRead] } }, retired = schemaBundleSchema.parse({ ...lawfulBundle, revision: 2, fields: [tenantMemo, workspaceMemo, retiredOwner] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 1, bundle: retired }, { headers: x.headers })).status, 201);
+  const hiddenPolicy = await x.client.request(originalPath); assert.equal(hiddenPolicy.status, 404); assert.equal(hiddenPolicy.body.error.code, "RECEIPT_UNAVAILABLE");
+  const hiddenCatalog = await x.client.request(selected("field-catalog")); assert.equal(hiddenCatalog.status, 200); const catalog = customerFieldCatalogSchema.parse(hiddenCatalog.body);
+  assert.equal(catalog.fields.some(field => field.fieldId === owner.fieldId), false); assert.deepEqual(catalog.unavailableForms, [{ formId: "owner-handoff", entityKind: "flightLeg", label: "Owner handoff", code: "CAPTURE_UNAVAILABLE" }]);
+  assert.equal((await grant([...permissions, retainedRead])).status, 201); const currentPolicy = await x.client.request(originalPath); assert.equal(currentPolicy.status, 200); assert.deepEqual(currentPolicy.body, beforeTarget.body);
+  const removed = schemaBundleSchema.parse({ ...retired, revision: 3, fields: [tenantMemo, workspaceMemo], forms: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 2, bundle: removed }, { headers: x.headers })).status, 201);
+  const afterRemoval = await x.client.request(originalPath); assert.equal(afterRemoval.status, 200); assert.deepEqual(afterRemoval.body, beforeTarget.body);
+  assert.equal((await grant(permissions)).status, 201); const removedPolicyHidden = await x.client.request(originalPath); assert.equal(removedPolicyHidden.status, 404); assert.equal(removedPolicyHidden.body.error.code, "RECEIPT_UNAVAILABLE");
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true }); await writeFile(join(evidence, "local-scopes-target-policy.json"), JSON.stringify({ mixedPublication, ownerBody, savedOwner, incomplete, wrongScope, workspaceBody, workspaceSaved, completedBody, completed, mixed, aggregateConflict, sharedDenied, shared, beforeTarget, hiddenTarget, hiddenProjection, restoredTarget, hiddenPolicy, hiddenCatalog, currentPolicy, afterRemoval, removedPolicyHidden, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, tenantContribution: 2, workspaceContribution: 1, independentWorkspaceContribution: 0, originalRelease: 1, currentRelease: 3, targetHiddenRestored: true, effects: [], partyEffects: [] }));
+});
+
+test("Native Fields held local captures keep exact naming and current field authority", async t => {
+  const gates = heldSchemaRollout(t), rollout = { ...gates.provider, async resolveBooleanEvaluation(...args: Parameters<typeof gates.provider.resolveBooleanEvaluation>) {
+    return args[0] === "ui.client-naming" ? { value: true, reason: "STATIC" } : gates.provider.resolveBooleanEvaluation(...args);
+  } };
+  const x = await nativeCustomerSchemaFixture(t, { rollout });
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants`, { actorId: x.actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"], capabilities: ["flight.read"] }, { headers: x.headers })).status, 201);
+  const rights = ["read", "write"].map(right => `customer.capture.${right}`);
+  for (const id of rights) assert.equal((await x.client.request(`${x.root}/registry`, { id, label: id }, { headers: x.headers })).status, 201);
+  const namespace = `custom.${x.tenantId}`, field: FieldDefinition = { fieldId: `${namespace}.flightLeg.note`, namespace, tenantId: x.tenantId, entityKind: "flightLeg", definitionRevision: 1,
+    label: "Capture attribution note", meaning: "Synthetic local coordination note", owner: "local", localScope: "tenant", type: { kind: "text", minLength: 0, maxLength: 256 }, nullable: true,
+    applicability: { airlines: ["LAB"], stations: ["JFK"], workspaceIds: [] }, permissions: { read: [rights[0]!], write: [rights[1]!], search: [], export: [], ai: [] }, dependencies: [], lifecycle: "active" };
+  const bundle = schemaBundleSchema.parse({ contractVersion: 1, tenantId: x.tenantId, bundleId: "native-local-attribution", revision: 1, fields: [field], forms: [], layouts: [], packs: [], mappings: [] });
+  assert.equal((await x.client.request(`${x.root}/publish`, { expectedActiveRevision: 0, bundle }, { headers: x.headers })).status, 201);
+  const grant = (permissions: string[]) => x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions, airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers });
+  assert.equal((await grant(["schema.preview", ...rights])).status, 201);
+  const params = new URLSearchParams({ namespace: x.profile.namespace }), selected = (route: string) => `${x.root}/${route}?${params}`;
+  const query = { contractVersion: 1, kind: "flightLeg", fields: { required: [field.fieldId], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const context = customerSchemaContextSchema.parse((await x.client.request(selected("context"))).body), before = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(before.status, 200);
+  const row = customerProjectionSchema.parse(before.body).records[0]!; assert.ok(row);
+  const request: LocalEditRequest = { operationId: randomUUID(), entity: { tenantId: row.record.tenantId, namespace: row.record.namespace, kind: row.record.kind, id: row.record.id },
+    scope: { tenantId: x.tenantId, installationId: context.installation.id, environment: context.installation.environment }, schemaRevision: 1, expectedContributionRevision: 0,
+    changes: [{ fieldId: field.fieldId, definitionRevision: 1, op: "set", value: { state: "known", value: { type: "text", value: "Original local intent" } } }] };
+  const namingRoot = `${x.sourceRoot}/client-naming`, unnamed = await x.client.request(`${namingRoot}/current`); assert.equal(unnamed.status, 200); assert.equal(unnamed.body.state, "unnamed");
+  const profileReply = await x.client.request(`${namingRoot}/profiles`, { operationId: randomUUID(), kind: "portable", friendlyLabel: "Synthetic captured client", stations: ["JFK"] }, { headers: x.headers }); assert.equal(profileReply.status, 201, JSON.stringify(profileReply.body));
+  const profile = profileReply.body.value, linked = await x.client.request(`${namingRoot}/associations`, { operationId: randomUUID(), profileId: profile.id, station: "JFK", expectedBrowserRevision: unnamed.body.reference.bindingRevision }, { headers: x.headers }); assert.equal(linked.status, 201, JSON.stringify(linked.body));
+  const firstNaming = { associationId: linked.body.value.associationId, captureReference: linked.body.value.captureReference }, firstHeaders = { ...x.headers, "X-Client-Association": firstNaming.associationId, "X-Client-Context": firstNaming.captureReference };
+  const heldNaming = gates.afterBody(), pendingNaming = x.client.request(selected("edits"), request, { headers: firstHeaders }); await heldNaming.started;
+  let changedNaming: Awaited<ReturnType<typeof x.client.request>>;
+  try {
+    const changedProfile = await x.client.request(`${namingRoot}/profiles/${profile.id}/update`, { operationId: randomUUID(), expectedRevision: 1, friendlyLabel: "Synthetic current client" }, { headers: x.headers }); assert.equal(changedProfile.status, 201);
+    const replacedAssociation = await x.client.request(`${namingRoot}/associations`, { operationId: randomUUID(), profileId: profile.id, station: "JFK", associationId: firstNaming.associationId, expectedRevision: linked.body.value.revision, expectedBrowserRevision: linked.body.value.bindingRevision }, { headers: x.headers }); assert.equal(replacedAssociation.status, 201, JSON.stringify(replacedAssociation.body));
+    changedNaming = await x.client.request(`${namingRoot}/current`); assert.equal(changedNaming.body.state, "named"); assert.equal(changedNaming.body.association.associationId, firstNaming.associationId); assert.notEqual(changedNaming.body.association.captureReference, firstNaming.captureReference);
+  } finally { heldNaming.release(); }
+  const namingDenied = await pendingNaming; assert.equal(namingDenied.status, 409, JSON.stringify(namingDenied.body)); assert.equal(namingDenied.body.error.code, "NAMING_CONTEXT_CHANGED");
+  const originalPath = (operationId: string) => `/api/v1/app/operations/originals/customer-fields/workspaces/${x.workspaceId}/operations/${operationId}?${params}`;
+  assert.equal((await x.client.request(originalPath(request.operationId))).status, 404);
+  const missingCapture = await x.client.request(selected("edits"), { ...request, operationId: randomUUID() }, { headers: x.headers }); assert.equal(missingCapture.status, 409); assert.equal(missingCapture.body.error.code, "CLIENT_CONTEXT_REQUIRED");
+  const currentNaming = { associationId: changedNaming.body.association.associationId, captureReference: changedNaming.body.association.captureReference }, currentHeaders = { ...x.headers, "X-Client-Association": currentNaming.associationId, "X-Client-Context": currentNaming.captureReference };
+  const authorityBody = { ...request, operationId: randomUUID() }, heldAuthority = gates.afterBody(), pendingAuthority = x.client.request(selected("edits"), authorityBody, { headers: currentHeaders }); await heldAuthority.started;
+  try { assert.equal((await grant(["schema.preview", rights[0]!])).status, 201); } finally { heldAuthority.release(); }
+  const authorityDenied = await pendingAuthority; assert.equal(authorityDenied.status, 409, JSON.stringify(authorityDenied.body)); assert.equal(authorityDenied.body.error.code, "VIEW_REPLACEMENT_REQUIRED"); assert.equal((await x.client.request(originalPath(authorityBody.operationId))).status, 404);
+  const unchanged = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(unchanged.status, 200); assert.deepEqual(unchanged.body.records[0].fields[0].value, { state: "unset" }); assert.equal(unchanged.body.records[0].contributionRevisions.tenant, 0);
+  assert.equal((await grant(["schema.preview", ...rights])).status, 201);
+  const savedBody = { ...request, operationId: randomUUID() }, saved = await x.client.request(selected("edits"), savedBody, { headers: currentHeaders }); assert.equal(saved.status, 201, JSON.stringify(saved.body)); assert.equal(saved.body.contributionRevision, 1);
+  const attribution = await x.client.request(selected(`receipts/${savedBody.operationId}/client-attribution`)); assert.equal(attribution.status, 200);
+  assert.deepEqual(attribution.body, { contractVersion: 1, operationId: savedBody.operationId, tenantId: x.tenantId, workspaceId: x.workspaceId, actorId: x.actorId,
+    clientAttribution: { tenantId: x.tenantId, profileId: profile.id, kind: "portable", code: profile.code, friendlyLabel: "Synthetic current client", associationId: currentNaming.associationId, associationRevision: changedNaming.body.association.revision, station: "JFK" } });
+  assert.equal((await x.client.request(`${namingRoot}/profiles/${profile.id}/retire`, { operationId: randomUUID(), expectedRevision: 2 }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${namingRoot}/current`)).body.state, "unavailable");
+  const replay = await x.client.request(selected("edits"), savedBody, { headers: currentHeaders }); assert.equal(replay.status, 201); assert.deepEqual(replay.body, saved.body);
+  const recovered = await x.client.request(originalPath(savedBody.operationId)); assert.equal(recovered.status, 200); assert.deepEqual(recovered.body, { actorId: x.actorId, request: savedBody, receipt: saved.body });
+  assert.deepEqual((await x.client.request(selected(`receipts/${savedBody.operationId}/client-attribution`))).body, attribution.body);
+  const freshDenied = await x.client.request(selected("edits"), { ...savedBody, operationId: randomUUID(), expectedContributionRevision: 1 }, { headers: currentHeaders }); assert.equal(freshDenied.status, 409);
+  const current = await x.client.request(selected("query"), query, { headers: x.headers }); assert.equal(current.status, 200); assert.equal(current.body.records[0].contributionRevisions.tenant, 1); assert.deepEqual(current.body.records[0].fields[0].value, { state: "known", value: { type: "text", value: "Original local intent" } });
+  const database = new DatabaseSync(x.lab.databasePath, { readOnly: true });
+  let records;
+  try { records = { receipts: database.prepare("SELECT COUNT(*) AS n FROM customer_edit_receipts").get()!.n, attributions: database.prepare("SELECT COUNT(*) AS n FROM operational_client_attribution WHERE kind='customer-edit'").get()!.n }; assert.deepEqual(records, { receipts: 1, attributions: 1 }); }
+  finally { database.close(); }
+  const independent = await x.control(); assert.deepEqual(independent.effects, []); assert.deepEqual(independent.partyEffects, []);
+  const evidence = join(".scratch/fields12/http", randomUUID()); await mkdir(evidence, { recursive: true }); await writeFile(join(evidence, "held-local-attribution.json"), JSON.stringify({ request, firstNaming, currentNaming, namingDenied, authorityBody, authorityDenied, missingCapture, unchanged, savedBody, saved, attribution, recovered, replay, freshDenied, current, records, effects: independent.effects, partyEffects: independent.partyEffects }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, namingCaptureChanged: true, fieldAuthorityChanged: true, originalContribution: 1, receipts: 1, attributions: 1, effects: [], partyEffects: [] }));
+});
 
 test("Native schema administration discovers its exact installation without preview authority", async (t) => {
   const x = await nativeCustomerSchemaFixture(t);

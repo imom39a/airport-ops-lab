@@ -1,8 +1,11 @@
 import { connectedRecordSchema } from "./integrations.js";
 import { retainedNamingSummarySchema } from "./client-naming.ts";
+import { retainedLocalEditSummarySchema } from "./customer-local-original.ts";
 import { z } from "zod";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
+export * from "./customer-local-original.ts";
+export { operationClientAttributionSchema } from "./operational-attribution.ts";
 export * from "./client-naming.ts";
 export * from "./station-board.ts";
 
@@ -1054,5 +1057,5 @@ export const retainedRunSummarySchema=z.object({
 });
 export const retainedRunIndexSchema=z.array(retainedRunSummarySchema);
 export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;
-/** One actor/realm index holds only the two developed original protocols. */
-export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema]));
+/** One actor/realm index holds the developed immutable original protocols. */
+export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedLocalEditSummarySchema]));

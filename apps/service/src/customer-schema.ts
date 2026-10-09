@@ -4,6 +4,7 @@ import { Store } from "./store.ts";
 import { canonical as stable, HttpError } from "./auth.ts";
 import type { IntegrationContext, IntegrationRuntime } from "./integrations/runtime.ts";
 import type { ConnectedRecord } from "../../../packages/contracts/src/integrations.ts";
+import { originalLocalEditResultSchema } from "../../../packages/contracts/src/customer-local-original.ts";
 import {
   canonicalRecordSchema, toCanonicalRecord, schemaBundleSchema, publishSchemaRequestSchema,
   localEditRequestSchema, customerQuerySchema, validateFieldValue,
@@ -22,6 +23,7 @@ export interface SchemaContext {
   synthetic?: CustomerSyntheticScope;
   canAdmin: boolean;
   authorize: () => boolean;
+  revalidate?: () => Promise<void>;
 }
 export type StaffTarget = WireStaffTarget;
 export interface ProviderAttribute {
@@ -557,6 +559,19 @@ export class CustomerSchemaRuntime {
     this.receiptVisible(ctx, receipt);
     return receipt;
   }
+  original(ctx: SchemaContext, operationId: string) {
+    const receipt = this.receipt(ctx, operationId);
+    const saved = this.store.get("SELECT envelope FROM customer_edit_receipts WHERE tenant_id=? AND actor_id=? AND operation_id=? AND installation_id=? AND environment=?", this.tenant(ctx), ctx.readContext.actorId, operationId, ctx.installation.id, ctx.installation.environment);
+    if (!saved) fail(404, "RECEIPT_UNAVAILABLE", "The exact original edit is unavailable in this installation.");
+    const result = originalLocalEditResultSchema.parse({ actorId: ctx.readContext.actorId, request: JSON.parse(saved.envelope), receipt });
+    this.check(ctx);
+    return result;
+  }
+  receiptViewId(ctx: SchemaContext, operationId: string) {
+    this.receipt(ctx, operationId);
+    this.check(ctx);
+    return this.viewId(ctx);
+  }
   edit(ctx: SchemaContext, input: unknown, admit?: (request: LocalEditRequest) => void): LocalEditReceipt {
     this.requirePermission(ctx, "schema.preview");
     const request = localEditRequestSchema.parse(input);
@@ -607,7 +622,7 @@ export class CustomerSchemaRuntime {
       return receipt;
     });
   }
-  stream(req: IncomingMessage, res: ServerResponse, ctx: SchemaContext, input: unknown = {}) {
+  async stream(req: IncomingMessage, res: ServerResponse, ctx: SchemaContext, input: unknown = {}) {
     this.requirePermission(ctx, "schema.preview");
     const request = customerSnapshotRequestSchema.parse(input);
     this.checkReader(request.reader);
@@ -615,28 +630,47 @@ export class CustomerSchemaRuntime {
     const requested = req.headers["last-event-id"]?.toString() ?? request.cursor;
     const initial = this.projection(ctx, this.active(ctx)?.bundle, request.fields);
     if (requested && !/^[a-f0-9]{64}:[a-f0-9]{64}$/.test(requested)) fail(400, "CURSOR_INVALID", "Use the complete schema view cursor.");
+    await ctx.revalidate?.();
+    this.requirePermission(ctx, "schema.preview");
+    if (hash(this.grant(ctx)) !== initialGrant) fail(409, "VIEW_REPLACEMENT_REQUIRED", "The current field grant changed before stream delivery.");
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive", "X-Accel-Buffering": "no" });
     let last = "", beat = this.now();
     let timer: ReturnType<typeof setInterval> | undefined;
     let ended = false;
     const end = () => { if (ended) return; ended = true; if (timer) clearInterval(timer); this.streams.delete(end); res.end(); };
-    const send = (ready?: CustomerProjection) => {
+    let sending = false, queued = false;
+    const contextChanged = () => { if (!ended && !res.writableEnded) res.write(`event: context\ndata: ${JSON.stringify({ code: "VIEW_REPLACEMENT_REQUIRED" })}\n\n`); end(); };
+    const send = async (ready?: CustomerProjection) => {
+      if (ended) return;
+      if (sending) { queued = true; return; }
+      sending = true;
       try {
-        this.requirePermission(ctx, "schema.preview");
-        if (hash(this.grant(ctx)) !== initialGrant) { res.write(`event: context\ndata: ${JSON.stringify({ code: "VIEW_REPLACEMENT_REQUIRED" })}\n\n`); end(); return; }
-        const projection = ready ?? this.projection(ctx, this.active(ctx)?.bundle, request.fields);
-        if (projection.cursor !== last) {
-          const page = this.page(ctx, projection, { type: "snapshot", fields: request.fields }, undefined, 100);
-          const event = last || requested && requested !== projection.cursor ? "replacement" : "snapshot";
-          if (!res.write(`id: ${projection.cursor}\nevent: ${event}\ndata: ${JSON.stringify(page)}\n\n`)) { end(); return; }
-          last = projection.cursor;
-        } else if (this.now() - beat >= 15000) { if (!res.write(": heartbeat\n\n")) end(); beat = this.now(); }
-      } catch { res.write(`event: context\ndata: ${JSON.stringify({ code: "VIEW_REPLACEMENT_REQUIRED" })}\n\n`); end(); }
+        do {
+          queued = false;
+          await ctx.revalidate?.();
+          if (ended) return;
+          this.requirePermission(ctx, "schema.preview");
+          if (hash(this.grant(ctx)) !== initialGrant) { contextChanged(); return; }
+          const projection = ready ?? this.projection(ctx, this.active(ctx)?.bundle, request.fields);
+          ready = undefined;
+          const page = projection.cursor !== last ? this.page(ctx, projection, { type: "snapshot", fields: request.fields }, undefined, 100) : undefined;
+          await ctx.revalidate?.();
+          if (ended) return;
+          this.requirePermission(ctx, "schema.preview");
+          if (hash(this.grant(ctx)) !== initialGrant) { contextChanged(); return; }
+          if (page) {
+            const event = last || requested && requested !== projection.cursor ? "replacement" : "snapshot";
+            if (!res.write(`id: ${projection.cursor}\nevent: ${event}\ndata: ${JSON.stringify(page)}\n\n`)) { end(); return; }
+            last = projection.cursor;
+          } else if (this.now() - beat >= 15000) { if (!res.write(": heartbeat\n\n")) end(); beat = this.now(); }
+        } while (queued && !ended);
+      } catch { contextChanged(); }
+      finally { sending = false; }
     };
     this.streams.add(end);
     res.on("close", end);
-    send(initial);
-    if (!ended) { timer = setInterval(() => send(), 250); timer.unref(); }
+    await send(initial);
+    if (!ended) { timer = setInterval(() => { void send(); }, 250); timer.unref(); }
   }
   close() { this.closing = true; for (const end of [...this.streams]) end(); }
 }
