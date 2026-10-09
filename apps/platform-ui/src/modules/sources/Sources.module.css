@@ -11,4 +11,10 @@
 .facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
 .choice { display: flex; align-items: center; gap: .5rem; }
 .preview { display: grid; gap: .5rem; padding-inline-start: 1.25rem; max-height: 18rem; overflow: auto; overflow-wrap: anywhere; }
+.original { display: grid; gap: .75rem; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; min-width: 0; }
+.original h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.intent { min-width: 0; }
+.intent summary { cursor: pointer; padding-block: .5rem; }
+.intentBody { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; }
+.retention { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: .75rem; }
 @media (max-width: 600px) { .page { padding: .75rem; } .prepare { grid-template-columns: minmax(0, 1fr); } }

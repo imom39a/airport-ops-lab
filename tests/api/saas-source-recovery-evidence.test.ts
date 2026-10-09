@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { harness, LabClient } from "./helpers.js";
 import { sourceProvider, sourceProfile, provisionSource, gateRequest, eventually } from "../support/source-lab.js";
 
 for (const mismatch of ["operationId", "externalId", "airline", "station"] as const) {
-  test(`restored unsent work requires original negative lookup evidence for ${mismatch} before retry`, async () => {
+  test(`restored unsent work requires original negative ${mismatch} evidence and explicit audited Resume before retry`, async () => {
     const source = await sourceProvider();
     const original = (await source.control()).records[0];
     let corruptEvidence = false;
@@ -73,7 +74,9 @@ for (const mismatch of ["operationId", "externalId", "airline", "station"] as co
       await first.close(); closed = true;
       now += 61000;
       corruptEvidence = true;
-      restarted = await harness({ databasePath: first.databasePath, integrationProfiles: [profile], now: () => now });
+      // Preserve the original exhausted six-request admission budget. The
+      // recovery budget covers both invalid and valid explicit lookup attempts.
+      restarted = await harness({ databasePath: first.databasePath, integrationProfiles: [{ ...profile, maxRequestsPerMinute: 16 }], now: () => now });
       const recovered = await LabClient.create(restarted.base);
       recovered.cookie = c.cookie; recovered.csrf = c.csrf;
       const restored = (await recovered.request(`${root}/snapshot`)).body;
@@ -101,12 +104,32 @@ for (const mismatch of ["operationId", "externalId", "airline", "station"] as co
       const premature = await recovered.request(`${root}/connections/${connection.id}/pause`, { dispatchPaused: false });
       assert.equal(premature.status, 409, "The unresolved restored original must keep dispatch fenced.");
       assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true);
+      const refusedResume = await recovered.request(`${root}/operations/${request.operationId}/resume`, {});
+      assert.equal(refusedResume.status, 502); assert.equal(refusedResume.body.error.code, "RESULT_CORRELATION_INVALID");
+      assert.equal((await source.control()).effects.length, 0); assert.equal((await source.control()).operations.length, 0);
+      assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true);
+      assert.equal((await recovered.request(`${root}/audit`)).body.entries.filter((entry: { code: string; subject: string }) => entry.code === "operation.unsent-resumed" && entry.subject === request.operationId).length, 0);
       corruptEvidence = false;
       const reconciled = await recovered.request(`${root}/operations/${request.operationId}`);
-      assert.equal(reconciled.body.status, "localaccepted");
-      assert.equal(reconciled.body.code, "RECOVERED_NOT_SENT");
+      assert.equal(reconciled.body.status, "unknown");
+      assert.equal(reconciled.body.dispatchAdmission, "not-sent"); assert.equal(reconciled.body.attempts, 0);
       assert.equal(reconciled.body.operationId, request.operationId);
       assert.equal((await source.control()).effects.length, 0);
+      assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true);
+      const resumed = await recovered.request(`${root}/operations/${request.operationId}/resume`, {});
+      assert.equal(resumed.status, 202); assert.equal(resumed.body.status, "localaccepted"); assert.equal(resumed.body.code, "EXPLICIT_UNSENT_RESUMED");
+      assert.equal(resumed.body.operationId, request.operationId); assert.equal(resumed.body.recordId, request.recordId); assert.equal(resumed.body.connectionId, connection.id);
+      assert.equal(resumed.body.dispatchAdmission, "not-sent"); assert.equal(resumed.body.attempts, 0);
+      const resumeTransition = resumed.body.transitions.find((transition: { evidence: { explicitResume?: boolean } }) => transition.evidence.explicitResume);
+      assert.ok(resumeTransition); assert.equal(resumeTransition.evidence.realm, "legacy");
+      assert.equal(resumeTransition.evidence.providerOperationId, negativeLookups[0]);
+      assert.match(resumeTransition.evidence.originalCredentialDigest, /^[a-f0-9]{32}$/);
+      assert.equal(resumeTransition.evidence.currentDispatchCredentialDigest, resumeTransition.evidence.originalCredentialDigest);
+      const resumeAudit = (await recovered.request(`${root}/audit`)).body.entries.filter((entry: { code: string; subject: string }) => entry.code === "operation.unsent-resumed" && entry.subject === request.operationId);
+      assert.equal(resumeAudit.length, 1); assert.equal(resumeAudit[0].actorId, resumeTransition.actorId);
+      assert.equal(resumeAudit[0].details.realm, "legacy");
+      assert.equal(resumeAudit[0].details.currentDispatchCredentialDigest, undefined, "The public audit redacts credential fields while retaining the explicit actor and realm.");
+      assert.equal((await recovered.request(`${root}/snapshot`)).body.dispatchPaused, true); assert.equal((await source.control()).effects.length, 0);
       assert.equal((await recovered.request(`${root}/connections/${connection.id}/sync`, {})).status, 200);
       assert.equal((await recovered.request(`${root}/connections/${connection.id}/pause`, { dispatchPaused: false })).status, 200);
       const confirmed = await eventually(() => recovered.request(`${root}/operations/${request.operationId}`), (value) => value.body.status === "confirmed");
@@ -123,6 +146,14 @@ for (const mismatch of ["operationId", "externalId", "airline", "station"] as co
       assert.equal(effects[0].externalId, original.externalId);
       assert.equal(effects[0].gate, "RECOVER24");
       assert.equal(new Set(negativeLookups).size, 1, "Every lookup must use the same saved provider request key.");
+      if (process.env.OPS_SOURCE_RECOVERY_EVIDENCE) {
+        await mkdir(process.env.OPS_SOURCE_RECOVERY_EVIDENCE, { recursive: true });
+        await writeFile(join(process.env.OPS_SOURCE_RECOVERY_EVIDENCE, `legacy-negative-${mismatch}-public.json`), JSON.stringify({
+          mismatch, originalRequest: request, originalAdmissionBudget: 6, restartedRecoveryBudget: 16,
+          invalidPassiveLookup: invalid.body, refusedResume: refusedResume.body, validPassiveLookup: reconciled.body,
+          explicitResume: resumed.body, audit: resumeAudit, negativeLookups, confirmed: confirmed.body, effects,
+        }, null, 2) + "\n");
+      }
     } finally {
       if (restarted) await restarted.dispose();
       if (!closed) await first.close();

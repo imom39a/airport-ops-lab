@@ -20,6 +20,7 @@ export async function createControlledProvider(config: {
     CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS changes(sequence INTEGER PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS operations(id TEXT PRIMARY KEY,request TEXT NOT NULL,result TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS gate_admissions(operation_id TEXT PRIMARY KEY,subject TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS effects(id INTEGER PRIMARY KEY AUTOINCREMENT,operation_id TEXT NOT NULL,external_id TEXT NOT NULL,gate TEXT NOT NULL);`);
   const meta = (key: string) =>
     (
@@ -81,6 +82,14 @@ export async function createControlledProvider(config: {
       | { value: string }
       | undefined;
     return row ? JSON.parse(row.value) : undefined;
+  };
+  // Admission interpretation is separate from the immutable controlled wire request.
+  const gateSubject = (r: any) => {
+    if (r?.kind !== "flightLeg" || r.deleted) return undefined;
+    const values = [r.externalId, r.airline, r.station, r.data?.operatingCarrier,
+      r.data?.operatingFlightNumber, r.data?.originDate, r.data?.departureStation];
+    if (values.some(value => typeof value !== "string" || !value.length)) return undefined;
+    return JSON.stringify(values);
   };
   const update = (r: any) => {
     db.prepare(
@@ -257,6 +266,10 @@ export async function createControlledProvider(config: {
             JSON.stringify(b),
             JSON.stringify(result),
           );
+          if (result.status === "accepted") {
+            const subject = gateSubject(r);
+            if (subject) db.prepare("INSERT INTO gate_admissions VALUES(?,?)").run(b.operationId, subject);
+          }
           db.exec("COMMIT");
         } catch (error) {
           db.exec("ROLLBACK");
@@ -360,26 +373,37 @@ export async function createControlledProvider(config: {
           db.exec("DELETE FROM changes");
         }
         if (b.resolveOperationId) {
-          const row = db
-            .prepare("SELECT request FROM operations WHERE id=?")
-            .get(b.resolveOperationId) as { request: string } | undefined;
-          if (row) {
-            const request = JSON.parse(row.request);
-            const r = record(request.externalId);
-            r.data.gate = request.payload.gate;
-            r.revision++;
-            update(r);
-            db.prepare(
-              "INSERT INTO effects(operation_id,external_id,gate) VALUES(?,?,?)",
-            ).run(request.operationId, r.externalId, r.data.gate);
-            db.prepare("UPDATE operations SET result=? WHERE id=?").run(
-              JSON.stringify({
-                operationId: request.operationId,
-                status: "confirmed",
-                record: r,
-              }),
-              request.operationId,
-            );
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            const row = db.prepare("SELECT request,result FROM operations WHERE id=?")
+              .get(b.resolveOperationId) as { request: string; result: string } | undefined;
+            // A repeated completion observes the retained outcome without another effect.
+            if (row && JSON.parse(row.result).status === "accepted") {
+              const request = JSON.parse(row.request);
+              const admission = db.prepare("SELECT subject FROM gate_admissions WHERE operation_id=?")
+                .get(b.resolveOperationId) as { subject: string } | undefined;
+              const r = record(request.externalId);
+              let result;
+              if (!admission) {
+                // Older pending rows cannot infer their admitted subject from today's record.
+                result = { operationId: request.operationId, status: "unknown" };
+              } else if (!r || r.deleted || r.revision !== request.expectedRevision || gateSubject(r) !== admission.subject) {
+                result = { operationId: request.operationId, status: "rejected", code: "REVISION_CONFLICT" };
+              } else {
+                r.data.gate = request.payload.gate;
+                r.revision++;
+                update(r);
+                db.prepare("INSERT INTO effects(operation_id,external_id,gate) VALUES(?,?,?)")
+                  .run(request.operationId, r.externalId, r.data.gate);
+                result = { operationId: request.operationId, status: "confirmed", record: r };
+              }
+              db.prepare("UPDATE operations SET result=? WHERE id=?")
+                .run(JSON.stringify(result), request.operationId);
+            }
+            db.exec("COMMIT");
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
           }
         }
         json(res, 200, { ok: true });

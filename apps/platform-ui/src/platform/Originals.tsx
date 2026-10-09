@@ -1,7 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Notice, Panel, StatusBadge, Table } from "@airline/ui";
 import type { LocalChange } from "@airline/contracts";
 import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation, OriginalLocalEditOperation } from "../runtime";
+import { useParams } from "react-router";
+import { SourceOriginalView } from "../runtime/views";
 import { platform, usePlatform } from "./context";
 import styles from "./Originals.module.css";
 
@@ -32,7 +34,9 @@ function OriginalList({ owner }: { owner: OriginalOperations }) {
   const records = useSyncExternalStore(owner.subscribe, owner.snapshot);
   const naming = useSyncExternalStore(owner.subscribe, owner.namingSnapshot);
   const local = useSyncExternalStore(owner.subscribe, owner.localSnapshot);
-  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
+  const sources = useSyncExternalStore(owner.subscribe, owner.sourceSnapshot);
+  useEffect(() => () => owner.forgetSourceReceipts(), [owner]);
+  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
 }
 
 function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; owner: OriginalOperations }) {
@@ -86,5 +90,41 @@ export function Originals() {
   return <section className={styles.page}>
     <div><h1>Original operations</h1><p className={styles.introduction}>Review retained requests for this actor. Resolve an uncertain result before starting another action in its run.</p></div>
     {owner ? <OriginalList owner={owner} /> : <Notice title="Current identity required">Sign in as the original actor to recover a retained operation.</Notice>}
+  </section>;
+}
+
+function SourceOriginalRecovery({ owner, workspaceId, operationId }: { owner: OriginalOperations; workspaceId: string; operationId: string }) {
+  const records = useSyncExternalStore(owner.subscribe, owner.sourceSnapshot);
+  const record = records.find(value => value.workspaceId === workspaceId && value.envelope.operationId === operationId);
+  const sequence = useRef(0);
+  const [pending, setPending] = useState(false), [problem, setProblem] = useState("");
+  useEffect(() => {
+    ++sequence.current; setPending(false); setProblem("");
+    return () => { ++sequence.current; owner.forgetSourceReceipts(workspaceId); };
+  }, [owner, workspaceId, operationId]);
+  async function recover() {
+    const request = ++sequence.current, context = platform.identityOperations.capture();
+    const current = () => request === sequence.current && context.isCurrent() && platform.operatingHost.originals() === owner;
+    setPending(true); setProblem("");
+    try { await owner.restoreSource(workspaceId, operationId, context); }
+    catch (failure) { if (current()) setProblem(failure instanceof Error ? failure.message : "The original result remains unavailable."); }
+    finally { if (current()) setPending(false); }
+  }
+  return <div className={styles.records}>
+    {owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>
+      <Button loading={pending} onClick={() => void recover()}>Recover original external request</Button>
+      {problem && <Notice title="Original result unavailable" tone="warning">{problem}</Notice>}
+      {record && <SourceOriginalView record={record} busy={pending} onResolve={() => owner.restoreSource(workspaceId, operationId, platform.identityOperations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />}
+    </>}
+  </div>;
+}
+
+/** Recovery uses current identity and the exact server original, independently of module rollout. */
+export function SourceOriginalHost() {
+  const state = usePlatform(), { workspaceId, operationId } = useParams();
+  const owner = platform.operatingHost.originals();
+  return <section className={styles.page}>
+    <div><h1>Recover original external request</h1><p className={styles.introduction}>Read the exact original under your current access before starting another external request.</p></div>
+    {owner && workspaceId && operationId ? <SourceOriginalRecovery key={`${state.generation}:${workspaceId}:${operationId}`} owner={owner} workspaceId={workspaceId} operationId={operationId} /> : <Notice title="Current identity required">Sign in as the original actor to recover this external request.</Notice>}
   </section>;
 }

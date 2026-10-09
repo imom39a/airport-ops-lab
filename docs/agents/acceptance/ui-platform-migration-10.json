@@ -60,6 +60,36 @@
       ]
     },
     {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    },
+    {
+      "id": "ticket-07-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-desk.test.ts"
+      ]
+    },
+    {
+      "id": "ticket-11-public",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-customer-schema.test.ts"
+      ]
+    },
+    {
       "id": "ticket-10-public",
       "argv": [
         "scripts/agent-env.sh",
@@ -68,7 +98,16 @@
         "tsx",
         "--test",
         "tests/api/product-source-recovery.test.ts",
-        "tests/system/product-source-restart.test.ts"
+        "tests/api/product-source-ownership.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/product-source-evidence.test.ts",
+        "tests/api/product-source-scope.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/system/product-source-worker-fence.test.ts",
+        "tests/api/saas-source-upgrade.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts",
+        "tests/api/saas-source-lifecycle.test.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts"
       ]
     },
     {
@@ -77,6 +116,7 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
+        "tests/browser/platform-sources.spec.ts",
         "tests/browser/platform-source-recovery.spec.ts"
       ]
     }
@@ -88,13 +128,20 @@
       "checkIds": [
         "environment",
         "checks",
+        "catalog",
+        "ticket-07-public",
+        "ticket-11-public",
         "ticket-10-public",
         "ticket-10-browser"
       ],
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-ownership.test.ts",
+        "tests/api/product-source-realm.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-upgrade.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -109,13 +156,20 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-ownership.test.ts",
+            "tests/api/product-source-realm.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-upgrade.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         },
         {
@@ -126,13 +180,20 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-ownership.test.ts",
+            "tests/api/product-source-realm.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-upgrade.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         }
       ]
@@ -143,13 +204,19 @@
       "checkIds": [
         "environment",
         "checks",
+        "catalog",
+        "ticket-07-public",
+        "ticket-11-public",
         "ticket-10-public",
         "ticket-10-browser"
       ],
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/system/product-source-worker-fence.test.ts",
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-lifecycle.test.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -164,13 +231,19 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/system/product-source-worker-fence.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-lifecycle.test.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts"
           ]
         },
         {
@@ -181,13 +254,19 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/system/product-source-worker-fence.test.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-lifecycle.test.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts"
           ]
         }
       ]
@@ -198,13 +277,21 @@
       "checkIds": [
         "environment",
         "checks",
+        "catalog",
+        "ticket-07-public",
+        "ticket-11-public",
         "ticket-10-public",
         "ticket-10-browser"
       ],
       "proofPaths": [
         "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/product-source-evidence.test.ts",
+        "tests/api/product-source-scope.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-source-recovery.spec.ts"
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/api/saas-source-recovery-evidence.test.ts",
+        "tests/api/workstation-naming-attribution.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/10-source-recovery.md",
@@ -219,13 +306,21 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts",
+            "tests/api/product-source-evidence.test.ts",
+            "tests/api/product-source-scope.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         },
         {
@@ -236,13 +331,21 @@
           "checkIds": [
             "environment",
             "checks",
+            "catalog",
+            "ticket-07-public",
+            "ticket-11-public",
             "ticket-10-public",
             "ticket-10-browser"
           ],
           "proofPaths": [
             "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts",
+            "tests/api/product-source-evidence.test.ts",
+            "tests/api/product-source-scope.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-source-recovery.spec.ts"
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/api/saas-source-recovery-evidence.test.ts",
+            "tests/api/workstation-naming-attribution.test.ts"
           ]
         }
       ]

@@ -39,6 +39,8 @@ export const CLIENT_NAMING_UI_FLAG = "ui.client-naming";
 export const CUSTOMER_FIELDS_UI_FLAG = "ui.customer-fields";
 export interface HomeAdmission { credential: CredentialAuthority; access: WorkspaceAccess; view: ProductModuleAdmission }
 export interface SourcesAdmission { credential: CredentialAuthority; access: WorkspaceAccess; view: ProductModuleAdmission }
+/** Original observation retains current domain scope independently of new-submission rollout. */
+export interface SourceOriginalsAdmission { credential: CredentialAuthority; access: WorkspaceAccess; revision: string }
 export interface AdministrationAdmission {
   credential: CredentialAuthority;
   view: ProductGlobalModuleAdmission;
@@ -188,6 +190,19 @@ export class ProductPlatform {
   async revalidateSources(admission: SourcesAdmission) {
     const latest = await this.admitSources(admission.credential, admission.access.id);
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    return latest;
+  }
+  admitSourceOriginals(credential: CredentialAuthority, workspaceId: string): SourceOriginalsAdmission {
+    if (this.closed) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+    if (credential.reference.realm !== "product") throw new HttpError(401, "PRODUCT_SESSION_REQUIRED", "Sign in to the application before continuing.");
+    if (workspaceId === DEMO_WORKSPACE) throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select your explicitly granted workspace.");
+    const access = this.tenancy.access(workspaceId, credential.current(), "read");
+    if (access.mode !== "connected") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "Select a connected workspace for external original requests.");
+    return { credential, access, revision: this.accessRevision(access) };
+  }
+  revalidateSourceOriginals(admission: SourceOriginalsAdmission) {
+    const latest = this.admitSourceOriginals(admission.credential, admission.access.id);
+    if (latest.revision !== admission.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Original recovery access changed. Refresh its current view.");
     return latest;
   }
   private namingProjection(access: WorkspaceAccess) {

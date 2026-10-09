@@ -55,7 +55,8 @@ export class SourcesController {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private publish(patch: Partial<SourcesState>) { if (this.closed) return; this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
   private card(id: string, patch: Partial<SourceDraft>) { const current = this.state.drafts[id]; if (current) this.publish({ drafts: { ...this.state.drafts, [id]: { ...current, ...patch } } }); }
-  private capture(): ContextLease {
+  /** The existing current source resource lease also fences private child tasks. */
+  capture(): ContextLease {
     const parent = this.options.capture(), local = this.scope.capture();
     return { context: local.context, signal: AbortSignal.any([parent.signal, local.signal, this.closeSignal.signal]), isCurrent: () => !this.closed && parent.isCurrent() && local.isCurrent() };
   }

@@ -1,5 +1,6 @@
 import type { Store } from "../store.js";
 import { canonical, HttpError } from "../auth.js";
+import type { CredentialReference } from "../credential-authority.js";
 
 export interface SourceRetention {
   auditEntries?: number;
@@ -21,12 +22,17 @@ export interface DispatchState {
   admission: "not-sent" | "io-started";
   attempts: number;
   nextAttemptAt: number;
-  authorization: { airlines: string[]; stations: string[]; capabilities?: string[]; visibilityVersion?: number };
+  authorization: { airlines: string[]; stations: string[]; capabilities?: string[]; visibilityVersion?: number; canAdmin?: boolean; canOperate?: boolean };
+  /** Immutable original authority and separately audited worker authority. Server-only pointers. */
+  originalCredential?: CredentialReference;
+  dispatchCredential?: CredentialReference;
   configurationFingerprint: string;
   mappingVersion: number;
   policyVersion: number;
   archived?: boolean;
   recoveryRequired?: boolean;
+  /** Set only by the guarded explicit unsent handover, never by configuration or observation. */
+  explicitlyResumedUnsent?: true;
 }
 /** Durable dispatch evidence and disposable history have different lifetimes. */
 export class SourceLifecycle {
@@ -98,7 +104,7 @@ export class SourceLifecycle {
       delete receipt.result;
       delete receipt.message;
       const destination = JSON.parse(row.destination);
-      this.store.run("UPDATE external_operations SET envelope=?,receipt=?,destination=? WHERE tenant_id=? AND operation_id=?", row.envelope.startsWith("archived:") ? row.envelope : `archived:${hash(row.envelope)}`, JSON.stringify(receipt), JSON.stringify({ airline: destination.airline, station: destination.station, requestKey: destination.requestKey }), row.tenant_id, row.operation_id);
+      this.store.run("UPDATE external_operations SET envelope=?,receipt=?,destination=? WHERE tenant_id=? AND operation_id=?", row.envelope.startsWith("archived:") ? row.envelope : `archived:${hash(row.envelope)}`, JSON.stringify(receipt), JSON.stringify({ airline: destination.airline, station: destination.station, requestKey: destination.requestKey, credentialRealm: destination.credentialRealm }), row.tenant_id, row.operation_id);
       this.store.run("DELETE FROM source_operation_transitions WHERE tenant_id=? AND operation_id=?", row.tenant_id, row.operation_id);
       if (state) this.save(row.tenant_id, row.operation_id, { ...state, archived: true });
     }
