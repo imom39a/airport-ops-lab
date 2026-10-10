@@ -337,7 +337,7 @@ export class Tenancy {
     });
   }
   /** One tenant-creation effect shared by explicit demo and named operator authority. */
-  createTenantAuthorized(s: TenantSession, input: unknown, authorizeOperator: () => TenantSession) {
+  createTenantAuthorized(s: TenantSession, input: unknown, authorizeOperator: () => TenantSession, performedBy = s.actor_id) {
     if (this.deployment.mode === "dedicated")
       throw new HttpError(403, "DEDICATED_PROVISIONING_FIXED", "This deployment serves its configured customer tenant.");
     const current = () => {
@@ -362,7 +362,7 @@ export class Tenancy {
         actorId,
         "tenant-admin",
       );
-      this.audit(id, null, s.actor_id, "tenant.created", actorId);
+      this.audit(id, null, performedBy, "tenant.created", actorId);
     });
     return { id, name: b.name };
   }
@@ -383,7 +383,7 @@ export class Tenancy {
   createWorkspace(tenantId: string, s: TenantSession, input: unknown) {
     return this.createWorkspaceAuthorized(tenantId, s, input, () => s);
   }
-  createWorkspaceAuthorized(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession) {
+  createWorkspaceAuthorized(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession, performedBy = s.actor_id) {
     const current = () => {
       const actor = authorize();
       if (actor.actor_id !== s.actor_id) throw new HttpError(409, "ACTOR_CHANGED", "The admitted actor changed. Start a new request.");
@@ -405,7 +405,7 @@ export class Tenancy {
         JSON.stringify(b.stations),
         this.now(),
       );
-      this.audit(tenantId, id, s.actor_id, "workspace.created", id);
+      this.audit(tenantId, id, performedBy, "workspace.created", id);
     });
     return this.access(id, current(), "admin");
   }
@@ -434,7 +434,7 @@ export class Tenancy {
     this.access(workspaceId, this.currentActor(s, authorize), "admin");
     return { capabilities };
   }
-  setMembership(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s) {
+  setMembership(tenantId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s, performedBy = s.actor_id) {
     const current = () => this.requireAdmin(tenantId, this.currentActor(s, authorize).actor_id);
     current();
     const b = tenantMembershipInputSchema.parse(input);
@@ -447,11 +447,11 @@ export class Tenancy {
         b.actorId,
         b.role,
       );
-      this.audit(tenantId, null, s.actor_id, "membership.granted", b.actorId);
+      this.audit(tenantId, null, performedBy, "membership.granted", b.actorId);
     });
     this.currentActor(s, authorize); return b;
   }
-  setGrant(workspaceId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s) {
+  setGrant(workspaceId: string, s: TenantSession, input: unknown, authorize: () => TenantSession = () => s, performedBy = s.actor_id) {
     const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin");
     const admin = current(),
       b = grantInputSchema.parse(input);
@@ -475,13 +475,16 @@ export class Tenancy {
       this.audit(
         admin.tenantId,
         workspaceId,
-        s.actor_id,
+        performedBy,
         "workspace.granted",
         b.actorId,
       );
     });
     this.currentActor(s, authorize);
     return this.access(workspaceId, { actor_id: b.actorId, staff: 0 });
+  }
+  assertDelegatedScope(administrator: WorkspaceAccess, input: Omit<ReturnType<typeof grantInputSchema.parse>, "actorId">) {
+    this.validateDelegatedScope(administrator, input.airlines, input.stations, input.role, input.capabilities);
   }
   private validateDelegatedScope(
     administrator: WorkspaceAccess,
@@ -545,7 +548,7 @@ export class Tenancy {
       capabilities === undefined ? null : JSON.stringify(capabilities),
     );
   }
-  revokeWorkspace(workspaceId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+  revokeWorkspace(workspaceId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s, performedBy = s.actor_id) {
     const current = () => this.access(workspaceId, this.currentActor(s, authorize), "admin"), admin = current();
     this.store.transaction(() => {
       current();
@@ -557,14 +560,14 @@ export class Tenancy {
       this.audit(
         admin.tenantId,
         workspaceId,
-        s.actor_id,
+        performedBy,
         "workspace.revoked",
         actorId,
       );
     });
     this.currentActor(s, authorize);
   }
-  revokeMembership(tenantId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s) {
+  revokeMembership(tenantId: string, actorId: string, s: TenantSession, authorize: () => TenantSession = () => s, performedBy = s.actor_id) {
     const current = () => this.requireAdmin(tenantId, this.currentActor(s, authorize).actor_id);
     current();
     this.store.transaction(() => {
@@ -579,7 +582,7 @@ export class Tenancy {
         actorId,
         tenantId,
       );
-      this.audit(tenantId, null, s.actor_id, "membership.revoked", actorId);
+      this.audit(tenantId, null, performedBy, "membership.revoked", actorId);
     });
     this.currentActor(s, authorize);
   }

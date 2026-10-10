@@ -1555,7 +1555,7 @@ test("Passenger loads receipt-era reservation History after audit rollover and r
   await expect(loadOlder).toBeEnabled(); await loadOlder.click(); await expect(records.getByRole("row")).toHaveCount(all.length + 1); await expect(loadOlder).toBeDisabled();
   expect(await operationCells().allTextContents()).toEqual(all.map(row => row.operationId));
   const originalRow = records.getByRole("row").filter({ has: page.getByRole("cell", { name: originalPrint.operationId, exact: true }) });
-  await expect(originalRow).toContainText(originalPrint.command); await expect(originalRow).toContainText(originalPrint.actorId); await expect(originalRow).toContainText(originalPrint.actorKind); await expect(originalRow).toContainText(originalPrint.workstationId);
+  await expect(originalRow).toContainText(originalPrint.command); await expect(originalRow).toContainText(originalPrint.actorId); await expect(originalRow).toContainText(originalPrint.actorKind); await expect(originalRow).toContainText(registered.workstationId);
   for (const fact of originalPrint.facts) { await expect(originalRow).toContainText(fact.label); await expect(originalRow).toContainText(fact.value); }
   const simulatedTime = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(originalPrint.simulationTime));
   await expect(originalRow.locator(`time[datetime="${originalPrint.simulationTime}"]`)).toContainText(simulatedTime);

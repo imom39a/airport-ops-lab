@@ -13,7 +13,10 @@ export const testPassword = 'Synthetic-testing-only-2026';
 export async function harness(options: Record<string, unknown> = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'airline-acceptance-'));
   const databasePath = join(directory, 'operations.sqlite');
-  const service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), ...options });
+  const service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: hashStaffPassword(testPassword), legacyAdministrationTestMode: true, ...options });
+  // Concurrent test workers can delay this shared client/server event loop
+  // while operations run. Keep idle HTTP connections alive through that delay.
+  service.server.keepAliveTimeout = 60_000;
   service.server.listen(0, '127.0.0.1');
   await once(service.server, 'listening');
   const address = service.server.address();

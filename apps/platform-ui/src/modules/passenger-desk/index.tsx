@@ -17,7 +17,7 @@ import styles from "./PassengerDesk.module.css";
 
 export default function PassengerDesk() {
   const { runtime, workspace, transport } = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"];
-  const [parameters] = useSearchParams(), runId = parameters.get("runId");
+  const [parameters] = useSearchParams(), runId = parameters.get("runId"), passengerLegId = parameters.get("passengerLegId");
   const frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
   const subscribeSelection = useCallback((listener: () => void) => runtime.selection.subscribe(listener), [runtime]);
   const readSelection = useCallback(() => runtime.selection.snapshot(), [runtime]);
@@ -38,7 +38,9 @@ export default function PassengerDesk() {
   const parts = (destination ?? "").split("/"), [kind, id, task] = parts;
   const exactTask = parts.length === 3 && (task === "overview" || task === "seats" || task === "bags" || task === "history");
   const reservation = kind === "reservations" && exactTask ? snapshot?.state.reservations.find(row => row.id === id) : undefined;
-  const requestedFlight = kind === "flights" && exactTask ? snapshot?.state.flights.find(row => row.id === id) : undefined;
+  const candidateFlight = kind === "flights" && exactTask ? snapshot?.state.flights.find(row => row.id === id) : undefined;
+  const requestedLeg = passengerLegId ? snapshot?.state.passengerLegs.find(row => row.id === passengerLegId && row.flightLegId === candidateFlight?.id) : undefined;
+  const requestedFlight = candidateFlight && (!passengerLegId || requestedLeg) ? candidateFlight : undefined;
   useLayoutEffect(() => {
     if (!snapshot || snapshot.run.status !== "active") return;
     const selected = runtime.selection.snapshot();
@@ -48,9 +50,16 @@ export default function PassengerDesk() {
     } else if (requestedFlight) {
       if (selected.flightId !== requestedFlight.id) runtime.selection.selectFlight(snapshot, requestedFlight.id, "lobby");
       else runtime.selection.setTask("lobby");
+      if (requestedLeg) runtime.selection.setParty([], requestedLeg.id);
     }
-  }, [runtime, snapshot?.runId, reservation?.id, requestedFlight?.id]);
+  }, [runtime, snapshot?.runId, reservation?.id, requestedFlight?.id, requestedLeg?.id]);
   const flight = requestedFlight ?? (reservation && selection.reservationId === reservation.id ? snapshot?.state.flights.find(row => row.id === selection.flightId) : undefined);
+  useEffect(() => {
+    if (!snapshot || !flight || snapshot.run.status !== "active" || frame.context?.runRole === "observer") return;
+    const resource = runtime.resource("passenger-desk"), lease = resource.capture();
+    void runtime.register("lobby", flight.departureStation).catch(failure => { if (lease.isCurrent()) setProblem(failure instanceof Error ? failure.message : "Passenger Desk registration could not be confirmed."); }).finally(() => resource.dispose());
+    return () => resource.dispose();
+  }, [runtime, snapshot?.runId, snapshot?.run.status, flight?.id, flight?.departureStation, frame.context?.runRole]);
   const legs = snapshot?.state.passengerLegs.filter(leg => leg.flightLegId === flight?.id && (!reservation || reservation.passengerIds.includes(leg.passengerId))) ?? [];
   const active = legs.find(leg => leg.id === selection.activeLegId), person = snapshot?.state.passengers.find(row => row.id === active?.passengerId);
   const local = snapshot && snapshot.run.status === "active" && flight ? passengerIntent(runtime, snapshot.runId, flight.id, reservation?.id ?? null) : null;

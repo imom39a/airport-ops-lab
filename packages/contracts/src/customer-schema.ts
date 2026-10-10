@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agentExecutionAttributionSchema } from "./agents/native.js";
 import { sourceDataSchemas, sourceRecordSchema, sourceMetadataSchema, type ConnectedRecord } from "./integrations.ts";
 
 /** Browser-safe v1 wire contract. Authorization and durable transitions remain server duties. */
@@ -213,7 +214,7 @@ export const localEditRequestSchema = z.strictObject(editBase).superRefine((requ
   if (new Set(request.changes.map(change => change.fieldId)).size !== request.changes.length) ctx.addIssue({ code: "custom", path: ["changes"], message: "Each field can be changed once per atomic edit." });
 });
 export type LocalEditRequest = z.infer<typeof localEditRequestSchema>;
-export const localEditReceiptSchema = z.strictObject({ operationId: z.uuid(), entity: entityReferenceSchema, scope: valueScopeSchema, schemaRevision: revision, contributionRevision: revision, status: z.literal("committed"), changes: z.array(localChangeSchema).min(1).max(50), createdAt: utcInstantSchema, capture: z.strictObject({ formId: id, status: z.literal("complete"), schemaRevision: revision }).optional() });
+export const localEditReceiptSchema = z.strictObject({ operationId: z.uuid(), entity: entityReferenceSchema, scope: valueScopeSchema, schemaRevision: revision, contributionRevision: revision, status: z.literal("committed"), changes: z.array(localChangeSchema).min(1).max(50), createdAt: utcInstantSchema, capture: z.strictObject({ formId: id, status: z.literal("complete"), schemaRevision: revision }).optional(), agentExecution: agentExecutionAttributionSchema.optional() });
 export type LocalEditReceipt = z.infer<typeof localEditReceiptSchema>;
 const cursor = z.string().min(1).max(4096).refine(value => new TextEncoder().encode(value).length <= 4096, "Cursor exceeds 4096 bytes.");
 export const customerReaderSchema = z.strictObject({ versions: z.array(z.number().int().min(1).max(10000)).min(1).max(10), features: z.array(id).max(20) });

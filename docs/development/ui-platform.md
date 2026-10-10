@@ -75,7 +75,8 @@ identity rejects; it does not migrate a shared customer's records. See the
 
 ## Provision the first employee
 
-Stop the complete writable service before account commands. Stopping a browser
+Use the offline CLI for the first account and administrative bootstrap. Stop the
+complete writable service before CLI commands. Stopping a browser
 or closing only an HTTP listener does not release the writer lease. For a
 container, stop it and run the CLI in a temporary container using the same image,
 protected environment and persistent volume. Keep only one writer active.
@@ -95,7 +96,8 @@ arguments or shell history. The command returns a stable `actorId`, `userId` and
 normalized username. Keep the actor ID for authorized administration. Duplicate
 username or email rejects. Public registration and email reset delivery are off.
 
-Restart the service. A fresh employee can sign in but sees no workspaces until
+After bootstrap, a named deployment operator creates further employees in
+Administration → Users while the service runs. A fresh employee can sign in but sees no workspaces until
 explicit grants exist. Provision a named administrator as described below and
 enable Administration. At `/app/administration`, choose the customer tenant.
 Use Setup to create its workspace and Access to assign current membership and
@@ -184,10 +186,29 @@ Enable the global presentation in the operator-owned platform JSON:
 Restart, sign in at `/app/` and open Administration. An operator with zero
 workspace grants can create a shared-deployment tenant. The operator becomes
 that tenant's initial administrator. The page shows current tenants and their
-attributable activity. Setup creates bounded `demo`, `training` or `connected`
+attributable activity. Users searches and creates named employee accounts without
+stopping the service. Choose Use for access to put the employee's stable actor into
+Access. Setup creates bounded `demo`, `training` or `connected`
 workspaces. Access saves tenant memberships, the four workspace roles, current
 carrier/station/capability grants and single-use invitations. Workspace creation
 assigns no operating grant. Named login creates none of these roles.
+
+Only a named deployment operator creates accounts, resets passwords, enables or
+disables accounts and revokes every device session. These changes apply across
+all tenants. Tenant administrators see only their selected tenant's named members,
+including withdrawn members. They manage tenant membership and workspace access
+separately. Workspace administrators retain their existing bounded delegation.
+Access provides Withdraw tenant membership and Withdraw workspace access.
+Account creation and workspace grants create no synthetic run participation.
+An employee explicitly creates or joins an authorized run under its own authority.
+The normal preset uses a Demo workspace; Training uses its explicit fixture program.
+
+Password inputs are masked and clear on submission, cancellation or context change.
+Use an approved secure channel to share an initial or replacement password.
+Account responses, activity and browser storage contain no credential material.
+Lifecycle requests carry the displayed account revision. Refresh when a concurrent
+change rejects a stale action. After a lost reply, inspect the directory and recent
+account activity before another submission. The application never replays it.
 
 Role permissions omit the capability field and use the role's declared defaults.
 Selected capabilities with no checked items saves an explicit empty list.
@@ -312,6 +333,17 @@ and newer unsaved drafts; Today deliberately selects the current server clock
 date. See the [Station guide](product-station.md).
 
 ## Recover or withdraw an account
+
+A named deployment operator can use Users while the service runs. Reset password,
+Disable account and Revoke device sessions end all canonical device sessions.
+Enable account requires a fresh sign-in. The account's actor, tenant memberships,
+workspace grants and historical attribution remain durable. Use Access to withdraw
+only a tenant membership or workspace grant. Tenant administrators cannot reset,
+disable or revoke an account-wide identity, including an employee shared with
+another tenant.
+
+Keep the offline CLI for bootstrap, provisioning and recovery when live admission
+is unavailable. The following commands still require stopping the complete writer.
 
 Stop the writer and use the same protected configuration. Reset input contains
 only `{password}`. Every command keeps the stable actor identity:

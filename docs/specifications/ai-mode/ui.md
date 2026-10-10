@@ -138,6 +138,14 @@ create a task from the same goal and pinned context.
 Ask still uses the shared invocation and budget ledger. A repeated request
 identity cannot launch unmetered model calls. Rate or budget denial shows the
 server-admitted unavailable state. Ask does not create a conversation archive.
+Before dispatch, save only its minimal invocation index: realm, actor ID,
+authority target, request ID and digest. Reload can check that original invocation
+without the question. A duplicate `running` response shows **Explanation in
+progress**; it does not invoke again. `completed_response_not_retained` shows
+**Previous explanation is no longer available**. Failed or `usage_unknown`
+responses show the current accounting state. The user may explicitly ask again
+with a new identity after the prior usage is accounted for and caps permit it.
+Do not reconstruct the answer, prompt or hidden conversation after reload.
 
 The initial suggestions are:
 
@@ -155,8 +163,9 @@ uses an empty list. Resolve explicitly selects **Resolve synthetic hold** and,
 when desired, **Assign assistance owner**. The hold remedy is the default for
 the held fixture; assistance is an optional selection. Free-text goals cannot
 add a remedy. The server evaluates completion against these selections. A
-requested remedy that needs handoff is partial work; an unrequested optional
-remedy is not a completion failure. A human original reference, when present,
+blocked requested remedy shows a human choice while `waiting_input`; accepting
+its handoff produces terminal partial work. An unrequested optional remedy is
+not a completion failure. A human original reference, when present,
 belongs to the Gate recipe input and remains owner-bound.
 
 Gate resolution is limited to the supported synthetic hold procedure and
@@ -173,7 +182,7 @@ Boarding and closeout remain native staff operations.
 ### Pending admission
 
 Generate a request ID and canonical-body digest before POST. Save a minimal
-actor/realm/workspace/request/digest recovery index before dispatch. The index
+actor/realm/authority-target/request/digest recovery index before dispatch. The index
 contains safe resource identifiers only. A storage failure prevents dispatch.
 It contains no cookies, CSRF token, goal text, passenger facts or response body.
 
@@ -267,7 +276,10 @@ whether a business action occurred.
 
 ### Human input
 
-Clarification and staff review are different typed requests. A staff-review card
+Clarification and staff review are different typed requests. A clarification
+uses an admitted input-request ID, `inputTypeId`, `inputVersion` and payload.
+Its compiled form submits through the shared inputs route. A free-form message
+cannot satisfy a structured review or change selected remedies. A staff-review card
 names the synthetic procedure, relevant hold and expected passenger revision.
 The owner records the actual lab review decision and a required note of 3–500
 characters.
@@ -320,6 +332,16 @@ Continuation shows the current scope, permitted effects and renewed mandate
 before submission. A read-only task can move to resolution only through this
 explicit server-admitted change. Resume never repeats a confirmed or unknown
 effect. A permanently unavailable context requires a new task.
+Renewal and takeover include the current recipe-input revision and registered
+`recipeControlInput`. Gate's form explicitly selects requested remedies. Changing
+from investigate to resolve requires at least one selection; withdrawal also
+uses this structured control. A text message cannot perform that change. The
+server advances generation, records the new input and invalidates old proposals,
+reviews and approvals. Ordinary Resume opens a fresh generation under a still
+valid mandate; it does not silently renew an expired mandate.
+Withdrawing the last remedy selects investigate mode. Confirmed and unknown
+effects remain accounted for. A terminal partial result offers a successor task,
+not renewal of the terminal original.
 
 Takeover is shown only for an eligible participant with the required authority.
 Show the new human owner and current mandate. The backend advances generation,
@@ -393,10 +415,12 @@ Retirement includes actor, realm, workspace, run/reset, installation, source
 generation and access changes. Abort in-flight reads and subscriptions. Late
 responses are discarded; they cannot ask for a new lease and adopt it.
 
-Only display preferences, safe task/read markers and the minimal pending-create
-or pending-task-mutation index may persist in browser storage. The latter binds
-actor, realm, workspace, task, request ID, mutation kind and digest, without the
-body. Lost input, message, decision, stop, resume, sharing and takeover replies
+Only display preferences, safe task/read markers and minimal pending Ask/create/
+mutation indices may persist in browser storage. A durable mutation index binds
+actor, realm, exact `AgentAuthorityTarget`, route family, request ID, digest,
+task/installation IDs where applicable and submitted revision. It contains no
+body. Ask uses the smaller index described above. Lost input, message, decision,
+stop, resume, renewal, sharing, setup and takeover replies
 recover through exact current-authorized request lookup after reload. Preserve
 the original fence until its outcome or backend abandonment is definitive.
 Do not automatically issue a changed decision or another request ID.
@@ -457,7 +481,7 @@ not preclaim passing checks.
 | AI-UI-05 | Inbox filters/pagination reveal only currently visible tasks and counts; shared access requires explicit sharing and current domain rights. |
 | AI-UI-06 | Task state and action outcome are distinct. Accepted approval and a spinner never become a confirmed effect. |
 | AI-UI-07 | Structured staff review and exact proposal approval remain distinct; unauthorized, stale, expired and changed proposals cannot be applied. |
-| AI-UI-08 | Stop, resume and takeover use the original task with server revision checks. Lost mutation replies recover exact outcomes after reload. Confirmed/unknown effects are retained and not repeated. |
+| AI-UI-08 | Input, stop, resume, renewal and takeover use the original task with server revision checks. Renewal/takeover explicitly select remedies and invalidate old decisions. Lost mutation replies recover exact outcomes after reload. Confirmed/unknown effects are retained and not repeated. |
 | AI-UI-09 | Workspace/actor/realm/run/source/access retirement clears private content; held old reads and stream tokens cannot install after A→B→A navigation. |
 | AI-UI-10 | Same-context refresh preserves a newer unsent draft; unresolved mutation state belongs to the original promise and request ID. |
 | AI-UI-11 | Gate-to-workbench navigation obeys reader pause/retirement, including held/lost pause replies. Return requires ordinary deliberate reader admission. |

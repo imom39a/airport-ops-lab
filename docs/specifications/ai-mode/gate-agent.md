@@ -52,11 +52,19 @@ Current behavior comes from [Gate](../../../apps/platform-ui/src/modules/gate/in
 
 ## Pilot scope
 
-Use profile ID `gate-operations.v1`, task template and success-criteria ID
-`gate.single-exception.v1`. Use modes `investigate` and `resolve`.
+Use profile ID `gate-operations.v1`, `recipeId: "gate.single-exception.v1"`,
+`recipeVersion: 1` and `scopeVersion: 1`. Use modes `investigate` and `resolve`.
 `investigate` reads and returns findings. `resolve` can prepare and apply the
 two registered remedies after the required human review and exact approval.
 Neither mode can execute an arbitrary command suggested by text.
+Creation submits the registered `recipeInput` with explicitly selected
+`requestedRemedies`: `resolveSyntheticHold`, `assignAssistanceOwner`, or both
+for resolve; an empty list for investigate. Default to the hold remedy in the
+held-passenger launch form. Select assistance separately. A supplied
+`humanOriginalRef` remains an owner-bound original-outcome reference.
+Renewal/takeover submits the registered `recipeControlInput` and expected input
+revision to change or withdraw requested remedies. The resource scope stays
+fixed. Human review and exact proposals must be prepared again after that change.
 
 | Capability | Pilot behavior |
 | --- | --- |
@@ -115,7 +123,7 @@ fixture's meaning or silently publishes schema on task creation.
    change from the original hold to no hold, expected revision, review note,
    attestation and expiry. The owner approves this proposal version. The broker
    revalidates and invokes the delegated domain boundary once.
-5. If the assistance field is configured, the agent proposes setting the owner
+5. If assistance was selected and the field is configured, the agent proposes setting the owner
    to the task owner, or another staff target explicitly chosen by that owner.
    The review shows the present value and proposed reference. A distinct approval
    authorizes this distinct effect. The agent preserves an existing assignment
@@ -132,7 +140,12 @@ If staff decline clearance, the task stays in `waiting_input` while the
 owner can act, or becomes a terminal `partial` result when the owner accepts
 the blocker and next step. It never presents **Exception resolved**. If the
 assignment setup is absent, the agent completes the hold work and returns the
-assignment as a skipped optional remedy with a human coordination handoff.
+assignment as a skipped unrequested optional remedy with a human coordination
+handoff. A selected assistance remedy that cannot be fulfilled stays in
+`waiting_input` while the owner chooses typed withdrawal or accepts the blocker.
+Accepting that unresolved blocker produces terminal `partial`. Later changes
+require a successor task. Withdrawing the final selected remedy changes the
+mode to investigate and retains every confirmed or unknown action outcome.
 
 ## Gate UI contract
 
@@ -330,6 +343,8 @@ An approved proposal can dispatch one original effect. Editing note/arguments,
 replacing the attestation or changing mandatory facts creates a new version and
 requires fresh approval. Approval never supplies missing domain permission.
 Explicit mandate renewal or takeover invalidates old reviews and approvals.
+Resume opens a fresh generation under current valid authority and cannot restore
+an old-generation review or approval.
 It preserves earlier original operation identities for reconciliation.
 
 Immediately before effect, the broker requires current authority, synthetic
@@ -345,11 +360,15 @@ All tool names below are proposed broker registrations. They are not existing
 HTTP endpoints. The shared backend owns their schema, admission, durable
 execution and receipts. A tool's effect adapter calls the existing authority;
 the model never invokes URLs or SQL directly. These registrations start at
-`toolVersion: 1`; their IDs and versions remain separate on tool calls.
+descriptor `version: 1`; calls/originals record that as `toolVersion: 1`.
+Their IDs and versions remain separate on tool calls.
 
 | Tool | Inputs and effect boundary | Required outcome |
 | --- | --- | --- |
 | `gate.readException` | Task scope and allowed evidence mask. Read exact selected passenger/flight/relationships, synthetic hold and current limits. | Authorized structured facts with server evidence IDs and revisions. No effect. |
+| `knowledge.readProcedure` | Current profile-allowed procedure ID/version. | Maintained procedure evidence and citations. No effect. |
+| `agent.requestInput` | One current profile-registered clarification or staff-choice descriptor. | Bounded typed input request; no review attestation or business effect. |
+| `gate.prepareResolution` | Selected requested remedy, current evidence and required review. | Exact server-validated proposal or a typed missing-prerequisite result. No business effect. |
 | `gate.inspectOriginalOutcome` | Server-bound `humanOriginalRef`, when the owner proves the original human actor/context, or an AI task step reference. No arbitrary actor/operation lookup. | Exact current authorized terminal result or explicit unresolved/unavailable status. No redispatch. |
 | `gate.resolveSyntheticHold` | One exact proposal ID/version, approval and review attestation. Delegated operation preserves native payload `{ passengerLegId, reason }` and expected `{ passengerLegRevision }`. | One `resolveHold` committed receipt and exact readback; or a definitive rejection. |
 | `gate.assignAssistanceOwner` | One approved local edit for the configured field, current staff reference and exact canonical entity/contribution scope. | One local edit receipt and current authorized assignment readback. |
@@ -489,9 +508,11 @@ For `resolve`, the requested remedies are evaluated individually below.
 
 For `resolve`, mark `completed` only when requested in-scope local effects are confirmed, no
 included original remains unknown and the next native steps are documented.
-Use `waiting_input` for pending staff review or native original recovery and
+Use `waiting_input` for pending staff review and
 `waiting_approval` for an exact proposal awaiting approval. AI step uncertainty
-uses `reconciling`. Use terminal `partial` with a `human_handoff` artifact and
+uses `reconciling`. An unknown included human original also uses `reconciling`
+with a native owner-recovery action; the agent cannot recover its effect.
+Use terminal `partial` with a `human_handoff` artifact and
 `needs_human` result disposition for an accepted unresolved blocker outside
 pilot authority. An
 unconfigured unrequested optional assignment can be skipped within `completed`;
@@ -543,7 +564,7 @@ effect evidence. Follow the repository [execution workflow](../../agents/executi
 | `GATE-AI-03` | Require real current owner review distinct from exact proposal approval. Declined, expired, changed-hold or fabricated review cannot establish a hold effect. |
 | `GATE-AI-04` | Dispatch one reviewed `resolveHold` through explicit agent authority. Verify one receipt, revision increment, hold clearance and unchanged acceptance/boarding. Prove no fake workstation/device authority. |
 | `GATE-AI-05` | Apply the configured assistance field through its exact canonical identity, installation, schema/definition/contribution revisions and available staff target. Prove no physical-assistance claim. |
-| `GATE-AI-06` | Missing/restricted/incompatible assistance setup produces a safe optional skip. No hidden metadata disclosure, automatic setup or added core-operation prerequisite. |
+| `GATE-AI-06` | Missing/restricted/incompatible assistance setup produces an unrequested optional skip or selected-remedy partial handoff. Only explicit typed withdrawal changes completion requirements. No hidden metadata disclosure, automatic setup or added core-operation prerequisite. |
 | `GATE-AI-07` | Preserve wrong-flight and outdated issuance evidence. Offer the exact native next step. No autonomous board, reader lifecycle change or task retargeting. |
 | `GATE-AI-08` | Recover lost AI effect replies after reload/restart with the same original agent operation and one effect. Unknown lookup fences new work. Human original inspection requires owner proof and preserves native recovery. |
 | `GATE-AI-09` | Reset, source/install replacement, account/grant/profile/module/field revocation and changed mandatory facts prevent new effects. Safe task status and revoked-data removal match shared authority. |

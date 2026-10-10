@@ -39,13 +39,13 @@ test("real native process restarts recover allocation and immutable original att
   await provision(database);
   await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, lab: { enabled: true }, home: { enabled: true }, clientNaming: { enabled: true } }));
   const environment = { OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret, OPS_PRODUCT_PLATFORM_CONFIG_PATH: configuration };
-  let child = await startProcess(database, undefined, testOrigin, environment);
+  let child = await startProcess(database, undefined, testOrigin, environment, { legacyAdministrationTestMode: true });
   t.after(async () => { await child.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
   const client = new ProductClient(child.base), { prefix, headers, workspaceId, actorId } = await setup(client);
   const reference = (await client.request(prefix + "/current")).body.reference;
   const registration = { operationId: randomUUID(), kind: "portable", friendlyLabel: "Native code at admission" };
   await discardCommittedReply(client, prefix + "/profiles", registration, headers);
-  await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment);
+  await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment, { legacyAdministrationTestMode: true });
   const restored = await client.request(`${prefix}/operations/${registration.operationId}?original=1`); assert.equal(restored.status, 200); assert.equal(restored.body.state, "committed"); assert.equal(restored.body.browserReferenceId, null);
   const profile = restored.body.receipt.value; assert.match(profile.code, /^NOMAD[0-9A-HJKMNP-TV-Z]{9}$/); assert.equal(profile.code.length, 14);
   assert.deepEqual((await client.request(prefix + "/profiles", registration, { headers })).body, restored.body.receipt);
@@ -60,7 +60,7 @@ test("real native process restarts recover allocation and immutable original att
   const original = await client.request(`${operating}/originals/runs/${run.body.runId}/operations/${command.operationId}`); assert.equal(original.status, 200); assert.equal(original.body.actorId, actorId); assert.deepEqual(original.body.envelope, command); assert.equal(original.body.clientAttribution.code, profile.code);
   const retirement = { operationId: randomUUID(), expectedRevision: 1 };
   await discardCommittedReply(client, `${prefix}/profiles/${profile.id}/retire`, retirement, headers);
-  await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment);
+  await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment, { legacyAdministrationTestMode: true });
   const retired = await client.request(`${prefix}/operations/${retirement.operationId}?original=1`); assert.equal(retired.body.receipt.value.lifecycle, "retired"); assert.equal(retired.body.receipt.value.code, profile.code);
   assert.equal((await client.request(prefix + "/current")).body.state, "unavailable");
   assert.deepEqual((await client.request(`${operating}/originals/runs/${run.body.runId}/operations/${command.operationId}`)).body, original.body);
@@ -96,12 +96,12 @@ test("genuine pre-naming original bytes upgrade twice beside a separate native r
   } finally { restored.close(); }
   await provision(database); await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, clientNaming: { enabled: true } }));
   const environment = { OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret, OPS_PRODUCT_PLATFORM_CONFIG_PATH: configuration };
-  let child = await startProcess(database, undefined, testOrigin, environment);
+  let child = await startProcess(database, undefined, testOrigin, environment, { legacyAdministrationTestMode: true });
   t.after(async () => { await child.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
   const native = new ProductClient(child.base), named = await setup(native);
   const created = await native.request(named.prefix + "/profiles", { operationId: randomUUID(), kind: "portable", friendlyLabel: "Separate native registry" }, { headers: named.headers }); assert.equal(created.status, 201);
   for (let upgrade = 0; upgrade < 2; upgrade++) {
-    if (upgrade) { await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment); }
+    if (upgrade) { await child.stop("SIGKILL"); child = await startProcess(database, child.port, testOrigin, environment, { legacyAdministrationTestMode: true }); }
     for (const original of [fixture.simulator, fixture.scanner]) {
       const path = `/api/v1/runs/${fixture.runId}/operations/${original.request.operationId}`;
       const receipt = await fetch(child.base + path, { headers: { Cookie: `ops_session=${token}` } }); assert.equal(receipt.status, 200); assert.equal(await receipt.text(), original.receiptBytes);

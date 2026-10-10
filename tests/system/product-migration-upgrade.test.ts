@@ -20,7 +20,7 @@ test("current Native and legacy Originals survive supported online backup, isola
   assert.equal(identityCommand(database, "assign-operator").status, 0);
   await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, home: { enabled: true }, passengerDesk: { enabled: true }, lab: { enabled: true } }));
   const environment = { OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret, OPS_PRODUCT_PLATFORM_CONFIG_PATH: configuration };
-  let child = await startProcess(database, undefined, testOrigin, environment);
+  let child = await startProcess(database, undefined, testOrigin, environment, { legacyAdministrationTestMode: true });
   t.after(async () => { await child.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
   const client = new ProductClient(child.base); assert.equal((await client.login()).status, 200);
   const session = await client.session(), actorId = session.body.identity.actorId;
@@ -66,7 +66,7 @@ test("current Native and legacy Originals survive supported online backup, isola
   await child.stop();
   const restored = join(directory, "restored.sqlite"); await writeFile(restored, await readFile(backup));
   for (let upgrade = 0; upgrade < 2; upgrade++) {
-    child = await startProcess(restored, child.port, testOrigin, environment); client.base = child.base;
+    child = await startProcess(restored, child.port, testOrigin, environment, { legacyAdministrationTestMode: true }); client.base = child.base;
     const read = await client.request(originalPath); assert.equal(read.status, 200); assert.deepEqual(read.body, retained);
     assert.equal(await (await fetch(child.base + originalPath, { headers: { Cookie: client.cookie, Origin: testOrigin } })).text(), originalBytes);
     const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);

@@ -6,6 +6,9 @@ export class Store {
   private depth = 0;
   private commitCallbacks: (() => void)[][] = [];
   private statements = new Map<string, StatementSync>();
+  private commitListeners = new Set<() => void>();
+  onCommit(listener: () => void) { this.commitListeners.add(listener); return () => this.commitListeners.delete(listener); }
+  private notifyCommit() { for (const listener of this.commitListeners) listener(); }
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -31,6 +34,7 @@ export class Store {
   transaction<T>(fn: () => T): T {
     const level = this.depth,
       name = `nested_${level}`;
+    const changesBefore = level === 0 ? this.db.prepare("SELECT total_changes() AS count").get()!.count : undefined;
     this.db.exec(level === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${name}`);
     this.depth++;
     this.commitCallbacks.push([]);
@@ -64,6 +68,7 @@ export class Store {
           console.error("Commit notification failed", error);
         }
       }
+      if (changesBefore !== this.db.prepare("SELECT total_changes() AS count").get()!.count) this.notifyCommit();
     } else this.commitCallbacks[level - 1]!.push(...callbacks);
     return result;
   }
@@ -78,7 +83,9 @@ export class Store {
     return this.statement(sql).all(...args) as T[];
   }
   run(sql: string, ...args: any[]) {
-    return this.statement(sql).run(...args);
+    const result = this.statement(sql).run(...args);
+    if (this.depth === 0 && result.changes) this.notifyCommit();
+    return result;
   }
   private statement(sql: string): StatementSync {
     let statement = this.statements.get(sql);

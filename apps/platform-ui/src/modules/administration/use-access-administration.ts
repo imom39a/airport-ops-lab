@@ -143,6 +143,14 @@ export function useAccessAdministration(context: GlobalModuleContext, data: Prod
     const input = validate(tenantMembershipInputSchema.parse, { actorId, role: membershipRole });
     if (input) void run("membership", `Tenant membership for ${input.actorId}`, (lease, signal) => api.saveMembership(lease, tenantId, input, signal));
   };
+  const revokeMembership = (subject: string) => {
+    if (!tenantAdmin || !tenantId || pending.membership) return;
+    void run("membership", `Tenant membership withdrawal for ${subject}`, (lease, signal) => api.revokeMembership(lease, tenantId, subject, signal));
+  };
+  const revokeGrant = (subject: string) => {
+    if (!workspaceAdmin || !workspace || pending.grant) return;
+    void run("grant", `Workspace access withdrawal for ${subject}`, (lease, signal) => api.revokeGrant(lease, workspace.id, subject, signal));
+  };
   const grantInput = (draft: GrantDraft) => ({ role: draft.role, airlines: split(draft.airlines ?? workspace?.airlines.join(",") ?? ""), stations: split(draft.stations ?? workspace?.stations.join(",") ?? ""), ...(draft.capabilities === null ? {} : { capabilities: draft.capabilities }) });
   const saveGrant = () => {
     if (!workspaceAdmin || !workspace) return;
@@ -164,6 +172,6 @@ export function useAccessAdministration(context: GlobalModuleContext, data: Prod
       if (sameInvitation()) setCopyStatus("copied");
     } catch { if (sameInvitation()) setCopyStatus("failed"); }
   };
-  return { tenantId, tenant, tenantWorkspaces, workspaceId, workspace, tenantAdmin, workspaceAdmin, workspaceDraft, actorId, membershipRole, grant, invite, memberships, grants, catalog, issued, created, pending, feedback, readProblem, uncertain, copyStatus, chooseTenant, chooseWorkspace, editWorkspace, editActor, editMembershipRole, editGrant, editInvite, chooseRole, createWorkspace, saveMembership, saveGrant, createInvitation, copyInvitation, refresh };
+  return { tenantId, tenant, tenantWorkspaces, workspaceId, workspace, tenantAdmin, workspaceAdmin, workspaceDraft, actorId, membershipRole, grant, invite, memberships, grants, catalog, issued, created, pending, feedback, readProblem, uncertain, copyStatus, chooseTenant, chooseWorkspace, editWorkspace, editActor, editMembershipRole, editGrant, editInvite, chooseRole, createWorkspace, saveMembership, revokeMembership, revokeGrant, saveGrant, createInvitation, copyInvitation, refresh };
 }
 export type AccessAdministration = ReturnType<typeof useAccessAdministration>;

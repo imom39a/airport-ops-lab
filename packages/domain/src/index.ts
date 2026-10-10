@@ -1,5 +1,6 @@
 import {
   parseCommand,
+  delegatedHoldCommandSchema,
   type CommandEnvelope,
   type OperationalState,
   type Fixture,
@@ -18,6 +19,8 @@ import {
   type EntityCollection,
   type EntityUpdate,
   type PrintJob,
+  type DelegatedHoldCommandEnvelope,
+  type Hold,
 } from "@airline/contracts";
 import { extendStationFixture, STATION_FIXTURE_ID, STATION_FLIGHT_LIMIT } from "./station-scenario.ts";
 export { STATION_MOVEMENT_PROGRAM } from "./station-scenario.ts";
@@ -253,6 +256,58 @@ function reject(
 ): never {
   throw new Rejection(code, message, context, details);
 }
+
+/** The same passenger revision and writable-flight rule serves both actor paths. */
+function resolveSyntheticHold(state: OperationalState, passengerLegId: string, revision: number, capturedHold?: Hold, flightLegId?: string) {
+  const passenger = state.passengerLegs.find(item => item.id === passengerLegId)
+    ?? reject("PASSENGER_NOT_FOUND", "The passenger leg is not in this run.");
+  if (passenger.revision !== revision)
+    reject("STALE_CONTEXT", "The operation context changed. Review the current records.", { passengerLegs: [passenger] });
+  const flight = state.flights.find(item => item.id === passenger.flightLegId)
+    ?? reject("FLIGHT_NOT_FOUND", "The flight is not in this run.");
+  if (flightLegId !== undefined && flight.id !== flightLegId)
+    reject("FLIGHT_MISMATCH", "The passenger no longer belongs to the approved departure.");
+  if (flight.movementStatus === "canceled" || flight.movementStatus === "diverted")
+    reject("MOVEMENT_UNAVAILABLE", "The source status prevents further passenger operations.", { flights: [flight] });
+  if (flight.actualDeparture || flight.actualTakeoff || flight.actualLanding || flight.actualArrival)
+    reject("MOVEMENT_COMPLETE", "The aircraft movement prevents further passenger operations.", { flights: [flight] });
+  if (flight.mode === "closed") reject("FLIGHT_CLOSED", "The passenger operation is closed.", { flights: [flight] });
+  if (!passenger.hold) reject("NO_HOLD", "The traveller has no blocking hold.", { passengerLegs: [passenger] });
+  if (capturedHold && (passenger.hold.code !== capturedHold.code || passenger.hold.kind !== capturedHold.kind || passenger.hold.reason !== capturedHold.reason))
+    reject("HOLD_CHANGED", "The reviewed hold changed. Record a fresh review.", { passengerLegs: [passenger] });
+  passenger.hold = null;
+  passenger.revision++;
+}
+
+/** Strict compiled agent effect. It cannot accept a native workstation command. */
+export function transitionDelegatedHold(initial: OperationalState, input: DelegatedHoldCommandEnvelope | unknown,
+  ctx: Omit<TransitionContext, "actorKind" | "workstationId">): TransitionResult {
+  const parsed = delegatedHoldCommandSchema.safeParse(input);
+  if (!parsed.success) return { state: initial, outcome: { status: "rejected", code: "MALFORMED_COMMAND", message: "The delegated command format is invalid." }, changes: { updates: [], tombstones: [] }, workIntents: [] };
+  const command = parsed.data;
+  let state = structuredClone(initial), outcome: Outcome;
+  try {
+    if (ctx.runId !== initial.runId) reject("RUN_MISMATCH", "This command belongs to another demo run.");
+    if (ctx.actorId !== command.executionContext.attribution.agentActorId || !["airport-agent", "facilitator"].includes(ctx.role))
+      reject("FORBIDDEN", "The compiled agent requires current delegated airport authority.");
+    if (!Number.isFinite(Date.parse(ctx.simulationTime)) || !Number.isFinite(Date.parse(ctx.wallTime)))
+      reject("INVALID_TIME", "The authority supplied an invalid time.");
+    resolveSyntheticHold(state, command.payload.passengerLegId, command.expected.passengerLegRevision,
+      command.executionContext.capturedHold, command.executionContext.flightLegId);
+    assertInvariants(state);
+    outcome = { status: "committed", code: "COMPLETED", message: "Operation completed." };
+  } catch (error) {
+    if (!(error instanceof Rejection)) throw error;
+    state = structuredClone(initial);
+    outcome = { status: "rejected", code: error.code, message: error.message, context: error.context, details: error.details };
+  }
+  state.audit.push({ id: `audit-${command.operationId}`, operationId: command.operationId, command: "resolveHold",
+    actorId: ctx.actorId, actorKind: "agent", agentExecution: command.executionContext.attribution,
+    simulationTime: ctx.simulationTime, wallTime: ctx.wallTime, outcome,
+    ...(outcome.status === "committed" ? { priorHold: initial.passengerLegs.find(item => item.id === command.payload.passengerLegId)?.hold ?? undefined } : {}) });
+  state.audit = state.audit.slice(-200);
+  return { state, outcome, changes: diff(initial, state), workIntents: [] };
+}
 export function transition(
   initial: OperationalState,
   input: CommandEnvelope | unknown,
@@ -276,6 +331,10 @@ export function transition(
       changes: { updates: [], tombstones: [] },
       workIntents: [],
     };
+  if (ctx.actorKind === "agent") return {
+    state: initial, outcome: { status: "rejected", code: "FORBIDDEN", message: "Use the compiled delegated effect boundary." },
+    changes: { updates: [], tombstones: [] }, workIntents: [],
+  };
   const command = parsed;
   let state = structuredClone(initial);
   let workIntents: WorkIntent[] = [];
@@ -588,14 +647,7 @@ export function transition(
       case "resolveHold": {
         if (ctx.actorKind !== "employee")
           reject("FORBIDDEN", "An airport agent must resolve the review hold.");
-        const p = passenger(command.payload.passengerLegId);
-        requirePassenger(p, command.expected.passengerLegRevision);
-        if (!p.hold)
-          reject("NO_HOLD", "The traveller has no blocking hold.", {
-            passengerLegs: [p],
-          });
-        p.hold = null;
-        p.revision++;
+        resolveSyntheticHold(state, command.payload.passengerLegId, command.expected.passengerLegRevision);
         break;
       }
       case "checkIn": {

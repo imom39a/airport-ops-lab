@@ -7,6 +7,7 @@ import type {
   OperationalHistoryEntry,
   OperationalState,
   Receipt,
+  DelegatedHoldCommandEnvelope,
 } from "@airline/contracts";
 import { HttpError } from "./auth.js";
 import { Authority } from "./authority.js";
@@ -90,7 +91,7 @@ export function operationalHistory(
     "advance",
   ]);
   for (const row of rows) {
-    const envelope = JSON.parse(row.envelope) as CommandEnvelope;
+    const envelope = JSON.parse(row.envelope) as CommandEnvelope | DelegatedHoldCommandEnvelope;
     const receipt = JSON.parse(row.receipt) as Receipt;
     const payload = envelope.payload as Record<string, unknown>;
     const audit = changed(receipt, "audit").find(
@@ -329,7 +330,8 @@ export function operationalHistory(
         command: receipt.command,
         actorId: audit?.actorId ?? row.actor_id,
         actorKind,
-        workstationId: audit?.workstationId ?? envelope.workstationId,
+        ...(audit?.workstationId || "workstationId" in envelope ? { workstationId: audit?.workstationId ?? ("workstationId" in envelope ? envelope.workstationId : undefined) } : {}),
+        ...(audit?.actorKind === "agent" ? { agentTaskId: audit.agentExecution?.taskId } : {}),
         simulationTime: receipt.simulationTime,
         wallTime: receipt.wallTime,
         outcome: {

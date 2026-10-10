@@ -7,6 +7,7 @@ import { AdministrationAccess } from "./AdministrationAccess";
 import { WorkspaceSetup } from "./WorkspaceSetup";
 import { InvitationRedemption } from "./InvitationRedemption";
 import { ReturnDestination } from "./ReturnDestination";
+import { AgentAdministration } from "./AgentAdministration";
 import styles from "./Administration.module.css";
 
 function actionLabel(action: string) {
@@ -21,7 +22,7 @@ function actionLabel(action: string) {
   return "Administration updated";
 }
 export function AdministrationView({ context }: { context: GlobalModuleContext }) {
-  return context.purpose === "invitation-redemption" ? <InvitationRedemption context={context} /> : <AdministrationHome context={context} />;
+  return context.purpose === "invitation-redemption" ? <InvitationRedemption context={context} /> : context.transport.realm === "named" ? <AgentAdministration context={context} /> : <AdministrationHome context={context} />;
 }
 function AdministrationHome({ context }: { context: GlobalModuleContext }) {
   const model = useAdministration(context);
@@ -29,7 +30,7 @@ function AdministrationHome({ context }: { context: GlobalModuleContext }) {
   const visibleCreated = model.created && model.data?.tenants.some(tenant => tenant.id === model.created!.id);
   const tenantForm = model.data?.operator && model.data.deploymentMode === "shared" && <Panel title="Create a tenant" description="Your account will be its initial administrator."><form onSubmit={event => { event.preventDefault(); void model.create(); }} className={styles.form}><FormField id="tenant-name" label="Tenant name" hint="Use the customer or airline name.">{props => <Input {...props} value={model.name} onChange={event => model.editName(event.target.value)} required maxLength={120} autoComplete="off" />}</FormField><Button type="submit" disabled={model.pending || !model.name.trim()}>{model.pending ? "Creating tenant…" : "Create tenant"}</Button></form></Panel>;
   return <div className={styles.page}>
-    <header className={styles.heading}><div><p className={styles.eyebrow}>Platform</p><h1>Administration</h1><p>Manage your customer tenants, bounded workspace access and recent activity.</p></div><div className={styles.headingActions}><ReturnDestination context={context} /><Button variant="secondary" disabled={model.loading} onClick={() => void model.refresh()}>Refresh tenants</Button></div></header>
+    <header className={styles.heading}><div><p className={styles.eyebrow}>Platform</p><h1>Administration</h1><p>Manage employee accounts, customer tenants, workspace access and recent activity.</p></div><div className={styles.headingActions}><ReturnDestination context={context} /><Button variant="secondary" disabled={model.loading} onClick={() => void model.refresh()}>Refresh tenants</Button></div></header>
     {model.message && <Notice tone="warning" title="Administration update">{model.message}</Notice>}
     {model.data && model.uncertainTenants.map((name, index) => <Notice key={`${index}:${name}`} tone="warning" title="Tenant creation not confirmed">{`Tenant creation could not be confirmed for “${name}”. Review your tenant list before creating another tenant.`}</Notice>)}
     {visibleCreated && <Panel title="Tenant created" description={`${model.created!.name} is ready for workspace setup.`}><StatusBadge tone="success">You are the initial tenant administrator</StatusBadge></Panel>}

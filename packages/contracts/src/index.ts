@@ -5,6 +5,7 @@ import { retainedSourceSummarySchema } from "./source-recovery.js";
 import { retainedPartySummarySchema } from "./party-original.js";
 import { retainedTrainingApplySummarySchema } from "./training-original.js";
 import { z } from "zod";
+import { agentExecutionAttributionSchema, type AgentExecutionAttribution } from "./agents/native.js";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
 export * from "./customer-local-original.ts";
@@ -12,6 +13,10 @@ export { operationClientAttributionSchema, clientAttributionSchema, type ClientA
 export * from "./training-original.js";
 export * from "./client-naming.ts";
 export * from "./station-board.ts";
+export * from "./agents/authorization.ts";
+export * from "./agents/administration.js";
+export * from "./agents/native.js";
+export * from "./agents/gate.js";
 
 export const SCHEMA_VERSION = 1 as const;
 export * from './platform.js';
@@ -25,7 +30,7 @@ export type Role =
   | "observer"
   | "facilitator";
 export type Preset = "normal" | "core-recovery" | "empty-lab" | "station-operations";
-export type ActorKind = "employee" | "simulator" | "device" | "ramp";
+export type ActorKind = "employee" | "simulator" | "device" | "ramp" | "agent";
 export type Cabin = "Premium" | "Main";
 export type OutputState =
   | "fixture-delivered"
@@ -226,7 +231,8 @@ export interface Audit {
   command: CommandName;
   actorId: string;
   actorKind: ActorKind;
-  workstationId: string;
+  workstationId?: string;
+  agentExecution?: AgentExecutionAttribution;
   simulationTime: string;
   wallTime: string;
   outcome: Outcome;
@@ -346,6 +352,7 @@ export interface Receipt {
   changes: Changes;
   simulationTime: string;
   wallTime: string;
+  agentExecution?: AgentExecutionAttribution;
 }
 export interface OperationalHistoryEntry {
   operationId: string;
@@ -353,7 +360,8 @@ export interface OperationalHistoryEntry {
   command: CommandName;
   actorId: string;
   actorKind: ActorKind;
-  workstationId: string;
+  workstationId?: string;
+  agentTaskId?: string;
   simulationTime: string;
   wallTime: string;
   outcome: Pick<Outcome, "status" | "code" | "message">;
@@ -802,14 +810,18 @@ const auditSchema: z.ZodType<Audit> = z.strictObject({
   operationId: z.uuid(),
   command: z.enum(Object.keys(spec) as [CommandName, ...CommandName[]]),
   actorId: id,
-  actorKind: z.enum(["employee", "simulator", "device", "ramp"]),
-  workstationId: id,
+  actorKind: z.enum(["employee", "simulator", "device", "ramp", "agent"]),
+  workstationId: id.optional(),
+  agentExecution: agentExecutionAttributionSchema.optional(),
   simulationTime: instant,
   wallTime: instant,
   outcome: z.lazy(() => outcomeSchema),
   priorHold: z
     .strictObject({ code: id, kind: z.literal("synthetic"), reason: str })
     .optional(),
+}).superRefine((value, context) => {
+  if (value.actorKind === "agent" ? !!value.workstationId || !value.agentExecution || value.actorId !== value.agentExecution.agentActorId : !value.workstationId || !!value.agentExecution)
+    context.addIssue({ code: "custom", message: "Audit actor authority is inconsistent." });
 });
 const entitySchemas = {
   flights: flightSchema,
@@ -914,6 +926,7 @@ export const receiptSchema = z
     changes: changesSchema,
     simulationTime: instant,
     wallTime: instant,
+    agentExecution: agentExecutionAttributionSchema.optional(),
   })
   .superRefine((r, c) => {
     if (r.runId !== r.committedCursor.runId)
@@ -930,8 +943,9 @@ export const operationalHistorySchema: z.ZodType<OperationalHistory> =
       sequence: z.number().int().positive(),
       command: z.enum(Object.keys(spec) as [CommandName, ...CommandName[]]),
       actorId: id,
-      actorKind: z.enum(["employee", "simulator", "device", "ramp"]),
-      workstationId: id,
+      actorKind: z.enum(["employee", "simulator", "device", "ramp", "agent"]),
+      workstationId: id.optional(),
+      agentTaskId: id.optional(),
       simulationTime: instant,
       wallTime: instant,
       outcome: z.strictObject({
@@ -1047,6 +1061,8 @@ export type { ProductModuleId, ProductWorkspaceModuleId, ProductGlobalModuleId, 
 export { demoBootstrapSchema, demoModuleAdmissionSchema, demoWorkspaceSchema } from "./demo-platform.js";
 export type { DemoBootstrap, PlatformBootstrap } from "./demo-platform.js";
 export { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmissionSchema, productGlobalModuleAdmissionSchema, productInvitationAdmissionSchema, productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantCreatedSchema, productTenantAuditSchema, productOperatorAuditSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema } from "./product-platform.js";
+export { productAccountInputSchema, productAccountActionSchema, productAccountLifecycleSchema, productAccountSchema, productAccountListSchema, productAccountQuerySchema, productAccountAuditSchema } from "./product-accounts.js";
+export type { ProductAccount, ProductAccountAction, ProductAccountList, ProductAccountAudit } from "./product-accounts.js";
 
 const trainingFactsSchema=z.object({recordId:id.optional(),observedAt:z.string().optional(),flightLegId:id.optional(),gate:z.string().nullable(),aircraftId:z.string().nullable(),scheduledDeparture:z.string().nullable(),scheduledArrival:z.string().nullable(),estimatedDeparture:z.string().nullable(),estimatedArrival:z.string().nullable(),counts:z.object({booked:z.number().nullable(),accepted:z.number().nullable(),boarded:z.number().nullable(),bagsAccepted:z.number().optional(),bagsLoaded:z.number().optional()})});
 export const operatingContextSchema=z.object({id,workspaceId:id,tenantId:id,name:id,mode:z.enum(["demo","training","connected"]),role:z.enum(["visitor-agent","airport-agent","observer","facilitator","administrator"]),airlines:z.array(z.string()),stations:z.array(z.string()),capabilities:z.array(z.string()).optional(),visibilityVersion:z.number().int().nonnegative(),sourceGeneration:z.number().int().nonnegative(),runRole:roleSchema,canAdmin:z.boolean().optional(),canOperate:z.boolean().optional(),training:z.object({importedFlight:connectedRecordSchema,syntheticFlightId:id,sourceGeneration:z.number().int().nonnegative(),currentExternalFlight:connectedRecordSchema.nullable(),overlayReady:z.boolean(),comparison:z.object({imported:trainingFactsSchema,current:trainingFactsSchema.nullable(),synthetic:trainingFactsSchema.nullable()}).optional()}).optional()});
@@ -1093,3 +1109,4 @@ export const retainedRunIndexSchema=z.array(retainedRunSummarySchema);
 export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;
 /** One actor/realm index holds the developed immutable original protocols. */
 export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedLocalEditSummarySchema,retainedSourceSummarySchema,retainedPartySummarySchema,retainedTrainingApplySummarySchema]));
+export * from "./agents/tasks.js";

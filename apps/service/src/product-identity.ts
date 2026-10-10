@@ -8,6 +8,7 @@ import { fromNodeHeaders, toNodeHandler } from "better-auth/node";
 import { username } from "better-auth/plugins";
 import { NodeSqliteDialect } from "@better-auth/kysely-adapter/node-sqlite-dialect";
 import { z } from "zod";
+import { productAccountInputSchema, productAccountLifecycleSchema, productAccountQuerySchema, type ProductAccount, type ProductAccountAction, type ProductAccountAudit } from "@airline/contracts";
 import { HttpError } from "./auth.js";
 import type { Store } from "./store.js";
 import type { ProductCredentialReference } from "./credential-authority.js";
@@ -20,6 +21,11 @@ export interface ProductSessionView {
   identity: { userId: string; actorId: string; name: string; username: string };
   expiresAt: string;
   csrfToken: string;
+}
+interface AccountMutationGuard {
+  actorId: string;
+  revalidate: () => Promise<void>;
+  assertCurrent: () => void;
 }
 const accountInput = z.object({
   username: z.string().min(3).max(30).regex(/^[a-zA-Z0-9_.]+$/).transform(value => value.toLowerCase()),
@@ -44,14 +50,14 @@ export class ProductIdentity {
     private readonly secureCookies: boolean,
   ) {}
 
-  private options(provisioning = false) {
+  private options() {
     return {
       appName: "Airline Operations", baseURL: this.origin, basePath: "/api/auth", secret: this.config.secret,
       // Individual runtime rows cannot retain an async BEGIN across operational IO.
-      // Lifecycle operations run offline under the same writer lease.
-      database: { dialect: new NodeSqliteDialect({ database: this.store.db }), type: "sqlite" as const, transaction: provisioning },
+      // Account commits use synchronous facade transactions after password hashing.
+      database: { dialect: new NodeSqliteDialect({ database: this.store.db }), type: "sqlite" as const, transaction: false },
       logger: { disabled: true },
-      emailAndPassword: { enabled: true, disableSignUp: !provisioning, autoSignIn: false, minPasswordLength: 12, maxPasswordLength: 128 },
+      emailAndPassword: { enabled: true, disableSignUp: true, autoSignIn: false, minPasswordLength: 12, maxPasswordLength: 128 },
       plugins: [username()],
       user: { modelName: "product_auth_user" },
       session: {
@@ -66,7 +72,7 @@ export class ProductIdentity {
         ipAddress: { ipAddressHeaders: ["x-ops-peer-address"] },
       },
       rateLimit: {
-        enabled: !provisioning, storage: "database" as const, modelName: "product_auth_rate_limit", window: 60, max: 120,
+        enabled: true, storage: "database" as const, modelName: "product_auth_rate_limit", window: 60, max: 120,
         customRules: { "/sign-in/username": { window: 900, max: 5 } },
       },
       databaseHooks: { session: { create: { before: async (session: { userId: string }) => {
@@ -99,10 +105,17 @@ export class ProductIdentity {
       user_id TEXT PRIMARY KEY REFERENCES product_auth_user(id), actor_id TEXT UNIQUE NOT NULL,
       enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)), created INTEGER NOT NULL
     );`);
+    if (!store.all("PRAGMA table_info(product_actor_directory)").some(column => column.name === "authorization_revision"))
+      store.db.exec("ALTER TABLE product_actor_directory ADD COLUMN authorization_revision INTEGER NOT NULL DEFAULT 1");
+    store.db.exec(`CREATE TABLE IF NOT EXISTS product_account_audit (
+      id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, subject_actor_id TEXT NOT NULL,
+      action TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL
+    );`);
     // Fail startup if the narrow canonical reader no longer matches the pinned adapter.
     for (const [table, columns] of [
       ["product_auth_session", ["id", "user_id", "expires_at"]],
-      ["product_auth_account", ["user_id", "provider_id", "password", "updated_at"]],
+      ["product_auth_user", ["id", "name", "email", "emailVerified", "username", "displayUsername", "createdAt", "updatedAt"]],
+      ["product_auth_account", ["id", "accountId", "user_id", "provider_id", "password", "createdAt", "updated_at"]],
     ] as const) {
       const actual = new Set(store.all(`PRAGMA table_info(${table})`).map(column => column.name));
       if (columns.some(column => !actual.has(column))) throw new Error("Product authentication schema does not match the pinned canonical reader.");
@@ -116,11 +129,45 @@ export class ProductIdentity {
     return this.store.get<DirectoryEntry>("SELECT user_id,actor_id,enabled FROM product_actor_directory WHERE user_id=?", userId);
   }
   actorExists(actorId: string) { return !!this.store.get("SELECT 1 FROM product_actor_directory WHERE actor_id=?", actorId); }
+  /** Durable account authority, independent of a particular browser session. */
+  namedAccount(actorId: string): { actorId: string; enabled: boolean; authorizationRevision: number } | undefined {
+    const row = this.store.get<{ actor_id: string; enabled: number; authorization_revision: number }>("SELECT actor_id,enabled,authorization_revision FROM product_actor_directory WHERE actor_id=?", actorId);
+    return row ? { actorId: row.actor_id, enabled: !!row.enabled, authorizationRevision: row.authorization_revision } : undefined;
+  }
   /** Local operator lookup for explicit grants or later run assignment. Never mounted over HTTP. */
   account(usernameValue: string): { userId: string; actorId: string; username: string; enabled: boolean } | undefined {
     const user = this.store.get<{ id: string; username: string }>("SELECT id,username FROM product_auth_user WHERE username=?", usernameValue.toLowerCase());
     const directory = user && this.directory(user.id);
     return user && directory ? { userId: user.id, actorId: directory.actor_id, username: user.username, enabled: !!directory.enabled } : undefined;
+  }
+
+  /** Credential-free projection. Tenant filtering precedes pagination and disclosure. */
+  accounts(input: unknown, tenantId?: string) {
+    const query = productAccountQuerySchema.safeParse(input);
+    if (!query.success) throw new HttpError(400, "ACCOUNT_QUERY_INVALID", "Use a bounded account search and page.");
+    const { q, offset } = query.data;
+    const rows = this.store.all(`SELECT d.actor_id AS actorId,u.username,u.name,u.email,d.enabled,d.authorization_revision AS authorizationRevision
+      FROM product_actor_directory d JOIN product_auth_user u ON u.id=d.user_id
+      WHERE (? IS NULL OR EXISTS(SELECT 1 FROM tenant_memberships m WHERE m.tenant_id=? AND m.actor_id=d.actor_id))
+      AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR instr(lower(u.email),?)>0)
+      ORDER BY u.username,d.actor_id LIMIT 101 OFFSET ?`, tenantId ?? null, tenantId ?? null, q.toLowerCase(), q.toLowerCase(), q.toLowerCase(), offset);
+    return { accounts: rows.slice(0, 100).map(row => ({ ...row, enabled: !!row.enabled }) as ProductAccount), nextOffset: rows.length > 100 ? offset + 100 : null };
+  }
+
+  accountView(actorId: string): ProductAccount {
+    const row = this.store.get(`SELECT d.actor_id AS actorId,u.username,u.name,u.email,d.enabled,d.authorization_revision AS authorizationRevision
+      FROM product_actor_directory d JOIN product_auth_user u ON u.id=d.user_id WHERE d.actor_id=?`, actorId);
+    if (!row) throw new HttpError(404, "ACCOUNT_NOT_FOUND", "This named account was not found.");
+    return { ...row, enabled: !!row.enabled } as ProductAccount;
+  }
+
+  accountHistory(): ProductAccountAudit {
+    return { entries: this.store.all("SELECT actor_id AS actorId,subject_actor_id AS subjectActorId,action,source,created FROM product_account_audit ORDER BY rowid DESC LIMIT 100") };
+  }
+
+  private accountAudit(actorId: string, subjectActorId: string, action: ProductAccountAudit["entries"][number]["action"], source: "live" | "offline" | "agent") {
+    this.store.run("INSERT INTO product_account_audit VALUES(?,?,?,?,?,?)", randomUUID(), actorId, subjectActorId, action, source, this.now());
+    this.store.run("DELETE FROM product_account_audit WHERE id NOT IN (SELECT id FROM product_account_audit ORDER BY rowid DESC LIMIT 1000)");
   }
 
   async admit(req: IncomingMessage): Promise<ProductPrincipal> {
@@ -216,12 +263,55 @@ export class ProductIdentity {
 
   async provision(input: unknown) {
     const account = accountInput.parse(input);
-    if (this.store.get("SELECT 1 FROM product_auth_user WHERE username=? OR email=?", account.username, account.email.toLowerCase())) throw new Error("An account already uses this username or email. Resolve it explicitly before provisioning.");
-    const provisioning = betterAuth(this.options(true));
-    const created = await provisioning.api.signUpEmail({ body: account });
-    const actorId = randomUUID();
-    this.store.run("INSERT INTO product_actor_directory(user_id,actor_id,enabled,created) VALUES(?,?,1,?)", created.user.id, actorId, this.now());
-    return { userId: created.user.id, actorId, username: account.username };
+    const hash = await (await this.runtime.$context).password.hash(account.password);
+    return this.store.transaction(() => this.insertAccount(account, hash, "offline-provisioning", "offline"));
+  }
+
+  /** No async adapter transaction can span another service request. */
+  async provisionLive(input: unknown, guard: AccountMutationGuard): Promise<ProductAccount> {
+    guard.assertCurrent();
+    const parsed = productAccountInputSchema.safeParse(input);
+    if (!parsed.success) throw new HttpError(400, "ACCOUNT_INPUT_INVALID", "Check the username, name, work email and 12–128 character password.");
+    const hash = await (await this.runtime.$context).password.hash(parsed.data.password);
+    await guard.revalidate();
+    const result = this.store.transaction(() => {
+      guard.assertCurrent();
+      return this.insertAccount(parsed.data, hash, guard.actorId, "live");
+    });
+    guard.assertCurrent();
+    return this.accountView(result.actorId);
+  }
+
+  private insertAccount(account: Omit<z.infer<typeof accountInput>, "password">, hash: string, actorId: string, source: "live" | "offline" | "agent") {
+    if (this.store.get("SELECT 1 FROM product_auth_user WHERE lower(username)=? OR lower(email)=?", account.username, account.email.toLowerCase()))
+      throw new HttpError(409, "ACCOUNT_CONFLICT", "An account already uses this username or email. Resolve it explicitly before provisioning.");
+    const userId = randomUUID(), targetActorId = randomUUID(), timestamp = new Date(this.now()).toISOString();
+    // This pinned schema seam matches Better Auth's email/password user and credential rows.
+    this.store.run('INSERT INTO product_auth_user(id,name,email,"emailVerified","createdAt","updatedAt",username,"displayUsername") VALUES(?,?,?,0,?,?,?,?)', userId, account.name, account.email.toLowerCase(), timestamp, timestamp, account.username, account.username);
+    this.store.run('INSERT INTO product_auth_account(id,"accountId",provider_id,user_id,password,"createdAt",updated_at) VALUES(?,?,?,?,?,?,?)', randomUUID(), userId, "credential", userId, hash, timestamp, timestamp);
+    this.store.run("INSERT INTO product_actor_directory(user_id,actor_id,enabled,created) VALUES(?,?,1,?)", userId, targetActorId, this.now());
+    this.accountAudit(actorId, targetActorId, "account.created", source);
+    return { userId, actorId: targetActorId, username: account.username };
+  }
+
+  async lifecycleLive(actorId: string, input: unknown, guard: AccountMutationGuard): Promise<ProductAccount> {
+    guard.assertCurrent();
+    const parsed = productAccountLifecycleSchema.safeParse(input);
+    if (!parsed.success) throw new HttpError(400, "ACCOUNT_INPUT_INVALID", "Send a current account revision and a valid lifecycle action.");
+    const original = this.accountView(actorId);
+    const { action, expectedRevision } = parsed.data;
+    if (original.authorizationRevision !== expectedRevision) throw new HttpError(409, "ACCOUNT_CHANGED", "This account changed. Refresh before submitting again.");
+    const hash = action === "reset" ? await (await this.runtime.$context).password.hash(parsed.data.password) : undefined;
+    await guard.revalidate();
+    this.store.transaction(() => {
+      guard.assertCurrent();
+      if (this.accountView(actorId).authorizationRevision !== expectedRevision) throw new HttpError(409, "ACCOUNT_CHANGED", "This account changed. Refresh before submitting again.");
+      const directory = this.store.get<DirectoryEntry>("SELECT user_id,actor_id,enabled FROM product_actor_directory WHERE actor_id=?", actorId)!;
+      this.changeAccount(action, directory.user_id, hash);
+      this.accountAudit(guard.actorId, actorId, this.lifecycleAuditAction(action), "live");
+    });
+    guard.assertCurrent();
+    return this.accountView(actorId);
   }
 
   async lifecycle(action: "reset" | "disable" | "enable" | "revoke", usernameValue: string, password?: unknown) {
@@ -229,13 +319,43 @@ export class ProductIdentity {
     if (!account) throw new Error("No provisioned account matches this username.");
     const hash = action === "reset" ? await (await this.runtime.$context).password.hash(z.string().min(12).max(128).parse(password)) : undefined;
     this.store.transaction(() => {
-      if (hash) {
-        const updated = this.store.run("UPDATE product_auth_account SET password=?,updated_at=? WHERE user_id=? AND provider_id='credential'", hash, new Date(this.now()).toISOString(), account.userId);
-        if (updated.changes !== 1) throw new Error("This account does not have one local password credential.");
-      }
-      if (action === "disable" || action === "enable") this.store.run("UPDATE product_actor_directory SET enabled=? WHERE user_id=?", action === "enable" ? 1 : 0, account.userId);
-      if (action !== "enable") this.store.run("DELETE FROM product_auth_session WHERE user_id=?", account.userId);
+      this.changeAccount(action, account.userId, hash);
+      this.accountAudit("offline-provisioning", account.actorId, this.lifecycleAuditAction(action), "offline");
     });
     return { action, actorId: account.actorId, username: account.username };
+  }
+
+  /** Preparation is side-effect free. The task runner owns the final transaction. */
+  async preparePassword(password: unknown): Promise<string> {
+    const value = z.string().min(12).max(128).safeParse(password);
+    if (!value.success) throw new HttpError(400, "ACCOUNT_INPUT_INVALID", "Use a 12–128 character password in the secure input.");
+    return (await this.runtime.$context).password.hash(value.data);
+  }
+  commitAgentAccount(input: unknown, hash: string, agentActorId: string): ProductAccount {
+    const account = productAccountInputSchema.omit({ password: true }).parse(input);
+    const created = this.insertAccount(account, hash, agentActorId, "agent");
+    return this.accountView(created.actorId);
+  }
+  commitAgentLifecycle(actorId: string, action: ProductAccountAction, expectedRevision: number, agentActorId: string, hash?: string): ProductAccount {
+    if (this.accountView(actorId).authorizationRevision !== expectedRevision)
+      throw new HttpError(409, "ACCOUNT_CHANGED", "This account changed. Review a fresh agent plan.");
+    if (action === "reset" && !hash) throw new HttpError(400, "ACCOUNT_INPUT_INVALID", "Supply the password through the secure input.");
+    const directory = this.store.get<DirectoryEntry>("SELECT user_id,actor_id,enabled FROM product_actor_directory WHERE actor_id=?", actorId)!;
+    this.changeAccount(action, directory.user_id, hash);
+    this.accountAudit(agentActorId, actorId, this.lifecycleAuditAction(action), "agent");
+    return this.accountView(actorId);
+  }
+
+  private lifecycleAuditAction(action: ProductAccountAction) {
+    return ({ reset: "account.reset", disable: "account.disabled", enable: "account.enabled", revoke: "account.revoked" } as const)[action];
+  }
+  private changeAccount(action: ProductAccountAction, userId: string, hash?: string) {
+    if (hash) {
+      const updated = this.store.run("UPDATE product_auth_account SET password=?,updated_at=? WHERE user_id=? AND provider_id='credential'", hash, new Date(this.now()).toISOString(), userId);
+      if (updated.changes !== 1) throw new HttpError(409, "ACCOUNT_CREDENTIAL_INVALID", "This account does not have one local password credential.");
+    }
+    if (action === "disable" || action === "enable") this.store.run("UPDATE product_actor_directory SET enabled=? WHERE user_id=?", action === "enable" ? 1 : 0, userId);
+    this.store.run("UPDATE product_actor_directory SET authorization_revision=authorization_revision+1 WHERE user_id=?", userId);
+    if (action !== "enable") this.store.run("DELETE FROM product_auth_session WHERE user_id=?", userId);
   }
 }

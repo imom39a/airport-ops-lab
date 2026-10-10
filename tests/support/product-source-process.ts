@@ -13,6 +13,7 @@ const rollout: typeof sourcesRollout = process.env.SOURCE_PROCESS_CUSTOMER_FIELD
   },
 } : sourcesRollout;
 const app = await createService({
+  legacyAdministrationTestMode: true,
   databasePath: process.env.SOURCE_PROCESS_DB!, origin: testOrigin,
   staffPasswordHash: hashStaffPassword(testPassword),
   productIdentity: { secret: productSecret },

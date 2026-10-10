@@ -1,0 +1,2 @@
+import type { AgentExecutionPermission } from "@airline/contracts";
+export const ADMINISTRATION_PERMISSIONS: AgentExecutionPermission[] = ["ai.context.read", "ai.tasks.create", "ai.tasks.delegate", "ai.tasks.read", "ai.tasks.review", "ai.tasks.approve", "ai.admin.read", "ai.admin.accounts.write", "ai.admin.tenants.write", "ai.admin.workspaces.write", "ai.admin.memberships.write", "ai.admin.grants.write"];

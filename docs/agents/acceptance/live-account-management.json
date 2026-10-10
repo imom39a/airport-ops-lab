@@ -1,0 +1,266 @@
+{
+  "version": 2,
+  "name": "Live named account administration",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/specifications/live-account-management.md",
+    "docs/development/product-identity.md",
+    "docs/development/ui-platform.md",
+    "docs/development/ui-platform-controls.md",
+    "docs/architecture/tenancy-and-authentication.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "account-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-accounts.test.ts"
+      ]
+    },
+    {
+      "id": "identity-regression",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-identity.test.ts",
+        "tests/api/product-workspaces.test.ts",
+        "tests/system/product-identity-lifecycle.test.ts"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-accounts.spec.ts",
+        "tests/browser/platform-administration.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "accounts.live",
+      "behavior": "Operators create atomic named accounts while the service owns the writer, with stable actors and no implicit access.",
+      "checkIds": [
+        "account-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-accounts.test.ts",
+        ".scratch/live-account-management/probes/initial-accounts.log"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.live] Operators create atomic named accounts while the service owns the writer, with stable actors and no implicit access."
+      },
+      "cases": [
+        {
+          "id": "accounts.live.creation",
+          "setup": "Fresh named operator and a running service",
+          "action": "Create an account, sign in and attempt concurrent duplicate creation and an offline second writer",
+          "expected": "One canonical account and actor commit; duplicate rejects; no membership, grant or run appears; second writer rejects",
+          "checkIds": [
+            "account-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-accounts.test.ts",
+            ".scratch/live-account-management/probes/initial-accounts.log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accounts.scope",
+      "behavior": "Directory and account management respect named operator, tenant and workspace boundaries without cross-tenant disclosure.",
+      "checkIds": [
+        "account-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-accounts.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.scope] Directory and account management respect named operator, tenant and workspace boundaries without cross-tenant disclosure."
+      },
+      "cases": [
+        {
+          "id": "accounts.scope.authority",
+          "setup": "Tenant and workspace administrators plus a member shared with another tenant",
+          "action": "Search own, other and nonexistent tenants; submit all account lifecycle actions; use Demo credentials and another device CSRF",
+          "expected": "Only own tenant members are disclosed; only named deployment operators manage accounts; Origin and exact device CSRF are required",
+          "checkIds": [
+            "account-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-accounts.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accounts.current",
+      "behavior": "Account effects recheck the original device, module and operator authority after hashing and policy waits, and reject stale target revisions.",
+      "checkIds": [
+        "account-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-accounts.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.current] Account effects recheck the original device, module and operator authority after hashing and policy waits, and reject stale target revisions."
+      },
+      "cases": [
+        {
+          "id": "accounts.current.waits",
+          "setup": "Account creation and reset held in final policy evaluation after hashing",
+          "action": "End the original device, withdraw availability or change target lifecycle; release",
+          "expected": "No unauthorized account or audit effect; stale reset cannot overwrite the newer account change",
+          "checkIds": [
+            "account-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-accounts.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accounts.lifecycle",
+      "behavior": "Reset, disable, enable and revoke retain actors and grants, invalidate all intended device sessions and keep the offline CLI available.",
+      "checkIds": [
+        "account-api",
+        "identity-regression"
+      ],
+      "proofPaths": [
+        "tests/api/product-accounts.test.ts",
+        "tests/system/product-identity-lifecycle.test.ts",
+        "tests/api/product-identity.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.lifecycle] Reset, disable, enable and revoke retain actors and grants, invalidate all intended device sessions and keep the offline CLI available."
+      },
+      "cases": [
+        {
+          "id": "accounts.lifecycle.invalidation",
+          "setup": "Named accounts on multiple devices with explicit tenant access",
+          "action": "Apply each live lifecycle action, try old passwords and revoked cookies, run offline CLI recovery and restart probes",
+          "expected": "Reset, disable and revoke end all devices; enable requires new login; actors, grants and attribution persist; offline bootstrap/recovery and writer checks remain supported",
+          "checkIds": [
+            "account-api",
+            "identity-regression"
+          ],
+          "proofPaths": [
+            "tests/api/product-accounts.test.ts",
+            "tests/system/product-identity-lifecycle.test.ts",
+            "tests/api/product-identity.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accounts.ui",
+      "behavior": "Administration supports discovery, creation, explicit membership and workspace grants, login, an attributed authorized operation and access withdrawal through shared controls.",
+      "checkIds": [
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-accounts.spec.ts",
+        "apps/platform-ui/src/modules/administration/UserAccounts.stories.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.ui] Administration supports discovery, creation, explicit membership and workspace grants, login, an attributed authorized operation and access withdrawal through shared controls."
+      },
+      "cases": [
+        {
+          "id": "accounts.ui.journey",
+          "setup": "Fresh production browser build, named operator and synthetic employee",
+          "action": "Create employee and assign access in Administration; log in as employee, check in a synthetic traveller, withdraw grant and apply lifecycle changes",
+          "expected": "No access before grants; authorized operation attributes stable actor; denied scope and lifecycle revoke access; catalog supports bounded tables, keyboard dialogs, light/dark and narrow states",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-accounts.spec.ts",
+            "apps/platform-ui/src/modules/administration/UserAccounts.stories.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accounts.intent",
+      "behavior": "Account UI keeps original nonsecret intent and newer drafts through held replies and hides retired data without persisting credential material or replaying mutations.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-accounts.spec.ts",
+        "apps/platform-ui/src/modules/administration/account-intents.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[accounts.intent] Account UI keeps original nonsecret intent and newer drafts through held replies and hides retired data without persisting credential material or replaying mutations."
+      },
+      "cases": [
+        {
+          "id": "accounts.intent.drafts",
+          "setup": "Account creation reply held or lost and another tenant or device context replaces it",
+          "action": "Edit a newer draft, refresh or change context, release/drop reply and inspect directory/activity and browser storage",
+          "expected": "Newer draft survives same-context reply; original effect is unchanged; lost reply shows nonsecret uncertainty; context replacement retires data and password inputs; no automatic replay or credential persistence",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-accounts.spec.ts",
+            "apps/platform-ui/src/modules/administration/account-intents.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

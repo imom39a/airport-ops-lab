@@ -1,6 +1,14 @@
 # Agent platform: implementation plan
 
-Date: 2026-10-10. Status: proposed delivery plan; implementation has not started.
+Date: 2026-10-10. Status: authorization slice accepted; remaining delivery is planned.
+
+The [authorization foundation](auth-foundation.md) implements the identity,
+scoped grant and mandate portion of AI-02. Its
+[verification note](../../development/agent-auth-foundation-verification.md)
+records the accepted checkpoint. The user next authorized shared task execution,
+approvals and synthetic Gate integration. The [task runtime checkpoint](task-runtime.md)
+defines that delivery slice. Its acceptance plan establishes its verified scope.
+Model integration and the broader release milestones remain planned.
 
 Deliver the shared foundation first. Use Gate as the first product adapter and
 an isolated platform configuration adapter to prove extension. Read
@@ -81,7 +89,8 @@ create a disabled Gate installation, grant use and enable it. An agent cannot
 bootstrap or grant its own rights.
 
 Create target-keyed task, participant, mandate, attempt, action, decision,
-typed review/artifact, invocation, request, creation-fence and outbox records.
+typed input/review/artifact, recipe input revisions, invocation, request,
+creation-fence and outbox records.
 Prove constraints with malformed cross-target records through public admission.
 Keep SQLite transactions synchronous. Verify rollback restores approval/review
 consumption when an effect is not admitted.
@@ -108,7 +117,10 @@ version 1 and its required 3–500-character human note. Keep the review payload
 outside generic columns and forms. The server supplies review fingerprints and
 binds evidence/revisions. Exact proposal approval remains separate.
 
-Implement recipe input with selected remedies. The scripted adapter exercises
+Implement recipe input with selected remedies and a typed renewal/control
+amendment. Ordinary messages cannot expand or withdraw the completion target.
+Resume starts a new generation and never reactivates old approval. Typed input
+requests use registered codecs and current-request identity. The scripted adapter exercises
 the entire loop: classify, request review, prepare proposal, wait for decision,
 submit one effect, verify receipt/readback and produce a native handoff. Model
 prose cannot complete the task. Prepared effects stay invalid after changed
@@ -259,7 +271,7 @@ After the real suites and plan exist, the acceptance commands are:
 scripts/agent-env.sh --doctor
 scripts/agent-env.sh pnpm acceptance:validate --plan docs/agents/acceptance/ai-mode-gate.json
 scripts/agent-env.sh pnpm acceptance:run --plan docs/agents/acceptance/ai-mode-gate.json --out .scratch/ai-mode-gate/acceptance/attempt-01
-scripts/agent-env.sh pnpm acceptance:verify --manifest .scratch/ai-mode-gate/acceptance/attempt-01/manifest.json --reviews .scratch/ai-mode-gate/reviews/reviews.json --tickets .scratch/ai-mode-gate/issues
+scripts/agent-env.sh pnpm acceptance:verify --plan docs/agents/acceptance/ai-mode-gate.json --manifest .scratch/ai-mode-gate/acceptance/attempt-01/manifest.json --reviews .scratch/ai-mode-gate/reviews/reviews.json --tickets .scratch/ai-mode-gate/issues
 ```
 
 Use a fresh attempt directory for each rerun. Follow the

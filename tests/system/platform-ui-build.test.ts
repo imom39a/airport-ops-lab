@@ -100,7 +100,9 @@ test("the default development command opens the platform with deep links, health
     if (child.exitCode !== null || child.signalCode !== null) throw new Error("Development command exited: " + output);
     try {
       const response = await fetch(origin + "/app/station-board");
-      if (response.ok && (await response.text()).includes("Airline Ops · Platform")) { ready = true; break; }
+      if (response.ok && (await response.text()).includes("Airline Ops · Platform")
+        && (await fetch(origin + "/health/ready", { signal: AbortSignal.timeout(1_000) })).status === 200
+        && (await fetch(origin + "/api/v1/app/session", { signal: AbortSignal.timeout(1_000) })).status === 503) { ready = true; break; }
     } catch {}
     await delay(20);
   }

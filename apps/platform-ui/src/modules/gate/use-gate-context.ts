@@ -7,7 +7,7 @@ export type GateTask = "boarding" | "manifest" | "closeout";
 
 export function useGateContext() {
   const { runtime, workspace } = useModuleContext();
-  const [parameters] = useSearchParams(), runId = parameters.get("runId");
+  const [parameters] = useSearchParams(), runId = parameters.get("runId"), passengerLegId = parameters.get("passengerLegId");
   const destination = useParams()["*"], parts = (destination ?? "").split("/");
   const frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
   const subscribeSelection = useCallback((listener: () => void) => runtime.selection.subscribe(listener), [runtime]);
@@ -33,13 +33,16 @@ export function useGateContext() {
   }, [runtime, runId]);
   const snapshot = frame.phase === "ready" && frame.view?.snapshot.runId === runId && !problem ? frame.view.snapshot : null;
   const task: GateTask | null = parts[2] === "boarding" || parts[2] === "manifest" || parts[2] === "closeout" ? parts[2] : null;
-  const flight = parts.length === 3 && parts[0] === "flights" && task
+  const candidateFlight = parts.length === 3 && parts[0] === "flights" && task
     ? snapshot?.state.flights.find(row => row.id === parts[1]) : undefined;
+  const requestedLeg = passengerLegId ? snapshot?.state.passengerLegs.find(row => row.id === passengerLegId && row.flightLegId === candidateFlight?.id) : undefined;
+  const flight = candidateFlight && (!passengerLegId || requestedLeg) ? candidateFlight : undefined;
   useLayoutEffect(() => {
     if (!snapshot || !flight || snapshot.run.status !== "active") return;
     if (runtime.selection.snapshot().flightId !== flight.id) runtime.selection.selectFlight(snapshot, flight.id, "gate");
     else runtime.selection.setTask("gate");
-  }, [runtime, snapshot?.runId, flight?.id]);
+    if (requestedLeg) runtime.selection.setParty([], requestedLeg.id);
+  }, [runtime, snapshot?.runId, flight?.id, requestedLeg?.id]);
   useEffect(() => {
     setWorkstation(null);
     if (!snapshot || !flight || snapshot.run.status !== "active" || frame.context?.runRole === "observer") return;

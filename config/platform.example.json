@@ -7,5 +7,6 @@
   "sources": { "available": true, "enabled": true },
   "customerFields": { "available": true, "enabled": true },
   "clientNaming": { "available": true, "enabled": true },
-  "workspaceAdmin": { "available": true, "enabled": true }
+  "workspaceAdmin": { "available": true, "enabled": true },
+  "agentWork": { "available": true, "enabled": true }
 }

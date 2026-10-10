@@ -5,6 +5,7 @@ import { canonical as stable, HttpError } from "./auth.ts";
 import type { IntegrationContext, IntegrationRuntime } from "./integrations/runtime.ts";
 import type { ConnectedRecord } from "../../../packages/contracts/src/integrations.ts";
 import { originalLocalEditResultSchema } from "../../../packages/contracts/src/customer-local-original.ts";
+import { agentExecutionAttributionSchema, type AgentExecutionAttribution } from "../../../packages/contracts/src/agents/native.js";
 import {
   canonicalRecordSchema, toCanonicalRecord, schemaBundleSchema, publishSchemaRequestSchema,
   localEditRequestSchema, customerQuerySchema, validateFieldValue,
@@ -88,8 +89,8 @@ export class CustomerSchemaRuntime {
     this.check(ctx);
     if (!this.has(ctx, permission)) fail(403, "SCHEMA_PERMISSION_REQUIRED", "An explicit current schema permission is required.");
   }
-  private audit(ctx: SchemaContext, action: string) {
-    this.store.run("INSERT INTO customer_schema_audit VALUES(?,?,?,?,?,?)", randomUUID(), this.tenant(ctx), ctx.installation.id, ctx.readContext.actorId, action, this.now());
+  private audit(ctx: SchemaContext, action: string, actorId = ctx.readContext.actorId) {
+    this.store.run("INSERT INTO customer_schema_audit VALUES(?,?,?,?,?,?)", randomUUID(), this.tenant(ctx), ctx.installation.id, actorId, action, this.now());
     this.store.run("DELETE FROM customer_schema_audit WHERE tenant_id=? AND id NOT IN (SELECT id FROM customer_schema_audit WHERE tenant_id=? ORDER BY created DESC,id DESC LIMIT 1000)", this.tenant(ctx), this.tenant(ctx));
   }
   private registeredPermissions(ctx: SchemaContext) {
@@ -517,6 +518,26 @@ export class CustomerSchemaRuntime {
     if (!input || typeof input !== "object" || !("contractVersion" in input)) return this.maskedProjection(ctx, input, "ai");
     const { query, projection } = this.queryProjection(ctx, input, "ai"); return this.page(ctx, projection, { ...query, cursor: undefined }, query.cursor, query.limit);
   }
+  /** Exact AI field projection. It creates no broad snapshot or paging cache. */
+  delegatedField(ctx: SchemaContext, entity: EntityReference, fieldId: string) {
+    this.requirePermission(ctx, "schema.preview");
+    const active = this.active(ctx), field = active?.bundle.fields.find(candidate => candidate.fieldId === fieldId);
+    if (!active || !field) return undefined;
+    const { record, records } = this.editTarget(ctx, entity);
+    if (!this.fieldAllowed(ctx, field, "read", record) || !this.fieldAllowed(ctx, field, "ai", record)) return undefined;
+    const value = this.projectedValue(ctx, active.bundle, field, record, records);
+    this.check(ctx);
+    return { schemaRevision: active.revision, permissionRevision: this.permissionRevision(ctx), definition: field,
+      contributionRevision: this.contribution(ctx, record, field.localScope ?? "tenant").revision,
+      writable: this.fieldAllowed(ctx, field, "write", record), value };
+  }
+  delegatedStaffChoices(ctx: SchemaContext, ids?: string[]) {
+    this.requirePermission(ctx, "staff.reference.read");
+    if (ids && (ids.length > 100 || new Set(ids).size !== ids.length)) fail(422, "LIMIT_EXCEEDED", "Resolve bounded distinct staff targets.");
+    const targets = (this.hooks.staffTargets?.(ctx, ids) ?? []).filter(target => target.available).slice(0, 100);
+    this.check(ctx);
+    return targets;
+  }
   private editTarget(ctx: SchemaContext, entity: EntityReference) {
     const records = this.source(ctx).records;
     const record = records.find((record) => record.id === entity.id && record.kind === entity.kind && record.tenantId === entity.tenantId && record.namespace === entity.namespace);
@@ -573,14 +594,33 @@ export class CustomerSchemaRuntime {
     return this.viewId(ctx);
   }
   edit(ctx: SchemaContext, input: unknown, admit?: (request: LocalEditRequest) => void): LocalEditReceipt {
+    return this.editAs(ctx, input, admit);
+  }
+  /** Current policy is the named delegator's. The effect and receipt belong to the agent. */
+  editDelegated(ctx: SchemaContext, input: unknown, attribution: AgentExecutionAttribution, admit: (request: LocalEditRequest) => void): LocalEditReceipt {
+    const execution = agentExecutionAttributionSchema.parse(attribution);
+    if (execution.delegatorActorId !== ctx.readContext.actorId || execution.agentActorId === ctx.readContext.actorId)
+      fail(403, "AGENT_AUTHORITY_DENIED", "The field edit requires distinct agent and policy principals.");
+    return this.editAs(ctx, input, admit, execution);
+  }
+  private editAs(ctx: SchemaContext, input: unknown, admit?: (request: LocalEditRequest) => void, execution?: AgentExecutionAttribution): LocalEditReceipt {
     this.requirePermission(ctx, "schema.preview");
     const request = localEditRequestSchema.parse(input);
     this.checkScope(ctx, request.scope);
-    const existing = this.store.get("SELECT envelope,receipt FROM customer_edit_receipts WHERE tenant_id=? AND actor_id=? AND operation_id=?", this.tenant(ctx), ctx.readContext.actorId, request.operationId);
+    const actorId = execution?.agentActorId ?? ctx.readContext.actorId;
+    const existing = this.store.get("SELECT envelope,receipt FROM customer_edit_receipts WHERE tenant_id=? AND actor_id=? AND operation_id=?", this.tenant(ctx), actorId, request.operationId);
     if (existing) {
       if (stable(JSON.parse(existing.envelope)) !== stable(request)) fail(409, "OPERATION_ID_REUSED", "This operation identity already belongs to a different edit.");
       const receipt = localEditReceiptSchema.parse(JSON.parse(existing.receipt));
+      if (stable(receipt.agentExecution ?? null) !== stable(execution ?? null)) fail(409, "OPERATION_ID_REUSED", "This operation belongs to different agent execution authority.");
       this.receiptVisible(ctx, receipt);
+      if (execution) {
+        const { record } = this.editTarget(ctx, request.entity), active = this.active(ctx);
+        for (const change of request.changes) {
+          const field = active?.bundle.fields.find(candidate => candidate.fieldId === change.fieldId);
+          if (!field || !this.fieldAllowed(ctx, field, "ai", record)) fail(403, "FIELD_UNAVAILABLE", "The original field is unavailable to AI work.");
+        }
+      }
       return receipt;
     }
     return this.store.transaction(() => {
@@ -595,11 +635,13 @@ export class CustomerSchemaRuntime {
       for (const change of request.changes) {
         const field = active.bundle.fields.find((field) => field.fieldId === change.fieldId);
         if (!field || !this.fieldAllowed(ctx, field, "write", record)) fail(403, "FIELD_UNAVAILABLE", "The field is not locally editable in the current authorized scope.");
+        if (execution && (!this.fieldAllowed(ctx, field, "read", record) || !this.fieldAllowed(ctx, field, "ai", record)))
+          fail(403, "FIELD_UNAVAILABLE", "The delegated edit requires current read and AI field permission.");
         if (field.localScope !== localScope) fail(422, "LOCAL_SCOPE_MISMATCH", "Every edit must use its declared local contribution scope.");
         if (field.definitionRevision !== change.definitionRevision) fail(409, "FIELD_REVISION_INVALID", "Refresh the changed field definition.");
         const value = validateFieldValue(field, change.op === "unset" ? { state: "unset" } : change.value);
         this.targetValue(ctx, value, records, true);
-        values[field.fieldId] = { definitionRevision: field.definitionRevision, value, actorId: ctx.readContext.actorId, updatedAt: new Date(this.now()).toISOString() };
+        values[field.fieldId] = { definitionRevision: field.definitionRevision, value, actorId, updatedAt: new Date(this.now()).toISOString() };
       }
       if (request.formId) {
         const form = active.bundle.forms.find((form) => form.formId === request.formId && form.entityKind === record.kind);
@@ -614,13 +656,31 @@ export class CustomerSchemaRuntime {
         }
       }
       this.check(ctx);
-      const receipt = localEditReceiptSchema.parse({ operationId: request.operationId, entity: request.entity, scope: request.scope, schemaRevision: active.revision, contributionRevision: current.revision + 1, status: "committed", changes: request.changes, createdAt: new Date(this.now()).toISOString(), ...(request.formId ? { capture: { formId: request.formId, status: "complete", schemaRevision: active.revision } } : {}) });
+      const receipt = localEditReceiptSchema.parse({ operationId: request.operationId, entity: request.entity, scope: request.scope, schemaRevision: active.revision, contributionRevision: current.revision + 1, status: "committed", changes: request.changes, createdAt: new Date(this.now()).toISOString(), ...(request.formId ? { capture: { formId: request.formId, status: "complete", schemaRevision: active.revision } } : {}), ...(execution ? { agentExecution: execution } : {}) });
       admit?.(request);
       this.store.run("INSERT INTO customer_contributions VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,scope_key,entity_id) DO UPDATE SET revision=excluded.revision,value=excluded.value", this.tenant(ctx), this.scopeKey(ctx, localScope), current.entity, current.revision + 1, JSON.stringify(values));
-      this.store.run("INSERT INTO customer_edit_receipts VALUES(?,?,?,?,?,?,?,?)", this.tenant(ctx), ctx.readContext.actorId, request.operationId, ctx.installation.id, ctx.installation.environment, JSON.stringify(request), JSON.stringify(receipt), this.now());
-      this.audit(ctx, "contribution.edited");
+      this.store.run("INSERT INTO customer_edit_receipts VALUES(?,?,?,?,?,?,?,?)", this.tenant(ctx), actorId, request.operationId, ctx.installation.id, ctx.installation.environment, JSON.stringify(request), JSON.stringify(receipt), this.now());
+      this.audit(ctx, "contribution.edited", actorId);
       return receipt;
     });
+  }
+  /** Exact saved original only. Callers supply the agent identity from their retained action. */
+  delegatedOriginal(ctx: SchemaContext, agentActorId: string, operationId: string) {
+    this.requirePermission(ctx, "schema.preview");
+    const row = this.store.get("SELECT envelope,receipt FROM customer_edit_receipts WHERE tenant_id=? AND actor_id=? AND operation_id=? AND installation_id=? AND environment=?",
+      this.tenant(ctx), agentActorId, operationId, ctx.installation.id, ctx.installation.environment);
+    if (!row) return undefined;
+    const result = originalLocalEditResultSchema.parse({ actorId: agentActorId, request: JSON.parse(row.envelope), receipt: JSON.parse(row.receipt) });
+    if (result.receipt.agentExecution?.agentActorId !== agentActorId || result.receipt.agentExecution?.delegatorActorId !== ctx.readContext.actorId)
+      fail(403, "AGENT_AUTHORITY_DENIED", "This original belongs to another delegated principal.");
+    this.receiptVisible(ctx, result.receipt);
+    const { record } = this.editTarget(ctx, result.request.entity), active = this.active(ctx);
+    for (const change of result.request.changes) {
+      const field = active?.bundle.fields.find(candidate => candidate.fieldId === change.fieldId);
+      if (!field || !this.fieldAllowed(ctx, field, "ai", record)) fail(403, "FIELD_UNAVAILABLE", "The original field is unavailable to AI work.");
+    }
+    this.check(ctx);
+    return result;
   }
   async stream(req: IncomingMessage, res: ServerResponse, ctx: SchemaContext, input: unknown = {}) {
     this.requirePermission(ctx, "schema.preview");

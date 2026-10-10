@@ -15,15 +15,37 @@ import {
   type Receipt,
   type Role,
   associationInputSchema,
+  agentAuthorityTargetSchema,
+  agentInstallationCreateRequestSchema,
+  agentInstallationUpdateRequestSchema,
+  agentExecutionGrantRequestSchema,
+  agentExecutionGrantRevokeRequestSchema,
+  agentAuthorizationCreateRequestSchema,
+  agentAuthorizationRenewRequestSchema,
+  agentAuthorizationStopRequestSchema,
+  agentTaskCreateSchema, agentTaskReviewSubmitSchema, agentTaskDecisionSubmitSchema, agentTaskInputSubmitSchema, agentTaskControlSchema,
+  agentTaskScopeResolveSchema, agentTaskRequestFenceSchema,
+  agentTaskExecuteSchema,
+  administrationTaskCreateSchema, administrationTaskAnswerSchema, administrationTaskApproveSchema,
+  administrationTaskExecuteSchema, administrationTaskStopSchema,
 } from "@airline/contracts";
 import { createFlightPreview, commitFlightPreview } from "@airline/domain";
 import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
+import { AccountAdministration } from "./account-administration.js";
 import { ProductPlatform, type ProductPlatformConfig, type OperatingModuleId } from "./product-platform.js";
 import { CredentialAuthorities, type CredentialAuthority } from "./credential-authority.js";
 import { DeploymentOperators } from "./deployment-operators.js";
+import { AgentAuthorization, type AgentAuthorizationProfile } from "./agents/authorization.js";
+import { AgentApplication } from "./agents/application.js";
+import { gateDomain } from "./agents/domains/gate/index.js";
+import type { AgentRuntimeDomain, AgentExecutorAdapter } from "./agents/runtime-types.js";
+import { administrationProfile } from "./agents/administration-profile.js";
+import { administrationDomain } from "./agents/administration-domain.js";
+import { AdministrationAgent } from "./agents/administration-engine.js";
+import { AdministrationModel, administrationModelConfiguration, type AdministrationModelConfig } from "./agents/administration-model.js";
 import { PlatformApplication } from "./platform-application.js";
 import { OperatingApplication } from "./operating-application.js";
 import { labCommandNames, labRunRoute, labResourceRoute } from "./lab-policy.js";
@@ -91,6 +113,14 @@ export interface ServiceConfig {
   clientCodeCandidate?: () => string;
   productIdentity?: ProductIdentityConfig;
   productPlatform?: ProductPlatformConfig;
+  /** Compiled profiles supplied only by trusted service assembly. Never an HTTP input. */
+  agentAuthorization?: { profiles?: readonly AgentAuthorizationProfile[] };
+  /** Explicit synthetic execution assembly. HTTP callers cannot select a runner. */
+  agentRuntime?: { domains?: readonly AgentRuntimeDomain[]; executor?: AgentExecutorAdapter; gateBeforeEffect?: (toolId: string, taskId: string) => Promise<void> };
+  /** Server-owned model connection. Never submitted through an application API. */
+  administrationAgentModel?: AdministrationModelConfig;
+  /** Historical direct-write regression fixture. Production assembly never enables this. */
+  legacyAdministrationTestMode?: boolean;
 }
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
@@ -115,6 +145,50 @@ async function body(req: IncomingMessage, limit = 128000): Promise<any> {
   } catch {
     throw new HttpError(400, "INVALID_JSON", "Send a valid JSON request.");
   }
+}
+function agentInput<T extends { requestId: string }>(req: IncomingMessage, schema: {
+  safeParse(value: unknown): { success: true; data: T } | { success: false };
+}, value: unknown): T {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a valid agent authorization request.");
+  const key = req.headers["idempotency-key"];
+  if (key !== undefined && key !== parsed.data.requestId)
+    throw new HttpError(400, "AGENT_INPUT_INVALID", "Idempotency-Key must match the original requestId.");
+  return parsed.data;
+}
+async function agentBody(req: IncomingMessage): Promise<unknown> {
+  try { return await body(req, 32_768); }
+  catch (error) {
+    if (error instanceof HttpError && error.code === "INVALID_JSON")
+      throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a valid JSON agent authorization request.");
+    throw error;
+  }
+}
+function agentPathId(value: string) {
+  let decoded: string;
+  try { decoded = decodeURIComponent(value); }
+  catch { throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a valid agent resource identity."); }
+  if (!decoded || decoded.length > 160) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a bounded agent resource identity.");
+  return decoded;
+}
+function agentTarget(url: URL) {
+  const values = url.searchParams.getAll("target");
+  if (values.length !== 1 || Array.from(url.searchParams.keys()).some(key => key !== "target") || values[0]!.length > 2_048)
+    throw new HttpError(400, "AGENT_INPUT_INVALID", "Select one exact agent authority target.");
+  const raw = values[0]!;
+  let value: unknown;
+  try {
+    if (raw.trim().startsWith("{")) value = JSON.parse(raw);
+    else {
+      if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw new Error("Invalid target encoding.");
+      const bytes = Buffer.from(raw, "base64url");
+      if (bytes.toString("base64url") !== raw) throw new Error("Invalid target encoding.");
+      value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    }
+  } catch { throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a valid agent authority target."); }
+  const parsed = agentAuthorityTargetSchema.safeParse(value);
+  if (!parsed.success) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send an exact agent authority target.");
+  return parsed.data;
 }
 async function callbackBody(req: IncomingMessage): Promise<Buffer> {
   const limit = 65536;
@@ -170,6 +244,7 @@ export async function createService(config: ServiceConfig = {}) {
   let productIdentity: ProductIdentity | undefined;
   let productPlatform: ProductPlatform | undefined;
   let deploymentOperators: DeploymentOperators;
+  let agentAuthorization: AgentAuthorization;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
   const authority = new Authority(store, now, config.log);
@@ -216,7 +291,9 @@ export async function createService(config: ServiceConfig = {}) {
     throw error;
   }
   let closing = false;
+  const agentStreams = new Set<() => void>();
   const credentials = new CredentialAuthorities(store, productIdentity, origin, now);
+  const accountAdministration = productIdentity ? new AccountAdministration(productIdentity, tenancy, deploymentOperators) : undefined;
   function restoreSourceContext(saved: SourceCredentialScope): IntegrationContext {
     const credential = credentials.restore(saved.credential);
     const access = tenancy.access(saved.workspaceId, credential.current(), "read");
@@ -235,6 +312,34 @@ export async function createService(config: ServiceConfig = {}) {
   }
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
+  let agentApplication: AgentApplication | undefined;
+  let administrationAgent: AdministrationAgent | undefined;
+  try {
+  const gateRuntimeEnabled = !!config.agentRuntime || process.env.OPS_AGENT_RUNTIME_MODE === "scripted";
+  const runtimeDomains = [...(config.agentRuntime?.domains ?? [])];
+  if (productIdentity && productPlatform && !runtimeDomains.some(domain => domain.profile.descriptor.profileId === "administration.v1"))
+    runtimeDomains.push(administrationDomain({ store, identity: productIdentity, tenancy, operators: deploymentOperators, platform: productPlatform, now }));
+  if (gateRuntimeEnabled && !runtimeDomains.some(domain => domain.profile.descriptor.profileId === "gate-operations.v1")) runtimeDomains.push(gateDomain({
+    store, identity: productIdentity, authority, operatingApplication, customerSchemas, now,
+    revalidate: async (actorId, workspaceId) => { await productPlatform!.moduleForActor(actorId, workspaceId, "gate"); },
+    schemaContext: (actorId, scope) => {
+      const admitted = operatingApplication.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId);
+      const context = workspaceReadContext(admitted.access, () => operatingApplication.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId).access);
+      syntheticReads.set(context, scope.synthetic.runId);
+      return { readContext: context, installation: { id: scope.installation.id, environment: scope.installation.environment, namespace: scope.installation.namespace },
+        canAdmin: admitted.access.canAdmin, synthetic: { runId: scope.synthetic.runId, resetGeneration: scope.synthetic.resetGeneration }, authorize: () => context.authorize() };
+    }, ...(config.agentRuntime?.gateBeforeEffect ? { beforeEffect: config.agentRuntime.gateBeforeEffect } : {}),
+  }));
+  const profiles = [...(config.agentAuthorization?.profiles ?? [])];
+  for (const domain of runtimeDomains) if (!profiles.some(profile => profile.descriptor.profileId === domain.profile.descriptor.profileId)) profiles.push(domain.profile);
+  if (!profiles.some(profile => profile.descriptor.profileId === "administration.v1")) profiles.push(administrationProfile(store, productIdentity, tenancy, deploymentOperators));
+  agentAuthorization = new AgentAuthorization(store, productIdentity, tenancy, deploymentOperators, now, profiles);
+  agentApplication = runtimeDomains.length ? new AgentApplication(store, agentAuthorization, runtimeDomains, now, config.agentRuntime?.executor) : undefined;
+  administrationAgent = productIdentity && productPlatform ? new AdministrationAgent(store, productIdentity, tenancy, deploymentOperators, agentAuthorization,
+    productPlatform, new AdministrationModel(config.administrationAgentModel ?? administrationModelConfiguration()), now, agentApplication) : undefined;
+  } catch (error) {
+    await agentApplication?.close(); customerSchemas.close(); await integrations.close(); await productPlatform?.close(); store.close(); releaseLease(); throw error;
+  }
   const namingApplication = new NamingApplication(tenancy, clientNaming);
   const schemaApplication = new SchemaApplication(tenancy, integrations, customerSchemas, (credential, workspaceId, runId, context) => {
     const current = () => {
@@ -1324,8 +1429,8 @@ export async function createService(config: ServiceConfig = {}) {
       }
       if (req.method === "OPTIONS") {
         res.writeHead(204, {
-          "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type,X-CSRF-Token",
+          "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type,X-CSRF-Token,Idempotency-Key",
         });
         res.end();
         return;
@@ -1352,6 +1457,157 @@ export async function createService(config: ServiceConfig = {}) {
         if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
         await productIdentity.handle(req, res);
         return;
+      }
+      if (path === "/api/v1/app/agent-tasks" || path.startsWith("/api/v1/app/agent-tasks/") || path.startsWith("/api/v1/app/agent-requests/")) {
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        const admittedCredential = await credentials.product(req);
+        if (!agentApplication) throw new HttpError(503, "AGENT_RUNTIME_DISABLED", "The synthetic agent runtime is not configured.");
+        const mutation = req.method !== "GET";
+        const credential: CredentialAuthority = mutation ? Object.freeze({ reference: admittedCredential.reference,
+          current: () => { admittedCredential.assertMutation(req); return admittedCredential.current(); },
+          assertMutation: (request: IncomingMessage) => admittedCredential.assertMutation(request) }) : admittedCredential;
+        if (mutation) credential.assertMutation(req);
+        const creationOutcome = path.match(/^\/api\/v1\/app\/agent-tasks\/creations\/([^/]+)(?:\/(fence))?$/);
+        const mutationOutcome = path.match(/^\/api\/v1\/app\/agent-requests\/([^/]+)(?:\/(fence))?$/);
+        const outcome = creationOutcome ?? mutationOutcome;
+        if (outcome) {
+          const requestId = agentPathId(outcome[1]!), fence = !!outcome[2];
+          if (req.method !== (fence ? "POST" : "GET")) throw new HttpError(405, "METHOD_NOT_ALLOWED", "Use the registered request outcome method.");
+          const raw = fence ? await agentBody(req) : undefined;
+          if (fence) credential.assertMutation(req); else credential.current();
+          const input = fence ? agentTaskRequestFenceSchema.safeParse(raw) : undefined;
+          if (input && !input.success || fence && req.headers["idempotency-key"] !== requestId) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send an exact request fence.");
+          const targetUrl = new URL(url); for (const key of [...targetUrl.searchParams.keys()]) if (key !== "target") targetUrl.searchParams.delete(key);
+          const target = input?.success ? input.data.authorityTarget : agentTarget(targetUrl);
+          const requestDigest = input?.success ? input.data.requestDigest : url.searchParams.get("digest") ?? "";
+          if (!/^[a-f0-9]{64}$/.test(requestDigest)) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send the exact original request digest.");
+          const family = creationOutcome ? "task.create" : input?.success ? input.data.routeFamily ?? "" : url.searchParams.get("routeFamily") ?? "";
+          const taskId = input?.success ? input.data.taskId : url.searchParams.get("taskId") ?? undefined;
+          json(res, 200, await agentApplication.requestOutcome(credential, target, family, requestId, requestDigest, fence, taskId)); return;
+        }
+        if (path === "/api/v1/app/agent-tasks/scopes" && req.method === "POST") {
+          const raw = await agentBody(req), input = agentTaskScopeResolveSchema.safeParse(raw); credential.assertMutation(req);
+          if (!input.success) throw new HttpError(400, "AGENT_INPUT_INVALID", "Select an exact registered agent scope.");
+          const result = await agentApplication.resolveScope(credential, input.data); credential.assertMutation(req); json(res, 200, result); return;
+        }
+        if (path === "/api/v1/app/agent-tasks") {
+          if (req.method === "GET") { json(res, 200, await agentApplication.list(credential, agentTarget(url))); return; }
+          if (req.method === "POST") { const raw = await agentBody(req); credential.assertMutation(req); if (req.headers["idempotency-key"] === undefined) throw new HttpError(400, "AGENT_INPUT_INVALID", "Task mutations require the exact Idempotency-Key."); const input = agentInput(req, agentTaskCreateSchema, raw); json(res, 201, await agentApplication.create(credential, input)); return; }
+        }
+        const actionOutcome = path.match(/^\/api\/v1\/app\/agent-tasks\/([^/]+)\/actions\/([^/]+)\/outcome$/);
+        if (actionOutcome && req.method === "GET") { json(res, 200, await agentApplication.actionOutcome(credential, agentPathId(actionOutcome[1]!), agentPathId(actionOutcome[2]!))); return; }
+        const route = path.match(/^\/api\/v1\/app\/agent-tasks\/([^/]+)(?:\/(reviews|decisions|inputs|control|execute|activity|events))?$/);
+        if (route) {
+          const taskId = agentPathId(route[1]!), action = route[2];
+          if (req.method === "GET" && !action) { json(res, 200, await agentApplication.view(credential, taskId)); return; }
+          if (req.method === "GET" && action === "activity") {
+            const after = Number(url.searchParams.get("after") ?? 0); if (!Number.isSafeInteger(after) || after < 0) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use a bounded activity cursor.");
+            json(res, 200, await agentApplication.activities(credential, taskId, after)); return;
+          }
+          if (req.method === "GET" && action === "events") {
+            await agentApplication.view(credential, taskId); credential.current();
+            res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+            let ended = false, sending = false, pending = true, sequence = 0, revision = 0;
+            const send = async () => {
+              if (ended) return; pending = true; if (sending) return; sending = true;
+              try {
+                while (pending && !ended) {
+                  pending = false; const view = await agentApplication.view(credential, taskId); credential.current();
+                  if (ended) break;
+                  const items = agentApplication.repository.activities(taskId, sequence), latestSequence = items.at(-1)?.sequence ?? sequence;
+                  if (view.revision !== revision || latestSequence !== sequence) {
+                    revision = view.revision; sequence = Math.max(1, latestSequence);
+                    res.write(`id: ${sequence}\nevent: task\ndata: ${JSON.stringify({ taskId, sequence, revision, kind: "changed", referenceIds: items.flatMap(item => item.referenceIds).slice(-8) })}\n\n`);
+                  }
+                }
+              } catch {
+                if (!ended) { res.write(`event: task\ndata: ${JSON.stringify({ taskId, sequence: Math.max(1, sequence), revision: Math.max(1, revision), kind: "scope_revoked", referenceIds: [] })}\n\n`); cleanup(); res.end(); }
+              } finally { sending = false; }
+            };
+            const remove = store.onCommit(() => { void send(); });
+            const heartbeat = setInterval(() => { void send(); }, 15_000); heartbeat.unref();
+            const cleanup = () => { ended = true; clearInterval(heartbeat); remove(); agentStreams.delete(cleanup); if (!res.writableEnded) res.end(); };
+            agentStreams.add(cleanup); res.on("close", cleanup); void send(); return;
+          }
+          if (req.method === "POST") {
+            const raw = await agentBody(req); credential.assertMutation(req);
+            if (req.headers["idempotency-key"] === undefined) throw new HttpError(400, "AGENT_INPUT_INVALID", "Task mutations require the exact Idempotency-Key.");
+            const result = action === "reviews" ? await agentApplication.review(credential, taskId, agentInput(req, agentTaskReviewSubmitSchema, raw))
+              : action === "decisions" ? await agentApplication.decision(credential, taskId, agentInput(req, agentTaskDecisionSubmitSchema, raw))
+              : action === "inputs" ? await agentApplication.input(credential, taskId, agentInput(req, agentTaskInputSubmitSchema, raw))
+              : action === "execute" ? await agentApplication.executeApproved(credential, taskId, agentInput(req, agentTaskExecuteSchema, raw))
+              : action === "control" ? await agentApplication.control(credential, taskId, agentInput(req, agentTaskControlSchema, raw)) : undefined;
+            if (result) { json(res, action === "control" ? 200 : 201, result); return; }
+          }
+        }
+        throw new HttpError(404, "NOT_FOUND", "This agent task endpoint is unavailable.");
+      }
+      if (path === "/api/v1/app/agents" || path.startsWith("/api/v1/app/agent-installations") || path.startsWith("/api/v1/app/agent-authorizations")) {
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        const credential = await credentials.product(req);
+        const mutation = req.method !== "GET";
+        if (mutation) credential.assertMutation(req);
+        if (path === "/api/v1/app/agents" && req.method === "GET") {
+          const result = agentAuthorization.catalog(credential, agentTarget(url));
+          credential.current(); json(res, 200, result); return;
+        }
+        const installationRoute = path.match(/^\/api\/v1\/app\/agent-installations(?:\/([^/]+)(?:\/(grants)(?:\/([^/]+))?)?)?$/);
+        if (installationRoute) {
+          if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+          const admission = await productPlatform.admitAdministration(credential);
+          if (mutation) credential.assertMutation(req); else credential.current();
+          const input = mutation ? await agentBody(req) : undefined;
+          await productPlatform.revalidateAdministration(admission);
+          if (mutation) credential.assertMutation(req); else credential.current();
+          const installationId = installationRoute[1] ? agentPathId(installationRoute[1]) : undefined;
+          const grantRoute = installationRoute[2];
+          const actorId = installationRoute[3] ? agentPathId(installationRoute[3]) : undefined;
+          if (!installationId && req.method === "POST") {
+            const request = agentInput(req, agentInstallationCreateRequestSchema, input);
+            json(res, 201, agentAuthorization.createInstallation(credential, request)); return;
+          }
+          if (installationId && !grantRoute && req.method === "GET") {
+            json(res, 200, agentAuthorization.installation(credential, installationId)); return;
+          }
+          if (installationId && !grantRoute && req.method === "PATCH") {
+            const request = agentInput(req, agentInstallationUpdateRequestSchema, input);
+            json(res, 200, agentAuthorization.updateInstallation(credential, installationId, request)); return;
+          }
+          if (installationId && grantRoute && !actorId && req.method === "GET") {
+            json(res, 200, agentAuthorization.grants(credential, installationId)); return;
+          }
+          if (installationId && actorId && req.method === "PUT") {
+            const request = agentInput(req, agentExecutionGrantRequestSchema, input);
+            json(res, 200, agentAuthorization.setExecutionGrant(credential, installationId, actorId, request)); return;
+          }
+          if (installationId && actorId && req.method === "DELETE") {
+            const request = agentInput(req, agentExecutionGrantRevokeRequestSchema, input);
+            json(res, 200, agentAuthorization.revokeExecutionGrant(credential, installationId, actorId, request)); return;
+          }
+        }
+        const authorizationRoute = path.match(/^\/api\/v1\/app\/agent-authorizations(?:\/([^/]+)(?:\/(renew|stop))?)?$/);
+        if (authorizationRoute) {
+          const input = mutation ? await agentBody(req) : undefined;
+          if (mutation) credential.assertMutation(req); else credential.current();
+          const authorizationId = authorizationRoute[1] ? agentPathId(authorizationRoute[1]) : undefined;
+          const control = authorizationRoute[2];
+          if (!authorizationId && req.method === "POST") {
+            const request = agentInput(req, agentAuthorizationCreateRequestSchema, input);
+            json(res, 201, agentAuthorization.createAuthorization(credential, request)); return;
+          }
+          if (authorizationId && !control && req.method === "GET") {
+            json(res, 200, agentAuthorization.authorization(credential, authorizationId)); return;
+          }
+          if (authorizationId && control === "renew" && req.method === "POST") {
+            const request = agentInput(req, agentAuthorizationRenewRequestSchema, input);
+            json(res, 200, agentAuthorization.renewAuthorization(credential, authorizationId, request)); return;
+          }
+          if (authorizationId && control === "stop" && req.method === "POST") {
+            const request = agentInput(req, agentAuthorizationStopRequestSchema, input);
+            json(res, 200, agentAuthorization.stopAuthorization(credential, authorizationId, request)); return;
+          }
+        }
+        throw new HttpError(404, "NOT_FOUND", "This agent authorization endpoint is unavailable.");
       }
       if (path === "/api/v1/demo/bootstrap" && req.method === "GET") {
         if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
@@ -1689,6 +1945,57 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, platformApplication.redeem(credential, String(input.token ?? ""))); return;
         }
         const admission = await productPlatform.admitAdministration(credential);
+        const agentTaskRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/agent-tasks(?:\/([^/]+)(?:\/(answer|approve|execute|stop))?)?$/);
+        const agentRecovery = path.match(/^\/api\/v1\/app\/operations\/platform\/agent-requests\/([^/]+)$/);
+        if (path === "/api/v1/app/operations/platform/agent-catalog" || agentTaskRoute || agentRecovery) {
+          if (!administrationAgent || credential.reference.realm !== "product") throw new HttpError(403, "AGENT_NAMED_ACCOUNT_REQUIRED", "A named account and explicit AI authority are required.");
+          if (path.endsWith("/agent-catalog") && req.method === "GET") { json(res, 200, await administrationAgent.catalog(credential, agentTarget(url))); return; }
+          if (agentRecovery && req.method === "GET") { json(res, 200, await administrationAgent.recover(credential, agentPathId(agentRecovery[1]!))); return; }
+          const taskId = agentTaskRoute?.[1], action = agentTaskRoute?.[2];
+          if (agentTaskRoute && req.method === "GET" && !action) { json(res, 200, taskId ? await administrationAgent.view(credential, agentPathId(taskId)) : await administrationAgent.list(credential)); return; }
+          if (agentTaskRoute && req.method === "POST" && (!taskId || action)) {
+            credential.assertMutation(req);
+            const raw = await body(req, 16_384), schema = !taskId ? administrationTaskCreateSchema : action === "answer" ? administrationTaskAnswerSchema : action === "approve" ? administrationTaskApproveSchema : action === "execute" ? administrationTaskExecuteSchema : administrationTaskStopSchema;
+            const parsed = schema.safeParse(raw);
+            if (!parsed.success) throw new HttpError(400, "AGENT_INPUT_INVALID", "Send a valid Administration task request.");
+            const input = parsed.data, requestKey = req.headers["idempotency-key"];
+            if (requestKey !== undefined && (!("requestId" in input) || requestKey !== input.requestId)) throw new HttpError(400, "AGENT_INPUT_INVALID", "Idempotency-Key must match the task requestId.");
+            const revalidate = async () => { await productPlatform!.revalidateAdministration(admission); credential.assertMutation(req); };
+            await revalidate();
+            const id = taskId && agentPathId(taskId);
+            const result = !id ? await administrationAgent.create(credential, input, revalidate) : action === "answer" ? await administrationAgent.answer(credential, id, input)
+              : action === "approve" ? await administrationAgent.approve(credential, id, input) : action === "execute" ? await administrationAgent.execute(credential, id, input) : await administrationAgent.stop(credential, id, input);
+            credential.current(); json(res, !id ? 201 : 200, result); return;
+          }
+          throw new HttpError(404, "NOT_FOUND", "This agent task endpoint is unavailable.");
+        }
+        if (credential.reference.realm === "product" && !config.legacyAdministrationTestMode && req.method !== "GET")
+          throw new HttpError(409, "AGENT_WORKFLOW_REQUIRED", "Ask the Administration agent to plan and execute configuration changes.");
+        const accountsRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/accounts(?:\/(audit|[^/]+))?$/);
+        const tenantAccountsRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/tenants\/([^/]+)\/accounts$/);
+        if (accountsRoute || tenantAccountsRoute) {
+          if (!accountAdministration) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+          res.setHeader("Cache-Control", "no-store");
+          const target = accountsRoute?.[1];
+          if (req.method === "GET" && (!target || target === "audit")) {
+            const result = target === "audit" ? accountAdministration.history(credential)
+              : accountAdministration.list(credential, Object.fromEntries(url.searchParams), tenantAccountsRoute?.[1]);
+            json(res, 200, result); return;
+          }
+          if (req.method === "POST" && accountsRoute && target !== "audit") {
+            accountAdministration.requireOperator(credential); credential.assertMutation(req);
+            const input = await body(req, 4096);
+            const revalidate = async () => {
+              await productPlatform!.revalidateAdministration(admission);
+              accountAdministration.requireOperator(credential); credential.assertMutation(req);
+            };
+            await revalidate();
+            const result = target ? await accountAdministration.lifecycle(credential, target, input, revalidate)
+              : await accountAdministration.create(credential, input, revalidate);
+            json(res, target ? 200 : 201, result); return;
+          }
+          throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
+        }
         if (path === "/api/v1/app/operations/platform/admission" && req.method === "GET") {
           json(res, 200, admission.view); return;
         }
@@ -2283,6 +2590,8 @@ export async function createService(config: ServiceConfig = {}) {
   let closePromise: Promise<void> | undefined;
   const shutdown = async () => {
     closing = true;
+    for (const cleanup of agentStreams) cleanup();
+    await agentApplication?.close();
     scanner.close();
     customerSchemas.close();
     await integrations.close();
@@ -2325,11 +2634,25 @@ export async function createService(config: ServiceConfig = {}) {
     releaseLease();
   };
   const close = () => (closePromise ??= shutdown());
+  try {
+    agentAuthorization.activateProfileRegistry();
+  } catch (error) {
+    try {
+      await close();
+    } finally {
+      clearInterval(timer);
+      if (store.db.isOpen) store.close();
+      releaseLease();
+    }
+    throw error;
+  }
   return {
     server,
     store,
     authority,
     productIdentity,
+    agentAuthorization,
+    agentApplication,
     close,
     backup: (path: string) => store.backup(path),
   };

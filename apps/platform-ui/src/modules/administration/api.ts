@@ -1,9 +1,14 @@
 import { productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantAuditSchema, productTenantCreatedSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema, tenantInputSchema, workspaceInputSchema, tenantMembershipInputSchema, grantInputSchema, workspaceInvitationInputSchema } from "@airline/contracts";
 import type { ContextLease, OperationalTransport } from "@airline/operational-client";
+import { productAccountInputSchema, productAccountLifecycleSchema, productAccountSchema, productAccountListSchema, productAccountAuditSchema } from "@airline/contracts";
 
 /** The feature receives its realm explicitly from its admitted host. */
 export function administrationApi(transport: OperationalTransport) {
   return {
+    accounts: (context: ContextLease, query: string, offset: number, signal: AbortSignal, tenantId?: string) => transport.request({ method: "GET", path: `/platform${tenantId ? `/tenants/${encodeURIComponent(tenantId)}` : ""}/accounts?q=${encodeURIComponent(query)}&offset=${offset}`, context, signal, decode: productAccountListSchema.parse }),
+    accountAudit: (context: ContextLease, signal: AbortSignal) => transport.request({ method: "GET", path: "/platform/accounts/audit", context, signal, decode: productAccountAuditSchema.parse }),
+    createAccount: (context: ContextLease, input: unknown, signal: AbortSignal) => transport.request({ method: "POST", path: "/platform/accounts", body: productAccountInputSchema.parse(input), naming: null, context, signal, decode: productAccountSchema.parse }),
+    accountLifecycle: (context: ContextLease, actorId: string, input: unknown, signal: AbortSignal) => transport.request({ method: "POST", path: `/platform/accounts/${encodeURIComponent(actorId)}`, body: productAccountLifecycleSchema.parse(input), naming: null, context, signal, decode: productAccountSchema.parse }),
     context: (context: ContextLease, signal: AbortSignal) => transport.request({ method: "GET", path: "/platform/view", context, signal, decode: productAdministrationContextSchema.parse }),
     createTenant: (context: ContextLease, name: string, signal: AbortSignal) => transport.request({ method: "POST", path: "/platform/tenants", body: tenantInputSchema.parse({ name }), naming: null, context, signal, decode: productTenantCreatedSchema.parse }),
     tenantAudit: (context: ContextLease, tenantId: string, signal: AbortSignal) => transport.request({ method: "GET", path: `/platform/tenants/${encodeURIComponent(tenantId)}/audit`, context, signal, decode: productTenantAuditSchema.parse }),

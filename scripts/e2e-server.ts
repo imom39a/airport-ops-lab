@@ -9,6 +9,7 @@ import { createControlledProvider } from "../apps/controlled-provider/src/provid
 import { snapshotProvider } from "../tests/support/snapshot-provider.ts";
 import { provisionPlatformFixture, grantPlatformFixture, grantStationFixture, assignStationFixture } from "../tests/support/product-platform-fixture.js";
 import { productSecret } from "../tests/support/product-identity.js";
+import { grantGateBrowserFixture } from "../tests/support/agent-browser-fixture.js";
 
 const receipt = process.env.OPS_E2E_BUILD_RECEIPT;
 const build = receipt
@@ -84,7 +85,9 @@ const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York",
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
 const platformConfigPath = join(directory, "platform.json");
-await writeFile(platformConfigPath, JSON.stringify({ stationBoard: { enabled: true } }));
+const agentCohort = process.env.OPS_E2E_AGENT_FIXTURE === "1";
+const agentModules = agentCohort ? Object.fromEntries(["workspaceAdmin", "home", "passengerDesk", "gate", "lab", "customerFields", "agentWork"].map(key => [key, { available: true, enabled: true }])) : {};
+await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoard: { enabled: true } }));
 const serviceConfig: ServiceConfig = {
   databasePath,
   origin,
@@ -92,6 +95,7 @@ const serviceConfig: ServiceConfig = {
   staticDir: process.env.OPS_LEGACY_UI === "1" ? "legacy/workstation/dist" : undefined,
   productIdentity: { secret: productSecret },
   productPlatform: { configurationPath: platformConfigPath },
+  ...(agentCohort ? { agentRuntime: {}, legacyAdministrationTestMode: true } : {}),
   integrationProfiles: [
     // Preserve the operational default; Station stories select their profiles explicitly.
     {
@@ -125,15 +129,16 @@ const setupAddress = service.server.address();
 if (!setupAddress || typeof setupAddress === "string") throw new Error("No fixture setup listener.");
 const platformFixture = await grantPlatformFixture(`http://127.0.0.1:${setupAddress.port}`, origin, password, platformAccounts[0]!.actorId);
 const stationFixture = await grantStationFixture(`http://127.0.0.1:${setupAddress.port}`, origin, platformFixture);
+const agentFixture = agentCohort ? await grantGateBrowserFixture(service, `http://127.0.0.1:${setupAddress.port}`, origin) : undefined;
 const platformWorkspaces = platformFixture.workspaces;
-await writeFile(platformConfigPath, JSON.stringify({ stationBoard: { enabled: true, tenants: {
+await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoard: { enabled: true, tenants: {
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, agent: agentFixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
-service = await createService(serviceConfig);
+service = await createService({ ...serviceConfig, legacyAdministrationTestMode: false });
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );

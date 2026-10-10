@@ -1,0 +1,447 @@
+{
+  "version": 2,
+  "name": "Agent authorization foundation",
+  "sourceInputs": [
+    "apps/service",
+    "apps/controlled-provider",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "scripts",
+    "tests/api/product-agent-auth.test.ts",
+    "tests/api/product-agent-auth-cli.test.ts",
+    "tests/api/helpers.ts",
+    "tests/support",
+    "tests/system",
+    "tests/client",
+    "tests/fixtures",
+    "docs/specifications/fixtures",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/specifications/ai-mode/auth-foundation.md",
+    "docs/specifications/ai-mode/architecture.md",
+    "docs/specifications/ai-mode/backend.md",
+    "docs/specifications/ai-mode/README.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "agent-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-auth.test.ts"
+      ]
+    },
+    {
+      "id": "agent-cli",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-auth-cli.test.ts"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "auth.named",
+      "behavior": "New agent routes require existing named application credentials and retain Origin and CSRF checks.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts",
+        ".scratch/agent-auth-foundation/probes/initial-agent-auth.log"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.named] New agent routes require existing named application credentials and retain Origin and CSRF checks."
+      },
+      "cases": [
+        {
+          "id": "auth.named.realms",
+          "setup": "Anonymous, demo and forged agent cookies",
+          "action": "Read catalog and submit authorization",
+          "expected": "Named login is required; missing CSRF and wrong Origin reject",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts",
+            ".scratch/agent-auth-foundation/probes/initial-agent-auth.log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.scoped",
+      "behavior": "AI grants default to empty and setup managers cannot exceed exact target, profile, permission or domain ceilings.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.scoped] AI grants default to empty and setup managers cannot exceed exact target, profile, permission or domain ceilings."
+      },
+      "cases": [
+        {
+          "id": "auth.scoped.defaults",
+          "setup": "Existing native roles without AI grants",
+          "action": "Read scoped catalog",
+          "expected": "No role receives implicit AI permissions",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.scoped.ceilings",
+          "setup": "A setup manager with one exact target and narrow constraints",
+          "action": "Try other target/profile and broader permission/constraint grants",
+          "expected": "Escalation and setup permission through execution APIs reject",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.scoped.profile-reads",
+          "setup": "Two setup managers with different compiled profile allowlists",
+          "action": "Read catalog, installation and grants for the other profile",
+          "expected": "The other profile installation and grants are unavailable",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.mandate",
+      "behavior": "Agent identity and immutable task mandates are distinct, strict, bounded and owned by the authenticated human.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.mandate] Agent identity and immutable task mandates are distinct, strict, bounded and owned by the authenticated human."
+      },
+      "cases": [
+        {
+          "id": "auth.mandate.strict",
+          "setup": "Enabled compiled synthetic profile and explicit execution grant",
+          "action": "Create authorization and try forged fields, scope, effect and expiry inputs",
+          "expected": "Agent ID differs from human; target/scope/owner/mandate bind exactly; invalid bodies reject and the maximum duration succeeds with a ticking clock.",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.mandate.compiled-policy",
+          "setup": "A trusted compiled adapter returns false, a Promise or an arbitrary object/callable thenable, or rewrites its input",
+          "action": "Attempt admission and protected IO through the public fixture",
+          "expected": "No mandate or effect is established; strict scope and constraint inputs remain unchanged; rejecting arbitrary thenables never invokes their code",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.revocation",
+      "behavior": "Current authority is rechecked after protected IO and inside the final transaction before any local effect.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.revocation] Current authority is rechecked after protected IO and inside the final transaction before any local effect."
+      },
+      "cases": [
+        {
+          "id": "auth.revocation.queued",
+          "setup": "Captured reference with held read and effect preparation",
+          "action": "Revoke account, membership, native capability, AI grant, installation or mandate; or expire mandate; release",
+          "expected": "No protected data is delivered and independent marker count remains zero",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.revocation.live-account",
+          "setup": "An enabled named owner has an active mandate and controlled pending delegated read and effect preparation.",
+          "action": "A deployment operator resets, revokes or disables the owner through the live account HTTP route; after disable, enable and log in again, then explicitly renew.",
+          "expected": "Pending data delivery and marker writes deny after each live lifecycle mutation. Re-enabling cannot revive the original reference; explicit renewal establishes a usable replacement.",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.revocation.async-commit",
+          "setup": "A trusted adapter mistakenly supplies a declared async commit callback or a synchronous callback returning a callable thenable",
+          "action": "Request the public synthetic effect then release its independent await",
+          "expected": "The declared async callback never starts. The callable thenable result rolls back its synchronous marker and its then continuation never starts. Marker readback stays empty after release",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.revocation.setup-await",
+          "setup": "Installation or execution grant mutation waits in real OpenFeature evaluation.",
+          "action": "Withdraw Administration rollout, native manager access or setup authority; release final revalidation.",
+          "expected": "No installation or grant write occurs; authoritative public readback retains the original state.",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.renewal",
+      "behavior": "Restoring rights cannot revive the original reference; explicit renewal fences old generations.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.renewal] Restoring rights cannot revive the original reference; explicit renewal fences old generations."
+      },
+      "cases": [
+        {
+          "id": "auth.renewal.restore",
+          "setup": "Captured active mandate and successful compiled service registry",
+          "action": "Revoke and restore AI or native grants, or narrow/withdraw then restore a compiled profile across restart; explicitly renew. Also run offline setup and an unchanged service restart.",
+          "expected": "Authority restoration never revives the original reference; fresh explicit renewal succeeds and stale controls reject. Unchanged restart and offline setup preserve the valid compiled registry.",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.renewal.stop-replay",
+          "setup": "Owner stops work, then explicitly renews it",
+          "action": "Replay the original Stop request after renewal and after AI read withdrawal",
+          "expected": "Only the original minimal acknowledgment returns; replay leaves replacement mandate identity and generation unchanged. AI withdrawal separately fences its current usability.",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.durable",
+      "behavior": "Explicit mandates retain identity across logout and restart while disabled accounts and expired mandates stay denied.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.durable] Explicit mandates retain identity across logout and restart while disabled accounts and expired mandates stay denied."
+      },
+      "cases": [
+        {
+          "id": "auth.durable.logout",
+          "setup": "Named owner has issued a durable mandate",
+          "action": "Log out and invoke saved internal reference through fixture HTTP",
+          "expected": "Browser needs login; approved delegated read and local effect continue",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.durable.restart",
+          "setup": "Persistent installation and authorization",
+          "action": "Restart, apply account disable through offline identity, restore account",
+          "expected": "IDs persist and current revocation remains effective without automatic revival",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.targets",
+      "behavior": "The foundation supports platform, tenant and workspace targets without fabricating operating context.",
+      "checkIds": [
+        "agent-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.targets] The foundation supports platform, tenant and workspace targets without fabricating operating context."
+      },
+      "cases": [
+        {
+          "id": "auth.targets.three-kinds",
+          "setup": "Explicit native and AI authority for each target kind, plus a retained installation after its nonreserved compiled profile drops that target kind",
+          "action": "Admit scoped authorizations with compiled synthetic codecs; restart with narrowed supported target kinds and try the saved reference, renewal and new admission",
+          "expected": "Exact targets use no fake tenant, workspace or run; the current compiled target ceiling denies retained references, renewal and new admission without protected scope or effects",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.targets.reserved",
+          "setup": "Default production registry",
+          "action": "Create reserved installation then try to enable or authorize it",
+          "expected": "Gate/Admin/Support stay nonexecutable until domain adapters exist",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        },
+        {
+          "id": "auth.targets.registration",
+          "setup": "A reserved descriptor and trusted compiled service registrations",
+          "action": "Replace it compatibly; try duplicate and incompatible registrations",
+          "expected": "Compatible synthetic adapter uses shared authority; invalid assembly fails startup; default profiles remain disabled",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auth.bootstrap",
+      "behavior": "Offline setup provisioning reuses identity, deployment checks and writer lease without granting native access.",
+      "checkIds": [
+        "agent-cli"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-auth-cli.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-auth-foundation/issues/01-foundation.md",
+        "checkboxText": "[auth.bootstrap] Offline setup provisioning reuses identity, deployment checks and writer lease without granting native access."
+      },
+      "cases": [
+        {
+          "id": "auth.bootstrap.cli",
+          "setup": "Provisioned named operator and default reserved catalog",
+          "action": "Run grant/revoke CLI, stale/invalid input and competing writer attempts",
+          "expected": "Only bounded setup grant changes; revisions persist; invalid and competing writes reject",
+          "checkIds": [
+            "agent-cli"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth-cli.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

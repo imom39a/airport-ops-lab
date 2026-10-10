@@ -27,6 +27,7 @@ Use these names consistently:
 | Tool | A registered typed read, preparation, effect or original-recovery operation. Its descriptor declares permission and outcome semantics. |
 | Proposal | An immutable exact proposed effect bound to current evidence, revisions and mandate. |
 | Review | Typed human observation or judgment required by a domain procedure. |
+| Input request | A versioned clarification or choice awaiting one current-authorized human answer. |
 | Decision | A human approval or rejection of one exact proposal. |
 | Action | The durable original effect intent and its dispatch/outcome accounting. |
 | Artifact | Typed evidence, result, change set or native handoff with current audience dependencies. |
@@ -136,15 +137,17 @@ Every domain registration supplies these contracts:
 | Context projector | Bounded current facts with evidence and policy dependencies; absent data remains absent. |
 | Knowledge manifest | Maintained procedure IDs/versions, tool meanings and trusted handoff guidance; untrusted text cannot override policy. |
 | Tool descriptors | Strict input/output codecs, mode, required grants, supported scope, effect policy and timeout/outcome meaning. |
-| Proposal/review descriptors | Typed payload, exact dependencies and expiry; domain review is distinct from effect approval. |
+| Input/proposal/review descriptors | Typed payload, paired human form, exact dependencies and expiry; domain review is distinct from effect approval. |
 | Effect/recovery adapter | Submit through the domain application, match the exact original and receipt, preserve unknown outcomes and verify readback. |
 | Completion handler | Deterministic predicates over typed artifacts and confirmed domain outcomes; returns remaining native work. |
 | Presentation descriptors | Safe scope summary, compiled review/artifact renderer and registered native destination resolver. |
 
 The public HTTP envelope is versioned separately from each domain descriptor.
 Persist the scope, profile, recipe, tool, review and artifact versions and
-descriptor digests that interpret each original record. Backend uses `templateId`
-for the task recipe selector. An original action never changes meaning because
+descriptor digests that interpret each original record. Backend uses `recipeId`
+and `recipeVersion` for the task recipe selector and `scopeVersion` for its
+registered scope codec. No `templateId` or `successCriteriaId` alias is accepted.
+An original action never changes meaning because
 a newer profile is installed.
 
 Gate's `gate.synthetic-hold-review` payload contains its procedure, hold and

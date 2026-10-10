@@ -1,0 +1,14 @@
+.workbench, .form { display: grid; gap: 1rem; min-width: 0; }
+.actions, .status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.actions { margin-block: .75rem; }
+.facts { display: grid; gap: .75rem; margin-block: .75rem; }
+.facts div { display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr); gap: .75rem; }
+.facts dt, .secondary { color: var(--color-subtle); }
+.facts dd, .identifier { overflow-wrap: anywhere; }
+.identifier { color: var(--color-subtle); font-size: .75rem; }
+.list { display: grid; gap: .75rem; padding-left: 1.25rem; }
+.workbench p { overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  .facts div { grid-template-columns: 1fr; gap: .25rem; }
+  .workbench { gap: .75rem; }
+}

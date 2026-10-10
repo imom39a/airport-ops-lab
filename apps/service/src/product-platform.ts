@@ -22,6 +22,7 @@ const configuration = z.strictObject({ stationBoard: z.strictObject({
   gate: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
   clientNaming: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
   customerFields: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
+  agentWork: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false), tenants: z.record(z.string().min(1).max(160), moduleOverride).refine(value => Object.keys(value).length <= 200).default({}) }).default({ available: true, enabled: false, tenants: {} }),
   workspaceAdmin: z.strictObject({ available: z.boolean().default(true), enabled: z.boolean().default(false) }).default({ available: true, enabled: false }),
 });
 type Configuration = z.infer<typeof configuration>;
@@ -38,6 +39,7 @@ export const SOURCES_UI_FLAG = "ui.sources";
 export const PASSENGER_UI_FLAG = "ui.passenger-desk";
 export const LAB_UI_FLAG = "ui.lab";
 export const GATE_UI_FLAG = "ui.gate";
+export const AGENT_WORK_UI_FLAG = "ui.agent-work";
 export type OperatingModuleId = "home" | "passenger-desk" | "lab" | "gate";
 export const CLIENT_NAMING_UI_FLAG = "ui.client-naming";
 export const CUSTOMER_FIELDS_UI_FLAG = "ui.customer-fields";
@@ -64,6 +66,7 @@ class ConfigurationProvider extends InMemoryProvider {
     if (key === LAB_UI_FLAG) { const config=(await this.readConfiguration()).lab,tenant=typeof context?.tenantId==="string"?config.tenants[context.tenantId]:undefined;return {value:tenant?.enabled??config.enabled,reason:tenant?.enabled===undefined?"STATIC":"TARGETING_MATCH"}; }
     if (key === PASSENGER_UI_FLAG) { const config=(await this.readConfiguration()).passengerDesk,tenant=typeof context?.tenantId==="string"?config.tenants[context.tenantId]:undefined;return {value:tenant?.enabled??config.enabled,reason:tenant?.enabled===undefined?"STATIC":"TARGETING_MATCH"}; }
     if (key === GATE_UI_FLAG) { const config=(await this.readConfiguration()).gate,tenant=typeof context?.tenantId==="string"?config.tenants[context.tenantId]:undefined;return {value:tenant?.enabled??config.enabled,reason:tenant?.enabled===undefined?"STATIC":"TARGETING_MATCH"}; }
+    if (key === AGENT_WORK_UI_FLAG) { const config = (await this.readConfiguration()).agentWork, tenant = typeof context?.tenantId === "string" ? config.tenants[context.tenantId] : undefined; return { value: tenant?.enabled ?? config.enabled, reason: tenant?.enabled === undefined ? "STATIC" : "TARGETING_MATCH" }; }
     if (key === ADMINISTRATION_UI_FLAG) return { value: (await this.readConfiguration()).workspaceAdmin.enabled, reason: "STATIC" };
     if (key !== STATION_UI_FLAG) return { value: defaultValue, reason: "DEFAULT" };
     const config = (await this.readConfiguration()).stationBoard;
@@ -151,7 +154,24 @@ export class ProductPlatform {
     if (this.accessRevision(naming.access) !== captured || JSON.stringify(config) !== JSON.stringify(await this.readConfiguration())) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
     const fields = await this.fieldsDecision(readCurrent);
     if (this.accessRevision(fields.access) !== captured || JSON.stringify(config) !== JSON.stringify(await this.readConfiguration())) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
-    return { workspace: { ...view, namingAccess: naming.view.workspace.namingAccess, modules: [module,home.view.module,passenger.view.module,lab.view.module,gate.view.module,sources.view.module,naming.view.module,fields.view.module] }, access: fields.access };
+    const agentWork = await this.agentWorkDecision(readCurrent);
+    if (this.accessRevision(agentWork.access) !== captured || JSON.stringify(config) !== JSON.stringify(await this.readConfiguration())) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    return { workspace: { ...view, namingAccess: naming.view.workspace.namingAccess, modules: [module,home.view.module,passenger.view.module,lab.view.module,gate.view.module,sources.view.module,naming.view.module,fields.view.module,agentWork.view.module] }, access: agentWork.access };
+  }
+  private async agentWorkDecision(readCurrent: () => WorkspaceAccess) {
+    const access = readCurrent(), captured = this.accessRevision(access), config = (await this.readConfiguration()).agentWork;
+    const flag = await this.flags.getBooleanDetails(AGENT_WORK_UI_FLAG, false, { targetingKey: access.actorId, tenantId: access.tenantId, workspaceId: access.id });
+    if (flag.errorCode) throw new HttpError(503, "MODULE_ROLLOUT_UNAVAILABLE", "Application availability cannot be confirmed. Try again.");
+    const latestConfig = (await this.readConfiguration()).agentWork, current = readCurrent();
+    if (this.accessRevision(current) !== captured || JSON.stringify(config) !== JSON.stringify(latestConfig)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Workspace access changed. Refresh the current view.");
+    // Native workspace visibility grants no AI scope, tool access, or delegation authority.
+    const authorized = current.id !== DEMO_WORKSPACE && !!this.productIdentity?.namedAccount(current.actorId)?.enabled;
+    const available = config.tenants[current.tenantId]?.available ?? config.available;
+    const module: ProductModuleDecision<"agent-work"> = { id: "agent-work", available, authorized, rollout: flag.value,
+      status: !authorized ? "denied" : !available ? "unavailable" : !flag.value ? "withdrawn" : "ready", revision: digest(JSON.stringify({ available, authorized, rollout: flag.value })) };
+    const { actorId: _actor, canAdmin: _admin, canOperate: _operate, ...workspace } = current;
+    const view: ProductModuleAdmission = { contractVersion: 1, workspace: { ...workspace, modules: [module] }, module, revision: digest(JSON.stringify({ workspace, module })) };
+    return { access: current, view };
   }
   private async fieldsDecision(readCurrent: () => WorkspaceAccess) {
     const access = readCurrent(), captured = this.accessRevision(access), config = (await this.readConfiguration()).customerFields;
@@ -271,6 +291,16 @@ export class ProductPlatform {
     this.requireReady(decision.view.module);
     return { credential, ...decision };
   }
+  /** Durable tasks use current named account and workspace access, without a browser session. */
+  async moduleForActor(actorId: string, workspaceId: string, moduleId: OperatingModuleId): Promise<ProductModuleAdmission> {
+    const decision = await this.operatingDecision(() => {
+      const account = this.identity.namedAccount(actorId);
+      if (this.closed || !account?.enabled || workspaceId === DEMO_WORKSPACE) throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "The delegating account or workspace is unavailable.");
+      return this.tenancy.access(workspaceId, { actor_id: actorId, staff: 0 }, "read");
+    }, moduleId);
+    if (decision.view.module.status !== "ready") throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "The native application is unavailable for this task.");
+    return decision.view;
+  }
   async revalidateHome(admission: HomeAdmission) {
     return this.revalidateOperating(admission);
   }
@@ -346,7 +376,7 @@ export class ProductPlatform {
   /** Shared admission for subsequent product read APIs. Revalidate after domain IO. */
   async admit(principal: ProductPrincipal, workspaceId: string, moduleId = "station-board") {
     this.current(principal, workspaceId);
-    if (moduleId === "home" || moduleId === "passenger-desk" || moduleId === "lab" || moduleId === "gate" || moduleId === "sources" || moduleId === "client-naming" || moduleId === "customer-fields") {
+    if (moduleId === "home" || moduleId === "passenger-desk" || moduleId === "lab" || moduleId === "gate" || moduleId === "sources" || moduleId === "client-naming" || moduleId === "customer-fields" || moduleId === "agent-work") {
       const {workspace,access}=await this.decisions(principal,workspaceId),module=workspace.modules.find(value=>value.id===moduleId)!;
       this.requireReady(module);
       return {principal,access,view:{contractVersion:1 as const,workspace,module,revision:digest(JSON.stringify({workspace,module}))}};
@@ -403,6 +433,16 @@ export class ProductPlatform {
     const latest = await this.admitAdministration(admission.credential);
     if (latest.view.revision !== admission.view.revision) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Administration access changed. Refresh the current view.");
     return latest;
+  }
+  /** Durable agents use the delegator's current account authority, never a copied cookie. */
+  async administrationForActor(actorId: string) {
+    const view = await this.administrationDecision(() => {
+      const account = this.identity.namedAccount(actorId);
+      if (this.closed || !account?.enabled) throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "The delegating account is unavailable.");
+      return this.administrationEligibility({ actor_id: actorId, staff: 0 });
+    });
+    if (view.module.status !== "ready") throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "Administration is unavailable for this task.");
+    return view;
   }
   /** Recipient purpose only: no existing grant or administrative role is needed. */
   async admitInvitation(credential: CredentialAuthority): Promise<InvitationAdmission> {

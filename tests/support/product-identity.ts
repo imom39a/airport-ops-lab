@@ -24,7 +24,7 @@ export async function productLab() {
   return {
     directory, databasePath,
     async start(options: Partial<ServiceConfig> = {}) {
-      service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: (await import("../../apps/service/src/auth.js")).hashStaffPassword(testPassword), productIdentity: { secret: productSecret }, schedulerIntervalMs: 100000, ...options });
+      service = await createService({ databasePath, origin: testOrigin, staffPasswordHash: (await import("../../apps/service/src/auth.js")).hashStaffPassword(testPassword), productIdentity: { secret: productSecret }, schedulerIntervalMs: 100000, legacyAdministrationTestMode: true, ...options });
       service.server.listen(0, "127.0.0.1");
       await once(service.server, "listening");
       base = `http://127.0.0.1:${(service.server.address() as { port: number }).port}`;
@@ -38,11 +38,11 @@ export async function productLab() {
 
 export class ProductClient {
   cookie = "";
-  constructor(public base: string) {}
+  constructor(public base: string, readonly origin = testOrigin) {}
   async request(path: string, input?: unknown, extra: RequestInit = {}) {
     const response = await fetch(this.base + path, {
       ...extra, method: extra.method ?? (input === undefined ? "GET" : "POST"),
-      headers: { Origin: testOrigin, Cookie: this.cookie, "Content-Type": "application/json", ...extra.headers },
+      headers: { Origin: this.origin, Cookie: this.cookie, "Content-Type": "application/json", ...extra.headers },
       body: input === undefined ? undefined : JSON.stringify(input),
     });
     const jar = new Map(this.cookie.split(";").map(v => v.trim()).filter(Boolean).map(v => [v.slice(0, v.indexOf("=")), v]));

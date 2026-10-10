@@ -6,9 +6,12 @@ Build one agent platform for workflows across the application. Gate Operations
 is the first domain adapter. Administration and System Support use the same
 foundation when their domain specifications are ready.
 
-This package specifies the architecture, UI, backend and delivery plan. It does
-not implement an agent runtime or enable a model. The user requested detailed
-design and implementation planning. Runtime delivery remains a separate step.
+This package specifies the architecture, UI, backend and delivery plan. The
+[authorization foundation](auth-foundation.md) is the first implementation slice,
+authorized on 2026-10-10. It supplies scoped grants, agent identities and mandates.
+The later [shared task execution checkpoint](task-runtime.md) implements the
+authorized synthetic runtime and Gate flow. Model delivery remains a separate
+step. Acceptance of this checkpoint does not complete every future milestone.
 
 ## Read the specification
 
@@ -19,6 +22,8 @@ design and implementation planning. Runtime delivery remains a separate step.
 | [Backend](backend.md) | Wire contracts, storage, delegated authority, execution, exact approvals, recovery and budgets |
 | [Gate adapter](gate-agent.md) | First operational recipe, synthetic fixture, permitted remedies and native handoff |
 | [Implementation plan](implementation-plan.md) | Delivery order, code ownership, public probes, review gates and release criteria |
+| [Authorization foundation](auth-foundation.md) | Implemented slice contract, named auth, scoped AI grants, mandates, revocation and offline setup |
+| [Shared task execution](task-runtime.md) | Synthetic execution, exact approvals, shared recovery, secure preparation and Gate workbench checkpoint |
 
 Architecture owns the division between shared platform and domain adapters.
 Backend owns concrete shared wire and persistence contracts. Gate owns the
@@ -34,6 +39,8 @@ documents together before implementing it.
 - Employees can ask for help and delegate bounded tasks in their operating context.
 - Produce a detailed UI and backend specification with an implementation plan.
 - Preserve the existing application architecture, source provenance and synthetic demo rules.
+- Implement authorization first. Reuse named app auth and test revocation before connecting Gate.
+- Implement shared execution and approvals, then test Gate end to end before model integration.
 
 The repository already supplies a shared React shell, one Node service,
 SQLite authority, tenant/workspace access, governed customer fields, exact
@@ -72,8 +79,9 @@ Its bounded effects are a reviewed synthetic hold remedy and an optional
 approved local assistance-owner assignment. Native check-in, document issuance,
 reader admission, boarding and closeout retain their current workflows.
 
-Administration and System Support remain planned, disabled catalog entries.
-Their future work adds domain adapters and typed artifacts. It should not fork
+Administration has a separately developed domain adapter and is migrating its
+execution to the shared runtime. System Support remains a reserved profile.
+Domain work adds tools and typed artifacts. It must not fork
 task state, identity, approvals, budgets or recovery. Global jobs must not borrow
 the shell's last workspace or invent an operating run.
 

@@ -2,7 +2,7 @@ import { manifestFor } from "./integrations/adapters/index.js";
 import { randomUUID } from "node:crypto";
 import { commitFlightPreview } from "@airline/domain";
 import { OperationalAttribution } from "./operational-attribution.js";
-import { FULL_RUN_READ_CAPABILITIES, presetSchema, type OperationalState, type Preset, type Role, type CommandEnvelope, type Receipt, type ClientAttribution } from "@airline/contracts";
+import { FULL_RUN_READ_CAPABILITIES, delegatedHoldCommandSchema, presetSchema, type OperationalState, type Preset, type Role, type CommandEnvelope, type Receipt, type ClientAttribution, type DelegatedHoldCommandEnvelope } from "@airline/contracts";
 import { Authority } from "./authority.js";
 import { digest, HttpError } from "./auth.js";
 import type { CredentialAuthority } from "./credential-authority.js";
@@ -194,6 +194,56 @@ export class OperatingApplication {
     if (active && this.authority.metadata(runId).status !== "active")
       throw new HttpError(409, "RUN_REPLACED", "This run was reset. Join its replacement before making changes.");
     return role;
+  }
+
+  /** Named domain policy subject, separate from the effect's agent actor. */
+  delegatedAccess(ownerActorId: string, workspaceId: string, runId: string, effect = false) {
+    const run = this.authority.metadata(runId);
+    if (run.status !== "active" || run.retained_until <= this.now())
+      throw new HttpError(409, "RUN_REPLACED", "The delegated run is no longer active.");
+    const member = this.store.get<{ role: Role }>("SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, ownerActorId);
+    if (!member) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Current human run membership is required.");
+    // Tenancy's principal fields are policy inputs, not a session or agent identity.
+    const access = this.tenancy.runAccess(runId, { actor_id: ownerActorId, staff: 0 }, effect);
+    if (access.id !== workspaceId || access.id === DEMO_WORKSPACE || access.mode === "connected")
+      throw new HttpError(403, "AGENT_SCOPE_REQUIRED", "Select the exact named synthetic workspace.");
+    this.requireFullRead(access);
+    const role: Role = access.role === "observer" || access.role === "administrator" ? "observer"
+      : access.role === "airport-agent" && member.role === "facilitator" ? "airport-agent" : member.role;
+    if (effect && (!access.canOperate || !["airport-agent", "facilitator"].includes(role)))
+      throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "Current airport operating authority is required.");
+    return { access, role, sourceGeneration: access.mode === "demo" ? 0 : this.integrations.getSourceContext(access.id).generation };
+  }
+
+  /** Serialize with ordinary operations. No protected effect occurs during preparation. */
+  async prepareDelegated<T>(runId: string, prepare: () => Promise<T>): Promise<T> {
+    return this.authority.queue(runId, async () => {
+      await this.authority.settle(runId, this.authority.currentTarget(runId));
+      return prepare();
+    });
+  }
+
+  /** The shared broker surrounds this synchronous call with action/decision accounting. */
+  commitDelegatedHold(ownerActorId: string, workspaceId: string, runId: string, input: DelegatedHoldCommandEnvelope, finalWitness: () => void): Receipt {
+    const envelope = delegatedHoldCommandSchema.parse(input);
+    if (envelope.executionContext.attribution.delegatorActorId !== ownerActorId)
+      throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "This effect belongs to another human mandate.");
+    return this.store.transaction(() => {
+      finalWitness();
+      const { role } = this.delegatedAccess(ownerActorId, workspaceId, runId, true);
+      const existing = this.authority.existing(runId, envelope.executionContext.attribution.agentActorId, envelope);
+      if (existing) return existing;
+      return this.authority.operationalDelegatedHold(runId, envelope.executionContext.attribution.agentActorId, role, envelope, finalWitness);
+    });
+  }
+
+  delegatedOriginal(runId: string, agentActorId: string, operationId: string) {
+    const row = this.store.get<{ envelope: string; receipt: string }>("SELECT envelope,receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, agentActorId, operationId);
+    if (!row) return undefined;
+    const envelope = delegatedHoldCommandSchema.parse(JSON.parse(row.envelope));
+    if (envelope.executionContext.attribution.agentActorId !== agentActorId)
+      throw new HttpError(409, "ORIGINAL_MISMATCH", "The delegated original principal differs.");
+    return { envelope, receipt: JSON.parse(row.receipt) as Receipt };
   }
 
   saveNaming(runId: string, credential: CredentialAuthority, envelope: CommandEnvelope, clientAttribution: ClientAttribution | null) {

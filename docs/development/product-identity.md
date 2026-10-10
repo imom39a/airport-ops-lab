@@ -27,9 +27,110 @@ The additive tables retain existing operational records. Disable the product
 entry for rollback and retain its identity tables. Do not delete an actor's
 directory row: memberships, grants and audit attribution use its stable actor ID.
 
-## Operator commands
+## Administration agent
 
-Stop the writable service before provisioning or changing accounts. All account
+Enable the global Administration module and sign in as a named administrator.
+Open `/app/administration` → Agent. Submit a goal such as “Create Avery, add them
+to Example Air, and give them airport-agent access to Departure practice.”
+The agent asks for an exact tenant or workspace when names are ambiguous. It
+asks for a missing username and work email. Review the resulting actions and
+identifiers. Approve the exact plan, then choose Execute. Account creation and
+password reset request a separate masked secure input after approval.
+
+The agent creates accounts, tenants and workspaces. It assigns and withdraws
+tenant membership and workspace grants. It resets passwords, disables and enables
+accounts, and revokes device sessions. Creating an account installs one canonical
+user and stable actor. Each requested membership and grant is a separate approved
+action. Operating run participation is a separate explicit grant too. The named
+entry's Inspect tab shows current scopes, the employee directory and audit.
+
+Configure `OPENROUTER_API_KEY` and `OPS_ADMIN_AGENT_MODEL` in protected deployment
+configuration or the ignored local `.env`. The local selected model is
+`openai/gpt-4.1-mini`. The key stays on the service. Never put it in a tracked
+configuration, browser storage or evidence. An unavailable connection prevents
+planning and causes no configuration change. API and browser acceptance use an
+independent HTTP model fixture. Live provider proof uses synthetic goals.
+
+Enablement alone grants no agent authority. Explicit AI setup and execution
+permissions remain separate from native operator, tenant and workspace authority.
+Bootstrap an enabled operator while the service is stopped. Then use
+`scripts/agent-authorization.ts grant --username platform.operator` to install an
+exact setup ceiling and `install --username platform.operator` to create the
+Administration installation and execution grant. Pass protected JSON through
+standard input. The compiled profile is `administration.v1`; the constraint is
+`administration.tools`, version 1, with an explicit `tools` allowlist. Installation
+input includes an exact authority target, `enabled`, explicit permission IDs,
+constraints and expected installation/grant revisions. Existing revision zero
+means creation. There is no automatic setup, inherited execution or public
+bootstrap endpoint. Both commands acquire the existing writer lease.
+
+Only named deployment operators can use platform account creation or lifecycle
+tools. Tenant administrators can discover current and withdrawn named members of
+their own tenant and configure native bounded access. Workspace administrators
+can manage bounded workspace grants. Neither can change account-wide passwords,
+status or device sessions. Demo staff receives no named account authority.
+Deployment operator assignment remains offline.
+
+Reset, disable and revoke remove every canonical device session. Enable preserves
+the actor and requires fresh login. Existing memberships, grants and historical
+attribution retain the actor. A lifecycle plan binds the target's current
+`authorizationRevision`. Concurrent changes reject stale execution.
+
+The domain facade exposes these routes under
+`/api/v1/app/operations/platform`:
+
+| Route | Behavior |
+| --- | --- |
+| `GET /agent-catalog?target=` | Exact target catalog and configured model availability |
+| `GET /agent-tasks` | Current authorized Administration tasks |
+| `POST /agent-tasks` | Original request UUID, installation ID and nonsecret goal |
+| `GET /agent-tasks/:id` | Current plan, question, status and committed receipts |
+| `POST /agent-tasks/:id/answer` | Exact question ID, task revision and bounded answer |
+| `POST /agent-tasks/:id/approve` | Exact task revision and plan digest; no configuration effect |
+| `POST /agent-tasks/:id/execute` | Explicit dispatch with separate ephemeral secure input when required |
+| `POST /agent-tasks/:id/stop` | Bounded stop acknowledgment under current native authority |
+| `GET /agent-requests/:requestId` | Protected recovery of the original create request |
+| `GET /accounts?q=&offset=0` | Operator directory, at most 100 accounts per page |
+| `GET /accounts/audit` | Operator account activity, newest 100 entries |
+| `GET /tenants/:tenantId/accounts?q=&offset=0` | Tenant members; native filtering precedes pagination |
+
+The shared task runtime owns exact proposals, approval decisions, attempts,
+original actions and receipt recovery. The Administration adapter owns domain
+planning and native account tools. All named direct configuration writes reject
+with `AGENT_WORKFLOW_REQUIRED` in production. A trusted test-only service option
+can exercise retained native primitives for regression checks. It has no
+environment setting or HTTP control. Invitation redemption keeps its separate
+recipient purpose and current issuer checks.
+
+Task writes require configured Origin and that exact named device's CSRF. Current
+native and explicit AI authority, compiled profile epoch, mandate, target and
+Administration availability apply before and after waits and at final commit.
+The agent has a distinct performer ID. Audit and receipts identify that agent,
+the human delegator and the human approver. Agents receive no employee account,
+operator role, copied cookie or Demo staff session.
+
+Passwords have 12–128 characters. They never enter goals, model prompts, saved
+input, plans, approvals, request digests, task history, receipts, audit or browser
+persistence. The UI clears its masked input at dispatch or context replacement.
+The service prepares the Better Auth password hash outside the final transaction.
+Its synchronous callback commits canonical credentials, actor mapping, audit and
+the original action receipt together on the existing SQLite connection.
+
+An unconfirmed reply never triggers automatic replay. Recover the original task
+and inspect its receipts. Altered request UUID reuse rejects. Restart before a
+credential commit requires secret reentry. Restart after commit returns its
+original receipt without repeating the mutation. A partially completed task keeps
+each committed action and cannot claim the full goal completed. Current native
+and AI read access still protects retained plans and receipts. Self-revocation
+can commit and then invalidate delivery; sign in again or use offline recovery.
+
+Implementation and fresh acceptance of the shared Administration adapter are in
+progress. The [feature specification](../specifications/live-account-management.md)
+defines current requirements and the evidence plan.
+
+## Offline operator commands
+
+Stop the writable service before running the retained CLI. All account
 commands acquire the same writer lease. A running service rejects a second
 writer. Use the pinned wrapper and load the same local configuration:
 
@@ -89,8 +190,9 @@ than treating another create command as an implicit password reset.
 
 ## Runtime contract
 
-The only live authentication endpoints are username sign-in, session retrieval
-and sign-out. The product session facade exposes `userId`, `actorId`, `name`,
+The authentication router exposes username sign-in, session retrieval and
+sign-out. Authenticated Administration routes separately manage accounts. The
+product session facade exposes `userId`, `actorId`, `name`,
 `username`, expiry and a CSRF value. Browser responses never expose a bearer
 token, credential account or password hash. Sign-out verifies canonical deletion
 before reporting success. Invalid usernames/passwords use one generic error.
@@ -142,12 +244,11 @@ before the synchronous transaction. Withdrawal blocks new effects and protected
 audit delivery. It does not delete an existing tenant or offline grant.
 The feature's `/platform/view` read also requires this admission before returning
 its typed tenant projection; it does not use ungated shell discovery for module
-data installation. `/app/administration` exposes the native Setup and Access
-forms. The API provides POST/GET tenant workspaces and memberships, POST/GET
-workspace grants, bounded capability catalogues and invitation issuance. Existing
-membership and grant DELETE paths return `{status:"revoked"}` with JSON200 and
-apply current authority; the baseline page adds no revocation buttons. All named
-writes require this device's canonical CSRF value and configured Origin.
+data installation. `/app/administration` opens the agent workbench and read-only
+inspection. Native tenant, membership and grant primitives remain shared tool
+implementations. Production named configuration dispatch uses exact approved
+agent tasks. Demo presentation retains its explicit realm and native duties.
+All named writes require this device's canonical CSRF value and configured Origin.
 
 Invitation redemption has its own fixed entry at `/app/invitations/redeem` and
 `GET /api/v1/app/operations/platform/invitations/admission`. This authenticated
@@ -167,9 +268,10 @@ Changing that credential invalidates old replies even when actor and workspace
 remain equal. Current access refreshes preserve newer same-context form intent.
 
 Runtime auth uses single-row operations on the existing SQLite connection with
-asynchronous multi-statement transactions disabled. Account lifecycle uses
-synchronous transactions offline. Revisit this ownership contract before adding
-live signup, account administration or OAuth/OIDC flows.
+asynchronous multi-statement transactions disabled. Both live and offline account
+creation and lifecycle use the same facade's synchronous canonical commits.
+Public signup and email reset remain unavailable. OAuth/OIDC remains a separate
+ownership and authority decision.
 
 Public proof lives in the product identity API and lifecycle tests. It includes
 multiple devices, logout, recovery, disable/enable/revoke, writer contention,
@@ -179,6 +281,6 @@ creation, explicit offline administration, strict realms and held policy checks.
 The product-workspaces probes cover native bounded setup, four grant roles,
 default versus empty capabilities, invitations, recipient admission, revocation
 and held current-authority checks. Built Administration stories exercise the
-actual owned forms, draft lifetimes and Station return. Deferred source consumers,
+actual agent workbench, inspection, secure-input states and draft lifetimes. Deferred source consumers,
 scanner, Home/Passenger/Gate return and explicit demo presentation retain their
 own migration and acceptance work.

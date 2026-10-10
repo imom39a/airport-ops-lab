@@ -1,4 +1,5 @@
 .page { display: grid; gap: 1.5rem; max-width: 70rem; }
+.agentWorkbench { display: grid; gap: 1.25rem; min-width: 0; }
 .heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .heading h1 { font-size: 1.75rem; font-weight: 650; letter-spacing: -0.035em; }
 .heading p { margin-top: 0.4rem; color: var(--subtle); font-size: 0.875rem; }
@@ -10,5 +11,8 @@
 .fieldPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .hint, .preview { color: var(--subtle); font-size: 0.8rem; line-height: 1.6; }
 .identifier { overflow-wrap: anywhere; max-width: 20rem; }
+.accountActions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.accountSearch { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-bottom: 1rem; }
+.accountSearch > :first-child { flex: 1 1 15rem; }
 @media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .heading { flex-direction: column; } .fieldPair { grid-template-columns: minmax(0, 1fr); } .headingActions { justify-content: flex-start; } }

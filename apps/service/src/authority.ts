@@ -6,6 +6,7 @@ import {
   STATION_MOVEMENT_PROGRAM,
   FLIGHT_MOVEMENT_SEQUENCE,
   transition,
+  transitionDelegatedHold,
   chooseBackgroundSeat,
   currentReadiness,
   windows,
@@ -21,6 +22,7 @@ import type {
   Role,
   Snapshot,
   WorkIntent,
+  DelegatedHoldCommandEnvelope,
 } from "@airline/contracts";
 import { Store } from "./store.js";
 import { canonical, HttpError } from "./auth.js";
@@ -394,7 +396,7 @@ export class Authority {
     operationId: string,
     changes: JournalEvent["changes"],
     outcome?: JournalEvent["outcome"],
-    receipt?: { actorId: string; envelope: CommandEnvelope; value: Receipt; admit?: () => void },
+    receipt?: { actorId: string; envelope: CommandEnvelope | DelegatedHoldCommandEnvelope; value: Receipt; admit?: () => void },
   ) {
     return this.store.transaction(() => {
       receipt?.admit?.();
@@ -526,7 +528,7 @@ export class Authority {
     }
     return undefined;
   }
-  existing(id: string, actorId: string, envelope: CommandEnvelope) {
+  existing(id: string, actorId: string, envelope: CommandEnvelope | DelegatedHoldCommandEnvelope) {
     const found =
       this.store.get(
         "SELECT envelope,receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
@@ -624,6 +626,19 @@ export class Authority {
         simulationTime: snap.clock.simulationTime,
       }),
     );
+    this.onCommit(id);
+    return receipt;
+  }
+  /** Synchronous local agent operation. OperatingApplication supplies the final witness. */
+  operationalDelegatedHold(id: string, actorId: string, role: Role, envelope: DelegatedHoldCommandEnvelope, admit: () => void): Receipt {
+    const snap = this.snapshot(id);
+    const result = transitionDelegatedHold(snap.state, envelope, { runId: id, actorId, role,
+      simulationTime: snap.clock.simulationTime, wallTime: iso(this.now()) });
+    const receipt: Receipt = { schemaVersion: 1, runId: id, operationId: envelope.operationId, command: "resolveHold",
+      outcome: result.outcome, changes: result.changes, committedCursor: snap.cursor,
+      simulationTime: snap.clock.simulationTime, wallTime: iso(this.now()), agentExecution: envelope.executionContext.attribution };
+    this.save(id, result.state, snap.clock, this.pending(id), result.outcome.status === "committed" ? "operation.committed" : "operation.rejected",
+      envelope.operationId, result.changes, result.outcome, { actorId, envelope, value: receipt, admit });
     this.onCommit(id);
     return receipt;
   }

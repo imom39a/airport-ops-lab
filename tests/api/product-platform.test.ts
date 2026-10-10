@@ -18,6 +18,7 @@ function externalFlags() {
   const namingRequests: typeof requests = [];
   const fieldsRequests: typeof requests = [];
   const gateRequests: typeof requests = [];
+  const agentWorkRequests: typeof requests = [];
   const globalRequests: { key: string; targetingKey: unknown; realm: unknown; tenantId: unknown; workspaceId: unknown }[] = [];
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
     metadata: { name: "independent-synthetic-flags" }, runsOn: "server",
@@ -31,6 +32,7 @@ function externalFlags() {
       else if (key === "ui.client-naming") namingRequests.push(target);
       else if (key === "ui.customer-fields") fieldsRequests.push(target);
       else if (key === "ui.gate") gateRequests.push(target);
+      else if (key === "ui.agent-work") agentWorkRequests.push(target);
       else globalRequests.push({ key, ...target, realm: context.realm });
       if (pending) { const hold = pending; pending = undefined; reached(); await hold; }
       return { value: true, reason: "STATIC" };
@@ -39,7 +41,7 @@ function externalFlags() {
     async resolveNumberEvaluation(_key, value) { return { value }; },
     async resolveObjectEvaluation(_key, value) { return { value }; },
   };
-  return { provider, requests, homeRequests, labRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, gateRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
+  return { provider, requests, homeRequests, labRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, gateRequests, agentWorkRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
 }
 
 async function workspace(operator: LabClient, actorId: string, tenantName: string, name: string, capabilities = ["flight.read"]) {
@@ -143,6 +145,9 @@ test("current principal and workspace grants are rechecked after external rollou
   assert.deepEqual(flags.gateRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
+  assert.deepEqual(flags.agentWorkRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
+    [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
+  ].sort());
   assert.deepEqual(flags.globalRequests, [{ key: "ui.workspace-admin", targetingKey: actorId, realm: "product", tenantId: undefined, workspaceId: undefined }]);
   const held = flags.holdNext();
   const result = client.request(`/api/v1/app/workspaces/${north.id}/modules/station-board`);
@@ -158,6 +163,25 @@ test("current principal and workspace grants are rechecked after external rollou
   assert.equal((await client.request("/api/auth/sign-out", {})).status, 200);
   heldLogout.release();
   assert.equal((await afterLogout).status, 401);
+});
+
+test("Agent work is explicitly enabled for native readers and does not infer an AI delegation grant", async t => {
+  const lab = await productLab(); t.after(() => lab.dispose());
+  const created = identityCommand(lab.databasePath, "create", employee); assert.equal(created.status, 0);
+  const actorId = JSON.parse(created.stdout).actorId, configurationPath = join(lab.directory, "agent-work.json");
+  await writeFile(configurationPath, JSON.stringify({}));
+  const base = await lab.start({ productPlatform: { configurationPath }, agentRuntime: {} });
+  const operator = await LabClient.create(base); await operator.staff();
+  const scope = await workspace(operator, actorId, "Synthetic Agent customer", "Agent work desk");
+  const client = new ProductClient(base); assert.equal((await client.login()).status, 200);
+  const route = `/api/v1/app/workspaces/${scope.id}/modules/agent-work`;
+  assert.notEqual((await client.request(route)).status, 200);
+  await writeFile(configurationPath, JSON.stringify({ agentWork: { available: true, enabled: true } }));
+  const enabled = await client.request(route); assert.equal(enabled.status, 200, JSON.stringify(enabled.body));
+  assert.equal(enabled.body.module.id, "agent-work"); assert.equal(enabled.body.module.status, "ready");
+  const target = Buffer.from(JSON.stringify({ kind: "workspace", tenantId: scope.tenantId, workspaceId: scope.id })).toString("base64url");
+  const catalog = await client.request(`/api/v1/app/agents?target=${target}`); assert.equal(catalog.status, 200, JSON.stringify(catalog.body));
+  assert.deepEqual(catalog.body.installations, []); assert.deepEqual(catalog.body.permissions, []);
 });
 
 test("configuration failures are explicit and one service lifecycle cannot clear another service rollout", async (t) => {

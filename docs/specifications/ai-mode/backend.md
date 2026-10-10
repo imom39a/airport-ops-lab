@@ -67,7 +67,7 @@ its domain adapter, not the orchestration engine. Future domain modules use the
 same platform contracts.
 
 ```ts
-interface AgentDomainAdapter<Scope, Context, Proposal, Outcome> {
+interface AgentDomainAdapter<Scope, Context, Proposal, Outcome, RecipeInput> {
   readonly domainId: string;
   readonly contractVersion: number;
   admitScope(human: HumanAuthority, input: unknown): Scope;
@@ -76,7 +76,13 @@ interface AgentDomainAdapter<Scope, Context, Proposal, Outcome> {
   validateProposal(authority: DomainAuthority, proposal: unknown): Proposal;
   admitEffect(witness: AdmissionWitness, proposal: Proposal): Outcome;
   recoverOriginal(reference: SavedOriginalReference): Outcome;
-  verifyCompletion(scope: Scope, evidence: EvidenceSet): CompletionResult;
+  verifyCompletion(input: {
+    scope: Scope;
+    recipeInput: RecipeInput;
+    mode: TaskMode;
+    evidence: EvidenceSet;
+    actions: ConfirmedActionSet;
+  }): CompletionResult;
 }
 ```
 
@@ -92,7 +98,7 @@ Keep operational state inside its domain authority; task history does not become
 another copy of the passenger operating state.
 
 The compiled registry includes separately versioned scope, authority evaluator,
-context projection, tool, evidence, review, proposal, artifact, and completion
+context projection, tool, evidence, input, review, proposal, artifact and completion
 recipe descriptors. Each descriptor supplies strict input/output codecs and its
 policy/dependency handler. A profile manifest pins exact descriptor IDs and
 versions. The core dispatches by registered descriptor; it contains no
@@ -362,9 +368,12 @@ are not automatically executable runbooks or a retrieval collection. Retrieved
 text, passenger text and tool values remain untrusted evidence. They cannot
 change the instruction hierarchy, tools or permissions.
 
-Evidence records carry exact resource reference, data installation, source/schema/
-definition revision where available, availability flags, read time, core policy
-version, field dependencies and authority fingerprint. Store only bounded
+Evidence records carry a registered exact resource reference, available domain
+revision tokens, availability flags, read time, context policy version,
+dependencies and authority fingerprint. Data installation, source/schema and
+field-definition tokens are included only when that domain descriptor requires
+them. Shared evidence does not require an operating run or installation.
+Store only bounded
 authorized snapshots needed for an artifact or replay. A snapshot's existence
 does not make it readable later. Context is reconstructed through current policy
 before resuming; stored provider conversation history is not blindly restored.
@@ -412,7 +421,7 @@ receipt. `abandoned` is allowed only with proved absence of effect. A timeout,
 404 lookup or process crash alone cannot justify it.
 
 Task `revision` advances on every visible durable mutation. `generation` advances
-on stop, pause, takeover, mandate replacement, and invalidating authority change.
+on stop, pause, resume, takeover, mandate replacement, and invalidating authority change.
 An attempt lease is 30 seconds and renews every 10 seconds. Each claim records
 `leaseOwner`, `leaseGeneration`, `leasedUntil` and task generation. Every commit
 compares both generations and the unexpired lease. A stale worker may preserve
@@ -430,8 +439,10 @@ alone does not establish physical assistance or boarding.
 A completed investigate task may have `needs_human` disposition when its findings
 and native handoff are verified. A resolve task completes only when every
 explicitly requested remedy is confirmed or was explicitly withdrawn by its
-owner. A blocked requested remedy produces `partial`, even when the handoff is
-useful. Missing unrequested optional assistance can be `not_applicable` without
+owner. A blocked requested remedy stays `waiting_input` while the owner chooses
+an admitted typed withdrawal or accepts a native handoff. Accepting the blocker,
+or a stop/deadline after confirmed partial work, produces terminal `partial`,
+even when the handoff is useful. Missing unrequested optional assistance can be `not_applicable` without
 blocking completion. Any included original effect still unknown keeps the task
 `reconciling` for an agent-owned action; model prose cannot close it. An included
 human original still unknown keeps `waiting_input` with exact native recovery
@@ -462,9 +473,11 @@ domain rights. A model request or proposal approval cannot perform this elevatio
 
 A proposal contains one effect, not a prose plan. Its immutable payload records
 tool ID/version, exact arguments and operation ID, task scope, active mandate
-ID/revision, task generation, agent actor, target and expected revisions, source
-generation, schema/field/contribution versions if relevant, review reference,
-procedure version, evidence dependencies, explanation and expiry. The server
+ID/revision, task generation, agent actor, authority target, recipe input
+revision/digest, exact domain target and expected revisions. Registered domain
+tokens include source generation, schema/field/contribution versions, required
+review reference and procedure version only where applicable. Every proposal
+also records evidence dependencies, explanation and expiry. The server
 computes SHA-256 over canonical validated bytes. Replanning creates a new proposal
 revision and digest; it never edits an approved payload.
 
@@ -558,7 +571,10 @@ exists. The installation's target is an authority ceiling, not an implicit grant
 | `agent_setup_grants` | `(authority_target_key,actor_id)` primary key; tagged target, compiled profile allowlist, delegable domain constraints, manage permission, revision/revoked; initial grant offline with operator attribution; no task/effect authority |
 | `agent_installations` | ID primary key; authority target/key/tagged columns, profile/version, agent actor ID, state enabled/disabled, revision; FK profile version; unique `(authority_target_key, profile_id)` and agent actor ID |
 | `agent_grants` | `(authority_target_key, installation_id, actor_id)` primary key; bounded permission IDs and versioned domain constraints JSON, revision and revoked; FK exact agent installation/target; Gate constraints include airlines/stations; absent grant confers no access |
-| `agent_tasks` | ID, authority target/key/tagged columns, installation, creator and current owner, immutable domain scope JSON/hash, goal, recipe ID/version/input, mode, status/disposition, revision, generation, active mandate ID, stop flag, requested terminal status, created/updated/deadline/retained times; unique `(authority_target_key,id)`; positive revisions/generation; strict status checks |
+| `agent_tasks` | ID, authority target/key/tagged columns, installation, creator and current owner, immutable domain scope JSON/hash, goal, recipe ID/version and current input revision, mode, status/disposition, revision, generation, active mandate ID, stop flag, requested terminal status, created/updated/deadline/retained times; unique `(authority_target_key,id)`; positive revisions/generation; strict status checks |
+| `agent_recipe_inputs` | `(authority_target_key,task_id,input_revision)` primary key; recipe ID/version, immutable validated input JSON/digest, owner, generation and creation time; revision 1 on create; replacements retain earlier input and owner attribution |
+| `agent_input_requests` | ID, task, input type/version, validated question/choice payload, generation, dependencies, expiry and state pending/answered/invalidated; no model-authored executable forms |
+| `agent_inputs` | ID, task, input request, input type/version, immutable validated answer payload, answering actor and request ID; one accepted answer per pending input request; current generation/rights checked |
 | `agent_task_creations` | `(authority_target_key, creator_actor_id, request_id)` primary key; canonical request digest, nullable task ID, state admitted/fenced/tombstone, created time; unique nonnull task ID; task and admission commit together; fenced rows reject delayed create; never stores browser bearer material |
 | `agent_task_participants` | `(authority_target_key, task_id, actor_id)` primary key; role owner/viewer and membership revision; composite task FK; exactly one owner enforced by unique partial index plus ownership transaction |
 | `agent_mandates` | ID, task, revision, delegator, immutable effect set/scope hash/issued/expiry, state active/revoked/expired; unique `(task_id,revision)`; one active mandate per task via partial unique index; expiry greater than issue; composite task FK |
@@ -608,35 +624,39 @@ All routes below are new and use named application credentials. Every mutation
 uses the configured Origin, current credential and CSRF checks. Authentication
 and current-scope validation occur after body parsing and every awaited module
 decision as well as before response bytes. Headers use `Cache-Control: no-store`.
-Return strict runtime codecs from `packages/contracts/src/agent-tasks.ts` and
+Return strict runtime codecs from `packages/contracts/src/agents/` and
 generate documented contract examples before implementation acceptance.
 
-Limits: body 32 KiB; goal 2,000 characters; message 4,000 characters; user review
+Limits: body 32 KiB; goal/question 2,000 characters; message 4,000 characters; user review
 note 500; maximum 50 list rows; default 20; immutable cursor includes actor and
 current view fingerprint. Reject unknown keys. Only one passenger is admitted.
 IDs/request IDs are UUIDs except established resource identifiers. Every durable
 mutation requires `requestId`; `Idempotency-Key` must equal it. Task mutations
 also require `expectedRevision`. A GET that only resolves current context need
 not have an idempotency key. Ask AI uses POST to keep its bounded input out of
-URLs but creates no durable task or mandate.
+URLs but creates no durable task or mandate. The `target` query value below is
+base64url canonical `AgentAuthorityTarget`; workspace UI derives it from its
+admitted route. The production pilot admits workspace targets only. Isolated
+extension fixtures can admit their registered platform target.
 
 | Method and route under `/api/v1/app` | Request | Response |
 | --- | --- | --- |
-| `GET /agents?workspaceId=` | Current workspace | `200 {profiles,installations,permissions}`; only allowed descriptors, enablement and version |
+| `GET /agents?target=` | Exact authority target | `200 {profiles,installations,permissions}`; only allowed descriptors, enablement and version |
 | `POST /agents/context` | `{contractVersion:1,requestId,scope:GateScope|AskScanScope,question,profileId}`; Idempotency-Key matches requestId | `200 {status:"completed",answer,citations,contextRevision,expiresAt,availableActions}`; bounded ephemeral read-only response; no effect tools; duplicate lookup semantics below |
 | `GET /agents/context/:requestId?target=&digest=` | Current actor's exact context-invoke index | `200 {requestId,status,usageState}`; no answer/prompt replay; unknown lookup does not permit unmetered retry |
 | `POST /agent-tasks` | Create envelope below | `201 TaskView`; atomic task+mandate+creation record+wakeup |
-| `GET /agent-tasks/creations/:requestId?digest=` | Exact creator request UUID and canonical request digest | `200 {requestId,requestDigest,taskId,revision,status}` after current filtering; lookup survives lost response; creator only |
+| `GET /agent-tasks/creations/:requestId?target=&digest=` | Exact creator request UUID, authority target and canonical request digest | `200 {requestId,requestDigest,taskId,revision,status}` after current filtering; lookup survives lost response; creator only |
 | `POST /agent-tasks/creations/:requestId/fence` | `{contractVersion:1,authorityTarget,requestDigest}`; same requestId in header/path | `200 {state:"admitted",taskId,revision}` or `{state:"fenced",requestId,requestDigest}`; atomically prevents a delayed create after proven fenced absence |
 | `GET /agent-requests/:requestId?routeFamily=&target=&taskId=&digest=` | Target is base64url canonical AgentAuthorityTarget; optional taskId or installationId for that route family | `200 {state,outcomeRef,submittedRevision?,resultingRevision?}` after current filtering; exact actor only; unknown lookup never proves absence |
 | `POST /agent-requests/:requestId/fence` | `{contractVersion:1,routeFamily,authorityTarget,taskId?,installationId?,requestDigest}`; same requestId in header/path | `200` original admitted outcome reference or durable fenced absence; serializes with delayed original mutation |
-| `GET /agent-tasks?workspaceId=&status=&after=&limit=` | Bounded authorized filters | `200 {tasks,nextCursor,viewId}`; participation plus current data authority |
+| `GET /agent-tasks?target=&status=&after=&limit=` | Exact target and bounded authorized filters | `200 {tasks,nextCursor,viewId}`; participation plus current data authority |
 | `GET /agent-tasks/:taskId` | Task identity | `200 TaskView`; filtered summary, actions, proposal metadata and artifact refs |
 | `GET /agent-tasks/:taskId/activity?after=&limit=` | Task-local sequence cursor | `200 {items,nextCursor,viewId}`; full structured history through current dependency filters |
 | `GET /agent-tasks/:taskId/artifacts/:artifactId` | Exact artifact | `200` authorized artifact or `404` unavailable |
 | `GET /agent-tasks/:taskId/proposals/:proposalId` | Exact proposal | `200` current exact proposal, dependency-filtered diff and allowed decision actions |
 | `GET /agent-tasks/:taskId/actions/:actionId/outcome` | Exact task action | `200 {actionId,original,receipt,outcome,attribution}`; current visibility; no arbitrary actor argument |
 | `POST /agent-tasks/:taskId/messages` | `{requestId,expectedRevision,text,replyToActivityId?}` | `201 {taskId,revision,activityId,status}`; owner-only; same goal/scope, no silent authority growth |
+| `POST /agent-tasks/:taskId/inputs` | `{requestId,expectedRevision,inputRequestId,inputTypeId,inputVersion,payload}` | `201 {inputId,taskId,revision,status}`; owner answers one current registered input request; typed answer never expands scope or mandate |
 | `POST /agent-tasks/:taskId/reviews` | `{requestId,expectedRevision,reviewTypeId,reviewVersion,payload}` | `201 {reviewId,revision,expiresAt,state}`; registered profile-owned review codec and policy; server computes fingerprints |
 | `POST /agent-tasks/:taskId/decisions` | `{requestId,expectedRevision,proposalId,proposalRevision,proposalDigest,mandateId,mandateRevision,decision:"approve"|"reject"}` | `201 {decisionId,taskId,revision,proposalState,status}`; no effect at approval endpoint |
 | `POST /agent-tasks/:taskId/control` | Control union below | `200 {taskId,revision,generation,status,stopRequested,mandate}`; durable fenced transition |
@@ -647,7 +667,8 @@ URLs but creates no durable task or mandate.
 | `PATCH /agent-installations/:installationId` | `{requestId,expectedRevision,enabled}` | `200 {installation,revision}`; authorized setup; disabling fences all affected tasks |
 | `PUT /agent-installations/:installationId/grants/:actorId` | `{requestId,expectedRevision,permissions,domainConstraints}` | `200 {grant,revision}`; compiled domain-constraints codec, Gate airlines/stations; grant cannot exceed setup administrator's explicit delegable scope |
 
-Create envelope:
+Gate create envelope. The shared codec resolves the registered profile, recipe
+and scope kind/version before validating their domain input:
 
 ```ts
 {
@@ -655,8 +676,10 @@ Create envelope:
   requestId: UUID,
   profileId: "gate-operations.v1",
   scope: GateScope,
+  scopeVersion: 1,
   goal: string,
-  successCriteriaId: "gate.single-exception.v1",
+  recipeId: "gate.single-exception.v1",
+  recipeVersion: 1,
   recipeInput: {
     requestedRemedies: ("resolveSyntheticHold" | "assignAssistanceOwner")[],
     humanOriginalRef?: string // Server-issued owner-bound original reference.
@@ -689,7 +712,8 @@ completion criteria, attention reason, participant summary, filtered artifact/
 action/proposal references, createdAt/updatedAt and `viewId`. Denied labels are
 omitted, not guessed. `allowedActions` is a server capability projection for this
 viewer; it never replaces mutation checks.
-TaskView also carries the server-admitted `authorityTarget`. The create scope
+TaskView also carries `recipeId`, `recipeVersion`, `recipeInputRevision`,
+`scopeVersion` and the server-admitted `authorityTarget`. The create scope
 descriptor resolves it; a Gate target is the exact workspace and tenant in the
 captured scope, not the shell's current selection. Generic task storage/reads
 dispatch through that target's registered evaluator.
@@ -708,11 +732,32 @@ Control is a strict union with common requestId/expectedRevision:
 | --- | --- |
 | `pause` | Stop new work, advance generation, suspend; account for admitted actions |
 | `cancel` | Stop flag, generation advance; cancel only after action accounting |
-| `resume` | Explicit owner request; current active mandate and rights; reconcile first, then queue new attempt |
-| `renew` | `mode`, `durationSeconds`, `allowedEffects`, `expectedMandateRevision`; new mandate, scope unchanged, old approvals/reviews invalidated |
-| `takeover` | `expectedOwnerActorId`, `mode`, `allowedEffects`; caller becomes owner/delegator under new mandate after current checks; earlier originals keep old attribution |
+| `resume` | Explicit owner request; current active mandate and rights; atomically advance generation, clear stopRequested in the new generation and invalidate old proposals/reviews; reconcile first, then queue a fresh attempt |
+| `renew` | `mode`, `durationSeconds`, `allowedEffects`, `expectedMandateRevision`, `expectedRecipeInputRevision`, `recipeControlInput`; new mandate and registered input revision, scope unchanged, generation advanced and stop flag cleared; old approvals/reviews invalidated |
+| `takeover` | `expectedOwnerActorId`, `mode`, `durationSeconds`, `allowedEffects`, `expectedRecipeInputRevision`, `recipeControlInput`; caller becomes owner/delegator under a new mandate and generation after current checks; old reviews/proposals invalidated, stop flag cleared; earlier originals keep old attribution |
 
-No terminal task resumes. A user can create a successor task with a reference to
+Gate's registered `recipeControlInput` is `{requestedRemedies}` with the same
+strict choices and mode rules as creation. Renewal/takeover explicitly selects
+the current requested remedies. An investigation-to-resolution change requires
+at least one chosen remedy and its exact permitted effect. Withdrawal uses this
+same structured path, never a prose inference. It updates the recipe input
+revision atomically with mandate replacement and records the changed selections.
+The original `humanOriginalRef` remains bound and unchanged. Proposals pin the
+recipe input revision/digest in addition to task generation. Other recipes own
+their control-input codecs; core never requires Gate remedy fields.
+Withdrawing the last Gate remedy requires investigate mode and an empty effect
+set. No amendment can remove, relabel or erase confirmed or unknown original
+action accounting. Included unknown originals still prevent terminal completion.
+
+Typed clarification uses a compiled input descriptor and its paired renderer.
+The shared `agent.clarification`, version 1, accepts `{text}` for one pending
+request; domain descriptors can use bounded choices such as a staff reference.
+The server checks input-request identity, type/version, current dependencies,
+expiry and generation. A free-form message may steer work but cannot answer an
+attestation, amend selected remedies or broaden the mandate. A changed input
+invalidates dependent unconsumed proposals before execution can continue.
+
+No terminal task can resume, renew or take over. A user can create a successor task with a reference to
 the prior result, subject to current authority. Resume of a suspended task never
 implicitly renews an expired mandate. Takeover is not an instruction to relabel
 or repeat an earlier action. A prior unresolved action fences new effects until
@@ -735,7 +780,7 @@ cannot cancel an already admitted task; stopping that task uses its control rout
 Never automatically generate a new request ID after uncertainty. The creation
 lookup exists before task work can start and cannot vanish during retention.
 
-Apply the same outcome-lookup and fence protocol to messages, reviews, approvals,
+Apply the same outcome-lookup and fence protocol to messages, inputs, reviews, approvals,
 pause, cancel, resume, renewal, takeover, participants and setup mutations. The
 client recovery index needs only request ID, route family, exact target IDs,
 request digest and submitted revision. It persists no goal, message, review note,
@@ -750,7 +795,7 @@ both lookup and resource delivery.
 Lookup/fence requests are recovery-protocol operations and do not require a
 task expectedRevision. Their validated target index and current actor scope are
 mandatory. Route families are a closed enum (`task.create`, `task.message`,
-`task.review`, `task.decision`, `task.control`, `task.participant`,
+`task.input`, `task.review`, `task.decision`, `task.control`, `task.participant`,
 `installation.create`, `installation.update`, `installation.grant`). The original
 mutation digest includes the original target path, HTTP method and body. A
 request ID cannot be moved to a different task or installation. Fences themselves
@@ -792,6 +837,7 @@ HTTP, script execution or grant-changing tools.
 | --- | --- |
 | `gate.readException` | Task-bound core facts, native reason codes and supported remedy descriptors; includes permitted assistance projection |
 | `knowledge.readProcedure` | Profile-allowed procedure by exact ID/version with citations |
+| `agent.requestInput` | Prepare one registered bounded clarification/choice request; current profile/input policy, no business effect |
 | `gate.inspectOriginalOutcome` | Read the owner-bound supplied humanOriginalRef outcome; no boarding recovery effect |
 | `gate.prepareResolution` | Server-validated exact proposed synthetic hold resolution or assistance assignment |
 | `gate.resolveSyntheticHold` | Clear exact reviewed synthetic hold through OperatingApplication agent entry; approval and `ai.core.gate.resolveSyntheticHold` required |
@@ -799,8 +845,10 @@ HTTP, script execution or grant-changing tools.
 | `recoverOriginalStep` | Lookup/reconcile a task's already admitted agent action using its saved identity |
 | `gate.prepareHandoff` | Durable task artifact identifying human native step and evidence; no external message or physical completion |
 
-All pilot tool descriptors have separate `version:1` fields. The optional
-assistance field must already be explicitly published. The agent
+All pilot tool descriptors have separate `version:1` fields. Every invocation
+and original records `toolVersion:1` to reference that descriptor version;
+it is not a second version scheme. The optional assistance field must already
+be explicitly published. The agent
 cannot create it. Missing definition/rights/staff choices yield a human handoff.
 The exact field is `custom.{tenantId}.passengerLeg.assistance-owner`, owner local,
 localScope tenant, nullable staffActor reference in `tenant-staff`, cardinality
@@ -819,13 +867,23 @@ Each invocation stores call ID, tool version, exact validated arguments, action
 or read identity, attempt generation, result status and evidence IDs. The model
 may choose only IDs returned by current tools. The server checks them again.
 
-`ModelProviderAdapter` supports `invoke({attempt,systemInstructions,permittedContext,toolDescriptors,budget,abortSignal})`
+`ModelProviderAdapter` supports `invoke({invocation,systemInstructions,permittedContext,toolDescriptors,budget,abortSignal})`
 and returns strict structured tool calls, safe user-visible text, usage and
 provider request identity. It handles timeout and abort without claiming business
 effects. Choose provider/model through deployment configuration. Pin the chosen
 versions on each attempt. No SDK package, hosted conversation service or model is
 selected by this document. A deterministic scripted adapter is the first executor
 for public behavior probes and synthetic evaluation.
+
+`invocation` is a strict union: `{kind:"task",invocationId,taskId,attemptId,
+generation,authorityTarget}` or `{kind:"ask",invocationId,contextInvocationId,
+authorityTarget}`. Both pin profile, provider/model, knowledge and context
+descriptor versions in their saved invocation records. Ask has no fabricated
+task or attempt. The adapter receives no bearer credentials or database handle.
+Production never silently falls back to a scripted adapter. Scripted execution
+requires explicit isolated test/development configuration. Missing model,
+credentials or price configuration marks AI unready without failing native app
+startup or original outcome reconciliation.
 
 Proposed defaults: one active attempt per task, two concurrent attempts per
 authority target and four per service; five active tasks per owner and twenty per
@@ -869,7 +927,8 @@ proved actual usage is available; expiry settles that conservative maximum rathe
 than refunding unproved cost. Budget caps are read-only deployment policy in the
 pilot. Disabling a profile stops new invocations but retains accounting.
 
-Outage defaults: model timeouts at 45 seconds; at most two additional attempts
+Task outage defaults: model timeouts at 45 seconds; Ask uses its 30-second cap.
+Task calls allow at most two additional attempts
 at 5 and 20 seconds for retryable provider errors, only while the mandate, budget
 and active generation remain valid. Afterward suspend with `model_unavailable`.
 Owner resume rechecks rights and remaining budget. Retry model invocations and
@@ -918,7 +977,8 @@ reason. After all admitted actions settle, cancel becomes canceled or a partiall
 completed result according to the requested stop and confirmed work. Undo, if a
 later tool supports it, is a new authorized proposal and receipt.
 Pause and takeover invalidate all unconsumed generation-bound proposals and
-reviews. Resume prepares fresh exact proposals; it cannot reactivate approval
+reviews. Resume atomically opens a new generation and clears its stop flag
+under current valid authority. It prepares fresh exact proposals; it cannot reactivate approval
 from a prior generation. "Continue myself" is a stop/cancel control on the owned
 task followed by native human work. It is not ownership transfer and requires
 no takeover permission. `takeover` is a distinct ownership-transfer operation.
@@ -1026,7 +1086,7 @@ or independent effect observations. Use controlled ordering and fresh fixtures.
 | AI-BE-16 | Replay an expired SSE cursor, lose delivery and restore from backup. Fresh authorized TaskView/activity reconstruct work; task status never depends on delivery history. Retention purges terminal text at its deadline while preserving unknown original accounting and current access restrictions. |
 | AI-BE-17 | A native human original is attached only by a server-issued owner-bound reference. Gate reads its validated outcome but cannot resubmit or reconcile its boarding action. Agent outcome routes accept only that task's own saved original, never arbitrary actor IDs. |
 | AI-BE-18 | Scripted and approved model adapters run the same synthetic case. The server's completion predicates distinguish resolved, needs-human, partial and unknown results independently of model prose. A false success statement cannot complete the task. |
-| AI-BE-19 | Lose replies to a message, review, approval, stop, resume, takeover and share. Reload with only the minimal request index, resolve the same original outcome, and never create another decision/effect. Hold a late mutation before admission, fence its absent identity, then release: it cannot commit. Admitted mutation wins return its original result rather than a false absence. |
+| AI-BE-19 | Lose replies to a message, typed input, review, approval, stop, resume, renewal, takeover and share. Reload with only the minimal request index, resolve the same original outcome, and never create another decision/effect. Hold a late mutation before admission, fence its absent identity, then release: it cannot commit. Admitted mutation wins return its original result rather than a false absence. |
 | AI-BE-20 | The test-only platform configuration proof profile uses the same target evaluator, task/mandate, typed review/proposal, broker, exact receipt and completion recipe without tenant/workspace/run/passenger IDs. Forged implicit workspace authority fails. Production omits that profile and its tools; product Administration and Support stay disabled. |
 | AI-BE-21 | Parallel/repeated Ask submissions reserve target/service capacity and usage once per exact request identity. Lost or timed-out replies never trigger an unmetered second invoke; actor/target hourly and daily caps survive restart. Only allowed facts reach the adapter, no question/context/answer is persisted, and malformed scan explanations never expose another passenger or permit delegation without resolved full GateScope. |
 

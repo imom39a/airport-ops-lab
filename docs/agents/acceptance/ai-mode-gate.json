@@ -1,0 +1,792 @@
+{
+  "version": 2,
+  "name": "Shared task execution and synthetic Gate delivery",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "apps/controlled-provider",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests/api/product-agent-tasks.test.ts",
+    "tests/api/product-agent-gate.test.ts",
+    "tests/api/product-agent-auth.test.ts",
+    "tests/api/product-agent-auth-cli.test.ts",
+    "tests/api/administration-agent.test.ts",
+    "tests/api/product-platform.test.ts",
+    "tests/support",
+    "tests/client/agent-task-controller.test.ts",
+    "tests/system",
+    "tests/browser/platform-gate-agent.spec.ts",
+    "tests/browser/helpers.ts",
+    "tests/browser/support",
+    "tests/fixtures",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "config"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/development/ui-platform-controls.md",
+    "docs/architecture",
+    "docs/specifications/ai-mode/README.md",
+    "docs/specifications/ai-mode/auth-foundation.md",
+    "docs/specifications/ai-mode/architecture.md",
+    "docs/specifications/ai-mode/backend.md",
+    "docs/specifications/ai-mode/gate-agent.md",
+    "docs/specifications/ai-mode/ui.md",
+    "docs/specifications/ai-mode/implementation-plan.md",
+    ".scratch/ai-mode-gate/planning.md",
+    "docs/specifications/ai-mode/task-runtime.md",
+    "docs/development/shared-agent-runtime-verification.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "auth-regression",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-auth.test.ts"
+      ]
+    },
+    {
+      "id": "auth-cli",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-auth-cli.test.ts"
+      ]
+    },
+    {
+      "id": "shared-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-tasks.test.ts"
+      ]
+    },
+    {
+      "id": "gate-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-agent-gate.test.ts"
+      ]
+    },
+    {
+      "id": "admin-shared-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/administration-agent.test.ts"
+      ]
+    },
+    {
+      "id": "restart",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/product-agent-restart.test.ts"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-platform.test.ts"
+      ]
+    },
+    {
+      "id": "client",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/client/agent-task-controller.test.ts"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-gate-agent.spec.ts"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "TASK-01",
+      "behavior": "Named current auth, strict registered envelopes and exact target/scope admit one human-owned task and bounded mandate.",
+      "checkIds": [
+        "shared-api",
+        "auth-regression",
+        "auth-cli"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/support/agent-task-fixture.ts",
+        "tests/api/product-agent-auth.test.ts",
+        "tests/api/product-agent-auth-cli.test.ts",
+        ".scratch/ai-mode-gate/probes/initial-agent-task.log"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-01] Named current auth, strict registered envelopes and exact target/scope admit one human-owned task and bounded mandate."
+      },
+      "cases": [
+        {
+          "id": "TASK-01.auth-foundation",
+          "setup": "Named accounts have native authority, explicit offline setup ceilings and independent AI execution grants",
+          "action": "Run the accepted authorization regression transitions and CLI setup/revoke cases, including rejected profile registrations followed by a valid restart",
+          "expected": "Setup authority alone grants no execution; invalid registrations release the writer lease; valid startup restores compiled Administration and leaves Gate/Support reserved unless explicitly enabled",
+          "checkIds": [
+            "auth-regression",
+            "auth-cli"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-auth.test.ts",
+            "tests/api/product-agent-auth-cli.test.ts"
+          ]
+        },
+        {
+          "id": "TASK-01.strict",
+          "setup": "Real named owner and a separately installed platform configuration domain with no operating context",
+          "action": "POST the red probe envelope, then identical retry and changed body; submit anonymous/demo/forged cookies, missing CSRF, wrong Origin and unknown profile/recipe/scope/effect",
+          "expected": "One human-owned task and mandate returns; exact retries retain identity, changed body conflicts, invalid envelopes or authority deny; no marker effect",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/support/agent-task-fixture.ts",
+            ".scratch/ai-mode-gate/probes/initial-agent-task.log"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-02",
+      "behavior": "Durable task/attempt/action states and typed descriptor dispatch are shared across scope families.",
+      "checkIds": [
+        "shared-api",
+        "restart",
+        "admin-shared-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/support/agent-task-fixture.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/support/agent-task-process.ts",
+        "tests/api/administration-agent.test.ts",
+        "tests/support/administration-agent-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-02] Durable task/attempt/action states and typed descriptor dispatch are shared across scope families."
+      },
+      "cases": [
+        {
+          "id": "TASK-02.current-compiled-completion",
+          "setup": "A registered compiled procedure selects completion from its admitted independent marker observation, while a shared executor's selected completion is held",
+          "action": "Change the independent source through its HTTP fixture without changing task generation or authority, then release the planner result",
+          "expected": "The runtime re-observes current facts and reruns the compiled procedure; changed mandatory facts produce waiting_source with no stale success criteria, artifacts or effects",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/support/agent-task-fixture.ts"
+          ]
+        },
+        {
+          "id": "TASK-02.closed-local-commit-window",
+          "setup": "A deliberately invalid compiled test tool returns an ordinary commit function that queues its real prepared commit through a resolved Promise",
+          "action": "Create, submit actual staff review and approve the exact proposal; let the queued continuation run after the broker rejects the Promise return",
+          "expected": "The callback continuation enters but the closed transaction witness blocks native mutation; the task suspends with invalidated decision, zero actions, zero independent effects and no native original",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/support/agent-task-fixture.ts"
+          ]
+        },
+        {
+          "id": "TASK-02.compound-secure-seam",
+          "setup": "The compiled Administration adapter uses shared platform-target compound proposals and registered ephemeral credential input",
+          "action": "Approve without execution, then explicitly Execute ordered dependent steps; hold password preparation during Stop/revoke; lookup original requests and recover receipts after restart; renew a partially stopped plan with remaining-step-only input",
+          "expected": "Approval alone has no native effect; each executed step retains its own immutable original and dependent references; credentials enter no durable task/request rows; partial renewal never repeats committed steps and consumes the second credential only once",
+          "checkIds": [
+            "admin-shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/support/administration-agent-fixture.ts"
+          ]
+        },
+        {
+          "id": "TASK-02.second-domain",
+          "setup": "A compiled scalar platform profile and recipe use the shared task routes and durable repository",
+          "action": "Run investigate and reviewed resolve flows; lose create/approval replies and SIGKILL a separately spawned authority process twice",
+          "expected": "The same platform target has no Gate/run/passenger/workstation IDs and preserves one task, action, operation and original across process restarts",
+          "checkIds": [
+            "shared-api",
+            "restart"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/support/agent-task-fixture.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/support/agent-task-process.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-03",
+      "behavior": "Staff review and exact proposal approval are separate current decisions.",
+      "checkIds": [
+        "shared-api",
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/api/product-agent-gate.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-03] Staff review and exact proposal approval are separate current decisions."
+      },
+      "cases": [
+        {
+          "id": "TASK-03.separate-decisions",
+          "setup": "A synthetic Gate hold or configuration marker requires typed current staff review",
+          "action": "Try fabricated review actor/version, premature approval and wrong proposal digest; record an actual cleared review, then separately approve the exact proposal",
+          "expected": "Review alone changes no native facts; only current exact approval admits the effect; declined review stays unresolved or reaches explicit partial handoff",
+          "checkIds": [
+            "shared-api",
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/api/product-agent-gate.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-04",
+      "behavior": "Action admission consumes one approval/review with one immutable original and local receipt in the effect transaction.",
+      "checkIds": [
+        "shared-api",
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/api/product-agent-gate.test.ts",
+        "tests/support/agent-task-fixture.ts",
+        "tests/support/agent-gate-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-04] Action admission consumes one approval/review with one immutable original and local receipt in the effect transaction."
+      },
+      "cases": [
+        {
+          "id": "TASK-04.one-original",
+          "setup": "Two approvals race for one reviewed proposal, and a compiled adapter can mistakenly return a non-synchronous callback",
+          "action": "Send simultaneous same-ID and distinct-ID approvals; exercise fake planner completion, async/generator/callable-thenable callbacks; compare independent marker/passenger/field readback",
+          "expected": "One approval and review are consumed with one operation and retained receipt; rejected callback code never starts or assimilates; planners cannot declare success before compiled completion",
+          "checkIds": [
+            "shared-api",
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-task-fixture.ts",
+            "tests/support/agent-gate-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-05",
+      "behavior": "Stop, revocation and replaced authority fence queued/prepared work at the final commit boundary.",
+      "checkIds": [
+        "shared-api",
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/api/product-agent-gate.test.ts",
+        "tests/support/agent-auth-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-05] Stop, revocation and replaced authority fence queued/prepared work at the final commit boundary."
+      },
+      "cases": [
+        {
+          "id": "TASK-05.final-fence",
+          "setup": "A real Gate queue or platform tool preparation is held before the final SQLite effect transaction",
+          "action": "Stop/pause or revoke account, AI grant, installation or Gate run membership; expire the mandate; perform a native hold resolution after Gate preparation releases the queue; restore membership and restart",
+          "expected": "No agent effect is admitted after withdrawal or stale native facts; restoration keeps the old generation suspended until explicit renewal, a fresh review and a fresh approval",
+          "checkIds": [
+            "shared-api",
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-auth-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-06",
+      "behavior": "Exact mutation identities recover originals and fenced absence blocks late admission.",
+      "checkIds": [
+        "shared-api",
+        "browser",
+        "client"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/client/agent-task-controller.test.ts",
+        "tests/support/agent-task-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-06] Exact mutation identities recover originals and fenced absence blocks late admission."
+      },
+      "cases": [
+        {
+          "id": "TASK-06.lost-and-fenced",
+          "setup": "Actual HTTP create/review responses are discarded or the submitted POST is held before authority admission",
+          "action": "Lookup the exact request; repeat identical payloads; observe absent outcome, fence the absent identity and release the original late request; reload browser original index",
+          "expected": "Committed identities recover without another effect; absence alone never proves no effect; fenced late admission rejects; the browser retains only safe request/digest/family/target/task/revision pointers",
+          "checkIds": [
+            "shared-api",
+            "browser",
+            "client"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/browser/platform-gate-agent.spec.ts",
+            "tests/client/agent-task-controller.test.ts",
+            "tests/support/agent-task-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-07",
+      "behavior": "Restart recovers durable wakeup and committed originals before new execution.",
+      "checkIds": [
+        "shared-api",
+        "restart"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/support/agent-task-process.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-07] Restart recovers durable wakeup and committed originals before new execution."
+      },
+      "cases": [
+        {
+          "id": "TASK-07.recovery",
+          "setup": "A separately spawned authority owns the same SQLite file; a completed native marker original is independently retained",
+          "action": "SIGKILL after admitted create and after committed effect/lost approval reply; also fault the test domain original to missing or mismatched across restart and read current task, list and action outcome",
+          "expected": "Valid receipts recover without repeating the marker; missing/mismatched originals quarantine execution; current task and list project needs_human without stale completion criteria or result artifacts while retaining the exact immutable action and receipt accounting; unconfirmed outcome never reports verified success",
+          "checkIds": [
+            "shared-api",
+            "restart"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/support/agent-task-process.ts"
+          ]
+        },
+        {
+          "id": "TASK-07.aggregate-omission",
+          "setup": "A completed task has one independently observed native effect and exact immutable action, proposal, review, decision and artifact rows",
+          "action": "Remove the child arrays from the aggregate while retaining the independent child journal, restart twice, and attempt Resume and explicit renewal",
+          "expected": "Startup permanently quarantines the inconsistent task for reconciliation; exact child rows remain intact; Resume and renewal return 409 and no second effect is admitted",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts"
+          ]
+        },
+        {
+          "id": "TASK-07.source-wake",
+          "setup": "A source-wait task has a one-second persisted retry due time and a controlled authority clock",
+          "action": "Restart the authority before due time, make the independent source ready and advance the authority clock beyond the admitted retry time",
+          "expected": "The same waiting task resumes from its durable wake and completes its bounded investigation without any marker effect",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "TASK-08",
+      "behavior": "Current-authorized task/list/outcome views never replay protected data after access withdrawal.",
+      "checkIds": [
+        "shared-api",
+        "catalog",
+        "client",
+        "browser",
+        "admin-shared-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/api/product-platform.test.ts",
+        "tests/client/agent-task-controller.test.ts",
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/api/administration-agent.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/01-task-runtime.md",
+        "checkboxText": "[TASK-08] Current-authorized task/list/outcome views never replay protected data after access withdrawal."
+      },
+      "cases": [
+        {
+          "id": "TASK-08.admin-facade-delivery",
+          "setup": "Two current Administration facade tasks wrap shared platform tasks and a later shared view is held during list assembly",
+          "action": "Withdraw the owner's exact installation AI grant through the public grant API before releasing the later view",
+          "expected": "The facade refences accumulated tasks at final delivery; no earlier private goal or plan is returned after withdrawal",
+          "checkIds": [
+            "admin-shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts"
+          ]
+        },
+        {
+          "id": "TASK-08.live-current-delivery",
+          "setup": "The real HTTP task SSE endpoint has a named current subscriber; Gate UI also has a committed staff-review reply held before browser delivery",
+          "action": "Observe named task events, withdraw the owner's AI grant while the review reply remains held, then release that reply",
+          "expected": "The stream carries only validated reference notices; scope_revoked closes it; the browser clears old private task/review/proposal content before reply release and the retired reply cannot restore it; native facts remain unchanged",
+          "checkIds": [
+            "shared-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/browser/platform-gate-agent.spec.ts"
+          ]
+        },
+        {
+          "id": "TASK-08.lifecycle-discovery",
+          "setup": "A current authorized owner has a paused task or an expired completed investigation",
+          "action": "Reload the exact target list after Pause, withdraw and restore the AI grant, and advance the authority clock past a terminal task's mandate expiry",
+          "expected": "Paused metadata stays discoverable for explicit renewal with protected content redacted; withdrawn access omits or denies it; restored rights do not reactivate old work; expired terminal metadata retains completed lifecycle state",
+          "checkIds": [
+            "shared-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts"
+          ]
+        },
+        {
+          "id": "TASK-08.current-delivery",
+          "setup": "Two completed platform tasks and a held second domain read have captured current views",
+          "action": "Revoke or replace the AI grant while list assembly waits; read task/detail/action/request outcomes after withdrawal; exercise denied/retired held client replies and default-off Agent work catalog",
+          "expected": "Every returned item is refenced; withdrawn task facts/goals remain hidden; old held replies cannot repopulate private data; enabling Agent work creates no implicit AI execution grant",
+          "checkIds": [
+            "shared-api",
+            "catalog",
+            "client"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/api/product-platform.test.ts",
+            "tests/client/agent-task-controller.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-01",
+      "behavior": "Gate captures one exact named synthetic passenger and admitted installation/run/source generation.",
+      "checkIds": [
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-gate.test.ts",
+        "tests/support/agent-gate-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/02-gate-adapter.md",
+        "checkboxText": "[GATE-01] Gate captures one exact named synthetic passenger and admitted installation/run/source generation."
+      },
+      "cases": [
+        {
+          "id": "GATE-01.exact-scope",
+          "setup": "The normal synthetic run contains multiple travellers and canonical source identities",
+          "action": "Resolve Lina's exact dated flight/leg and forge relationship, raw-ID, installation environment, origin date, source generation or reset generation",
+          "expected": "Only the canonical exact synthetic subject is admitted; mismatched scope and excluded source identities reject before effects",
+          "checkIds": [
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-gate-fixture.ts"
+          ]
+        },
+        {
+          "id": "GATE-01.reset",
+          "setup": "An actual prepared Gate proposal points to one native synthetic run",
+          "action": "Perform public native reset before approval and retry the original selected scope",
+          "expected": "The old run is replaced, its passenger hold remains unchanged, no agent effect appears, and neither scope resolution nor approval silently follows the replacement; the human needs deliberate native rejoin",
+          "checkIds": [
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-gate-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-02",
+      "behavior": "Registered Gate tools expose permitted facts and only the reviewed synthetic hold and selected local assistance effects.",
+      "checkIds": [
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-gate.test.ts",
+        "tests/support/agent-gate-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/02-gate-adapter.md",
+        "checkboxText": "[GATE-02] Registered Gate tools expose permitted facts and only the reviewed synthetic hold and selected local assistance effects."
+      },
+      "cases": [
+        {
+          "id": "GATE-02.bounded-tools",
+          "setup": "A Gate installation has an explicit exact workspace grant and bounded effect ceiling",
+          "action": "Investigate the selected exception and attempt boarding/device/SQL/admin effect names; inspect actual agent workstations, receipts and audit",
+          "expected": "Registered bounded facts omit contact/document/raw barcode data; excluded effects deny; the agent has no counterfeit workstation or membership and uses explicit agent attribution",
+          "checkIds": [
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-gate-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-03",
+      "behavior": "Readback and receipt establish hold completion and exact native handoff.",
+      "checkIds": [
+        "gate-api",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-gate.test.ts",
+        "tests/browser/platform-gate-agent.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/02-gate-adapter.md",
+        "checkboxText": "[GATE-03] Readback and receipt establish hold completion and exact native handoff."
+      },
+      "cases": [
+        {
+          "id": "GATE-03.hold-handoff",
+          "setup": "Lina has a synthetic review hold and is neither accepted nor boarded",
+          "action": "Perform typed staff review and exact hold approval; compare current native snapshot and retained receipt; open the exact native Passenger Desk route",
+          "expected": "One hold revision changes, matching agent original/readback establishes the bounded result, and accepted/boarded/seat/bags/documents/devices stay unchanged until native staff work",
+          "checkIds": [
+            "gate-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/browser/platform-gate-agent.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-04",
+      "behavior": "Selected assistance uses exact canonical field/staff identity and independent approval; unavailable setup yields an evidenced partial handoff.",
+      "checkIds": [
+        "gate-api"
+      ],
+      "proofPaths": [
+        "tests/api/product-agent-gate.test.ts",
+        "tests/support/agent-gate-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/02-gate-adapter.md",
+        "checkboxText": "[GATE-04] Selected assistance uses exact canonical field/staff identity and independent approval; unavailable setup yields an evidenced partial handoff."
+      },
+      "cases": [
+        {
+          "id": "GATE-04.assistance",
+          "setup": "A published governed local assistance field admits a canonical passenger entity and tenant-staff target",
+          "action": "Approve hold and assistance separately; read the canonical field contribution; request unavailable setup and record explicit typed handoff",
+          "expected": "Hold approval does not authorize assistance; the separately approved field stores one local staff reference at the exact schema/contribution revisions; missing setup produces evidenced partial handoff and makes no physical assistance claim",
+          "checkIds": [
+            "gate-api"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/support/agent-gate-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-05",
+      "behavior": "Shared workbench retains exact submitted context and respects reader/native navigation.",
+      "checkIds": [
+        "browser",
+        "client"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/client/agent-task-controller.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/03-gate-workbench.md",
+        "checkboxText": "[GATE-05] Shared workbench retains exact submitted context and respects reader/native navigation."
+      },
+      "cases": [
+        {
+          "id": "GATE-05.pause-renewal",
+          "setup": "Gate has admitted a resolve task whose exact synthetic hold is still awaiting actual staff review",
+          "action": "Pause through the workbench, deterministically discard its confirmed committed reply, reload the shared task inbox, recover the exact saved task.control request and digest, then choose a fresh five-minute investigation mandate",
+          "expected": "Renewal remains fenced until exact original Pause recovery; one Pause POST and the same fixed scope remain discoverable without protected old input; the renewed typed envelope has no effects and a fresh generation completes investigation with no native hold change",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-gate-agent.spec.ts"
+          ]
+        },
+        {
+          "id": "GATE-05.context-and-reader",
+          "setup": "Native Gate has an exact selection and paired armed reader; shared controller captures request/context generations",
+          "action": "Hold old A create/read replies through A to B to A and newer drafts; deliver background task completion while reader popup owns focus; hold native pause during Open Agent work",
+          "expected": "Retired responses cannot install another context or overwrite later input; completion does not steal reader focus; route exit waits for confirmed pause and retains exact task/native handoff identities",
+          "checkIds": [
+            "browser",
+            "client"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-gate-agent.spec.ts",
+            "tests/client/agent-task-controller.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GATE-06",
+      "behavior": "Owned controls/stories and minimal request storage support accessible reusable task presentation.",
+      "checkIds": [
+        "browser",
+        "client",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/client/agent-task-controller.test.ts",
+        "apps/platform-ui/src/modules/agent-work/TaskWorkbench.stories.tsx",
+        "apps/platform-ui/src/modules/gate/GateAgent.stories.tsx",
+        "apps/platform-ui/src/modules/gate/Gate.stories.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/ai-mode-gate/issues/03-gate-workbench.md",
+        "checkboxText": "[GATE-06] Owned controls/stories and minimal request storage support accessible reusable task presentation."
+      },
+      "cases": [
+        {
+          "id": "GATE-06.owned-presentation",
+          "setup": "Registered shared workbench and Gate presenters reuse owned controls and affected stories",
+          "action": "Run public controller/browser flows, inspect safe storage after a lost reply, and run UI catalog/type/import checks with the affected Storybook build",
+          "expected": "Typed review, proposal, result and request recovery use accessible owned controls; storage contains no passenger/task body/prose/notes/receipts; catalog contracts remain complete",
+          "checkIds": [
+            "browser",
+            "client",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-gate-agent.spec.ts",
+            "tests/client/agent-task-controller.test.ts",
+            "apps/platform-ui/src/modules/agent-work/TaskWorkbench.stories.tsx",
+            "apps/platform-ui/src/modules/gate/GateAgent.stories.tsx",
+            "apps/platform-ui/src/modules/gate/Gate.stories.tsx"
+          ]
+        }
+      ]
+    }
+  ]
+}

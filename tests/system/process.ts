@@ -11,11 +11,12 @@ async function freePort() {
   await new Promise<void>(resolve => socket.close(() => resolve()));
   return address.port;
 }
-export async function startProcess(databasePath: string, requestedPort?: number, origin = testOrigin, extraEnv: NodeJS.ProcessEnv = {}) {
+export async function startProcess(databasePath: string, requestedPort?: number, origin = testOrigin, extraEnv: NodeJS.ProcessEnv = {}, options: { legacyAdministrationTestMode?: boolean } = {}) {
   const port = requestedPort ?? await freePort();
   const base = `http://127.0.0.1:${port}`;
   const profileArgs = process.env.OPS_PERF_PROFILE_DIR ? ['--cpu-prof', '--cpu-prof-dir', process.env.OPS_PERF_PROFILE_DIR] : [];
-  const child: ChildProcess = spawn(process.execPath, [...profileArgs, '--import', 'tsx', 'apps/service/src/main.ts'], { env: { ...process.env, OPS_PORT: String(port), OPS_DATABASE_PATH: databasePath, OPS_ORIGIN: origin, OPS_STAFF_PASSWORD_HASH: hashStaffPassword(testPassword), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const entry = options.legacyAdministrationTestMode ? 'tests/support/legacy-administration-process.ts' : 'apps/service/src/main.ts';
+  const child: ChildProcess = spawn(process.execPath, [...profileArgs, '--import', 'tsx', entry], { env: { ...process.env, OPS_PORT: String(port), OPS_DATABASE_PATH: databasePath, OPS_ORIGIN: origin, OPS_STAFF_PASSWORD_HASH: hashStaffPassword(testPassword), ...extraEnv }, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '';
   for (const stream of [child.stdout!, child.stderr!]) stream.on('data', chunk => { output = (output + String(chunk)).slice(-12000); });
   const exit = once(child, 'exit');

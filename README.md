@@ -74,6 +74,16 @@ Default builds and Docker package the platform and shared catalog. Default
 browser acceptance selects the migrated platform and shared controls. The
 [archive guide](legacy/README.md) provides explicit comparison commands.
 
+## Application architecture
+
+The [architecture guide](docs/architecture/README.md) explains the implemented
+application with component, tenancy, authentication, command, source and reader
+diagrams. It covers package boundaries, roles and grants, atomic data changes,
+live delivery, original-operation recovery and deployment. The implemented
+[agent foundation and synthetic Gate checkpoint](docs/development/shared-agent-runtime-verification.md)
+retains explicit verification and enablement boundaries. Centrifugo, model
+delivery and storage evolution keep their separate status.
+
 ## Verified platform
 
 Home, Passenger Desk, Gate, Lab, Station Board, Sources, Customer fields,

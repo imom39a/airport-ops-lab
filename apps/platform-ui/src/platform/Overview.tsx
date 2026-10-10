@@ -9,6 +9,7 @@ const descriptions: Record<typeof modules[number]["id"], string> = {
   "passenger-desk": "Traveller check-in, seats, bags and virtual documents.",
   lab: "Synthetic runs, workstations, flight creation and training controls.",
   gate: "Boarding, paired readers, manifests and flight closeout.",
+  "agent-work": "Delegated AI tasks, staff review, exact approvals and action outcomes.",
   "station-board": "Arrivals, departures and current station observations.",
   sources: "Source observations, connections and exact external requests.",
   "client-naming": "Service positions, client profiles and this browser's association.",
