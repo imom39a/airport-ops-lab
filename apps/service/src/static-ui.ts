@@ -15,11 +15,20 @@ const contentTypes: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
 };
 
-/** Each application owns its document, assets and SPA fallback. */
+/** The platform is primary. Legacy documents require an explicit directory. */
 export function serveUi(req: IncomingMessage, res: ServerResponse, pathname: string, directories: { legacy?: string; platform?: string }) {
   if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(404, "NOT_FOUND", "This UI resource is not available.");
   const platform = pathname === "/app" || pathname.startsWith("/app/");
-  const directory = resolve(platform ? directories.platform ?? "apps/platform-ui/dist" : directories.legacy ?? "apps/workstation/dist");
+  if (!platform && !directories.legacy) {
+    if (pathname === "/") {
+      const search = new URL(req.url ?? "/", "http://ui.invalid").search;
+      res.writeHead(302, { Location: "/app/" + search, "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+    throw new HttpError(404, "NOT_FOUND", "This UI resource is not available.");
+  }
+  const directory = resolve(platform ? directories.platform ?? "apps/platform-ui/dist" : directories.legacy!);
   const relative = platform ? pathname.slice(4) || "/" : pathname;
   let decoded: string;
   try { decoded = decodeURIComponent(relative); }
@@ -27,7 +36,7 @@ export function serveUi(req: IncomingMessage, res: ServerResponse, pathname: str
   const candidate = resolve(directory, `.${decoded}`);
   if (candidate !== directory && !candidate.startsWith(directory + "/")) throw new HttpError(404, "NOT_FOUND", "This UI resource is not available.");
   const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
-  const asset = decoded.startsWith("/assets/") || Boolean(extname(decoded));
+  const asset = decoded === "/assets" || decoded.startsWith("/assets/") || Boolean(extname(decoded));
   const file = isFile(candidate) ? candidate : asset ? undefined : resolve(directory, "index.html");
   if (!file || !isFile(file)) throw new HttpError(404, "NOT_FOUND", asset ? "This UI asset is not available." : "This application build is not available.");
   res.writeHead(200, {

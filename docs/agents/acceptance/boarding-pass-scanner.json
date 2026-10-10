@@ -87,7 +87,7 @@
       "id": "browser-discovery",
       "argv": [
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "--list",
         "--reporter=line"
       ]
@@ -96,7 +96,7 @@
       "id": "browser",
       "argv": [
         "pnpm",
-        "test:e2e"
+        "test:e2e:legacy"
       ]
     },
     {
@@ -742,7 +742,7 @@
         "production-build"
       ],
       "proofPaths": [
-        "apps/workstation/src/ScannerFeedback.tsx",
+        "legacy/workstation/src/ScannerFeedback.tsx",
         "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
         ".scratch/boarding-pass-scanner/tdd/review-flight-red.log",
         ".scratch/boarding-pass-scanner/tdd/review-flight-green.log",
@@ -760,8 +760,8 @@
         "production-build"
       ],
       "proofPaths": [
-        "apps/workstation/src/ScannerEmulator.tsx",
-        "apps/workstation/src/scanner-client.ts",
+        "legacy/workstation/src/ScannerEmulator.tsx",
+        "legacy/workstation/src/scanner-client.ts",
         "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
         ".scratch/boarding-pass-scanner/tdd/review-roster-red.log",
         ".scratch/boarding-pass-scanner/tdd/review-roster-green.log",

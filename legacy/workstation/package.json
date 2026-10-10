@@ -1,12 +1,12 @@
 {
-  "name": "@airline/workstation",
+  "name": "@airline/legacy-workstation",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4317 --strictPort",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx --test src/client-state.test.ts"
+    "test": "tsx --test ../../tests/client/client-state.test.ts"
   },
   "dependencies": {
     "@airline/contracts": "workspace:*",

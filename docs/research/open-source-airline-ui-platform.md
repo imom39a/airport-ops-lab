@@ -26,9 +26,9 @@ Refine and React-admin are strongest for administration.
 
 The workstation currently uses React 19.3.0, Vite 8.3.2 and TypeScript 7.0.2,
 with custom presentation code and no shared form or table library.
-[Package manifest](../../apps/workstation/package.json),
-[station workspace](../../apps/workstation/src/StationWorkspace.tsx),
-[customer schema workbench](../../apps/workstation/src/CustomerSchemaWorkbench.tsx).
+[Package manifest](../../legacy/workstation/package.json),
+[station workspace](../../legacy/workstation/src/StationWorkspace.tsx),
+[customer schema workbench](../../legacy/workstation/src/CustomerSchemaWorkbench.tsx).
 
 The local capture review establishes persistent reservation/flight context,
 passenger selection, a dense worklist beside details, next-task navigation and

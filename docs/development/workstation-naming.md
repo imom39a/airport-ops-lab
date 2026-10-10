@@ -1,5 +1,10 @@
 # Fixed workstation names and portable NOMAD profiles
 
+The Radix platform is now the main app. Use the [current platform guide](ui-platform-client-naming.md)
+for entry and navigation. This guide retains earlier workflow details and
+compatibility API examples. The [archive guide](../../legacy/README.md) owns
+explicit comparison commands.
+
 Client names identify logical profiles in this lab. They help agents recognize
 a desk and diagnose original work. A profile does not attest physical hardware
 or grant operational access. Unregistered browsers retain the existing demo.

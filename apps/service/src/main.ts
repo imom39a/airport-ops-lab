@@ -3,6 +3,7 @@ import { loadIntegrationProfiles } from "./integration-config.js";
 import { loadDeploymentConfig } from "./deployment-config.js";
 const port = Number(process.env.OPS_PORT ?? 4318);
 const service = await createService({
+  staticDir: process.env.OPS_LEGACY_UI === "1" ? "legacy/workstation/dist" : undefined,
   deployment: loadDeploymentConfig(),
   origin: process.env.OPS_ORIGIN ?? `http://127.0.0.1:${port}`,
   integrationProfiles: loadIntegrationProfiles(

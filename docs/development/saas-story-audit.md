@@ -164,7 +164,7 @@ baseline owns port 4373 and the second SaaS provider owns port 4374.
 | `pnpm build` | Typecheck and production UI build passed during browser acceptance and the fresh image build | `evidence/audit-browser-full.log`; `evidence/audit-image-build.log` |
 | `pnpm test:saas-production` | Ordinary application and provider entrypoints passed; provider test controls disabled; confirmed HTTP effect; restart fence and original-request recovery preserved one effect | `evidence/audit-production/production-smoke.json` |
 | Fresh `docker build -t airline-ops-lab:saas-audit .` and `pnpm test:container` | Seven image checks passed: non-root UI/API, tenant provisioning, SIGKILL recovery, post-restart writes, duplicate-writer rejection, graceful clock recovery, and two dedicated customers using the identical image | `evidence/audit-container/container.json` |
-| `pnpm measure:lab` | 21 active runs, 966 command samples, 2,423 event samples; all due check-ins, unique occupied seats, gap-free streams and cross-desk rendering passed | `evidence/audit-performance/performance.json` |
+| `pnpm measure:legacy` | 21 active runs, 966 command samples, 2,423 event samples; all due check-ins, unique occupied seats, gap-free streams and cross-desk rendering passed | `evidence/audit-performance/performance.json` |
 | Independent Standards and Spec reviews | No remaining documented-standard breach or locally executable specification finding; one low-impact test duplication advisory | Reports below |
 | `git diff --check` | Passed before final closure | Final documentation commit |
 

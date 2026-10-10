@@ -2,8 +2,10 @@
 
 The named employee platform opens at `/app/`. Deliberate Demo entry opens at
 `/app/demo`. The paired reader opens from Gate in a separate `/app/scanner`
-document. One Node service serves these documents, their APIs and the retained
-workstation at `/` and `/scanner` from one origin.
+document. One Node service serves the platform documents and APIs from one
+origin. `/` opens `/app/`. The [primary app specification](../specifications/ui-platform-primary-app.md)
+owns the cutover. Archived source and explicit comparison commands live in
+[legacy](../../legacy/README.md).
 
 The platform uses a workspace shell, compiled lazy modules, owned Radix controls,
 semantic tokens and scoped feature styles. Home, Passenger Desk, Gate, Lab,
@@ -39,16 +41,16 @@ these settings for the service and every offline account command:
 | `OPS_DATABASE_PATH` | The retained SQLite file; the service and CLI use the same path |
 | `OPS_ORIGIN` | Exact browser origin, including scheme, hostname and port |
 | `OPS_PRODUCT_PLATFORM_CONFIG_PATH` | Operator-owned module configuration outside assets |
-| `OPS_STAFF_PASSWORD_HASH` | Separate legacy facilitator/demo fixture credential |
+| `OPS_STAFF_PASSWORD_HASH` | Separate explicit Demo staff credential |
 
 There is no enabled identity fallback secret. Generate the authentication secret
 with a secret manager or local secure random source. Do not put it in frontend
 configuration, tracked files, catalog stories or command output. Generate the
-legacy operator hash with `scripts/agent-env.sh pnpm staff:hash`; store its output
+Demo staff hash with `scripts/agent-env.sh pnpm staff:hash`; store its output
 in protected deployment configuration. It does not become a product password.
 
 `pnpm dev` uses `http://127.0.0.1:4317` as the browser origin. Its proxies connect
-the workstation, platform Vite server and backend. For the built service, use
+the platform Vite server and backend. For the built service, use
 `http://127.0.0.1:4318` or the configured HTTPS public origin. Keep the same origin
 in the browser, service and account CLI. Product cookies are HttpOnly and
 SameSite=Lax; HTTPS sets Secure. Origin checks protect auth mutations. The durable
@@ -269,7 +271,19 @@ exact workspace, run, pairing and one-time reader token. Arm remains deliberate.
 Current and Previous scan history retain their own decoded payload, issuance,
 Original and receipt. Leaving Boarding must confirm the pause before navigation.
 
-## Enable the module
+## Enable the modules
+
+For the full local platform, copy `.env.example` to the untracked `.env`. Its
+`OPS_PRODUCT_PLATFORM_CONFIG_PATH=./config/platform.example.json` selects the
+[secret-free example](../../config/platform.example.json), enabling Home, Passenger
+Desk, Gate, Lab, Station, Sources, Fields, Naming and Administration presentation.
+Accounts, roles and grants remain explicit. Named login additionally needs
+`OPS_PRODUCT_AUTH_ENABLED=true` and a persistent `OPS_AUTH_SECRET` of at least
+32 characters. Configure both in protected deployment configuration.
+
+Production operators should copy the example to protected configuration and
+select only their intended modules. Existing installations keep their chosen
+rollout. Unspecified modules still default off. The minimal Station example is:
 
 Station Board availability defaults on; its new presentation rollout defaults
 off. Put this JSON at `OPS_PRODUCT_PLATFORM_CONFIG_PATH` to enable it deliberately:
@@ -326,7 +340,8 @@ scripts/agent-env.sh pnpm ui:catalog:build
 scripts/agent-env.sh pnpm ui:boundaries
 ```
 
-The root build creates both app documents and the actual Storybook catalog.
+The root build creates the platform documents and the actual Storybook catalog.
+Docker excludes the archived app. Explicit local comparison uses the archive guide.
 The catalog opens at `http://127.0.0.1:6006`; its examples are synthetic controls,
 not authenticated operational data. Deep links use the matching document.
 Missing asset requests return 404 rather than HTML. The
@@ -347,7 +362,8 @@ scripts/agent-env.sh pnpm test:ui-platform-container --receipt .scratch/ui-platf
 
 It builds the current source once under a unique tag and uses the inspected image
 ID for every owned container. It creates only generated credentials and a fresh
-synthetic volume. Public checks cover both documents/assets, non-root execution,
+synthetic volume. Public checks cover the root redirect, platform and reader assets, retired routes,
+archive exclusion, non-root execution,
 explicit provisioning/grants/run assignment, named login, forced and graceful
 restart, exact retained Station reads, offline recovery, rollout versus permission
 and writer exclusion. Its receipt records the image/source identity, outcomes and
@@ -378,7 +394,7 @@ schema, narrow canonical reader and public identity/restart/revocation proof
 together. The [identity guide](product-identity.md) owns these details.
 
 For presentation rollback, set `stationBoard.enabled=false`. Current product
-admission withdraws Station; authorized legacy reads remain available. To disable
+admission withdraws Station; existing authorized API compatibility remains available. To disable
 all named identity admission, set `OPS_PRODUCT_AUTH_ENABLED=false` and restart.
 The `/app` document can still be served, but sign-in/product APIs are unavailable.
 Retain the auth tables and actor mappings. Use a supported pre-upgrade backup or
@@ -399,13 +415,16 @@ Transport actor or permission fields never create authority. Each asynchronous
 completion must revalidate current domain/source facts before installing a
 projection. A shell bootstrap generation does not replace Station source context.
 
-Move one legacy workflow at a time after public transition acceptance. Keep its
-old entry useful during migration. Shared styles and public import checks prevent
+Extend the migrated modules after public transition acceptance. Keep comparison
+work explicitly scoped to the archived source. Shared styles and public import checks prevent
 cross-feature coupling; they do not establish security isolation. Independent
 module servers and runtime federation remain deferred until separate release
 needs justify that deployment contract.
 
-This slice does not deliver OAuth, public signup, MFA, email recovery, a permission
-administration product, named passenger/scanner writes, multiple writable services
-or real-airline certification. Its [verification record](ui-platform-verification.md)
-links the checked plan and local accepted-selection record.
+The platform delivers native passenger/scanner work and explicit permission
+administration. OAuth, public signup, MFA, email recovery, multiple writable
+services and real-airline certification remain outside the implemented scope.
+The [full migration record](ui-platform-full-migration-verification.md) owns the
+operational parity checkpoint. The [primary app audit](ui-platform-primary-app.md)
+owns the later cutover. The [first-slice record](ui-platform-verification.md)
+remains historical.

@@ -125,7 +125,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "tests/browser/ui-controls.spec.ts",
         "tests/browser/platform-ui.spec.ts",
         "tests/browser/platform-station.spec.ts",

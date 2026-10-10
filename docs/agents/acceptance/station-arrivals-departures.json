@@ -54,7 +54,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e"
+        "test:e2e:legacy"
       ]
     }
   ],

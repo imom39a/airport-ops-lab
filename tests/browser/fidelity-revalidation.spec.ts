@@ -18,7 +18,7 @@ let service: Awaited<ReturnType<typeof createService>>;
 let directory: string;
 test.beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'airline-fidelity-browser-'));
-  service = await createService({ databasePath: join(directory, 'operations.sqlite'), origin, staffPasswordHash: hashStaffPassword(password), staticDir: 'apps/workstation/dist' });
+  service = await createService({ databasePath: join(directory, 'operations.sqlite'), origin, staffPasswordHash: hashStaffPassword(password), staticDir: 'legacy/workstation/dist' });
   service.server.listen(port, '127.0.0.1');
   await once(service.server, 'listening');
 });

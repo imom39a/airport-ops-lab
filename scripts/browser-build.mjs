@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { terminateProcessTree } from './process-tree.mjs';
 
-const sourceDirectories = ['apps', 'packages', 'scripts', 'tests'];
+const sourceDirectories = ['apps', 'packages', 'scripts', 'tests', 'legacy'];
 const rootInputs = new Set(['package.json', 'tsconfig.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', '.nvmrc', '.node-version']);
 
 async function filesIn(directory, relative = '', excludeGenerated = false) {
@@ -53,7 +53,7 @@ async function sourceFingerprint(root) {
 
 async function assetFingerprint(root) {
   const files = [];
-  for (const output of ['apps/workstation/dist', 'apps/platform-ui/dist', 'packages/ui/storybook-static']) {
+  for (const output of ['apps/platform-ui/dist', 'packages/ui/storybook-static', ...(process.env.OPS_LEGACY_UI === '1' ? ['legacy/workstation/dist'] : [])]) {
     const directory = join(root, output);
     const assets = await filesIn(directory);
     if (!assets.includes('index.html')) throw new Error(`Browser production assets for ${output} are missing index.html.`);
@@ -64,7 +64,7 @@ async function assetFingerprint(root) {
 
 function buildEnvironment() {
   return Object.fromEntries(Object.entries(process.env)
-    .filter(([key]) => key.startsWith('VITE_') || ['NODE_ENV', 'OPS_PORT'].includes(key))
+    .filter(([key]) => key.startsWith('VITE_') || ['NODE_ENV', 'OPS_PORT', 'OPS_LEGACY_UI'].includes(key))
     .sort(([a], [b]) => a.localeCompare(b)));
 }
 
@@ -88,7 +88,7 @@ export async function prepareBuildReceipt(receiptPath, root = process.cwd()) {
   const source = await sourceFingerprint(root);
   const environment = buildEnvironment();
   const processGroup = process.platform !== 'win32';
-  const build = spawn('pnpm', ['build'], { cwd: root, stdio: 'inherit', detached: processGroup });
+  const build = spawn('pnpm', [process.env.OPS_LEGACY_UI === '1' ? 'build:comparison' : 'build'], { cwd: root, stdio: 'inherit', detached: processGroup });
   let interrupted;
   let cancellation = Promise.resolve();
   const handlers = new Map(['SIGINT', 'SIGTERM'].map(signal => [signal, () => {

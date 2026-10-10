@@ -1,5 +1,10 @@
 # Workstation usability updates
 
+The Radix platform is now the main app. Use the [current platform guide](ui-platform.md)
+for entry and navigation. This guide retains earlier workflow details and
+compatibility API examples. The [archive guide](../../legacy/README.md) owns
+explicit comparison commands.
+
 The workstation now keeps the active task ahead of supporting lists. Gate
 controls stay above scan history. Lobby services replace the reservation
 roster in the main panel. Workspace administration has focused destinations.

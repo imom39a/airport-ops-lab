@@ -17,15 +17,15 @@ to a subsequent specification.
 
 ## Repository evidence
 
-The current [App](../../apps/workstation/src/App.tsx) combines manual screen/tab
+The current [App](../../legacy/workstation/src/App.tsx) combines manual screen/tab
 state, workspace selection, naming, scanner coordination and recovery. It
 statically imports feature workspaces and handles `/scanner` through a pathname
-check. Its shared [stylesheet](../../apps/workstation/src/styles.css) is global.
+check. Its shared [stylesheet](../../legacy/workstation/src/styles.css) is global.
 This is a working application, but its navigation and shell are not a reusable
 module host.
 
 There is already a useful platform seam.
-[platform-api.ts](../../apps/workstation/src/platform-api.ts) fetches
+[platform-api.ts](../../legacy/workstation/src/platform-api.ts) fetches
 `/platform/context`, exposes authorized tenants/workspaces and handles withdrawn
 access. [Platform contracts](../../packages/contracts/src/platform.ts) define
 workspace modes and scoped roles.

@@ -24,12 +24,12 @@ The schema follow-through is limited to lifecycle management: ScannerState and A
 Line references identify the inspected current assertion or implementation block. Named methods identify the shared boundary when extracting a local guard changed its line. Canonical specification line numbers retain their original numbering.
 
 - S: [apps/service/src/scanner.ts](../../apps/service/src/scanner.ts).
-- C: [apps/workstation/src/scanner-client.ts](../../apps/workstation/src/scanner-client.ts).
-- E: [apps/workstation/src/ScannerEmulator.tsx](../../apps/workstation/src/ScannerEmulator.tsx).
-- F: [apps/workstation/src/ScannerFeedback.tsx](../../apps/workstation/src/ScannerFeedback.tsx).
-- G: [apps/workstation/src/GateReaderControls.tsx](../../apps/workstation/src/GateReaderControls.tsx).
-- W: [apps/workstation/src/GateWorkspace.tsx](../../apps/workstation/src/GateWorkspace.tsx).
-- A: [apps/workstation/src/App.tsx](../../apps/workstation/src/App.tsx).
+- C: [legacy/workstation/src/scanner-client.ts](../../legacy/workstation/src/scanner-client.ts).
+- E: [legacy/workstation/src/ScannerEmulator.tsx](../../legacy/workstation/src/ScannerEmulator.tsx).
+- F: [legacy/workstation/src/ScannerFeedback.tsx](../../legacy/workstation/src/ScannerFeedback.tsx).
+- G: [legacy/workstation/src/GateReaderControls.tsx](../../legacy/workstation/src/GateReaderControls.tsx).
+- W: [legacy/workstation/src/GateWorkspace.tsx](../../legacy/workstation/src/GateWorkspace.tsx).
+- A: [legacy/workstation/src/App.tsx](../../legacy/workstation/src/App.tsx).
 - V: [apps/service/src/service.ts](../../apps/service/src/service.ts).
 - D: [packages/domain/src/index.ts](../../packages/domain/src/index.ts).
 - K: [packages/contracts/src/scanner.ts](../../packages/contracts/src/scanner.ts).
@@ -119,7 +119,7 @@ Implemented or Satisfied describes the cited source and actual assertion bodies.
 | 64. Independent byte fixtures | Implemented | P; scripts/generate-scanner-fixtures.ts:2–5, 7–49 | H:9–38 compares pinned bcbp-generated golden bytes and separate BoardingPassKit parser with whitespace/zero trimming off. scripts/verify-scanner-profile.ts:29–38 checks all samples rather than only lab codec round trips. |
 | 65. Independent decoder exact displayed bytes | Implemented | packages/contracts/src/boarding-pass-pdf417.ts:5–11; tests/support/pdf417-decoder.ts:3–16 | B:28–30 decodes actual displayed PNG byte for byte. I:9–22 proves raw/trailing-space equality and decoding/rendering failure. X:624–625 and 665–667 repeat exact displayed latest/reprint image decoding. |
 | 66. External parse without boarding authority | Implemented | P:113–120, 139–154; S:324–328 | H:53–65 parses published minimal and full external trailing spaces with null reference. Q:13–41 sends external bytes over public WS and proves UNKNOWN_ISSUED_PASS/null receipt/no effect. X:683–727 provides both-tab unknown-pass history and recovery proof. |
-| 67. Existing local/packaged service | Implemented; literal browser restart added | V:scanner HTTP/WS routing and built assets; apps/workstation/vite.config.ts; Dockerfile | Z:43–115 proves same-origin built UI/API/WS, independent PNG decoding and persistent-volume original receipt recovery. X:835–951 serves both kept-open tabs from a real child process on dedicated 4493 through actual restart. Existing baseline deployment checks remain in the fidelity plan. |
+| 67. Existing local/packaged service | Implemented; literal browser restart added | V:scanner HTTP/WS routing and built assets; legacy/workstation/vite.config.ts; Dockerfile | Z:43–115 proves same-origin built UI/API/WS, independent PNG decoding and persistent-volume original receipt recovery. X:835–951 serves both kept-open tabs from a real child process on dedicated 4493 through actual restart. Existing baseline deployment checks remain in the fidelity plan. |
 
 ## Every Implementation Decision
 

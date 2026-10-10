@@ -13,7 +13,7 @@ import { productSecret } from "../tests/support/product-identity.js";
 const receipt = process.env.OPS_E2E_BUILD_RECEIPT;
 const build = receipt
   ? spawn(process.execPath, ["scripts/browser-build.mjs", "verify", "--receipt", receipt], { stdio: "inherit" })
-  : spawn("pnpm", ["build"], { stdio: "inherit" });
+  : spawn("pnpm", [process.env.OPS_LEGACY_UI === "1" ? "build:comparison" : "build"], { stdio: "inherit" });
 await new Promise<void>((resolve, reject) => {
   build.on("error", reject);
   build.on("exit", (code) =>
@@ -89,7 +89,7 @@ const serviceConfig: ServiceConfig = {
   databasePath,
   origin,
   staffPasswordHash: hashStaffPassword(password),
-  staticDir: "apps/workstation/dist",
+  staticDir: process.env.OPS_LEGACY_UI === "1" ? "legacy/workstation/dist" : undefined,
   productIdentity: { secret: productSecret },
   productPlatform: { configurationPath: platformConfigPath },
   integrationProfiles: [

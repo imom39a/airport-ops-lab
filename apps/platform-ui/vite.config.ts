@@ -9,12 +9,17 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), {
     name: "platform-document-routes",
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
+      server.middlewares.use((req, res, next) => {
         const pathname = new URL(req.url ?? "/", "http://dev.invalid").pathname;
+        if (pathname === "/" && ["GET", "HEAD"].includes(req.method ?? "")) {
+          res.writeHead(302, { Location: "/app/" + new URL(req.url ?? "/", "http://dev.invalid").search, "Cache-Control": "no-store" });
+          res.end();
+          return;
+        }
         const local = pathname === "/app" ? "/" : pathname.startsWith("/app/") ? pathname.slice(4) : pathname;
         // Rewrite document routes only. Vite's ordinary 404 then handles missing
         // files instead of returning the SPA document for an asset request.
-        if (["GET", "HEAD"].includes(req.method ?? "") && !extname(local) && !/^\/(?:@|src\/|node_modules\/|api\/|health)/.test(local)) req.url = "/app/index.html";
+        if ((pathname === "/app" || pathname.startsWith("/app/")) && ["GET", "HEAD"].includes(req.method ?? "") && !extname(local) && !/^\/(?:@|assets(?:\/|$)|src\/|node_modules\/|api\/|health)/.test(local)) req.url = "/app/index.html";
         next();
       });
     },
@@ -31,6 +36,9 @@ export default defineConfig({
   },
   server: {
     hmr: { path: "hmr", clientPort: Number(process.env.OPS_UI_PORT ?? "4317") },
-    proxy: { "/api": { target: `http://127.0.0.1:${process.env.OPS_PORT ?? "4318"}`, ws: true } },
+    proxy: {
+      "/api": { target: `http://127.0.0.1:${process.env.OPS_PORT ?? "4318"}`, ws: true },
+      "/health": `http://127.0.0.1:${process.env.OPS_PORT ?? "4318"}`,
+    },
   },
 });

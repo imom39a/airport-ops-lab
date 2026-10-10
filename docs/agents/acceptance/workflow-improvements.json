@@ -57,7 +57,7 @@
       "id": "browser-discovery",
       "argv": [
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "--list",
         "--reporter=line"
       ]
@@ -66,7 +66,7 @@
       "id": "browser",
       "argv": [
         "pnpm",
-        "test:e2e"
+        "test:e2e:legacy"
       ]
     }
   ],

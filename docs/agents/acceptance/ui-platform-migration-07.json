@@ -83,7 +83,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "tests/browser/platform-passenger.spec.ts",
         "tests/browser/ui-controls.spec.ts",
         "tests/browser/platform-home.spec.ts",

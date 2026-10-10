@@ -3,7 +3,8 @@
 The platform uses named employee accounts. Each account has one durable actor.
 Device sessions use Better Auth's canonical database rows. Login does not create
 tenant membership, workspace access, a demo run or a staff/operator role.
-Legacy workstation credentials remain a separate realm.
+Explicit Demo credentials remain a separate realm. Retained compatibility
+credentials keep their original authority; archiving the UI does not adopt actors.
 
 ## Configuration and migration
 

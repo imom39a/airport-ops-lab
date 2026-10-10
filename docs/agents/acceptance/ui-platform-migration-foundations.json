@@ -56,7 +56,7 @@
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
         "tests/browser/fidelity-revalidation.spec.ts",
-        "apps/workstation/src/client-state.test.ts",
+        "tests/client/client-state.test.ts",
         "tests/client/operational-transport.test.ts",
         "scripts/check-ui-boundaries.mjs",
         "packages/operational-client/src/index.ts"
@@ -80,7 +80,7 @@
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
             "tests/browser/fidelity-revalidation.spec.ts",
-            "apps/workstation/src/client-state.test.ts",
+            "tests/client/client-state.test.ts",
             "scripts/check-ui-boundaries.mjs",
             "packages/operational-client/src/index.ts"
           ]
@@ -111,7 +111,7 @@
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
         "tests/browser/fidelity-revalidation.spec.ts",
-        "apps/workstation/src/client-state.test.ts",
+        "tests/client/client-state.test.ts",
         "tests/client/operational-transport.test.ts",
         "tests/client/party-sequence.test.ts"
       ],
@@ -134,7 +134,7 @@
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
             "tests/browser/fidelity-revalidation.spec.ts",
-            "apps/workstation/src/client-state.test.ts"
+            "tests/client/client-state.test.ts"
           ]
         },
         {
@@ -277,7 +277,7 @@
         "--test",
         "tests/client/operational-transport.test.ts",
         "tests/client/party-sequence.test.ts",
-        "apps/workstation/src/client-state.test.ts"
+        "tests/client/client-state.test.ts"
       ]
     },
     {
@@ -304,7 +304,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "tests/browser/transport-recovery.spec.ts",
         "tests/browser/fidelity-revalidation.spec.ts",
         "tests/browser/ui-controls.spec.ts"

@@ -1,6 +1,6 @@
 # Station Board in the UI platform
 
-Station Board is the first read-only module under `/app`. It uses the existing
+Station Board is the read-only movement module in the primary `/app` platform. It uses the existing
 Station movement contract, emulator and connected adapters. It imports owned
 controls from `@airline/ui` and specialist CSS Modules. It does not import the
 legacy workstation stylesheet or operational screens.

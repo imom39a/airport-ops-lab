@@ -1,5 +1,6 @@
 .git
 .scratch
+legacy
 .env
 .env.*
 !.env.example

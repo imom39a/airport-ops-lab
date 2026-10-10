@@ -98,7 +98,7 @@ and mode controls. Continued use makes those controls harder to reach.
 Evidence: [Gate top](../../.scratch/ux-audit-2026-10-05/07-gate-top.png),
 [eight-attempt capture](../../.scratch/ux-audit-2026-10-05/20-gate-eight-attempts-full.png),
 [growth measurements](../../.scratch/ux-audit-2026-10-05/scan-growth-findings.json),
-and [Gate component](../../apps/workstation/src/GateWorkspace.tsx), lines 327–423.
+and [Gate component](../../legacy/workstation/src/GateWorkspace.tsx), lines 327–423.
 
 **Proposal.** Put mode, reader binding, readiness, and Start/Stop before the
 scanner. Keep the last result next to the input. Put recent attempts in a
@@ -121,8 +121,8 @@ in the state containing an error notice.
 Evidence: [mobile top](../../.scratch/ux-audit-2026-10-05/11-gate-mobile-top.png),
 [scanner jump](../../.scratch/ux-audit-2026-10-05/12-gate-mobile-scanner.png),
 [interaction measurements](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-[App](../../apps/workstation/src/App.tsx), lines 476–667, and
-[styles](../../apps/workstation/src/styles.css), lines 1246–1270.
+[App](../../legacy/workstation/src/App.tsx), lines 476–667, and
+[styles](../../legacy/workstation/src/styles.css), lines 1246–1270.
 
 **Proposal.** Use task-specific responsive order. Gate should open to a compact
 readiness and scanning surface. Provide Manifest, Scan, and Closeout views on
@@ -144,8 +144,8 @@ see the button but not the reason it failed.
 
 Evidence: [rejected action capture](../../.scratch/ux-audit-2026-10-05/18-gate-rejected-action.png),
 [recorded response and notice position](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-[Gate action conditions](../../apps/workstation/src/GateWorkspace.tsx), lines 389–423,
-and [global notice](../../apps/workstation/src/App.tsx), lines 377–408.
+[Gate action conditions](../../legacy/workstation/src/GateWorkspace.tsx), lines 389–423,
+and [global notice](../../legacy/workstation/src/App.tsx), lines 377–408.
 
 **Proposal.** Explain known prerequisites beside the action before submission:
 for example, “Boarding opens at 13:30 EDT” and a count of missing readiness
@@ -167,7 +167,7 @@ problem. The fixed rail also leaves little width for task labels.
 
 Evidence: [mobile capture](../../.scratch/ux-audit-2026-10-05/11-gate-mobile-top.png),
 [metric widths](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-and [metric styles](../../apps/workstation/src/styles.css).
+and [metric styles](../../legacy/workstation/src/styles.css).
 
 **Proposal.** Show only the counters needed by the current task. Let them wrap
 or use a compact text summary. Reconsider the permanent narrow-screen rail.
@@ -188,7 +188,7 @@ flight context was at y=−505 on desktop and y=−1,194 on mobile.
 Evidence: [Seats top](../../.scratch/ux-audit-2026-10-05/04-lobby-seats-top.png),
 [selected seat](../../.scratch/ux-audit-2026-10-05/17-selected-seat-bottom.png),
 [layout measurements](../../.scratch/ux-audit-2026-10-05/measurements.json), and
-[styles](../../apps/workstation/src/styles.css), lines 159–170 and 267–322.
+[styles](../../legacy/workstation/src/styles.css), lines 159–170 and 267–322.
 
 **Proposal.** Keep one compact context strip containing flight/date, route,
 gate, mode, and freshness. Add PNR and active traveller for servicing.
@@ -213,7 +213,7 @@ traveller inspector.
 Evidence: [Seats layout](../../.scratch/ux-audit-2026-10-05/04-lobby-seats-full.png),
 [mobile seat selection](../../.scratch/ux-audit-2026-10-05/21-mobile-selected-seat.png),
 [mobile coordinates](../../.scratch/ux-audit-2026-10-05/scan-growth-findings.json),
-and [App](../../apps/workstation/src/App.tsx), lines 509–577 and 654–658.
+and [App](../../legacy/workstation/src/App.tsx), lines 509–577 and 654–658.
 
 **Proposal.** Let the selected service own the main work surface. Keep a compact
 traveller selector, then show the active task and its action together. Put
@@ -234,8 +234,8 @@ Lobby from a flight selects its first reservation rather than a reservation
 chosen by the user.
 
 Evidence: [interaction findings](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-[navigation and PNR selection](../../apps/workstation/src/App.tsx), lines 141–199
-and 262–277, and [Home local search state](../../apps/workstation/src/HomeScreen.tsx),
+[navigation and PNR selection](../../legacy/workstation/src/App.tsx), lines 141–199
+and 262–277, and [Home local search state](../../legacy/workstation/src/HomeScreen.tsx),
 lines 26–39.
 
 **Proposal.** Retain screen, service tab, active traveller, pending group
@@ -258,7 +258,7 @@ reader prerequisites.
 
 Evidence: [Gate capture](../../.scratch/ux-audit-2026-10-05/07-gate-top.png),
 [recorded selected count](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-and [Roster](../../apps/workstation/src/PassengerWorkspace.tsx), lines 83–140.
+and [Roster](../../legacy/workstation/src/PassengerWorkspace.tsx), lines 83–140.
 
 **Proposal.** Use row activation for the Gate inspector. Show checkboxes only
 where a supported group action exists. In Lobby, label “Active traveller”
@@ -278,8 +278,8 @@ preview, the page reached 4,099 px. Requests and audit were below the preview.
 
 Evidence: [staff workspace top](../../.scratch/ux-audit-2026-10-05/14-workspaces-staff-top.png),
 [full source page](../../.scratch/ux-audit-2026-10-05/16-source-preview-full.png),
-[WorkspaceAdmin](../../apps/workstation/src/WorkspaceAdmin.tsx), lines 196–515,
-and [Sources](../../apps/workstation/src/WorkspaceSources.tsx), lines 508–924.
+[WorkspaceAdmin](../../legacy/workstation/src/WorkspaceAdmin.tsx), lines 196–515,
+and [Sources](../../legacy/workstation/src/WorkspaceSources.tsx), lines 508–924.
 
 **Proposal.** Keep the selected tenant/workspace in a shared compact shell.
 Provide Overview, Sources, Requests, Access, and Audit destinations. Overview
@@ -299,10 +299,10 @@ request recovery occurs later. Run controls put the last receipt near the
 drawer bottom after staff tools. The operational error notice is outside that
 drawer. Lobby, by contrast, already has per-person party results.
 
-Evidence: [WorkspaceAdmin](../../apps/workstation/src/WorkspaceAdmin.tsx), lines 120–129,
-[Sources](../../apps/workstation/src/WorkspaceSources.tsx), lines 592–595 and 795–820,
-[RunControls](../../apps/workstation/src/RunControls.tsx), lines 425–435,
-and [App](../../apps/workstation/src/App.tsx), lines 377–408 and 539–558.
+Evidence: [WorkspaceAdmin](../../legacy/workstation/src/WorkspaceAdmin.tsx), lines 120–129,
+[Sources](../../legacy/workstation/src/WorkspaceSources.tsx), lines 592–595 and 795–820,
+[RunControls](../../legacy/workstation/src/RunControls.tsx), lines 425–435,
+and [App](../../legacy/workstation/src/App.tsx), lines 377–408 and 539–558.
 
 **Proposal.** Use a common feedback pattern: target, pending state, outcome,
 reason, and recovery beside the originating action. Keep durable unknown
@@ -321,8 +321,8 @@ invitation also inherits grant airline, station, and capability draft fields.
 Changing one form can change another form's submitted permissions or values.
 Connection cards share one credential-reference draft.
 
-Evidence: [WorkspaceAdmin](../../apps/workstation/src/WorkspaceAdmin.tsx), lines 43,
-349–352, 423–454, and [Sources](../../apps/workstation/src/WorkspaceSources.tsx),
+Evidence: [WorkspaceAdmin](../../legacy/workstation/src/WorkspaceAdmin.tsx), lines 43,
+349–352, 423–454, and [Sources](../../legacy/workstation/src/WorkspaceSources.tsx),
 lines 70 and 727–732. This pass did not submit a changed invitation or credential.
 
 **Proposal.** Give each form independent drafts. Show the complete invitation
@@ -341,8 +341,8 @@ no associated tabpanel. Entry's visually similar tabs use ordinary buttons.
 Existing Enter paths and dialog focus handling are useful and should remain.
 
 Evidence: [keyboard probe](../../.scratch/ux-audit-2026-10-05/interaction-findings.json),
-[Lobby tabs](../../apps/workstation/src/App.tsx), lines 491–507,
-and [Entry tabs](../../apps/workstation/src/Entry.tsx), lines 39–52.
+[Lobby tabs](../../legacy/workstation/src/App.tsx), lines 491–507,
+and [Entry tabs](../../legacy/workstation/src/Entry.tsx), lines 39–52.
 
 **Proposal.** Use one tab component with associated panels and the expected
 keyboard behavior. Keep native tables until a measured need justifies the
@@ -361,7 +361,7 @@ Station/date constrain flights while reservations use a wider scope. Help
 explains that distinction, but the controls still invite a common-scope mental
 model. There is no explicit Clear search action.
 
-Evidence: [Home search and results](../../apps/workstation/src/HomeScreen.tsx),
+Evidence: [Home search and results](../../legacy/workstation/src/HomeScreen.tsx),
 lines 26–39, 97–113, and 185–244.
 
 **Proposal.** Provide explicit Flight and Reservation/Passenger modes with
@@ -378,8 +378,8 @@ empty state. Returning from a result restores the same query and result set.
 inside a table with a 750 px minimum width. That serves inspection but makes
 routine operational comparison harder on small screens.
 
-Evidence: [source records](../../apps/workstation/src/WorkspaceSources.tsx),
-lines 996–1065, and [source table styles](../../apps/workstation/src/styles.css),
+Evidence: [source records](../../legacy/workstation/src/WorkspaceSources.tsx),
+lines 996–1065, and [source table styles](../../legacy/workstation/src/styles.css),
 lines 1761–1763.
 
 **Proposal.** Lead with the record's useful summary: dated flight, route, gate,

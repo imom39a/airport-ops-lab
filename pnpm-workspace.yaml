@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - legacy/workstation
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:

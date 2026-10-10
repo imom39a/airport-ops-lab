@@ -1,5 +1,10 @@
 # Use the Station board
 
+The Radix platform is now the main app. Use the [current platform guide](product-station.md)
+for entry and navigation. This guide retains earlier workflow details and
+compatibility API examples. The [archive guide](../../legacy/README.md) owns
+explicit comparison commands.
+
 Station shows gate departures and gate arrivals in the workstation's existing
 visual scheme. The same screen reads emulator and connected workspace data.
 Its clock, source generation, time zone and coverage come from the selected

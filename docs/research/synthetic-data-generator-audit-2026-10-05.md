@@ -156,7 +156,7 @@ declares closure on backpressure, but the normal supported fixture should not
 repeatedly require manual reconnection on its first frame.
 
 References: [SSE write](../../apps/service/src/customer-schema.ts), lines
-573–603; [browser recovery](../../apps/workstation/src/CustomerSchemaWorkbench.tsx),
+573–603; [browser recovery](../../legacy/workstation/src/CustomerSchemaWorkbench.tsx),
 lines 139–151. Bound pending bytes while handling drain or frame delivery, then
 verify a second event after a real mutation with a standard synthetic run.
 Also test a changed source while viewing a later query page: the server correctly
@@ -174,7 +174,7 @@ The real browser downloaded exactly 100 records and displayed
 is valid; the UI leaves the remaining authorized records out of the download
 without describing that limit.
 
-Reference: [export button](../../apps/workstation/src/CustomerSchemaWorkbench.tsx),
+Reference: [export button](../../legacy/workstation/src/CustomerSchemaWorkbench.tsx),
 line 245. Follow authorized cursors while retaining one view, or explicitly
 present a page export with continuation. Cover a dataset larger than 100 records.
 This is distinct from the facilitator's full-run replay export.
@@ -228,7 +228,7 @@ request returns `422 TRAINING_PRESET_UNSUPPORTED` because the importer requires
 an existing fixture flight. Remove the unsupported choice or approve a separate
 initializer. Do not silently expand training scope as an audit repair.
 
-References: [selector](../../apps/workstation/src/WorkspaceSources.tsx), line
+References: [selector](../../legacy/workstation/src/WorkspaceSources.tsx), line
 583; [initializer](../../apps/service/src/training.ts), lines 49–54.
 
 ### A synthetic projection test ignores pagination

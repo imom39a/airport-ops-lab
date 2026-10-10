@@ -1,5 +1,10 @@
 # UI platform first slice
 
+The 2026-10-10 [primary app cutover](../specifications/ui-platform-primary-app.md)
+supersedes the parallel root-entry requirement. The earlier contract below
+records the migration period. Authentication, authority and module boundaries
+still apply.
+
 Date: 2026-10-06. Status: implementation authorized by the user's `to-spec` and
 `implement-spec` request. This specification synthesizes the agreed platform
 direction. It covers one read-only module beside the existing workstation.

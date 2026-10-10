@@ -1,8 +1,8 @@
-# Shared UI controls and parallel entry
+# Shared UI controls and primary platform
 
-The platform UI has its own document at `/app/`. The existing workstation remains
-at `/`, including `/scanner`. Both use the same development and production
-origin. Their styles never load into the same document.
+The main platform opens at `/app/`, and `/` redirects there. Explicit Demo opens
+at `/app/demo`; the reader uses `/app/scanner`. Development and production use
+one origin. The archived stylesheet stays outside the platform and Docker image.
 
 Run commands through `scripts/agent-env.sh` when working as an agent:
 
@@ -15,17 +15,17 @@ pnpm ui:catalog:build
 pnpm ui:boundaries
 ```
 
-Development opens both application entries at `http://127.0.0.1:4317`. The
-workstation proxy forwards `/app` assets and hot reload to the platform Vite
-server on port 4319. Production serves both builds through the Node service on
-port 4318. A deep link under `/app/` uses the platform document. Missing asset
-URLs return 404 rather than an HTML fallback.
-`OPS_UI_PORT` and `OPS_PLATFORM_UI_PORT` override the development ports while
-preserving the single browser origin. `OPS_PORT` selects the backend port.
+Development opens the platform at `http://127.0.0.1:4317`. Its Vite server
+proxies API, WebSocket and health traffic to the service on port 4318.
+Production serves platform assets through that Node service. Deep links under
+`/app/` use the platform document. Missing assets return 404 rather than HTML.
+`OPS_UI_PORT` overrides the development platform port; `OPS_PORT` selects the
+backend port. The [archive guide](../../legacy/README.md) describes comparison.
 
 The catalog runs at `http://127.0.0.1:6006`. Its production output lives in the
 ignored `packages/ui/storybook-static` directory. The root build also builds the
-catalog. Browser acceptance certifies all three output trees in one receipt.
+catalog. Default browser acceptance certifies platform and catalog outputs in
+one receipt. Explicit comparison also certifies the archived workstation assets.
 Catalog stories contain only synthetic component examples. They do not connect
 to login or operational APIs.
 

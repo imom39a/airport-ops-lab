@@ -88,7 +88,7 @@ The current command already checks document identity and dated-flight ownership.
 
 The selected flight currently belongs to each browser's UI state. Pairing must
 identify that desk's context rather than infer a service-wide open flight.
-[Flight selection](../../apps/workstation/src/App.tsx).
+[Flight selection](../../legacy/workstation/src/App.tsx).
 Pause scan admission when that context changes. An admitted scan retains its
 original flight and reader binding; it cannot move to another open flight.
 

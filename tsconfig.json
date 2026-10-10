@@ -14,5 +14,5 @@
     "types": ["node"],
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["apps/**/*.ts", "apps/**/*.tsx", "packages/**/*.ts", "packages/**/*.tsx", "packages/ui/.storybook/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "playwright.config.ts"]
+  "include": ["apps/**/*.ts", "apps/**/*.tsx", "legacy/workstation/**/*.ts", "legacy/workstation/**/*.tsx", "packages/**/*.ts", "packages/**/*.tsx", "packages/ui/.storybook/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "playwright.config.ts"]
 }

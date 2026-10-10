@@ -690,7 +690,7 @@ and shared contract modules. Keep one deployable backend and one static UI
 build; an extra orchestrator or microservice platform is unnecessary.
 
 ```text
-apps/workstation/    React screens, client state, queries, SSE, and receipt feedback
+legacy/workstation/    React screens, client state, queries, SSE, and receipt feedback
 apps/service/        HTTP/auth, SQLite transactions, run queue, scheduler, and streams
 packages/domain/     Flight/passenger rules and coherent operational transitions
 packages/contracts/  Versioned runtime-checked command, projection, and event schemas

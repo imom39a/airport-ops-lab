@@ -67,7 +67,7 @@ test("the UI boundary CLI rejects private client and primitive imports in new ru
       const scoped = source.includes("../gate/private-state") && !path.includes("/modules/")
         ? source.replace("../gate/private-state", "../modules/gate/private-state") : source;
       const actual = scoped
-        .replace("@fixture-workstation", relative(dirname(path), "apps/workstation/src/App"))
+        .replace("@fixture-workstation", relative(dirname(path), "legacy/workstation/src/App"))
         .replace("@fixture-service", relative(dirname(path), "apps/service/src/server"));
       await put(path, actual);
       const rejected = check();
@@ -189,7 +189,7 @@ test("the UI boundary CLI rejects iframe composition and keeps server and stylin
   for (const source of [
     'import { Store } from "../../../apps/service/src/store";',
     'import { currentActor } from "../../../apps/platform-ui/src/platform/context";',
-    'import { state } from "../../../apps/workstation/src/App";',
+    'import { state } from "../../../legacy/workstation/src/App";',
     'import { simulate } from "@airline/simulator";',
     'import styles from "./Commands.module.css";',
   ]) {

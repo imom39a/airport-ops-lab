@@ -3,6 +3,11 @@ status: accepted
 date: 2026-10-06
 ---
 
+The 2026-10-10 [primary app cutover](../specifications/ui-platform-primary-app.md)
+supersedes the parallel root-entry requirement. The earlier contract below
+records the migration period. Authentication, authority and module boundaries
+still apply.
+
 # Build a parallel UI platform with a stable named identity
 
 The user selected a shared UI platform and authorized its first slice through

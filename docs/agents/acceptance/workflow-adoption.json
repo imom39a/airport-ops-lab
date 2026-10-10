@@ -47,7 +47,7 @@
       "id": "ux-pilot",
       "argv": [
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "tests/browser/ux-updates.spec.ts",
         "-g",
         "Home search and the active traveller, task, and manifest filters survive desk navigation"

@@ -125,7 +125,7 @@ importers:
         specifier: 4.6.5
         version: 4.6.5
 
-  apps/workstation:
+  legacy/workstation:
     dependencies:
       '@airline/contracts':
         specifier: workspace:*

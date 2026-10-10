@@ -32,7 +32,7 @@
     "docs/agents/execution-workflow.md",
     "docs/agents/issue-tracker.md"
   ],
-  "name": "Station arrivals and departures \u2014 delivery slice 4",
+  "name": "Station arrivals and departures — delivery slice 4",
   "checks": [
     {
       "id": "environment",
@@ -57,7 +57,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e"
+        "test:e2e:legacy"
       ]
     },
     {

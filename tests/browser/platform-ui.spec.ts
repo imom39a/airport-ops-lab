@@ -28,11 +28,14 @@ async function login(page: Page, employee = platformEmployee) {
   await expect(page.getByText(employee.name, { exact: true })).toBeVisible();
 }
 test("named login restores authorized workspace choices and logout removes protected content", async ({ page }, info) => {
-  await page.goto("/app/");
+  await page.goto(process.env.OPS_LEGACY_UI === "1" ? "/app/" : "/");
+  await expect(page).toHaveURL(/\/app\/$/);
   await expect(page.getByRole("heading", { name: "Welcome back", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /legacy workstation/i })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("platform-login.png"), fullPage: true });
   await login(page);
   await expect(page.getByText("Alex Morgan", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /legacy workstation/i })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Choose a workspace", exact: true })).toBeVisible();
   const select = page.getByRole("combobox", { name: "Workspace", exact: true });
   await select.click();

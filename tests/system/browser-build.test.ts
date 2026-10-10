@@ -15,13 +15,12 @@ async function fixture(t: TestContext) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   const root = join(directory, 'project');
   const bin = join(directory, 'bin');
-  await mkdir(join(root, 'apps/workstation/src'), { recursive: true });
+  await mkdir(join(root, 'apps/platform-ui/src'), { recursive: true });
   await mkdir(join(root, 'apps/platform-ui/src'), { recursive: true });
   await mkdir(join(root, 'packages/ui/.storybook'), { recursive: true });
   await mkdir(bin);
   await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { build: 'fixture' } }));
   await writeFile(join(root, 'pnpm-lock.yaml'), 'fixture-lock-v1');
-  await writeFile(join(root, 'apps/workstation/src/main.ts'), 'export const label = "synthetic desk";');
   await writeFile(join(root, 'apps/platform-ui/src/main.ts'), 'export const label = "synthetic platform";');
   await writeFile(join(root, 'packages/ui/.storybook/main.ts'), 'export default { stories: [] };');
   // Only the fixture builder runs. Negative probes never build the real UI.
@@ -38,9 +37,6 @@ if (process.env.BROWSER_FIXTURE_HOLD) {
 let count = 0;
 try { count = Number(readFileSync('build-count', 'utf8')); } catch {}
 writeFileSync('build-count', String(count + 1));
-mkdirSync('apps/workstation/dist/assets', { recursive: true });
-writeFileSync('apps/workstation/dist/index.html', '<script src="/assets/ui.js"></script>');
-writeFileSync('apps/workstation/dist/assets/ui.js', 'synthetic-fixture-ui');
 mkdirSync('apps/platform-ui/dist/assets', { recursive: true });
 writeFileSync('apps/platform-ui/dist/index.html', '<script src="/app/assets/ui.js"></script>');
 writeFileSync('apps/platform-ui/dist/assets/ui.js', 'synthetic-fixture-platform');
@@ -68,7 +64,7 @@ test('prepared browser assets can be reused across cohorts without another build
 
 test('changed source and lockfile invalidate a prepared build by content', async t => {
   const lab = await fixture(t);
-  const source = join(lab.root, 'apps/workstation/src/main.ts');
+  const source = join(lab.root, 'apps/platform-ui/src/main.ts');
   const original = await readFile(source);
   await writeFile(source, 'export const label = "another desk";');
   assert.equal(lab.run('verify').status, 1);
@@ -84,10 +80,10 @@ test('changed source and lockfile invalidate a prepared build by content', async
 
 test('altered or missing production assets cannot reuse the receipt', async t => {
   const lab = await fixture(t);
-  const asset = join(lab.root, 'apps/workstation/dist/assets/ui.js');
+  const asset = join(lab.root, 'apps/platform-ui/dist/assets/ui.js');
   await writeFile(asset, 'changed-fixture-ui');
   assert.equal(lab.run('verify').status, 1);
-  await rm(join(lab.root, 'apps/workstation/dist/index.html'));
+  await rm(join(lab.root, 'apps/platform-ui/dist/index.html'));
   const missing = lab.run('verify');
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /missing index.html/);

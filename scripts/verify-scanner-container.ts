@@ -43,7 +43,7 @@ try {
   assert.equal(await docker('exec', name, 'node', '-e', 'process.stdout.write(process.env.NODE_ENV)'), 'production');
   const gateHtml = await (await fetch(origin + '/')).text();
   assert.match(gateHtml, /<div id="root"><\/div>/);
-  const emulatorHtml = await (await fetch(origin + '/scanner')).text();
+  const emulatorHtml = await (await fetch(origin + '/app/scanner')).text();
   assert.equal(emulatorHtml, gateHtml);
   const asset = gateHtml.match(/src="([^"]+\.js)"/);
   assert.ok(asset); assert.equal((await fetch(origin + asset[1])).status, 200);

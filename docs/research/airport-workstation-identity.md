@@ -193,7 +193,7 @@ The service creates a UUID and stores actor ownership when registering it.
 The client caches registrations by run, mode, and station in memory.
 [Contract](../../packages/contracts/src/index.ts),
 [registration route](../../apps/service/src/service.ts),
-[client registration](../../apps/workstation/src/api.ts).
+[client registration](../../legacy/workstation/src/api.ts).
 
 That ID describes an operating registration, not an airport computer asset.
 Document that meaning now. Keep the v1 `workstationId` field and its existing

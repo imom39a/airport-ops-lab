@@ -1,5 +1,10 @@
 # UI platform verification record
 
+This is a historical acceptance checkpoint. Its source fingerprints and
+parallel-entry packaging describe the reviewed version. The later
+[primary app audit](ui-platform-primary-app.md) records the root-entry and archive
+change. Earlier evidence does not certify that cutover.
+
 The [first-slice specification](../specifications/ui-platform-first-slice.md) owns
 the named identity, parallel entry, authorized shell and read-only Station scope.
 The [version-2 acceptance plan](../agents/acceptance/ui-platform.json) binds each

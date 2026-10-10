@@ -26,7 +26,7 @@ and browser harness. Independent high reviewers checked Standards and Spec.
 | Fresh `docker build -t airline-ops-lab:saas .` | Frozen dependency install and production build pass |
 | `pnpm test:container` | Non-root UI/API, scoped tenant provisioning, retained workspace and receipts, forced restart, second-writer denial, graceful paused recovery pass |
 | `pnpm test:saas-production` | Actual ordinary application/provider entry points, confirmed HTTP mutation, disabled test controls, redaction, startup fencing, and retained original result pass |
-| `pnpm measure:lab` | Local response, rendered cross-desk, and consistency targets pass |
+| `pnpm measure:legacy` | Local response, rendered cross-desk, and consistency targets pass |
 | Independent Standards and Spec review | Zero remaining actionable findings on both axes |
 
 The 38 new tests comprise nine tenancy tests, 22 integration tests, three actual

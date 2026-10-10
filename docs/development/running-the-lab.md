@@ -15,9 +15,12 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:4317`. One command starts the React workstation and the
-service on port 4318. The development proxy keeps browser requests at one
-origin. Visitor demos need no cloud credentials. Start Normal or Core recovery;
+Copy `.env.example` to the untracked `.env` before startup to select the full
+module example. Open `http://127.0.0.1:4317`; `/` redirects to `/app/`. One command
+starts the Radix platform and the service on port 4318. The development proxy keeps browser requests at one
+origin. Open `/app/demo` for visitor or staff entry. Named login needs protected
+authentication setup and explicit grants in the [platform guide](ui-platform.md).
+Visitor demos need no cloud credentials. Start Normal or Core recovery;
 every visitor gets a separate server-held run. The starting simulated date is
 2026-10-04, not today's airline schedule.
 
@@ -25,7 +28,9 @@ The default development database is `data/airline-ops.sqlite`. To configure
 the service, copy `.env.example` to `.env`. The latter is excluded from Git.
 Use the expected public origin exactly. Cookies and CSRF belong to that origin;
 changing a browser hostname requires the matching configuration.
-`OPS_PORT` can change the development backend port; the UI proxy follows it.
+`OPS_PORT` changes the backend port; the proxy follows it. `OPS_UI_PORT` changes
+the platform port (4317 by default). Default development starts two processes.
+The [archive guide](../../legacy/README.md) owns explicit comparison commands.
 
 ## Staff collaboration
 
@@ -68,7 +73,8 @@ four fixture ports; its evidence is in the effort's `real-interruption/` folder.
 pnpm test
 pnpm build
 pnpm test:e2e
-pnpm measure:lab
+# Optional historical workload comparison:
+pnpm measure:legacy
 ```
 
 The service and API tests use real temporary SQLite files. Browser acceptance
@@ -76,9 +82,11 @@ starts an isolated same-origin production build on port 4371 with synthetic
 test credentials. Install Chromium once with `pnpm exec playwright install
 chromium`. The ordinary app does not enable those test credentials.
 
-The [verification ledger](verification-ledger.md) records completed local and
-container acceptance and the measured workload. `pnpm measure:lab` starts an
-isolated service and browser workload for about 40 seconds. It checks 20 active
+The [full platform verification](ui-platform-full-migration-verification.md)
+records accepted operational parity. The [cutover audit](ui-platform-primary-app.md)
+records the main-app change. The earlier [baseline ledger](verification-ledger.md)
+retains historical workload results. `pnpm measure:legacy` starts an
+explicit archived-workstation service and browser workload for about 40 seconds. It checks 20 active
 visitor runs and one staff run with two desks at 4× speed, records response and
 rendering latency, and removes its temporary data. It is a local benchmark.
 The [delivery specification](../specifications/airline-operations-delivery.md)
@@ -92,7 +100,9 @@ pnpm build
 pnpm start
 ```
 
-The built service serves UI, API, scheduler, and SSE at one origin. With no
+The built service serves the Radix platform, API, scheduler and SSE at one origin.
+The normal Docker image excludes archived source and assets. `/` opens `/app/`;
+`/scanner` is retired in favor of `/app/scanner`. With no
 `OPS_ORIGIN` configured, startup uses `http://127.0.0.1:<OPS_PORT>` (4318 by
 default). If `.env` sets the development proxy origin, update it for this mode.
 On a hosted installation configure the HTTPS public origin. Use TLS termination that
@@ -151,6 +161,6 @@ restore check is part of baseline acceptance.
 
 Seed and backup commands load `.env`, just like development and startup.
 `pnpm seed normal` creates a CLI-owned fixture run through the real API. The
-workstation Start private demo action creates a browser-owned run. Reset is a
+platform Demo Start private demo action creates a browser-owned run. Reset is a
 recorded command; it freezes the old generation rather than deleting its receipt
 history. No cloud provider or public publication is selected by these commands.

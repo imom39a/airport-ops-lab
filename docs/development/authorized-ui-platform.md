@@ -1,7 +1,7 @@
 # Authorized workspace shell
 
-Open `/app/` for the named employee platform. The root workstation remains the
-legacy demo. Both documents use one origin and different styles. Sign-in restores
+Open `/` or `/app/` for the main named employee platform. Explicit Demo opens
+at `/app/demo`; the reader opens at `/app/scanner`. These use one origin. Sign-in restores
 only explicit tenant membership and workspace authority. It creates no demo,
 staff role or tenant administration grant.
 

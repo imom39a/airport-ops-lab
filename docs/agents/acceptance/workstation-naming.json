@@ -78,7 +78,7 @@
         "OPS_E2E_SECOND_PROVIDER_PORT=14374",
         "OPS_E2E_SCHEMA_PROVIDER_PORT=14375",
         "pnpm",
-        "test:e2e"
+        "test:e2e:legacy"
       ]
     }
   ],

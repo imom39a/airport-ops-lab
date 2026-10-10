@@ -262,22 +262,25 @@ try {
   passed('offline-create-and-non-root');
 
   currentStep = 'built-entries';
-  const legacyAssets = await document('/', 'Airline Ops Lab · Operations desk');
-  await document('/scanner', 'Airline Ops Lab · Operations desk');
+  const rootResponse = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(rootResponse.status, 302);
+  assert.equal(rootResponse.headers.get('location'), '/app/');
+  await document('/', 'Airline Ops · Platform');
+  assert.equal((await fetch(base + '/scanner')).status, 404);
+  await document('/app/scanner', 'Airline Ops · Platform');
   const platformAssets = await document('/app', 'Airline Ops · Platform');
   await document('/app/', 'Airline Ops · Platform');
   await document('/app/workspaces/example/station-board', 'Airline Ops · Platform');
   assert.ok(platformAssets.every(asset => asset.startsWith('/app/assets/')));
-  assert.ok(legacyAssets.every(asset => asset.startsWith('/assets/')));
-  assert.ok(platformAssets.every(asset => !legacyAssets.includes(asset)), 'New document must not import the legacy stylesheet.');
-  for (const path of ['/app/assets/missing.js', '/app/missing.css', '/assets/missing.css']) {
+  assert.equal(await docker(['exec', serviceName, 'test', '!', '-e', '/app/legacy/workstation']), '', 'Legacy source must stay outside the production image.');
+  for (const path of ['/app/assets', '/app/assets/missing', '/app/assets/missing.js', '/app/missing.css', '/assets/missing.css']) {
     for (const method of ['GET', 'HEAD']) {
       const response = await fetch(base + path, { method, signal: AbortSignal.any([interrupted.signal, AbortSignal.timeout(5000)]) });
       assert.equal(response.status, 404, `Missing ${path} must return 404.`);
       assert.doesNotMatch(response.headers.get('content-type') ?? '', /text\/html/);
     }
   }
-  passed('built-entries', { legacyAssets, platformAssets, missingAssets: 'GET and HEAD 404, non-HTML' });
+  passed('built-entries', { rootDestination: rootResponse.headers.get('location'), platformAssets, missingAssets: 'GET and HEAD 404, non-HTML' });
 
   currentStep = 'explicit-public-scope';
   const employee = new Client(); await employee.login(password); await session(employee, account);

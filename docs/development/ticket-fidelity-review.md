@@ -91,7 +91,7 @@ runtime evidence below.
 | `docker build -t airline-ops-lab:local .` | Fresh frozen install and build pass. Image `sha256:25b912f0ff2cb742b2d5f7c504eb2956c82f0429ffad96105097894683be347f`. |
 | `pnpm test:container` | Real non-root UI/API, forced restart, original receipt retention, new post-restart command, second-writer exclusion, and running-clock graceful shutdown pass. SQLite 3.53.1/schema 1. |
 | Running-clock shutdown | Clock advances from 17:15:00 to 17:15:06.708 before stop. Restart retains 17:15:07.152, stays paused, and remains stable through another wall-time interval. |
-| `pnpm measure:lab` | Twenty active visitors plus one staff run/two desks at 4×. 1,008 writes over 35.2 seconds; command p95 **187.59 ms** ≤500 ms; visible cross-desk p95 **267.27 ms** ≤1,000 ms. No state/stream/browser errors. |
+| `pnpm measure:legacy` | Twenty active visitors plus one staff run/two desks at 4×. 1,008 writes over 35.2 seconds; command p95 **187.59 ms** ≤500 ms; visible cross-desk p95 **267.27 ms** ≤1,000 ms. No state/stream/browser errors. |
 | Bare local `pnpm start` | Corrected built UI and ready API served at 127.0.0.1:4318 with matching origin and staff disabled by default. Existing local database preserved. |
 
 The new [authority regressions](../../tests/api/revalidation-authority.test.ts)

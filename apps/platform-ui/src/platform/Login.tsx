@@ -23,6 +23,6 @@ export function Login() {
       <div><Label htmlFor="password">Password</Label><Input id="password" name="password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required maxLength={128} disabled={busy || state.ending} aria-invalid={Boolean(error)} aria-describedby={error ? "login-error" : undefined} className="mt-2" /></div>
       {error && <div id="login-error"><Notice tone="danger" title="Unable to sign in">{error}</Notice></div>}
       <Button type="submit" className="w-full" loading={busy} disabled={state.ending}>{busy ? "Signing in" : "Sign in"}</Button>
-    </form><p className="mt-6 text-xs leading-5 text-subtle">Need access or a password reset? Contact your local operator.</p><a className={styles.openLink} href="/app/demo">Explicit demo access</a><a className="mt-7 block text-xs text-subtle underline-offset-4 hover:underline" href="/">Open legacy workstation</a>
+    </form><p className="mt-6 text-xs leading-5 text-subtle">Need access or a password reset? Contact your local operator.</p><a className={styles.openLink} href="/app/demo">Explicit demo access</a>
   </section></main>;
 }

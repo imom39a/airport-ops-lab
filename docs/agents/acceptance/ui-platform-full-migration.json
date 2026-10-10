@@ -69,7 +69,7 @@
         "env",
         "OPS_E2E_ARTIFACT_DIR=.scratch/ui-platform-full-migration/final/browser04",
         "pnpm",
-        "test:e2e",
+        "test:e2e:legacy",
         "tests/browser/boarding-pass-scanner-acceptance.spec.ts",
         "tests/browser/boarding-pass-scanner.spec.ts",
         "tests/browser/customer-schema-audit.spec.ts",
@@ -170,7 +170,7 @@
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
         "tests/browser/fidelity-revalidation.spec.ts",
-        "apps/workstation/src/client-state.test.ts",
+        "tests/client/client-state.test.ts",
         "tests/client/operational-transport.test.ts",
         "scripts/check-ui-boundaries.mjs",
         "packages/operational-client/src/index.ts"
@@ -193,7 +193,7 @@
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
             "tests/browser/fidelity-revalidation.spec.ts",
-            "apps/workstation/src/client-state.test.ts",
+            "tests/client/client-state.test.ts",
             "scripts/check-ui-boundaries.mjs",
             "packages/operational-client/src/index.ts"
           ]
@@ -223,7 +223,7 @@
       "proofPaths": [
         "tests/browser/transport-recovery.spec.ts",
         "tests/browser/fidelity-revalidation.spec.ts",
-        "apps/workstation/src/client-state.test.ts",
+        "tests/client/client-state.test.ts",
         "tests/client/operational-transport.test.ts",
         "tests/client/party-sequence.test.ts"
       ],
@@ -245,7 +245,7 @@
           "proofPaths": [
             "tests/browser/transport-recovery.spec.ts",
             "tests/browser/fidelity-revalidation.spec.ts",
-            "apps/workstation/src/client-state.test.ts"
+            "tests/client/client-state.test.ts"
           ]
         },
         {

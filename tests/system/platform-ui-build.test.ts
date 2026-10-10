@@ -11,7 +11,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createService } from "../../apps/service/src/server.ts";
 import { terminateProcessTree } from "../../scripts/process-tree.mjs";
 
-test("one production origin serves separate platform and legacy documents without returning HTML for missing assets", async t => {
+test("the default production origin opens the platform and retires legacy document routes", async t => {
   const directory = await mkdtemp(join(tmpdir(), "platform-ui-entry-"));
   const legacy = join(directory, "legacy");
   const platform = join(directory, "platform");
@@ -20,7 +20,7 @@ test("one production origin serves separate platform and legacy documents withou
   await writeFile(join(legacy, "index.html"), "<title>Legacy desk fixture</title>");
   await writeFile(join(platform, "index.html"), '<title>Platform fixture</title><script src="/app/assets/platform.js"></script>');
   await writeFile(join(platform, "assets/platform.js"), "window.platformEntry = true;");
-  const service = await createService({ databasePath: join(directory, "lab.sqlite"), staticDir: legacy, platformStaticDir: platform });
+  const service = await createService({ databasePath: join(directory, "lab.sqlite"), platformStaticDir: platform });
   t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
   await new Promise<void>(resolve => service.server.listen(0, "127.0.0.1", resolve));
   const address = service.server.address();
@@ -32,19 +32,48 @@ test("one production origin serves separate platform and legacy documents withou
     assert.match(response.headers.get("content-type") ?? "", /text\/html/);
     assert.match(await response.text(), /Platform fixture/);
   }
-  for (const path of ["/", "/scanner"]) assert.match(await (await fetch(base + path)).text(), /Legacy desk fixture/);
+  for (const method of ["GET", "HEAD"]) {
+    const root = await fetch(base + "/?entry=primary", { method, redirect: "manual" });
+    assert.equal(root.status, 302);
+    assert.equal(root.headers.get("location"), "/app/?entry=primary");
+    assert.match(await (await fetch(base + "/")).text(), /Platform fixture/);
+    for (const path of ["/scanner", "/workspaces", "/assets/missing.css"]) {
+      const retired = await fetch(base + path, { method });
+      assert.equal(retired.status, 404, path);
+      assert.doesNotMatch(retired.headers.get("content-type") ?? "", /text\/html/);
+    }
+  }
   const asset = await fetch(base + "/app/assets/platform.js");
   assert.equal(asset.status, 200);
   assert.match(asset.headers.get("content-type") ?? "", /javascript/);
   assert.equal(await asset.text(), "window.platformEntry = true;");
-  for (const path of ["/app/assets/missing.js", "/assets/missing.css", "/app/missing.css"]) {
-    const missing = await fetch(base + path);
-    assert.equal(missing.status, 404);
-    assert.doesNotMatch(missing.headers.get("content-type") ?? "", /text\/html/);
+  for (const path of ["/app/assets", "/app/assets/missing", "/app/assets/missing.js", "/assets/missing.css", "/app/missing.css"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const missing = await fetch(base + path, { method });
+      assert.equal(missing.status, 404, path);
+      assert.doesNotMatch(missing.headers.get("content-type") ?? "", /text\/html/);
+    }
   }
 });
 
-test("the development command serves platform deep links and legacy routes through one origin with distinct assets", async t => {
+test("an explicit local comparison directory can still serve the archived workstation", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "archived-ui-entry-"));
+  const legacy = join(directory, "workstation");
+  await mkdir(legacy);
+  await writeFile(join(legacy, "index.html"), "<title>Archived comparison fixture</title>");
+  const service = await createService({ databasePath: join(directory, "lab.sqlite"), staticDir: legacy });
+  t.after(async () => { await service.close(); await rm(directory, { recursive: true, force: true }); });
+  await new Promise<void>(resolve => service.server.listen(0, "127.0.0.1", resolve));
+  const address = service.server.address();
+  if (!address || typeof address === "string") throw new Error("No comparison service address.");
+  for (const path of ["/", "/scanner"]) {
+    const response: Response = await fetch(`http://127.0.0.1:${address.port}${path}`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /Archived comparison fixture/);
+  }
+});
+
+test("the default development command opens the platform with deep links, health and API proxies", async t => {
   const directory = await mkdtemp(join(tmpdir(), "platform-ui-dev-"));
   const ports: number[] = [];
   for (let index = 0; index < 3; index++) {
@@ -59,7 +88,7 @@ test("the development command serves platform deep links and legacy routes throu
   const [uiPort, platformPort, servicePort] = ports;
   const origin = `http://127.0.0.1:${uiPort}`;
   const child = spawn(process.execPath, ["scripts/dev.mjs"], {
-    env: { ...process.env, OPS_UI_PORT: String(uiPort), OPS_PLATFORM_UI_PORT: String(platformPort), OPS_PORT: String(servicePort), OPS_DATABASE_PATH: join(directory, "lab.sqlite"), OPS_ORIGIN: origin },
+    env: { ...process.env, OPS_PRODUCT_AUTH_ENABLED: "false", OPS_UI_PORT: String(uiPort), OPS_PLATFORM_UI_PORT: String(platformPort), OPS_PORT: String(servicePort), OPS_DATABASE_PATH: join(directory, "lab.sqlite"), OPS_ORIGIN: origin },
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -79,14 +108,22 @@ test("the development command serves platform deep links and legacy routes throu
   const platform = await fetch(origin + "/app/station-board/flight/dated-leg");
   assert.match(await platform.text(), /\/app\/@vite\/client/);
   const legacy = await fetch(origin + "/scanner");
-  assert.match(await legacy.text(), /Operations desk/);
+  assert.equal(legacy.status, 404);
+  const root = await fetch(origin + "/?entry=primary", { redirect: "manual" });
+  assert.equal(root.status, 302);
+  assert.equal(root.headers.get("location"), "/app/?entry=primary");
+  assert.match(await (await fetch(origin + "/")).text(), /Airline Ops · Platform/);
+  assert.equal((await fetch(origin + "/health/ready")).status, 200);
+  assert.equal((await fetch(origin + "/api/v1/app/session")).status, 503, "The proxy preserves the disabled named-auth response.");
   const script = await fetch(origin + "/app/src/main.tsx");
   assert.equal(script.status, 200);
   assert.match(script.headers.get("content-type") ?? "", /javascript/);
-  for (const path of ["/app/assets/missing.js", "/app/missing.css", "/assets/missing.css"]) {
-    const missing = await fetch(origin + path);
-    assert.equal(missing.status, 404, path);
-    assert.doesNotMatch(missing.headers.get("content-type") ?? "", /text\/html/);
+  for (const path of ["/app/assets", "/app/assets/missing", "/app/assets/missing.js", "/app/missing.css", "/assets/missing.css"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const missing = await fetch(origin + path, { method });
+      assert.equal(missing.status, 404, path);
+      assert.doesNotMatch(missing.headers.get("content-type") ?? "", /text\/html/);
+    }
   }
 });
 
@@ -114,7 +151,8 @@ test("the UI boundary CLI accepts public scoped code and rejects coupled imports
     ['import { Dialog } from "radix-ui";', /owned UI package/],
     ['export { Input } from "@airline/ui/src/controls";', /public UI export/],
     ['const panel = import("../payroll/PrivatePanel");', /public module entry/],
-    ['import "../../../../workstation/src/styles.css";', /legacy workstation/],
+    ['import "../../../../../../legacy/workstation/src/styles.css";', /legacy workstation/],
+    ['import { App } from "@airline/legacy-workstation";', /legacy workstation/],
     ['import "./Station.css";', /scoped CSS Modules/],
     ['import { Store } from "../../../../service/src/store";', /service code/],
     ['import { Station } from "../../../../../packages/contracts/src/station-board";', /public package export/],

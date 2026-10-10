@@ -1,5 +1,10 @@
 # Tenant and source lab
 
+The Radix platform is now the main app. Use the [current platform guide](ui-platform-sources.md)
+for entry and navigation. This guide retains earlier workflow details and
+compatibility API examples. The [archive guide](../../legacy/README.md) owns
+explicit comparison commands.
+
 The public demo still runs offline with one application service. Customer
 workspaces add scoped demo runs, synthetic training, and connected observations.
 The included HTTP provider is an independent synthetic system. It proves our

@@ -1,5 +1,10 @@
 # UI platform full migration verification
 
+This is a historical acceptance checkpoint. Its source fingerprints and
+parallel-entry packaging describe the reviewed version. The later
+[primary app audit](ui-platform-primary-app.md) records the root-entry and archive
+change. Earlier evidence does not certify that cutover.
+
 The [full migration specification](../specifications/ui-platform-full-migration.md)
 owns this delivery. The [frozen feature inventory](../specifications/ui-platform-baseline-features.json)
 and [browser stories](../specifications/ui-platform-baseline-browser-stories.json)

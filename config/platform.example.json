@@ -1,0 +1,11 @@
+{
+  "home": { "available": true, "enabled": true },
+  "passengerDesk": { "available": true, "enabled": true },
+  "gate": { "available": true, "enabled": true },
+  "lab": { "available": true, "enabled": true },
+  "stationBoard": { "available": true, "enabled": true },
+  "sources": { "available": true, "enabled": true },
+  "customerFields": { "available": true, "enabled": true },
+  "clientNaming": { "available": true, "enabled": true },
+  "workspaceAdmin": { "available": true, "enabled": true }
+}

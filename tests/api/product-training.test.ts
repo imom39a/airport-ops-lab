@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { FULL_RUN_READ_CAPABILITIES, originalRunResultSchema, receiptSchema, snapshotSchema, sourceConnectionSchema, sourceSnapshotSchema } from "@airline/contracts";
 import { nativeSourcesFixture, sourcePlatform, sourcesRollout } from "../support/product-sources-fixture.js";
 import { ProductClient } from "../support/product-identity.js";
+import { eventually } from "../support/source-lab.js";
 
 const operating = "/api/v1/app/operations", labRuns = operating + "/lab/runs";
 const trainingRollout: typeof sourcesRollout = {
@@ -215,7 +216,14 @@ test("Native training compares unavailable source facts without advancing passen
   let revision = wire.revision;
   const publish = async (data: Record<string, unknown>) => {
     await value.control({ record: { ...wire, revision: ++revision, observedAt: "2026-10-04T18:00:00.000Z", data } });
-    assert.equal((await value.client.request(`${value.root}/connections/${value.connection.id}/sync`, {}, { headers: value.headers })).status, 200);
+    // Advancing observation time also makes the scheduled poll due. Let that
+    // public operation finish before requiring our explicit sync to succeed.
+    const sync = await eventually(
+      () => value.client.request(`${value.root}/connections/${value.connection.id}/sync`, {}, { headers: value.headers }),
+      response => response.status !== 429 || response.body.error?.code !== "SOURCE_BUSY",
+      "Scheduled source poll did not release the connection",
+    );
+    assert.equal(sync.status, 200, JSON.stringify(sync.body));
     const context = await value.client.request(value.runRoot + "/context");
     assert.equal(context.status, 200);
     return context.body;

@@ -4,6 +4,7 @@ const origin = `http://127.0.0.1:${process.env.OPS_E2E_PORT ?? 4371}`;
 
 export default defineConfig({
   testDir: './tests/browser',
+  testMatch: process.env.OPS_LEGACY_UI === '1' ? '**/*.spec.ts' : ['**/platform-*.spec.ts', '**/ui-controls.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

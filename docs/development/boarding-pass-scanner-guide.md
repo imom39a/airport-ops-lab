@@ -1,5 +1,10 @@
 # Paired boarding pass reader
 
+The Radix platform is now the main app. Use the [current platform guide](ui-platform.md#enter-demo-deliberately)
+for entry and navigation. This guide retains earlier workflow details and
+compatibility API examples. The [archive guide](../../legacy/README.md) owns
+explicit comparison commands.
+
 The reader emulator presents existing synthetic boarding documents to one Gate
 desk through a separate browser tab. The service resolves the original issuance
 and submits the established boarding command. Gate and the emulator show the

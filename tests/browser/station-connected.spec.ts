@@ -1,7 +1,6 @@
 import { test, expect, type Page, type Locator, type Request } from "@playwright/test";
 import { start, snapshot, workspaceTask, password, holdNextRequest } from "./helpers";
-import type { StationBoardEnvelope } from "@airline/contracts";
-import type { SourceComparison } from "../../apps/workstation/src/platform-api";
+import type { StationBoardEnvelope, SourceComparison } from "@airline/contracts";
 
 const controlledBase = `http://127.0.0.1:${process.env.OPS_E2E_CONNECTOR_PROVIDER_PORT ?? 4378}`;
 const flatBase = `http://127.0.0.1:${process.env.OPS_E2E_INVENTORY_PROVIDER_PORT ?? 4377}`;

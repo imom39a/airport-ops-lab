@@ -4,6 +4,11 @@ date: 2026-10-06
 review-baseline: 64035d950743749628b6c2a0212fac87f2d72e1e
 ---
 
+The 2026-10-10 [primary app cutover](../specifications/ui-platform-primary-app.md)
+supersedes the parallel root-entry requirement. The earlier contract below
+records the migration period. Authentication, authority and module boundaries
+still apply.
+
 # Complete the shared UI platform migration
 
 ## Problem Statement

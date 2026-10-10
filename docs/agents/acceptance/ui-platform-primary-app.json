@@ -1,0 +1,225 @@
+{
+  "version": 2,
+  "name": "Radix platform primary app cutover",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "legacy",
+    "config",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc",
+    ".dockerignore",
+    "Dockerfile",
+    ".env.example"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "README.md",
+    "docs/agents/execution-workflow.md",
+    "docs/specifications/ui-platform-primary-app.md",
+    "docs/development/ui-platform.md",
+    "docs/development/running-the-lab.md",
+    "docs/development/ui-platform-controls.md",
+    "legacy/README.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "comparison-build",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "build:comparison"
+      ]
+    },
+    {
+      "id": "discovery",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "scripts/verify-primary-discovery.mjs"
+      ]
+    },
+    {
+      "id": "platform-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-demo.spec.ts"
+      ]
+    },
+    {
+      "id": "archive-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e:legacy",
+        "tests/browser/workstation.spec.ts",
+        "tests/browser/platform-ui.spec.ts"
+      ]
+    },
+    {
+      "id": "container",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:ui-platform-container",
+        "--receipt",
+        ".scratch/platform-primary/container/receipt.json"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "primary.entry",
+      "behavior": "Default development and production open the Radix platform; named login and shell contain no legacy navigation, while explicit Demo retains its operational entry.",
+      "ticket": {
+        "path": ".scratch/platform-primary/issues/01.md",
+        "checkboxText": "[primary.entry] Default development and production open the Radix platform; named login and shell contain no legacy navigation, while explicit Demo retains its operational entry."
+      },
+      "checkIds": [
+        "checks",
+        "platform-browser",
+        "container"
+      ],
+      "proofPaths": [
+        "tests/system/platform-ui-build.test.ts",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-demo.spec.ts",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/platform-primary/container/receipt.json"
+      ],
+      "cases": [
+        {
+          "id": "primary.entry.cutover",
+          "setup": "Fresh synthetic stores, pinned tools and current platform and archived sources.",
+          "action": "Run the mapped public entry, browser, packaging or workspace checks and inspect their retained evidence.",
+          "expected": "Default development and production open the Radix platform; named login and shell contain no legacy navigation, while explicit Demo retains its operational entry.",
+          "checkIds": [
+            "checks",
+            "platform-browser",
+            "container"
+          ],
+          "proofPaths": [
+            "tests/system/platform-ui-build.test.ts",
+            "tests/browser/platform-ui.spec.ts",
+            "tests/browser/platform-demo.spec.ts",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/platform-primary/container/receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "primary.archive",
+      "behavior": "Legacy workstation source is isolated with explicit comparison commands, while default builds and Docker serve only platform assets and shared controls.",
+      "ticket": {
+        "path": ".scratch/platform-primary/issues/02.md",
+        "checkboxText": "[primary.archive] Legacy workstation source is isolated with explicit comparison commands, while default builds and Docker serve only platform assets and shared controls."
+      },
+      "checkIds": [
+        "checks",
+        "comparison-build",
+        "archive-browser",
+        "container"
+      ],
+      "proofPaths": [
+        "legacy/README.md",
+        "tests/system/platform-ui-build.test.ts",
+        "tests/browser/workstation.spec.ts",
+        "scripts/browser-build.mjs",
+        "scripts/verify-ui-platform-container.mjs",
+        ".scratch/platform-primary/container/receipt.json"
+      ],
+      "cases": [
+        {
+          "id": "primary.archive.cutover",
+          "setup": "Fresh synthetic stores, pinned tools and current platform and archived sources.",
+          "action": "Run the mapped public entry, browser, packaging or workspace checks and inspect their retained evidence.",
+          "expected": "Legacy workstation source is isolated with explicit comparison commands, while default builds and Docker serve only platform assets and shared controls.",
+          "checkIds": [
+            "checks",
+            "comparison-build",
+            "archive-browser",
+            "container"
+          ],
+          "proofPaths": [
+            "legacy/README.md",
+            "tests/system/platform-ui-build.test.ts",
+            "tests/browser/workstation.spec.ts",
+            "scripts/browser-build.mjs",
+            "scripts/verify-ui-platform-container.mjs",
+            ".scratch/platform-primary/container/receipt.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "primary.workspace",
+      "behavior": "Pinned installation, shared client tests, import boundaries, certified builds and current guides match the primary platform and archived source layout.",
+      "ticket": {
+        "path": ".scratch/platform-primary/issues/03.md",
+        "checkboxText": "[primary.workspace] Pinned installation, shared client tests, import boundaries, certified builds and current guides match the primary platform and archived source layout."
+      },
+      "checkIds": [
+        "environment",
+        "checks",
+        "discovery",
+        "comparison-build"
+      ],
+      "proofPaths": [
+        "tests/client/client-state.test.ts",
+        "tests/system/browser-build.test.ts",
+        "tests/system/ui-boundaries.test.ts",
+        "docs/development/ui-platform.md",
+        "docs/development/running-the-lab.md",
+        "README.md"
+      ],
+      "cases": [
+        {
+          "id": "primary.workspace.cutover",
+          "setup": "Fresh synthetic stores, pinned tools and current platform and archived sources.",
+          "action": "Run the mapped public entry, browser, packaging or workspace checks and inspect their retained evidence.",
+          "expected": "Pinned installation, shared client tests, import boundaries, certified builds and current guides match the primary platform and archived source layout.",
+          "checkIds": [
+            "environment",
+            "checks",
+            "discovery",
+            "comparison-build"
+          ],
+          "proofPaths": [
+            "tests/client/client-state.test.ts",
+            "tests/system/browser-build.test.ts",
+            "tests/system/ui-boundaries.test.ts",
+            "docs/development/ui-platform.md",
+            "docs/development/running-the-lab.md",
+            "README.md"
+          ]
+        }
+      ]
+    }
+  ]
+}

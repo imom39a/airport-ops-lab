@@ -13,8 +13,7 @@
 .brand { display: flex; align-items: center; gap: 0.7rem; font-size: 0.9rem; font-weight: 600; }
 .navLink { display: block; padding: 0.65rem 0.8rem; border-radius: 0.4rem; font-size: 0.83rem; color: var(--foreground); }
 .navLink:hover { background: var(--surface); }
-.navLink:focus-visible, .brand:focus-visible, .legacy:focus-visible, .openLink:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.legacy { font-size: 0.75rem; color: var(--subtle); }
+.navLink:focus-visible, .brand:focus-visible, .openLink:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .body { flex: 1; min-width: 0; }
 .header { display: flex; min-height: 4rem; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--border); padding: 0.7rem 2rem; background: var(--surface); }
 .content { padding: 2.5rem 3rem; }

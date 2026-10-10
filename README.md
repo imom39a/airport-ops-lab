@@ -1,12 +1,12 @@
 # Airline Ops Lab
 
 An internal platform for airline operations capability demos and experiments
-with AI and agent workflows. Use this project to test employee tasks and
-operational features in a simulation before implementation in the real tools.
+with AI and agent workflows. Use synthetic records to test employee tasks and
+operational features before implementation in real tools.
 
-The operational baseline is implemented in one pnpm monorepo. It includes a
-neutral employee workstation, a durable simulator, synthetic records, and shared
-staff runs. One Node service serves the built UI, API, simulator, and live events.
+The main app is the modular Radix platform in `apps/platform-ui/`. It includes
+named employee workspaces, explicit visitor and staff demos, and a paired reader.
+One Node service serves the built UI, API, durable simulator and live events.
 One Docker container deploys the application with a persistent SQLite volume.
 Worldstream's role remains a later decision. Vercel is outside the deployment path.
 
@@ -15,91 +15,78 @@ Worldstream's role remains a later decision. Vercel is outside the deployment pa
 Use Node 24.18.1 and pnpm 11.19.0:
 
 ```sh
-nvm use
-corepack enable
-pnpm install --frozen-lockfile
-pnpm dev
+scripts/agent-env.sh --doctor
+scripts/agent-env.sh pnpm install --frozen-lockfile
+cp .env.example .env
+scripts/agent-env.sh pnpm dev
 ```
 
-Open `http://127.0.0.1:4317`. Start a private Normal or Core recovery demo.
-The simulator starts paused. Home leads to flight and PNR search, seats,
-check-in, review holds, bags, virtual output, Gate readiness, boarding, and
-closeout. Run controls advance coherent background activity. Every visitor
-gets an isolated operation. Staff can invite another workstation to a shared run.
+Open `http://127.0.0.1:4317`. The root opens `/app/`. The development command
+starts the platform UI and backend. The example environment selects the full
+module configuration. Rollout never grants account, tenant, workspace or run access.
 
-For a single local production process:
+Open `/app/demo` for a private Normal, Core recovery or Station operations demo.
+The simulator starts paused. Home leads to flight and PNR search, seats,
+check-in, review holds, bags, virtual output, Gate readiness, boarding and
+closeout. Staff lab needs the explicitly configured staff password and can
+invite another workstation to a shared run. Named employee login needs a
+persistent auth secret, explicit enablement, offline account provisioning and
+grants. Follow the [UI platform guide](docs/development/ui-platform.md).
+
+For one local production process:
 
 ```sh
-pnpm build
-pnpm start
+scripts/agent-env.sh pnpm build
+OPS_ORIGIN=http://127.0.0.1:4318 scripts/agent-env.sh pnpm start
 ```
 
-Open `http://127.0.0.1:4318`. Development uses a UI server and backend behind
-one proxy; the production application uses one process and one HTTP origin.
-The [running guide](docs/development/running-the-lab.md) covers staff access,
-configuration, Docker, health, seed, backup, and restore.
-The [Station board guide](docs/development/station-board.md) covers arrivals and
-departures, emulator and connected entry, filters, refresh, source coverage and
-exact flight details.
-The [Station connector guide](docs/development/station-connectors.md) covers
-approved backend profiles, reviewed replacement, partial observation feeds and
-the independent connector proof.
-
-The named employee UI platform opens at `/app/` beside the existing workstation.
-It uses an authorized workspace shell, compiled lazy modules, shared Radix
-controls and a separate stylesheet. Its first module is read-only Station Board.
-Global Administration at `/app/administration` allows an explicitly provisioned
-named platform operator to create a tenant without workspace or demo access.
-Use the [UI platform guide](docs/development/ui-platform.md) to configure the
-persistent auth secret, provision accounts offline, apply explicit membership,
-workspace/run grants and enable the server-owned rollout. Login grants no staff
-role or implicit demo access. The guide also covers the catalog, migration and
-current-source Docker check. The [verification record](docs/development/ui-platform-verification.md)
-links the checked plan and local accepted evidence selection.
+Open `http://127.0.0.1:4318`. Built assets, API, simulator and reader use one
+HTTP origin. The [running guide](docs/development/running-the-lab.md) covers
+configuration, Docker, health, seed, backup and restore. The
+[Station guide](docs/development/product-station.md) covers scoped arrivals and
+departures. The [connector guide](docs/development/station-connectors.md) covers
+approved backend profiles and independent source proof.
 
 ## Repository structure and process
 
 | Path | Responsibility |
 | --- | --- |
-| `apps/workstation/` | React employee UI and facilitator controls |
-| `apps/platform-ui/` | Named employee shell and compiled workspace/global feature modules |
-| `apps/service/` | Node API, run access, SQLite authority, clock, scheduler, and SSE |
-| `apps/controlled-provider/` | Optional independent synthetic HTTP provider for adapter conformance |
+| `apps/platform-ui/` | Main Radix shell, feature modules, named/Demo entry and reader |
+| `apps/service/` | Node API, authorization, SQLite authority, scheduler and live events |
+| `apps/controlled-provider/` | Optional independent synthetic HTTP provider |
 | `packages/domain/` | Pure operational rules and synthetic generation |
 | `packages/contracts/` | Shared types and runtime validation |
+| `packages/operational-client/` | Scoped transport, client state and original recovery |
 | `packages/ui/` | Owned Radix controls, semantic tokens and Storybook catalog |
-| `tests/` and `scripts/` | Independent API, browser, restart, packaging, and workload verification |
-| `docs/` | Research, approved specifications, decisions, and verification evidence |
+| `legacy/workstation/` | Archived source; explicit local comparison only |
+| `config/` | Secret-free example module configuration |
+| `tests/` and `scripts/` | API, browser, restart, packaging and acceptance checks |
+| `docs/` | Research, specifications, decisions and verification evidence |
 
-These are boundaries inside one repository and one deployed application.
-The process moves from research and approved specification to vertical tickets,
-parallel module work, integration, and independent acceptance. The parent agent
-checks real API responses, SQLite records, browser behavior, and the packaged
-service before closing each ticket. Routine decisions use delegated approval.
-
-For agent implementation and review, follow the
+These boundaries share one repository and one deployed application. For agent
+implementation and review, follow the
 [execution workflow](docs/agents/execution-workflow.md). Start with
-`scripts/agent-env.sh --doctor` and run commands through that wrapper. Acceptance
-plans bind criteria to current source, command logs and separate review reports.
+`scripts/agent-env.sh --doctor` and run commands through that wrapper.
+Acceptance plans bind criteria to source, command logs and separate review reports.
 The browser suite shares one verified build across fresh scenario fixtures.
 
-## Verified baseline
+Default builds and Docker package the platform and shared catalog. Default
+browser acceptance selects the migrated platform and shared controls. The
+[archive guide](legacy/README.md) provides explicit comparison commands.
 
-The complete two-workstation Normal departure reaches 96 accepted and boarded
-passengers and 50 accepted and loaded bags. Recovery covers duplicate and
-wrong-flight scans, seat collisions, review holds, failed output/reprint, and
-gate change/delay. Add Flight uses an exact synthetic preview. Lost replies,
-ordered live recovery, reset, forced restart, export, and online backup are covered.
+## Verified platform
 
-The [verification ledger](docs/development/verification-ledger.md) records
-86 passing domain/service/client/API/system tests, eleven passing browser stories,
-container recovery, responsive and keyboard checks, and the measured lab limits.
-A fresh fidelity review found and corrected gaps in nine tickets. A later
-completion audit corrected delayed check-in retries and recovery of already
-saved blocked work. All fourteen tickets are independently revalidated. The
-[review record](docs/development/ticket-fidelity-review.md) explains each correction
-and its new proof. A public hosting destination and
-company-profile publication remain future work.
+Home, Passenger Desk, Gate, Lab, Station Board, Sources, Customer fields,
+Client names and global Administration use the shared shell and Radix controls.
+Named and Demo presentations keep explicit credential realms. Login grants no
+staff role or implicit access. Original operations retains exact submitted intent
+and recovery across module withdrawal and context changes.
+
+The [full migration verification](docs/development/ui-platform-full-migration-verification.md)
+records the accepted operational parity checkpoint. The
+[primary app audit](docs/development/ui-platform-primary-app.md) records the later
+entry, archive and workspace changes. Earlier baseline ledgers remain historical.
+A public hosting destination and company-profile publication remain future work.
 
 ## Source context
 
@@ -162,6 +149,9 @@ informed by captured screenshots and public airline software references.
 - [Portable persistent service decision](docs/adr/0002-portable-persistent-service.md)
 - [Single command authority decision](docs/adr/0003-single-command-authority.md)
 - [Tenant-scoped providers decision](docs/adr/0004-tenant-scoped-operational-providers.md)
+- [Centrifugo delivery decision](docs/adr/0015-centrifugo-workstation-delivery.md)
+- [Centrifugo adoption architecture and code audit](docs/specifications/centrifugo-adoption-architecture.md)
+- [Centrifugo migration for the shared UI platform](docs/specifications/centrifugo-platform-migration.md)
 
 The [earlier research proposal](docs/airline-operations-demo-plan.md) preserves
 its reasoning and alternatives. The approved specification owns current

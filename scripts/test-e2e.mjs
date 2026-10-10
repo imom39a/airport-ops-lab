@@ -7,8 +7,12 @@ import { terminateProcessTree } from './process-tree.mjs';
 
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
-const args = process.argv.slice(2);
-const isolatedFiles = ["fidelity-revalidation.spec.ts", "recovery.spec.ts", "transport-recovery.spec.ts", "ui-controls.spec.ts", "usability.spec.ts", "workstation.spec.ts", 'platform-scanner-restart.spec.ts', 'platform-naming-operating-parity.spec.ts', 'platform-fields-naming.spec.ts', 'platform-demo-parity.spec.ts', 'platform-station-transitions.spec.ts', 'platform-source-transitions.spec.ts', 'platform-training-parity.spec.ts', 'platform-parity-passenger.spec.ts', 'platform-demo.spec.ts', 'platform-demo-lifecycle.spec.ts', 'platform-scanner-parity.spec.ts', 'platform-scanner.spec.ts', 'platform-scanner-acceptance.spec.ts', 'platform-lab-parity.spec.ts', 'platform-scanner-parent.spec.ts', 'platform-parity-gate.spec.ts', 'platform-parity-fields.spec.ts', 'platform-migration-transitions.spec.ts', 'platform-parity.spec.ts', 'platform-ui.spec.ts', 'platform-station.spec.ts', 'platform-station-parity.spec.ts', 'platform-administration.spec.ts', 'platform-home.spec.ts', 'platform-client-naming.spec.ts', 'platform-transport-recovery.spec.ts', 'platform-passenger.spec.ts', 'platform-gate.spec.ts', 'platform-sources.spec.ts', 'platform-customer-fields.spec.ts', 'platform-customer-party.spec.ts', 'platform-customer-party-recovery.spec.ts', 'platform-customer-field-recovery.spec.ts', 'platform-lab.spec.ts', 'platform-lab-controls.spec.ts', 'platform-training.spec.ts', 'platform-source-recovery.spec.ts', 'saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
+const legacy = process.argv.includes('--legacy');
+if (legacy) process.env.OPS_LEGACY_UI = '1';
+else process.env.OPS_LEGACY_UI = '0';
+const args = process.argv.slice(2).filter(arg => arg !== '--legacy');
+const allIsolatedFiles = ["fidelity-revalidation.spec.ts", "recovery.spec.ts", "transport-recovery.spec.ts", "ui-controls.spec.ts", "usability.spec.ts", "workstation.spec.ts", 'platform-scanner-restart.spec.ts', 'platform-naming-operating-parity.spec.ts', 'platform-fields-naming.spec.ts', 'platform-demo-parity.spec.ts', 'platform-station-transitions.spec.ts', 'platform-source-transitions.spec.ts', 'platform-training-parity.spec.ts', 'platform-parity-passenger.spec.ts', 'platform-demo.spec.ts', 'platform-demo-lifecycle.spec.ts', 'platform-scanner-parity.spec.ts', 'platform-scanner.spec.ts', 'platform-scanner-acceptance.spec.ts', 'platform-lab-parity.spec.ts', 'platform-scanner-parent.spec.ts', 'platform-parity-gate.spec.ts', 'platform-parity-fields.spec.ts', 'platform-migration-transitions.spec.ts', 'platform-parity.spec.ts', 'platform-ui.spec.ts', 'platform-station.spec.ts', 'platform-station-parity.spec.ts', 'platform-administration.spec.ts', 'platform-home.spec.ts', 'platform-client-naming.spec.ts', 'platform-transport-recovery.spec.ts', 'platform-passenger.spec.ts', 'platform-gate.spec.ts', 'platform-sources.spec.ts', 'platform-customer-fields.spec.ts', 'platform-customer-party.spec.ts', 'platform-customer-party-recovery.spec.ts', 'platform-customer-field-recovery.spec.ts', 'platform-lab.spec.ts', 'platform-lab-controls.spec.ts', 'platform-training.spec.ts', 'platform-source-recovery.spec.ts', 'saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
+const isolatedFiles = allIsolatedFiles.filter(file => legacy || file.startsWith('platform-') || file === 'ui-controls.spec.ts');
 const requestedFilesOnly = args.length > 0 && args.every(arg => /(?:^|[\\/])[\w-]+\.spec\.ts$/.test(arg));
 const isolatedFileRequest = requestedFilesOnly && args.some(arg => isolatedFiles.includes(arg.split(/[\\/]/).at(-1)));
 let child;
@@ -69,7 +73,7 @@ try {
     }
   } else {
     const baseline = isolatedFileRequest ? args.filter(arg => !isolatedFiles.includes(arg.split(/[\\/]/).at(-1))) : (await readdir('tests/browser'))
-      .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file))
+      .filter(file => file.endsWith('.spec.ts') && !isolatedFiles.includes(file) && (legacy || file.startsWith('platform-') || file === 'ui-controls.spec.ts'))
       .sort()
       .map(file => `tests/browser/${file}`);
     const discoveryEnv = { ...process.env };

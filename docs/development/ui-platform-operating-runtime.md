@@ -8,7 +8,7 @@ Original operations opens independently at `/app/originals`.
 This is a synthetic operating application. Connected Sources, Passenger Desk,
 Gate, schema workflows, naming, scanner and training presentation have their own
 migration owners. Their unavailable destinations do not establish parity. The
-legacy workstation remains useful during migration.
+archived workstation is available only through explicit local comparison.
 
 ## Enable an explicit operating workspace
 
