@@ -1,3 +1,4 @@
+import { openBoardingSetup } from "./support/native-reader-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -108,6 +109,7 @@ test("P22-01 two independent named workstations complete the Normal domestic dep
     }
     await scanner.fill(issued.find(row => row.passengerLegId === "pax-001-leg-102")!.token); await scanner.press("Enter");
     await expect(gate.getByRole("status", { name: "Latest boarding result", exact: true })).toContainText("Already boarded");
+    await openBoardingSetup(gate);
     await gate.getByRole("button", { name: "Load wrong-flight sample", exact: true }).click(); await scanner.press("Enter");
     await expect(gate.getByRole("status", { name: "Latest boarding result", exact: true })).toContainText("Wrong flight");
     await advance("Boarding closes");

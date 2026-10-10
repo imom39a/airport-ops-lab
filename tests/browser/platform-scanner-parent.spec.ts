@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { scannerHistorySchema, scannerStateSchema } from "@airline/contracts/scanner";
 import { nativeOperating } from "./support/product-home";
-import { loadNativeIssuedPass, nativePairedReader, openNativeReader } from "./support/native-reader-ui";
+import { loadNativeIssuedPass, nativePairedReader, openNativeReader, openReaderSetup } from "./support/native-reader-ui";
 
 test("P16-06 Native background Gate stays armed while task return, valid reader reconnect and fresh Gate reload retain distinct pairing lifetimes", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
@@ -27,6 +27,7 @@ test("P16-06 Native background Gate stays armed while task return, valid reader 
     const historyReply = await page.request.get(`${root}/scanner/pairings/${launch.pairing.id}/history`); expect(historyReply.status()).toBe(200); const original = scannerHistorySchema.parse(await historyReply.json()).current.find(row => row.scanId === frames[0]!.scanId)!;
     expect(original).toMatchObject({ status: "boarded", pairingId: launch.pairing.id, rawPayload: pass.rawPayload, issuedPass: { issuedReference: pass.issuedReference } }); expect(original.operationId).toBeTruthy();
     const canonicalReply = await page.request.get(`${nativeOperating}/originals/runs/${setup.fixture.run.runId}/operations/${original.operationId}`); expect(canonicalReply.status()).toBe(200); const canonical = await canonicalReply.json(); expect(original.receipt).toEqual(canonical.receipt);
+    await openReaderSetup(panel);
     const duplicatePopup = page.waitForEvent("popup"), duplicateResponse = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
     await panel.getByRole("button", { name: "Open emulator", exact: true }).click(); const rejected = await duplicatePopup, duplicate = await duplicateResponse; expect(duplicate.status()).toBe(409); expect(await duplicate.json()).toMatchObject({ error: { code: "PAIRING_EXISTS" } }); await expect.poll(() => rejected.isClosed()).toBe(true); expect(new URL(reader.url()).searchParams.get("pairingId")).toBe(launch.pairing.id);
     await page.getByRole("tab", { name: "Manifest", exact: true }).click(); await expect(reader.getByRole("button", { name: "Scan loaded pass", exact: true })).toBeDisabled(); expect(await state()).toMatchObject({ armed: false, canScan: false });

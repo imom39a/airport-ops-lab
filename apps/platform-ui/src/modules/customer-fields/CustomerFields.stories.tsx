@@ -17,9 +17,9 @@ function Preview({ empty = false, unavailable = false, readOnly = false, party =
   useEffect(() => { void schema.refresh(); return schema.dispose; }, [schema]);
   return <FieldsView controller={schema} records={<OperationalRecords controller={records} />} />;
 }
-const render = (empty = false, unavailable = false, readOnly = false) => <CatalogEnvironment options={{ connected: true, reads: readOnly ? { ...fieldsReads, "/platform/workspaces/catalog-workspace/customer-schema/context": { ...fieldsContext, canAdmin: false, canOperate: false } } : fieldsReads }}><Preview empty={empty} unavailable={unavailable} readOnly={readOnly} /></CatalogEnvironment>;
+const render = (empty = false, unavailable = false, readOnly = false) => <CatalogEnvironment consoleFrame options={{ connected: true, reads: readOnly ? { ...fieldsReads, "/platform/workspaces/catalog-workspace/customer-schema/context": { ...fieldsContext, canAdmin: false, canOperate: false } } : fieldsReads }}><Preview empty={empty} unavailable={unavailable} readOnly={readOnly} /></CatalogEnvironment>;
 export const RecordsAndSchema: Story = { render: () => render() };
 export const Empty: Story = { render: () => render(true) };
 export const Disconnected: Story = { render: () => render(false, true) };
 export const ReadOnly: Story = { render: () => render(false, false, true) };
-export const ControlledPassengerActions: Story = { render: () => <CatalogEnvironment options={{ connected: true, reads: fieldsReads }}><Preview party /></CatalogEnvironment> };
+export const ControlledPassengerActions: Story = { render: () => <CatalogEnvironment consoleFrame options={{ connected: true, reads: fieldsReads }}><Preview party /></CatalogEnvironment> };

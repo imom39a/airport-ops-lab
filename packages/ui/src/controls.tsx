@@ -3,7 +3,7 @@ import { Checkbox as PrimitiveCheckbox, Dialog as PrimitiveDialog, Label as Prim
 import { twMerge } from "tailwind-merge";
 
 const classes = (...parts: (string | undefined | false)[]) => twMerge(parts.filter(Boolean).join(" "));
-const control = "rounded-md border text-sm shadow-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50";
+const control = "rounded-[var(--control-radius)] border text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50";
 const inputAppearance = "border-border bg-surface text-foreground";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -98,11 +98,11 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(function TabsL
 });
 export type TabsTriggerProps = Omit<ComponentPropsWithoutRef<typeof PrimitiveTabs.Trigger>, "asChild">;
 export const TabsTrigger = forwardRef<HTMLButtonElement, TabsTriggerProps>(function TabsTrigger({ className, ...props }, ref) {
-  return <PrimitiveTabs.Trigger {...props} ref={ref} className={classes(control, "min-h-9 shrink-0 rounded-b-none border-transparent px-3 py-1.5 text-subtle shadow-none hover:bg-muted data-[state=active]:border-b-accent data-[state=active]:text-foreground", className)} />;
+  return <PrimitiveTabs.Trigger {...props} ref={ref} className={classes(control, "min-h-9 shrink-0 rounded-b-none border-transparent px-3 py-1.5 text-subtle shadow-none hover:bg-muted data-[state=active]:border-b-accent data-[state=active]:text-accent data-[state=active]:bg-selection data-[state=active]:font-semibold", className)} />;
 });
 export type TabsContentProps = Omit<ComponentPropsWithoutRef<typeof PrimitiveTabs.Content>, "asChild">;
 export const TabsContent = forwardRef<HTMLDivElement, TabsContentProps>(function TabsContent({ className, ...props }, ref) {
-  return <PrimitiveTabs.Content {...props} ref={ref} className={classes("min-w-0 py-4 outline-none focus-visible:ring-2 focus-visible:ring-focus", className)} />;
+  return <PrimitiveTabs.Content {...props} ref={ref} className={classes("min-w-0 py-3 outline-none focus-visible:ring-2 focus-visible:ring-focus", className)} />;
 });
 
 export const Label = forwardRef<HTMLLabelElement, ComponentPropsWithoutRef<typeof PrimitiveLabel.Root>>(function Label({ className, ...props }, ref) {
@@ -153,7 +153,7 @@ export const Dialog = forwardRef<HTMLDivElement, DialogProps>(function Dialog({ 
     {trigger && <PrimitiveDialog.Trigger asChild>{trigger}</PrimitiveDialog.Trigger>}
     <PrimitiveDialog.Portal>
       <PrimitiveDialog.Overlay className="fixed inset-0 z-overlay bg-black/35" />
-      <PrimitiveDialog.Content {...contentProps} ref={ref} className={classes("fixed left-1/2 top-1/2 z-dialog flex max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-surface text-foreground shadow-2xl outline-none", className)}>
+      <PrimitiveDialog.Content {...contentProps} ref={ref} className={classes("fixed left-1/2 top-1/2 z-dialog flex max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--pane-radius)] border border-border bg-surface text-foreground shadow-2xl outline-none", className)}>
         <div className="relative shrink-0 p-6 pb-0">
           <PrimitiveDialog.Title className="pr-8 text-base font-semibold">{title}</PrimitiveDialog.Title>
           <PrimitiveDialog.Description className="mt-1 text-sm text-subtle">{description}</PrimitiveDialog.Description>
@@ -191,16 +191,16 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
 export const Panel = forwardRef<HTMLElement, PanelProps>(function Panel({ title, description, actions, className, children, ...props }, ref) {
   const titleId = useId();
   const labelledBy = props["aria-labelledby"] ?? (props["aria-label"] ? undefined : titleId);
-  return <section {...props} ref={ref} aria-labelledby={labelledBy} className={classes("min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 text-foreground", className)}>
-    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 id={titleId} className="text-base font-semibold">{title}</h2>{description && <p className="mt-1 text-sm text-subtle">{description}</p>}</div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
+  return <section {...props} ref={ref} aria-labelledby={labelledBy} className={classes("min-w-0 space-y-3 rounded-[var(--pane-radius)] border border-border bg-surface p-3 text-foreground", className)}>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 id={titleId} className="text-sm font-semibold">{title}</h2>{description && <p className="mt-1 text-sm text-subtle">{description}</p>}</div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>
     {children}
   </section>;
 });
 
 export interface TableProps extends TableHTMLAttributes<HTMLTableElement> { caption: string; regionRef?: Ref<HTMLDivElement>; regionLabel?: string; regionClassName?: string; onRegionScroll?: UIEventHandler<HTMLDivElement> }
 export const Table = forwardRef<HTMLTableElement, TableProps>(function Table({ caption, className, children, regionRef, regionLabel, regionClassName, onRegionScroll, ...props }, ref) {
-  return <div ref={regionRef} onScroll={onRegionScroll} role="region" aria-label={regionLabel ?? caption} tabIndex={0} className={classes("relative min-w-0 max-w-full overflow-auto rounded-lg border border-border outline-none focus-visible:ring-2 focus-visible:ring-focus", regionClassName)}>
-    <table {...props} ref={ref} className={classes("w-full border-collapse text-left text-sm text-foreground [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-2 [&_tbody_tr:last-child_td]:border-b-0", className)}><caption className="sr-only">{caption}</caption>{children}</table>
+  return <div ref={regionRef} onScroll={onRegionScroll} role="region" aria-label={regionLabel ?? caption} tabIndex={0} className={classes("relative min-w-0 max-w-full max-h-[60dvh] overscroll-contain overflow-auto rounded-[var(--control-radius)] border border-border outline-none focus-visible:ring-2 focus-visible:ring-focus", regionClassName)}>
+    <table {...props} ref={ref} className={classes("w-full border-collapse text-left text-sm text-foreground [&_thead_th]:sticky [&_thead_th]:top-0 [&_thead_th]:z-10 [&_th]:border-b [&_th]:border-border [&_th]:bg-muted [&_th]:px-3 [&_th]:py-2 [&_th]:font-medium [&_td]:border-b [&_td]:border-border [&_td]:px-3 [&_td]:py-1.5 [&_tbody_tr:last-child_td]:border-b-0", className)}><caption className="sr-only">{caption}</caption>{children}</table>
   </div>;
 });
 
@@ -223,7 +223,7 @@ export function StatusBadge({ tone = "neutral", children }: { tone?: Tone; child
   return <span className={classes("inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium", tones[tone])}><span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{children}</span>;
 }
 export function Notice({ tone = "neutral", title, children, action }: { tone?: Tone; title: string; children?: ReactNode; action?: ReactNode }) {
-  return <div role={tone === "danger" ? "alert" : "status"} className={classes("rounded-lg border border-border p-4 text-sm", tones[tone])}>
+  return <div role={tone === "danger" ? "alert" : "status"} className={classes("rounded-[var(--pane-radius)] border border-border p-3 text-sm", tones[tone])}>
     <p className="font-medium">{title}</p>{children && <div className="mt-1">{children}</div>}{action && <div className="mt-3">{action}</div>}
   </div>;
 }

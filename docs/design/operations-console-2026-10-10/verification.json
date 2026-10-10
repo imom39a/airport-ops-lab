@@ -1,0 +1,23 @@
+{
+  "kind": "Artifact review only",
+  "generatedImageDimensions": {
+    "width": 1586,
+    "height": 992
+  },
+  "boardViewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "documentHeight": 720,
+  "bodyHeight": 720,
+  "rationalePane": {
+    "clientHeight": 567,
+    "scrollHeight": 1619
+  },
+  "checks": [
+    "Opened A, B and C through the comparison tabs; verified image link and rationale update.",
+    "Confirmed the review board stays within the viewport while rationale content scrolls internally.",
+    "Independently inspected all three generated images for legibility, visible task controls and internal scroll placement."
+  ],
+  "limits": "The underlying app was not changed. No app acceptance or operational checks were run. Working console scroll behavior remains a next-iteration requirement."
+}

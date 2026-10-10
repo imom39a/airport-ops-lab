@@ -13,7 +13,7 @@ const preview: Preview = {
   decorators: [function CatalogTheme(Story, context) {
     const theme = context.globals.theme === "dark" ? "dark" : "light";
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-    return createElement("div", { className: "w-full min-w-0 max-w-6xl bg-background text-foreground" }, createElement(Story));
+    return createElement("div", { className: `w-full min-w-0 bg-background text-foreground ${context.parameters.layout === "fullscreen" ? "" : "max-w-6xl"}` }, createElement(Story));
   }],
   parameters: {
     layout: "centered",

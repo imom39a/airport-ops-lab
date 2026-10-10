@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airline Ops — Console design exploration</title>
+<style>
+:root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #e6edf5; background: #101823; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0,1fr) auto; }
+header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 20px; border-bottom: 1px solid #304052; }
+h1 { margin: 0; font-size: 18px; font-weight: 600; }
+header p { margin: 3px 0 0; color: #a4b6c8; font-size: 12px; }
+.badge { background: #22354a; color: #b8d5f2; border: 1px solid #415b75; padding: 6px 10px; border-radius: 4px; font-size: 11px; white-space: nowrap; }
+nav { display: flex; align-items: center; gap: 8px; padding: 10px 20px; flex-wrap: wrap; border-bottom: 1px solid #304052; }
+button, .image-link { font: inherit; font-size: 13px; border: 1px solid #3a4b5e; background: #172331; color: #dbe6f2; border-radius: 4px; padding: 9px 12px; text-decoration: none; cursor: pointer; }
+button[aria-pressed="true"] { background: #2b5790; border-color: #6ba3e9; color: #fff; }
+button:focus-visible, a:focus-visible { outline: 2px solid #85bdff; outline-offset: 3px; }
+nav .image-link { margin-left: auto; }
+main { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) 292px; }
+.preview { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: auto; padding: 18px; background: #0c131c; }
+.preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+aside { min-height: 0; overflow: auto; border-left: 1px solid #304052; padding: 18px; font-size: 13px; line-height: 1.6; background: #17212e; }
+aside h2 { font-size: 17px; line-height: 1.35; margin: 0 0 8px; color: #fff; }
+aside h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: #9fbad4; margin: 24px 0 8px; }
+aside p { margin: 0 0 12px; color: #bdcada; }
+aside ul { padding-left: 18px; margin: 8px 0; color: #bdcada; }
+aside li { margin-bottom: 7px; }
+aside .recommendation { border-left: 2px solid #72aefa; padding-left: 12px; color: #d5e5fa; }
+pre { white-space: pre-wrap; background: #0d1722; padding: 10px; font-size: 11px; color: #b9d4ed; border-radius: 4px; line-height: 1.6; }
+footer { padding: 9px 20px; border-top: 1px solid #304052; font-size: 11px; display: flex; gap: 18px; flex-wrap: wrap; color: #a4b6c8; }
+a { color: #9ec9ff; }
+@media(max-width: 850px) { main { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) 160px; } aside { border-left: none; border-top: 1px solid #304052; } nav .image-link { margin-left: 0; } .badge { display: none; } header { min-height: 54px; } .preview { padding: 8px; } }
+</style>
+</head>
+<body>
+<header>
+<div><h1>Airline Ops · Console design exploration</h1><p>Same Gate task. Three directions. Fixed screen frame with content scrolling inside panes.</p></div>
+<span class="badge">EXPLORATION · NO DESIGN SELECTED</span>
+</header>
+<nav aria-label="Design directions">
+<button type="button" data-option="a" aria-pressed="false">A · Light operations desk</button>
+<button type="button" data-option="b" aria-pressed="true">B · Neutral task workspace</button>
+<button type="button" data-option="c" aria-pressed="false">C · Dark gate console</button>
+<a id="image-link" class="image-link" href="b-neutral-task-workspace.png" target="_blank" rel="noopener">Open full-size image ↗</a>
+</nav>
+<main>
+<section class="preview" aria-label="Selected design image"><img id="concept" src="b-neutral-task-workspace.png" alt="B: Light console with top module navigation, a wide manifest, pinned scan controls and independently scrolling traveller details."></section>
+<aside aria-label="Design rationale">
+<h2 id="name">B · Neutral task workspace</h2>
+<p id="summary">Compact top navigation gives the manifest the most width. Strong dividers and nearly square panes create a workstation feel.</p>
+<p class="recommendation">Suggested starting point: B’s layout. Explore A’s navy chrome as a visual treatment. C can provide the dark theme.</p>
+<h3>Fixed screen contract</h3>
+<ul>
+<li>Pin navigation, flight identity, task tabs and the status strip.</li>
+<li>Scroll the manifest body inside its pane.</li>
+<li>Keep reader controls, scan input and latest result visible.</li>
+<li>Scroll traveller details separately.</li>
+<li>At smaller widths, switch panes explicitly and retain the task context.</li>
+</ul>
+<h3>CSS direction</h3>
+<ul>
+<li>4–6px corners and one-pixel dividers.</li>
+<li>13–14px essential type; 36–40px roster rows.</li>
+<li>Blue active states. Neutral awaiting status. Color plus text for exceptions.</li>
+<li>Restyle owned controls and shared tokens in @airline/ui.</li>
+</ul>
+<pre>.frame {
+  height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows:
+    auto auto minmax(0, 1fr) auto;
+}
+.workspace, .pane {
+  min-height: 0;
+  min-width: 0;
+}
+.pane-body { overflow: auto; }</pre>
+<h3>What informed this</h3>
+<p>Local reference captures group flight identity, compact counts, passenger tables and adjacent service details. The current app catalog confirms the existing controls and layout.</p>
+<p>The app already uses custom styling around Radix. Large rounded panels, padding and stacked context bars drive the generic look.</p>
+<h3>Next iteration</h3>
+<p>Choose a direction or combine parts. Refine it across Passenger Desk, Gate and Station Board, including holds, failed scans and long records.</p>
+<h3>Prototype limits</h3>
+<p>These are generated image concepts with synthetic records. They illustrate hierarchy and scroll placement. They do not prove operational, keyboard or scroll behavior.</p>
+<p>A’s red Stop button and amber Awaiting status should become quieter in a refinement. B and C better separate routine status from exceptions.</p>
+</aside>
+</main>
+<footer>
+<span>Built-in image generation · 10 October 2026 · App code unchanged</span>
+<a href="design-notes.json" target="_blank" rel="noopener">Evidence and design notes</a>
+<a href="prompts.json" target="_blank" rel="noopener">Exact generation prompts</a>
+</footer>
+<script>
+const options = {
+a: { file: 'a-light-operations-desk.png', name: 'A · Light operations desk', summary: 'Navy navigation frames a light manifest and a fixed boarding dock. Strong console identity, with less width for the worklist.', alt: 'A: Navy left navigation, light manifest, pinned boarding controls and selected traveller details.' },
+b: { file: 'b-neutral-task-workspace.png', name: 'B · Neutral task workspace', summary: 'Compact top navigation gives the manifest the most width. Strong dividers and nearly square panes create a workstation feel.', alt: 'B: Light console with top module navigation, a wide manifest, pinned scan controls and independently scrolling traveller details.' },
+c: { file: 'c-dark-gate-console.png', name: 'C · Dark gate console', summary: 'Graphite and slate surfaces with restrained cyan selection. The same list and boarding dock arrangement in a dark theme.', alt: 'C: Dark console with slate manifest, cyan active states and pinned boarding controls.' }
+};
+document.querySelectorAll('button[data-option]').forEach(button => {
+button.addEventListener('click', () => {
+const option = options[button.dataset.option];
+document.querySelectorAll('button[data-option]').forEach(tab => tab.setAttribute('aria-pressed', String(tab === button)));
+document.getElementById('concept').src = option.file;
+document.getElementById('concept').alt = option.alt;
+document.getElementById('image-link').href = option.file;
+document.getElementById('name').textContent = option.name;
+document.getElementById('summary').textContent = option.summary;
+});
+});
+</script>
+</body>
+</html>

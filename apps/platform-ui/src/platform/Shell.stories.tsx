@@ -14,8 +14,8 @@ function Preview({ phase = "ready", empty = false }: { phase?: PlatformState["ph
   const state: PlatformState = { phase, workspaceId, bootstrap: empty ? { ...catalogBootstrap, workspaces: [] } : catalogBootstrap, checking: false, ending: false, generation: 1, message: phase === "failed" || phase === "unavailable" ? "Synthetic service is temporarily unavailable." : message };
   return <ShellView state={state} realm="named" onSelect={setWorkspaceId} onRefresh={() => setMessage(catalogActionMessage)} onLogout={() => setMessage(catalogActionMessage)} currentClient={!empty && <CurrentClient owner={naming} workspaceId="catalog-workspace" scopeKey="catalog" setupAvailable />}><OverviewView state={state} /></ShellView>;
 }
-export const Workspace: Story = { render: () => <CatalogEnvironment><Preview /></CatalogEnvironment> };
-export const NoWorkspace: Story = { render: () => <CatalogEnvironment><Preview empty /></CatalogEnvironment> };
-export const Loading: Story = { render: () => <CatalogEnvironment><Preview phase="loading" /></CatalogEnvironment> };
-export const Failed: Story = { render: () => <CatalogEnvironment><Preview phase="failed" /></CatalogEnvironment> };
-export const Unavailable: Story = { render: () => <CatalogEnvironment><Preview phase="unavailable" /></CatalogEnvironment> };
+export const Workspace: Story = { render: () => <CatalogEnvironment fullscreen><Preview /></CatalogEnvironment> };
+export const NoWorkspace: Story = { render: () => <CatalogEnvironment fullscreen><Preview empty /></CatalogEnvironment> };
+export const Loading: Story = { render: () => <CatalogEnvironment fullscreen><Preview phase="loading" /></CatalogEnvironment> };
+export const Failed: Story = { render: () => <CatalogEnvironment fullscreen><Preview phase="failed" /></CatalogEnvironment> };
+export const Unavailable: Story = { render: () => <CatalogEnvironment fullscreen><Preview phase="unavailable" /></CatalogEnvironment> };

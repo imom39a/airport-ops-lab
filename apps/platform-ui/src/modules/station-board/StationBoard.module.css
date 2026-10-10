@@ -1,8 +1,8 @@
-.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
 .boards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
 .table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 0.75rem; }
-.table th { padding: 0.8rem 0.6rem; color: var(--subtle); font-weight: 500; text-align: left; white-space: nowrap; background: var(--background); }
-.table td { padding: 0.75rem 0.6rem; vertical-align: top; border-top: 1px solid var(--border); }
+.table th { padding: .5rem .6rem; color: var(--subtle); font-weight: 500; text-align: left; white-space: nowrap; background: var(--background); }
+.table td { padding: .5rem .6rem; vertical-align: top; border-top: 1px solid var(--border); }
 .table tbody tr:hover { background: var(--background); }
 .table .group { background: var(--muted); font-size: 0.7rem; font-weight: 500; }
 .flight { color: var(--accent); font-size: 0.8rem; font-weight: 600; text-align: left; }
@@ -12,3 +12,13 @@
 .fact dd { overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
 @media (min-width: 1700px) { .boards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+
+.station { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; gap: .5rem; }
+.station > * { flex-shrink: 0; }
+.filterPanel { border: 1px solid var(--border); border-radius: var(--pane-radius); background: var(--surface); padding: .75rem; max-height: 35%; overflow: auto; overscroll-behavior: contain; }
+.results { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: .5rem; }
+.results > .boards { flex: 1; min-height: 12rem; }
+.board { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--pane-radius); background: var(--surface); }
+.board > div:first-child { flex-shrink: 0; }
+.movementRegion { flex: 1; min-height: 4rem; border: 0; border-radius: 0; }
+@media (max-height: 600px), (max-width: 760px) { .filterPanel { padding: .5rem; max-height: 40%; } .results > .boards { min-height: 0; } .movementRegion { min-height: 0; max-height: none; } }

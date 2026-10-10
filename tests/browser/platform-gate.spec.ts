@@ -5,6 +5,7 @@ import { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmiss
 import { nativeHomeFixture, openHomeRun, currentNativeRun, nativeOperating, nativePlatform, chooseOwned } from "./support/product-home.js";
 import { emptyEmployee } from "../support/product-platform-fixture.js";
 import { scannerPairingReplySchema, scannerStateSchema, scannerHistorySchema, issuedPassSchema } from "@airline/contracts/scanner";
+import { openBoardingSetup, openReaderSetup, openGateRegistration } from "./support/native-reader-ui";
 import { holdNextRequest } from "./helpers.js";
 
 test("P15-01 Native Gate shows its exact dated flight, owned Gate registration and whole-flight manifest", async ({ page }, info) => {
@@ -22,12 +23,14 @@ test("P15-01 Native Gate shows its exact dated flight, owned Gate registration a
   await page.goto(`/app/workspaces/${fixture.workspace.id}/gate/flights/${flight.id}/boarding?runId=${fixture.run.runId}`);
   await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
   const context = page.getByRole("region", { name: "Gate context", exact: true });
-  for (const value of [fixture.run.runId.slice(0, 8), flight.displayFlight, flight.departureStation, flight.departureLocalDate ?? flight.originDate, `Gate ${flight.gate}`]) await expect(context).toContainText(value);
+  for (const value of [flight.displayFlight, flight.departureStation, new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date((flight.departureLocalDate ?? flight.originDate) + "T12:00:00Z")), `Gate ${flight.gate}`]) await expect(context).toContainText(value);
   const registrations = await page.request.get(`${nativeOperating}/runs/${fixture.run.runId}/workstations`);
   expect(registrations.status()).toBe(200);
   const owned = operatingWorkstationsSchema.parse(await registrations.json()).workstations.filter(row => row.mode === "gate");
   expect(owned).toHaveLength(1);
+  await openGateRegistration(page);
   const registration = page.getByRole("region", { name: "Gate registration", exact: true });
+  await expect(registration).toContainText(fixture.run.runId.slice(0, 8));
   await expect(registration).toContainText(owned[0]!.workstationId);
   await expect(registration).toContainText(owned[0]!.readerId!);
   await page.getByRole("tab", { name: "Manifest", exact: true }).click();
@@ -41,7 +44,7 @@ test("P15-01 Native Gate shows its exact dated flight, owned Gate registration a
     const row = manifest.getByRole("row").filter({ hasText: `${person.givenName} ${person.familyName}` }).filter({ hasText: reservation.locator });
     await expect(row).toContainText(leg.seat ?? "Unassigned");
     await expect(row).toContainText(leg.accepted ? "Accepted" : "Not accepted");
-    await expect(row).toContainText(leg.boarded ? "Boarded" : "Not boarded");
+    await expect(row).toContainText(leg.boarded ? "Boarded" : leg.hold ? "Review hold" : "Awaiting");
   }
   const after = await currentNativeRun(page, fixture.run.runId);
   expect(after.state.passengerLegs).toEqual(before.state.passengerLegs);
@@ -174,13 +177,16 @@ test("P15-06 Native observer selects an authorized operating Gate desk and the n
     observer.on("request", request => { if (request.method() === "POST" && new URL(request.url()).pathname.startsWith(root)) writes.push(new URL(request.url()).pathname); });
     await observer.goto(`/app/workspaces/${fixture.workspace.id}/gate/flights/${flightId}/boarding?runId=${fixture.run.runId}`);
     await expect(observer.getByRole("heading", { name: "Gate", level: 1, exact: true })).toBeVisible();
+    await openGateRegistration(observer);
     await chooseOwned(observer, "Operating Gate desk", `JFK Gate desk · ${owned.workstationId.slice(0, 8)}`);
     const registration = observer.getByRole("region", { name: "Gate registration", exact: true });
     await expect(registration).toContainText(owned.workstationId); await expect(registration).toContainText(owned.readerId!);
+    await openBoardingSetup(observer);
     await expect(observer.getByRole("checkbox", { name: "Gate prepared", exact: true })).toBeChecked();
     const flight = before.state.flights.find(row => row.id === flightId)!;
     for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) await expect(observer.getByRole("checkbox", { name: label, exact: true })).toBeDisabled();
-    for (const label of ["Start boarding", "Stop boarding", "Board"]) await expect(observer.getByRole("button", { name: label, exact: true })).toBeDisabled();
+    await expect(observer.getByRole("button", { name: "Start boarding", exact: true })).toHaveCount(0);
+    for (const label of ["Stop boarding", "Board"]) await expect(observer.getByRole("button", { name: label, exact: true })).toBeDisabled();
     await observer.setViewportSize({ width: 320, height: 740 });
     await observer.getByRole("tab", { name: "Manifest", exact: true }).click();
     const table = observer.getByRole("region", { name: "Gate travellers", exact: true });
@@ -465,6 +471,7 @@ test("P15-05 Native SIM samples retain a newer draft and eight exact scan outcom
     const envelope = commandEnvelopeSchema.parse(request.postDataJSON());
     if (envelope.command === "boardPassenger") submissions.push(envelope);
   });
+  await openBoardingSetup(page);
   await page.getByRole("button", { name: `Load ${name} pass`, exact: true }).click();
   await expect(scanner).toHaveValue(document.token); await expect(scanner).toBeFocused();
   const held = await holdNextRequest(page, `**${root}/commands`);
@@ -496,7 +503,7 @@ test("P15-05 Native SIM samples retain a newer draft and eight exact scan outcom
     await page.evaluate(() => window.scrollTo(0, 0));
     expect(await page.evaluate(() => window.document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByRole("region", { name: "Gate context", exact: true })).toBeInViewport();
-    await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText("Current");
+    await expect(page.locator("footer")).toContainText("Current");
     const stop = page.getByRole("button", { name: "Stop boarding", exact: true });
     await expect(stop).toBeEnabled();
     for (const [control, locator] of [["scanner", scanner], ["stop", stop], ["result", result]] as const) {
@@ -601,6 +608,7 @@ test("P15-09 Native Gate fences manual SIM input behind an unresolved paired-rea
     await scanner.fill(document.token);
     await expect(page.getByRole("button", { name: "Board", exact: true })).toBeDisabled();
     await scanner.press("Enter"); expect(manualPosts).toEqual([]);
+    await openReaderSetup(panel);
     const reopened = page.waitForEvent("popup"); await panel.getByRole("button", { name: "Replace emulator", exact: true }).click(); replacement = await reopened;
     await expect(replacement.getByRole("heading", { name: "Gate reader emulator", level: 1, exact: true })).toBeVisible();
     await expect.poll(async () => (await state()).unresolvedScanId).toBe(pending.unresolvedScanId);
@@ -711,7 +719,7 @@ test("P15-10 Native manual SIM lost-reply recovery preserves its exact Original 
   expect(after.state.audit.filter(row => row.operationId === originalId && row.command === "boardPassenger")).toHaveLength(1);
   expect(after.state.passengerLegs.filter(row => row.id !== leg.id)).toEqual(scanBefore.state.passengerLegs.filter(row => row.id !== leg.id));
   expect(after.state.boardingDocuments).toEqual(scanBefore.state.boardingDocuments); expect(after.state.bags).toEqual(scanBefore.state.bags);
-  await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(scanner).toBeFocused();
+  await openBoardingSetup(page); await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(scanner).toBeFocused();
   await info.attach("gate-manual-original-recovery-facts", { body: JSON.stringify({ submissions, first, recovered, latestDraft: newest, oneBoardingEffect: true, exactOriginalGet: true }), contentType: "application/json" });
 });
 
@@ -824,7 +832,7 @@ test("P15-11 an unresolved Native manual SIM Original pauses its paired reader u
   expect(after.state.audit.filter(row => row.operationId === originalId && row.command === "boardPassenger")).toHaveLength(1);
   expect(after.state.passengerLegs.filter(row => row.id !== leg.id)).toEqual(scanBefore.state.passengerLegs.filter(row => row.id !== leg.id));
   expect(after.state.boardingDocuments).toEqual(scanBefore.state.boardingDocuments); expect(after.state.bags).toEqual(scanBefore.state.bags);
-  await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(scanner).toBeFocused();
+  await openBoardingSetup(page); await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(scanner).toBeFocused();
   await info.attach("gate-manual-original-recovery-facts", { body: JSON.stringify({ submissions, first, recovered, latestDraft: newest, oneBoardingEffect: true, exactOriginalGet: true }), contentType: "application/json" });
   } finally { await reader.close(); }
 });

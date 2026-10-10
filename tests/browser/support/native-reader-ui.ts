@@ -36,7 +36,17 @@ export async function nativePairedReader(page: Page, preset: Preset = "normal", 
   return { fixture, flight, root, panel, frames, ...opened, snapshot: () => currentNativeRun(page, fixture.run.runId) };
 }
 
+/** Opens a named owned native disclosure without toggling an already open section. */
+async function openSupportingDetails(root: Locator, name: string) {
+  const details = root.locator(`details[aria-label="${name}"]`);
+  if (!(await details.evaluate(element => element.hasAttribute("open")))) await details.locator(":scope > summary").click();
+}
+export async function openReaderSetup(panel: Locator) { await openSupportingDetails(panel, "Reader setup and scan history"); }
+export async function openBoardingSetup(page: Page) { await openSupportingDetails(page.getByRole("region", { name: "Boarding control", exact: true }), "Boarding setup and token samples"); }
+export async function openGateRegistration(page: Page) { await openSupportingDetails(page.getByRole("region", { name: "Gate registration", exact: true }), "Gate registration details"); }
+
 export async function openNativeReader(page: Page, panel: Locator, root: string, action: "Open emulator" | "Replace emulator", frames: ScannerScanFrame[]) {
+  if (!(await panel.getByRole("button", { name: action, exact: true }).isVisible())) await openReaderSetup(panel);
   const popped = page.waitForEvent("popup"), paired = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
   await panel.getByRole("button", { name: action, exact: true }).click(); const reader = await popped, response = await paired; expect(response.status()).toBe(201);
   const launch = scannerPairingReplySchema.parse(await response.json());
@@ -70,13 +80,16 @@ export async function joinNativeReader(owner: Page, browser: Browser, setup: Awa
     expect((await gate.request.post(nativeOperating + "/invitations/redeem", { headers: { Origin: origin, "X-CSRF-Token": identity.csrfToken }, data: { token: (await invitation.json()).token } })).status()).toBe(200);
     await gate.goto(`/app/workspaces/${setup.fixture.workspace.id}/gate/flights/${setup.flight.id}/boarding?runId=${setup.fixture.run.runId}`);
     await expect(gate.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
+    await openGateRegistration(gate);
     const registration = gate.getByRole("region", { name: "Gate registration", exact: true }); await expect(registration).toBeVisible();
     const bind = gate.getByRole("button", { name: `Bind reader to ${setup.flight.gate}`, exact: true });
     await expect(bind).toBeEnabled(); await bind.click(); await expect(bind).toHaveCount(0);
     await expect(registration).toContainText(`${setup.flight.id} · Gate ${setup.flight.gate}`);
+    await openBoardingSetup(gate);
     for (const label of ["Gate prepared", `Aircraft ${setup.flight.aircraftId} acknowledged`, `Reader at ${setup.flight.gate} acknowledged`]) {
       const checkbox = gate.getByRole("checkbox", { name: label, exact: true }); if (!(await checkbox.isChecked())) await checkbox.click(); await expect(checkbox).toBeChecked();
     }
+    await gate.getByText("Boarding setup and token samples", { exact: true }).click();
     await expect(gate.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
     const panel = gate.getByRole("region", { name: "Paired boarding pass reader", exact: true }), frames: ScannerScanFrame[] = [];
     const opened = await openNativeReader(gate, panel, setup.root, "Open emulator", frames);
@@ -131,8 +144,10 @@ export async function readyNativeGate(page: Page, setup: Awaited<ReturnType<type
   const current = await currentNativeRun(page, runId), flight = current.state.flights.find(row => row.id === flightId)!; expect(flight).toBeTruthy();
   const bind = page.getByRole("button", { name: `Bind reader to ${flight.gate}`, exact: true });
   if (await bind.count()) { await expect(bind).toBeEnabled(); await bind.click(); await expect(bind).toHaveCount(0); }
+  await openBoardingSetup(page);
   for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) {
     const box = page.getByRole("checkbox", { name: label, exact: true }); if (!(await box.isChecked())) { await expect(box).toBeEnabled(); await box.click(); } await expect(box).toBeChecked();
   }
+  await page.getByText("Boarding setup and token samples", { exact: true }).click();
   return page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
 }

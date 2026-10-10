@@ -33,7 +33,7 @@ function Preview({ scenario = "populated" }: { scenario?: "populated" | "empty" 
     openDetail: async reference => { const movement = view?.rows.find(row => row.reference.recordId === reference.recordId); if (movement) setDetail(stationFlightDetailSchema.parse({ contractVersion: 1, contextId: catalogStationView.contextId, movement, runway: { takeoff: null, landing: null } })); },
     handoff: async () => { setError(catalogActionMessage); },
   };
-  return <CatalogEnvironment><StationBoardView workspace={catalogWorkspace} station={station} choices={["JFK"]} selectedZone="America/New_York" ready={!!runId} homeReady={!!view} trigger={trigger} /></CatalogEnvironment>;
+  return <CatalogEnvironment consoleFrame><StationBoardView workspace={catalogWorkspace} station={station} choices={["JFK"]} selectedZone="America/New_York" ready={!!runId} homeReady={!!view} trigger={trigger} /></CatalogEnvironment>;
 }
 const meta = {
   title: "App/Station Board/Tasks", component: StationBoardView, tags: ["autodocs"],

@@ -5,7 +5,7 @@ import { nativeOperating, currentNativeRun, chooseOwned, nativeHomeFixture } fro
 import { receiptSchema, commandEnvelopeSchema, operatingWorkstationsSchema, originalRunResultSchema, runJoinSchema, snapshotSchema, demoBootstrapSchema, demoModuleAdmissionSchema, productBootstrapSchema } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
 import { decodePdf417 } from "../support/pdf417-decoder";
-import { joinNativeReader, loadNativeIssuedPass, nativePairedReader, openNativeReader, nativeReaderLobby, openNativeLab, readyNativeGate } from "./support/native-reader-ui";
+import { joinNativeReader, loadNativeIssuedPass, nativePairedReader, openNativeReader, nativeReaderLobby, openNativeLab, readyNativeGate, openReaderSetup } from "./support/native-reader-ui";
 import { nameNativeReader, shareNativeReaderName } from "./support/native-reader-naming";
 
 test("P16-07 Native independent Gate readers retain separate pause and unknown slots while shared boarding never invents another reader result", async ({ page, browser }, info) => {
@@ -89,6 +89,7 @@ test("P17-06 Native document and parent Current and Previous histories inspect a
     const wrongOriginalReply = await page.request.get(`${nativeOperating}/originals/runs/${setup.fixture.run.runId}/operations/${wrong.operationId}`); expect(wrongOriginalReply.status()).toBe(200); const wrongOriginal = await wrongOriginalReply.json(); expect(wrong.receipt).toEqual(wrongOriginal.receipt);
     async function inspect(tab: Page, scan: typeof wrong, group: "Current" | "Previous") {
       if (tab === page) {
+        await openReaderSetup(setup.panel);
         const history = tab.locator(`details[aria-label="${group} pairing scans"]`);
         if (!(await history.evaluate(element => element.hasAttribute("open")))) await history.locator(":scope > summary").click();
       }
@@ -374,7 +375,7 @@ test("P17-07 Native older Current and Previous history replies cannot remove new
       await expect.poll(() => setup.frames.length).toBe(group === "Current" ? 1 : 2); const frame = setup.frames.at(-1)!;
       const currentReply = await page.request.get(`${setup.root}/scanner/pairings/${pairingId}/history`); expect(currentReply.status()).toBe(200); const currentHistory = scannerHistorySchema.parse(await currentReply.json()), scan = currentHistory.current.find(row => row.scanId === frame.scanId)!; expect(scan).toMatchObject({ status: "boarded", rawPayload: pass.rawPayload, issuedPass: { issuedReference: pass.issuedReference } }); const originalReply = await page.request.get(`${nativeOperating}/originals/runs/${setup.fixture.run.runId}/operations/${scan.operationId}`); expect(originalReply.status()).toBe(200); const original = originalRunResultSchema.parse(await originalReply.json()); expect(scan.receipt).toEqual(original.receipt);
       for (const held of [heldGate, heldReader]) { held.release(); await held.settled; }
-      for (const tab of [page, reader]) { await tab.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))); const row = tab.getByRole("region", { name: `Original scan ${scan.scanId}`, exact: true }); if (tab === page) { const history = tab.locator('details[aria-label="Current pairing scans"]'); if (!(await history.evaluate(element => element.hasAttribute("open")))) await history.locator(":scope > summary").click(); } await expect(row).toContainText(scan.operationId!); await expect(row).toContainText(scan.rawPayload.length ? scan.flightLegId : "No issued pass"); await expect(tab.getByRole("status", { name: tab === page ? "Latest reader result" : "Scanner result", exact: true })).toContainText(tab === page ? "Boarding completed" : "Boarded"); }
+      for (const tab of [page, reader]) { await tab.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))); const row = tab.getByRole("region", { name: `Original scan ${scan.scanId}`, exact: true }); if (tab === page) { await openReaderSetup(setup.panel); const history = tab.locator('details[aria-label="Current pairing scans"]'); if (!(await history.evaluate(element => element.hasAttribute("open")))) await history.locator(":scope > summary").click(); } await expect(row).toContainText(scan.operationId!); await expect(row).toContainText(scan.rawPayload.length ? scan.flightLegId : "No issued pass"); await expect(tab.getByRole("status", { name: tab === page ? "Latest reader result" : "Scanner result", exact: true })).toContainText(tab === page ? "Boarding completed" : "Boarded"); }
       observations.push({ group, pairingId, oldReaderHistory, oldGateHistory, currentHistory, scan, original });
       if (group === "Current") { const replacement = await openNativeReader(page, setup.panel, setup.root, "Replace emulator", setup.frames); fresh = replacement.reader; await expect(fresh.getByRole("region", { name: "Scanner history", exact: true })).toContainText("Previous pairing · 1"); }
     }

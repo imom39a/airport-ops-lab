@@ -17,11 +17,11 @@ function Preview({ audit = false }: { audit?: boolean }) {
   useEffect(() => { void controller.refresh().then(async () => { if (audit) { evidence.setTask("audit"); await evidence.inspect(); } }); return () => { evidence.dispose(); controller.dispose(); }; }, [controller, evidence, audit]);
   return audit ? <SourceAudit controller={evidence} /> : <SourcesView controller={controller} />;
 }
-const render = (task = "", reads = sourceReads) => <CatalogEnvironment path={`/workspaces/catalog-workspace/sources${task}`} route="/workspaces/:workspaceId/sources/*" options={{ connected: true, reads }}><Preview /></CatalogEnvironment>;
+const render = (task = "", reads = sourceReads) => <CatalogEnvironment consoleFrame path={`/workspaces/catalog-workspace/sources${task}`} route="/workspaces/:workspaceId/sources/*" options={{ connected: true, reads }}><Preview /></CatalogEnvironment>;
 export const Observations: Story = { render: () => render() };
 export const Connection: Story = { render: () => render("/connections/catalog-source") };
 export const Requests: Story = { render: () => render("/requests") };
-export const Audit: Story = { render: () => <CatalogEnvironment options={{ connected: true, reads: sourceReads }}><Preview audit /></CatalogEnvironment> };
+export const Audit: Story = { render: () => <CatalogEnvironment consoleFrame options={{ connected: true, reads: sourceReads }}><Preview audit /></CatalogEnvironment> };
 export const Empty: Story = { render: () => render("", { ...sourceReads, "/platform/workspaces/catalog-workspace/snapshot": { ...sourceView, records: [], bindings: [] } }) };
 export const Stale: Story = { render: () => render("", { ...sourceReads, "/platform/workspaces/catalog-workspace/snapshot": { ...sourceView, sourceHealth: { ...sourceView.sourceHealth, stale: true, ageMs: 90000 } } }) };
 export const ReadOnly: Story = { render: () => render("", { ...sourceReads, "/platform/workspaces/catalog-workspace/snapshot": { ...sourceView, canAdmin: false, canOperate: false } }) };

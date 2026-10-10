@@ -1,24 +1,24 @@
-.home { display: grid; min-width: 0; gap: 1.5rem; }
-.heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 1.25rem; }
+.home { display: grid; min-width: 0; gap: .75rem; }
+.heading { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: .75rem; }
 .heading h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.035em; }
 .heading p { margin-top: 0.4rem; color: var(--subtle); font-size: 0.85rem; }
 .runPicker { width: min(100%, 21rem); }
-.contextFacts { display: flex; flex-wrap: wrap; gap: 1rem 2rem; font-size: 0.8rem; }
+.contextFacts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; font-size: 0.8rem; }
 .contextFacts dt { margin-bottom: 0.3rem; color: var(--subtle); }
 .contextFacts dd { color: var(--foreground); font-weight: 500; overflow-wrap: anywhere; }
-.grid { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; gap: 1.25rem; }
-.primary, .overview { display: grid; min-width: 0; gap: 1.25rem; }
-.search { display: grid; min-width: 0; gap: 1rem; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; align-items: start; gap: .75rem; }
+.primary, .overview { display: grid; min-width: 0; gap: .75rem; }
+.search { display: grid; min-width: 0; gap: .75rem; }
 .searchMain { display: flex; align-items: end; gap: 0.65rem; }
 .searchInput { min-width: 0; flex: 1; }
-.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
 .scope { color: var(--subtle); font-size: 0.75rem; }
 .flightTable { min-width: 42rem; }
 .flightIdentity { font-weight: 600; font-variant-numeric: tabular-nums; }
 .secondary { display: block; margin-top: 0.25rem; color: var(--subtle); font-size: 0.75rem; font-weight: 400; }
 .actions { display: flex; gap: 0.4rem; }
 .reservations { display: grid; gap: 0.65rem; }
-.reservation { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 0; border-bottom: 1px solid var(--border); }
+.reservation { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 0.8rem 0; border-bottom: 1px solid var(--border); }
 .reservation:last-child { border-bottom: 0; }
 .reservationDetails { min-width: 0; overflow-wrap: anywhere; font-size: 0.8rem; }
 .recent { display: grid; gap: 0.5rem; }
@@ -26,7 +26,7 @@
 .devices { display: grid; gap: 0.75rem; }
 .device { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; }
 .empty { padding: 0.5rem 0; color: var(--subtle); font-size: 0.8rem; }
-.task { display: grid; gap: 1rem; }
+.task { display: grid; gap: .75rem; }
 .travellers { display: grid; min-width: 0; gap: 0.65rem; }
 .travellers legend { margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 600; }
 .traveller { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem; border: 1px solid var(--border); border-radius: 0.5rem; }
@@ -39,3 +39,6 @@
 .contextDetails dl { margin-top: 1rem; }
 @media (max-width: 1250px) { .grid { grid-template-columns: minmax(0, 1fr); } .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .filters, .overview { grid-template-columns: minmax(0, 1fr); } .searchMain { flex-wrap: wrap; } .searchInput { flex-basis: 100%; } .reservation { flex-wrap: wrap; } }
+
+.heading h1 { font-size: 1.125rem; }
+.contextFacts { gap: .5rem 1rem; }

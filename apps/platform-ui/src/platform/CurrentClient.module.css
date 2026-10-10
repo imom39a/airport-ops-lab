@@ -1,4 +1,4 @@
-.strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: 0.8rem 1rem; border-bottom: 1px solid var(--border); background: var(--surface); font-size: 0.8rem; }
+.strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; padding: .25rem 1rem; border-bottom: 1px solid var(--border); background: var(--surface); font-size: .75rem; }
 .identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 0.8rem; min-width: 0; }
 .code { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .detail { color: var(--subtle); overflow-wrap: anywhere; }
@@ -9,3 +9,6 @@
   .actions { gap: .25rem; }
   .actions button { min-height: 1.75rem; padding: .25rem .5rem; font-size: .75rem; }
 }
+
+.actions button { min-height: 1.75rem; padding: .125rem .5rem; font-size: .75rem; }
+.strip { flex-shrink: 0; max-height: 25%; overflow: auto; overscroll-behavior: contain; }

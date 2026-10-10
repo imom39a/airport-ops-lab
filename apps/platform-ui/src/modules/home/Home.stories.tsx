@@ -5,7 +5,7 @@ const meta = { title: "App/Home/Tasks", component: Home, tags: ["autodocs"], par
 export default meta;
 type Story = StoryObj<typeof meta>;
 const path = "/workspaces/catalog-workspace/home";
-const render = (task = "", readOnly = false) => <CatalogEnvironment path={`${path}${task}?runId=catalog-run`} route="/workspaces/:workspaceId/home/*" options={{ role: readOnly ? "observer" : "facilitator" }}><Home /></CatalogEnvironment>;
+const render = (task = "", readOnly = false) => <CatalogEnvironment consoleFrame path={`${path}${task}?runId=catalog-run`} route="/workspaces/:workspaceId/home/*" options={{ role: readOnly ? "observer" : "facilitator" }}><Home /></CatalogEnvironment>;
 export const Worklists: Story = { render: () => render() };
 export const FlightTask: Story = { render: () => render("/flights/catalog-flight/lobby") };
 export const ReservationTask: Story = { render: () => render("/reservations/catalog-reservation/lobby") };

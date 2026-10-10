@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { agentTaskViewSchema, type AgentTaskView } from "@airline/contracts";
+import { CatalogEnvironment } from "../../catalog/runtime";
 import { Button, FormField, Notice, Textarea } from "@airline/ui";
 import { TaskWorkbench, type AgentWorkbenchPresenters, type TaskWorkbenchModel } from "./TaskWorkbench";
 import type { AgentTaskFrame } from "./controller";
@@ -48,7 +49,7 @@ function Preview({ variant = "approval" }: { variant?: "approval" | "review" | "
   const [frame, setFrame] = useState<AgentTaskFrame>(() => ({ tasks: [], ...(variant !== "empty" && variant !== "denied" ? { task: initial } : {}), loading: variant === "pending", pending: variant === "pending", stale: variant === "denied", problem: variant === "denied" ? "Current task authority is unavailable." : "", goal: "", reviewNote: "", inputText: "" }));
   const local = () => setFrame(previous => ({ ...previous, problem: "Storybook action recorded locally. No task or operational request was sent." }));
   const model: TaskWorkbenchModel = { frame, refresh: local, recover: local, abandonOriginal: local, control: local, renew: local, review: local, decision: local, input: local, editReviewNote: value => setFrame(previous => ({ ...previous, reviewNote: value })), editInput: value => setFrame(previous => ({ ...previous, inputText: value })) };
-  return <div className="max-w-5xl space-y-4 p-4"><Notice title="Synthetic local preview">The shared view uses a platform configuration adapter. Controls stay inside this story.</Notice><TaskWorkbench model={model} presenters={variant === "unknown" ? {} : variant === "unknown-plan" ? { ...presenters, plans: [] } : presenters} /></div>;
+  return <CatalogEnvironment consoleFrame><div className="space-y-3"><Notice title="Synthetic local preview">The shared view uses a platform configuration adapter. Controls stay inside this story.</Notice><TaskWorkbench model={model} presenters={variant === "unknown" ? {} : variant === "unknown-plan" ? { ...presenters, plans: [] } : presenters} /></div></CatalogEnvironment>;
 }
 const meta = {
   title: "App/Agent work/Task workbench", component: TaskWorkbench, tags: ["autodocs"],

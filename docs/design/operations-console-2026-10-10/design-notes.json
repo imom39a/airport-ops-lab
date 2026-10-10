@@ -1,0 +1,86 @@
+{
+  "status": "Exploration. No direction selected. No application code changed.",
+  "date": "2026-10-10",
+  "confirmedRequirements": [
+    "Create image prototypes for discussion and iteration.",
+    "Use captured reference organization and usability patterns; keep the visual design original.",
+    "Keep the workspace within one screen. Do not scroll the whole page.",
+    "Scroll long content inside bounded panes within the page frame.",
+    "Use synthetic passenger records. Preserve source screenshots unchanged and local."
+  ],
+  "sourceObservations": [
+    {
+      "source": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/081.jpg",
+      "observed": "Flight and reservation context appears above service tabs and passenger selection.",
+      "interpretation": "Keep target identity close to the current task."
+    },
+    {
+      "source": "context/source-captures/knowledge-transfer-2026-10-04/screenshots/131.jpg",
+      "observed": "Flight context and compact counts sit above a passenger table with an adjacent detail region.",
+      "interpretation": "Use a wide worklist beside task and traveller details."
+    },
+    {
+      "source": "context/source-captures/lounge-walkthrough-2026-10-04/screenshots/023.jpg",
+      "observed": "Dark navigation frames a light table with compact, aligned controls.",
+      "interpretation": "Separate persistent app chrome from the operational surface."
+    }
+  ],
+  "evidenceLimits": "Still captures establish arrangement and labels. They do not establish sticky behavior, scrolling, task performance or keyboard behavior. Fixed viewport and internal scrolling are confirmed user requirements.",
+  "currentAppFindings": [
+    "Owned @airline/ui controls already use custom Tailwind styles and semantic tokens around Radix primitives. The app does not import a Radix default theme.",
+    "Large panel radii, equal panel emphasis, large page padding and stacked context strips contribute to the generic dashboard appearance.",
+    "The current shell uses min-height rather than a bounded viewport height. Local content scrolling does not prevent the surrounding page from growing.",
+    "Catalog inspection covered actual Shell, Gate Boarding and Passenger Desk roster stories. Gate Boarding is an observer fixture; mockups show an illustrative operating state."
+  ],
+  "proposal": {
+    "recommendedStartingPoint": "B: Neutral task workspace for its compact navigation and wider work surface. Consider A's navy chrome. C can become an optional dark theme.",
+    "commonStructure": [
+      "Fixed application chrome, dated flight identity, task navigation and status strip.",
+      "Wide manifest with a pinned toolbar and column headers.",
+      "Persistent boarding dock for reader state, scan entry, stop action and durable latest result.",
+      "Selected traveller inspector with independent body scrolling.",
+      "Label statuses with words and icons. Distinguish accepted, boarded, awaiting and holds."
+    ],
+    "visualRules": [
+      "Use flatter panels and 4-6px corners.",
+      "Use strong alignment and one-pixel dividers instead of repeated card margins.",
+      "Use blue for active navigation and selected rows. Reserve semantic color for actual state.",
+      "Keep essential type readable at 13-14px. Start roster rows at 36-40px.",
+      "Use tabular numbers for seats, counts and times.",
+      "Use one primary operation per active task. Keep navigation and secondary actions quiet."
+    ],
+    "scrollContract": [
+      "Set the document/root frame to the viewport height and prevent document scrolling.",
+      "Use grid rows for fixed chrome and a minmax(0, 1fr) content track.",
+      "Apply min-height: 0 and min-width: 0 through each bounded grid/flex child.",
+      "Assign overflow: auto only to deliberate list, detail, history or form-body panes.",
+      "Keep scanner controls and the last outcome outside the scrolling traveller body.",
+      "Allow horizontal overflow only inside wide tables; do not clip essential columns.",
+      "At constrained widths, use explicit pane/tab switching while retaining flight context and actions.",
+      "At high zoom or short heights, keep content reachable through internal scrolling. Do not shrink text or use overflow hidden to conceal necessary content."
+    ],
+    "ownedImplementation": "If selected, adjust shared tokens and public @airline/ui styling; compose specialist frames in feature CSS Modules. Update affected Storybook stories with the same change.",
+    "extendToOtherModules": {
+      "passengerDesk": "Keep dated flight and reservation identity visible. Give the active Seats, Bags or Overview service the main pane. Keep the active traveller separate from a group check-in selection.",
+      "stationBoard": "Keep station/date/filter context visible. Scroll the movement table body inside the frame and open exact-flight detail beside it.",
+      "administration": "Use explicit task destinations and bounded forms or lists. Keep save controls and validation feedback inside the active task frame."
+    },
+    "nextIteration": [
+      "Select A, B, C or a combination.",
+      "Refine one direction across Passenger Desk, Gate and Station Board at 1440x900 and 1280x800.",
+      "Cover long roster, long traveller details, holds, rejected scan, pending/unknown outcome and unavailable reader.",
+      "Validate keyboard focus, 200 percent zoom and internal scroll behavior in an interactive prototype before finalizing the design."
+    ]
+  },
+  "mockupLimitations": [
+    "Images demonstrate proposed visual hierarchy and internal scroll placement; they do not prove working scroll, keyboard or operational behavior.",
+    "Some generated visual details vary from proposed tokens. Image A uses a red Stop boarding outline and amber Awaiting dots; the next iteration should use a quiet secondary Stop control and neutral Awaiting treatment.",
+    "Counts are illustrative. The manifest shows 12 visible records out of 144 total; it is not the complete dataset.",
+    "Flight closeout here refers to the app's passenger-processing task. The images introduce no physical aircraft door control."
+  ],
+  "catalogLinks": [
+    "http://127.0.0.1:6006/?path=/story/app-platform-shell-and-overview--workspace",
+    "http://127.0.0.1:6006/?path=/story/app-gate-tasks--boarding",
+    "http://127.0.0.1:6006/?path=/story/app-passenger-desk-tasks--roster"
+  ]
+}

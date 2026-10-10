@@ -1,0 +1,193 @@
+{
+  "version": 2,
+  "name": "Design A operations console",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "config",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "README.md",
+    "docs/agents/execution-workflow.md",
+    "docs/development/ui-platform-controls.md",
+    "docs/specifications/operations-console-design-a.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "console-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-console.spec.ts"
+      ]
+    },
+    {
+      "id": "regression-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-gate.spec.ts",
+        "tests/browser/platform-scanner-parity.spec.ts",
+        "tests/browser/platform-scanner-parent.spec.ts",
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/browser/ui-controls.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "console.frame",
+      "behavior": "The signed-in console keeps navy navigation and compact identity within the viewport, with all authorized destinations and internal content reachable.",
+      "ticket": {
+        "path": ".scratch/operations-console-design-a/issues/01.md",
+        "checkboxText": "[console.frame] The signed-in console keeps navy navigation and compact identity within the viewport, with all authorized destinations and internal content reachable."
+      },
+      "checkIds": [
+        "checks",
+        "console-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-console.spec.ts"
+      ],
+      "cases": [
+        {
+          "id": "frame.browser",
+          "setup": "Synthetic real platform fixtures and actual component catalog; isolated build and service ports.",
+          "action": "Open long shell and all affected module catalog stories at desktop, narrow and short viewports in both themes.",
+          "expected": "The document stays within its viewport and keyboard scrolling reaches the last item without moving chrome.",
+          "checkIds": [
+            "checks",
+            "console-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-console.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "console.gate",
+      "behavior": "Boarding embeds the existing manifest and selected traveller, with independent bounded panes and explicit responsive inspection controls.",
+      "ticket": {
+        "path": ".scratch/operations-console-design-a/issues/02.md",
+        "checkboxText": "[console.gate] Boarding embeds the existing manifest and selected traveller, with independent bounded panes and explicit responsive inspection controls."
+      },
+      "checkIds": [
+        "checks",
+        "console-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-console.spec.ts"
+      ],
+      "cases": [
+        {
+          "id": "gate.layout",
+          "setup": "Synthetic real platform fixtures and actual component catalog; isolated build and service ports.",
+          "action": "Filter, select and keyboard-scroll the Boarding manifest at desktop and switch panes on small screens.",
+          "expected": "Selection stays in Boarding; filter and offsets remain; the selected traveller and latest scan are separately labeled.",
+          "checkIds": [
+            "checks",
+            "console-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-console.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "console.operations",
+      "behavior": "The composed Gate preserves paired-reader authority, manual input and original recovery through inspection, resize and task transitions.",
+      "ticket": {
+        "path": ".scratch/operations-console-design-a/issues/03.md",
+        "checkboxText": "[console.operations] The composed Gate preserves paired-reader authority, manual input and original recovery through inspection, resize and task transitions."
+      },
+      "checkIds": [
+        "checks",
+        "regression-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-console.spec.ts",
+        "tests/browser/platform-gate.spec.ts",
+        "tests/browser/platform-scanner-parity.spec.ts",
+        "tests/browser/platform-scanner-parent.spec.ts"
+      ],
+      "cases": [
+        {
+          "id": "gate.reader",
+          "setup": "Synthetic real platform fixtures and actual component catalog; isolated build and service ports.",
+          "action": "While armed, filter, select, scroll and resize, then deliberately scan; exercise delayed pause, pending arm and recovery.",
+          "expected": "Inspection leaves pairing and arm unchanged and causes no boarding effect; deliberate input produces one result; true task exits retain their pause fence.",
+          "checkIds": [
+            "checks",
+            "regression-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-console.spec.ts",
+            "tests/browser/platform-gate.spec.ts",
+            "tests/browser/platform-scanner-parity.spec.ts",
+            "tests/browser/platform-scanner-parent.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "console.adoption",
+      "behavior": "Passenger Desk, Station and remaining destinations reuse shared controls and bounded content while preserving their existing workflows.",
+      "ticket": {
+        "path": ".scratch/operations-console-design-a/issues/04.md",
+        "checkboxText": "[console.adoption] Passenger Desk, Station and remaining destinations reuse shared controls and bounded content while preserving their existing workflows."
+      },
+      "checkIds": [
+        "checks",
+        "console-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-console.spec.ts"
+      ],
+      "cases": [
+        {
+          "id": "adoption.browser",
+          "setup": "Synthetic real platform fixtures and actual component catalog; isolated build and service ports.",
+          "action": "Exercise service tabs, history, Station details, all remaining catalog destinations and supported reader states.",
+          "expected": "All controls, forms, outcomes and existing recovery remain reachable within the frame, including dark portals and keyboard focus.",
+          "checkIds": [
+            "checks",
+            "console-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-console.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -29,13 +29,13 @@ function Preview({ state = "empty" }: { state?: State }) {
   };
   return <AgentWorkbench model={model} />;
 }
-export const Empty: Story = { render: () => <CatalogEnvironment><Preview /></CatalogEnvironment> };
-export const Ambiguity: Story = { render: () => <CatalogEnvironment><Preview state="question" /></CatalogEnvironment> };
-export const PlanReview: Story = { render: () => <CatalogEnvironment><Preview state="review" /></CatalogEnvironment> };
-export const SecureInput: Story = { render: () => <CatalogEnvironment><Preview state="secret" /></CatalogEnvironment> };
-export const Running: Story = { render: () => <CatalogEnvironment><Preview state="running" /></CatalogEnvironment> };
-export const Receipts: Story = { render: () => <CatalogEnvironment><Preview state="completed" /></CatalogEnvironment> };
-export const Denied: Story = { render: () => <CatalogEnvironment><Preview state="denied" /></CatalogEnvironment> };
-export const ModelUnavailable: Story = { render: () => <CatalogEnvironment><Preview state="unavailable" /></CatalogEnvironment> };
-export const UncertainReply: Story = { render: () => <CatalogEnvironment><Preview state="uncertain" /></CatalogEnvironment> };
-export const LongContent: Story = { render: () => <CatalogEnvironment><Preview state="long" /></CatalogEnvironment> };
+export const Empty: Story = { render: () => <CatalogEnvironment consoleFrame><Preview /></CatalogEnvironment> };
+export const Ambiguity: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="question" /></CatalogEnvironment> };
+export const PlanReview: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="review" /></CatalogEnvironment> };
+export const SecureInput: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="secret" /></CatalogEnvironment> };
+export const Running: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="running" /></CatalogEnvironment> };
+export const Receipts: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="completed" /></CatalogEnvironment> };
+export const Denied: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="denied" /></CatalogEnvironment> };
+export const ModelUnavailable: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="unavailable" /></CatalogEnvironment> };
+export const UncertainReply: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="uncertain" /></CatalogEnvironment> };
+export const LongContent: Story = { render: () => <CatalogEnvironment consoleFrame><Preview state="long" /></CatalogEnvironment> };

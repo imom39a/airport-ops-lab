@@ -5,16 +5,16 @@
 /* One document-level theme also reaches Radix portals attached to body. */
 :root {
   color-scheme: light;
-  --background: #f7f8fa;
+  --background: #f2f5f8;
   --surface: #ffffff;
-  --foreground: #20232b;
-  --subtle: #626b7b;
-  --muted: #eef0f4;
-  --border: #e0e3ea;
-  --accent: #5d5be4;
-  --accent-hover: #4e4bce;
+  --foreground: #17263a;
+  --subtle: #596b80;
+  --muted: #edf2f7;
+  --border: #d8e1eb;
+  --accent: #1554c8;
+  --accent-hover: #1a5099;
   --accent-foreground: #ffffff;
-  --focus: #7674ee;
+  --focus: #3281e8;
   --danger: #ba304a;
   --danger-foreground: #ffffff;
   --danger-soft: #fff0f2;
@@ -22,6 +22,13 @@
   --success-soft: #eaf7f0;
   --warning: #866015;
   --warning-soft: #fff7e2;
+  --chrome: #14263e;
+  --chrome-foreground: #f2f6fc;
+  --chrome-subtle: #b6c5d8;
+  --chrome-selected: #2b61c6;
+  --selection: #dceaff;
+  --control-radius: 4px;
+  --pane-radius: 6px;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -31,10 +38,10 @@
   --subtle: #9da5b8;
   --muted: #282d3a;
   --border: #343a4b;
-  --accent: #817ff6;
-  --accent-hover: #9391ff;
+  --accent: #83b8ff;
+  --accent-hover: #a1caff;
   --accent-foreground: #11121c;
-  --focus: #a29fff;
+  --focus: #a1caff;
   --danger: #ff8a9e;
   --danger-foreground: #251319;
   --danger-soft: #3c2330;
@@ -42,8 +49,18 @@
   --success-soft: #1b332c;
   --warning: #eac578;
   --warning-soft: #3b3222;
+  --chrome: #0c1829;
+  --chrome-foreground: #f2f6fc;
+  --chrome-subtle: #b6c5d8;
+  --chrome-selected: #27496d;
+  --selection: #253e59;
 }
 @theme inline {
+  --color-chrome: var(--chrome);
+  --color-chrome-foreground: var(--chrome-foreground);
+  --color-chrome-subtle: var(--chrome-subtle);
+  --color-chrome-selected: var(--chrome-selected);
+  --color-selection: var(--selection);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);
@@ -67,7 +84,7 @@
   --z-index-dialog: 50;
 }
 @layer base {
-  body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+  body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; font-variant-numeric: tabular-nums; }
   button, input, textarea, select { font: inherit; }
   ::selection { background: var(--accent); color: var(--accent-foreground); }
 }

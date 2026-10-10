@@ -15,6 +15,6 @@ function Preview({ redeem = false, empty = false }: { redeem?: boolean; empty?: 
   useEffect(() => () => operations.close(), [operations]);
   return <AdministrationView context={context} />;
 }
-export const Overview: Story = { render: () => <CatalogEnvironment><Preview /></CatalogEnvironment> };
-export const NoTenants: Story = { render: () => <CatalogEnvironment><Preview empty /></CatalogEnvironment> };
-export const InvitationRedemption: Story = { render: () => <CatalogEnvironment><Preview redeem /></CatalogEnvironment> };
+export const Overview: Story = { render: () => <CatalogEnvironment consoleFrame><Preview /></CatalogEnvironment> };
+export const NoTenants: Story = { render: () => <CatalogEnvironment consoleFrame><Preview empty /></CatalogEnvironment> };
+export const InvitationRedemption: Story = { render: () => <CatalogEnvironment consoleFrame><Preview redeem /></CatalogEnvironment> };

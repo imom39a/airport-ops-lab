@@ -1,14 +1,14 @@
-import { useRef, useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { Flight, PassengerLeg, Readiness, Snapshot } from "@airline/contracts";
 import { flightWorkLimit, type RegisteredWorkstation } from "@airline/operational-client";
-import { Button, Checkbox, FormField, Input, Label, Notice, Panel, StatusBadge } from "@airline/ui";
+import { Disclosure, Button, Checkbox, FormField, Input, Label, Notice, Panel, StatusBadge } from "@airline/ui";
 import { useGateAction } from "./use-gate-action";
 import type { GateIntent } from "./intent";
 import { ScanResults } from "./ScanResults";
 import styles from "./Gate.module.css";
 
 type ReadinessTask = keyof Pick<Readiness, "gatePrepared" | "aircraftAcknowledged" | "readerAcknowledged">;
-export function Boarding({ snapshot, flight, workstation, canOperate, intent, activeLeg, readerUnresolved }: { snapshot: Snapshot; flight: Flight; workstation: RegisteredWorkstation | null; canOperate: boolean; intent: GateIntent; activeLeg?: PassengerLeg; readerUnresolved: boolean }) {
+export function Boarding({ snapshot, flight, workstation, canOperate, intent, activeLeg, readerUnresolved, renderReader }: { snapshot: Snapshot; flight: Flight; workstation: RegisteredWorkstation | null; canOperate: boolean; intent: GateIntent; activeLeg?: PassengerLeg; readerUnresolved: boolean; renderReader?: (input: ReactNode) => ReactNode }) {
   const action = useGateAction(snapshot.runId, flight.id), draft = useSyncExternalStore(intent.subscribe, intent.snapshot);
   const { token } = draft, input = useRef<HTMLInputElement>(null);
   const reader = snapshot.state.devices.find(row => row.id === workstation?.readerId);
@@ -39,19 +39,30 @@ export function Boarding({ snapshot, flight, workstation, canOperate, intent, ac
     const id = `${flight.id}-${task}`;
     return <div className={styles.check} key={task}><Checkbox id={id} checked={!!readiness?.[task]} disabled={disabled || !bound || !!readiness?.[task]} onCheckedChange={checked => { if (checked === true && reader) void action.submit("acknowledgeReadiness", { flightLegId: flight.id, readerId: reader.id, task }, { flightRevision: flight.revision, readerBindingRevision: reader.bindingRevision ?? 1 }); }} /><Label htmlFor={id}>{label}</Label></div>;
   })}<p>Crew {flight.readiness.crewReady ? "ready" : "not ready"}</p></fieldset>;
-  return <Panel title="Boarding" className={styles.boardingPanel} actions={<div className={styles.actions}>
+  const showReadiness = count !== 3 || flight.mode !== "boarding";
+  async function startBoarding() {
+    if (!reader) return;
+    const receipt = await action.submit("startBoarding", { flightLegId: flight.id, readerId: reader.id }, { flightRevision: flight.revision });
+    if (receipt?.outcome.status === "committed") input.current?.focus();
+  }
+  const scanInput = <form className={styles.scanner} onSubmit={event => { event.preventDefault(); void scan(); }}><FormField id="gate-sim-token" label="Scan virtual boarding token">{props => <Input {...props} ref={input} value={token} placeholder="Waiting for virtual token…" onChange={event => intent.editToken(event.currentTarget.value)} autoComplete="off" spellCheck={false} />}</FormField><Button type="submit" disabled={disabled || readerUnresolved || !token.trim()} loading={action.busy}>Board</Button></form>;
+  return <Panel title="Boarding control" className={styles.boardingPanel} actions={<div className={styles.actions}>
     {!bound && <Button disabled={disabled} onClick={() => { if (reader) void action.submit("bindReader", { flightLegId: flight.id, readerId: reader.id }, { flightRevision: flight.revision, readerBindingRevision: reader.bindingRevision ?? 1 }); }}>Bind reader to {flight.gate}</Button>}
-    <StatusBadge tone={bound ? "success" : "warning"}>{bound ? "Reader bound" : "Reader needs binding"}</StatusBadge>
+    {flight.mode !== "boarding" && <Button disabled={disabled || !!problem} onClick={() => void startBoarding()}>Start boarding</Button>}
+    <Button variant="secondary" disabled={disabled || flight.mode !== "boarding"} onClick={() => void action.submit("pauseBoarding", { flightLegId: flight.id }, { flightRevision: flight.revision })}>Stop boarding</Button>
   </div>}>
-    {flight.mode !== "boarding" && readinessControls}
-    <div className={`${styles.actions} ${styles.boardingActions}`}><Button disabled={disabled || !!problem || flight.mode === "boarding"} onClick={() => { if (reader) void action.submit("startBoarding", { flightLegId: flight.id, readerId: reader.id }, { flightRevision: flight.revision }); }}>Start boarding</Button><Button variant="secondary" disabled={disabled || flight.mode !== "boarding"} onClick={() => void action.submit("pauseBoarding", { flightLegId: flight.id }, { flightRevision: flight.revision })}>Stop boarding</Button><Button variant="ghost" onClick={() => input.current?.focus()}>Focus scanner</Button></div>
+    {showReadiness && readinessControls}
     {problem && <Notice title="Boarding prerequisite">{problem}</Notice>}
-    <form className={styles.scanner} onSubmit={event => { event.preventDefault(); void scan(); }}><FormField id="gate-sim-token" label="Scan virtual boarding token" hint="Paste a SIM token and press Enter.">{props => <Input {...props} ref={input} value={token} onChange={event => intent.editToken(event.currentTarget.value)} autoComplete="off" spellCheck={false} />}</FormField><Button type="submit" disabled={disabled || readerUnresolved || !token.trim()} loading={action.busy}>Board</Button></form>
+    {renderReader ? renderReader(scanInput) : scanInput}
     <ScanResults records={action.flightRecords} snapshot={snapshot} flightId={flight.id} busy={action.busy} resolve={record => void action.resolve(record)} />
-    <div className={styles.actions}>{activeDocument && activePerson && <Button variant="secondary" onClick={() => loadToken(activeDocument.token)}>Load {activePerson.givenName} {activePerson.familyName} pass</Button>}{wrongDocument && <Button variant="secondary" onClick={() => loadToken(wrongDocument.token)}>Load wrong-flight sample</Button>}</div>
-    {flight.mode === "boarding" && readinessControls}
     {action.pending && action.pending !== lastScan && <Notice tone="warning" title="Original request unresolved">Resolve the exact original before another action in this run.<div className={styles.actions}><Button variant="secondary" disabled={action.busy} onClick={() => void action.resolve(action.pending!)}>Resolve original Gate request</Button></div></Notice>}
-    {lastAction && <div role="status" aria-label="Gate action result"><p>{lastAction.message}</p><small className={styles.secondary}>Original {lastAction.envelope.operationId}</small></div>}
     {action.error && <Notice tone="warning" title="Gate request requires review">{action.error}</Notice>}
+    <Disclosure aria-label="Boarding setup and token samples" className={styles.support} summary="Boarding setup and token samples"><div className={styles.supportBody} role="region" aria-label="Boarding supporting details" tabIndex={0}>
+      <p><StatusBadge tone={bound ? "success" : "warning"}>{bound ? "Reader bound" : "Reader needs binding"}</StatusBadge></p>
+      <Button variant="ghost" onClick={() => input.current?.focus()}>Focus scanner</Button>
+      {!showReadiness && readinessControls}
+      <div className={styles.actions}>{activeDocument && activePerson && <Button variant="secondary" onClick={() => loadToken(activeDocument.token)}>Load {activePerson.givenName} {activePerson.familyName} pass</Button>}{wrongDocument && <Button variant="secondary" onClick={() => loadToken(wrongDocument.token)}>Load wrong-flight sample</Button>}</div>
+      {lastAction && <div role="status" aria-label="Gate action result"><p>{lastAction.message}</p><small className={styles.secondary}>Original {lastAction.envelope.operationId}</small></div>}
+    </div></Disclosure>
   </Panel>;
 }

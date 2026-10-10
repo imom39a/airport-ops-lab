@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from "re
 import { currentNamingSchema, namingRegistrySchema, operatingContextSchema, productBootstrapSchema, retainedOriginalIndexSchema, snapshotSchema, type CommandName, type OperatingContext, type ProductWorkspace, type Role } from "@airline/contracts";
 import { installSnapshot, OperationalContext, RequestError, type CommandFeedback, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import { Button, Notice } from "@airline/ui";
+import { ShellView } from "../platform/Shell";
 import { ActiveModuleContext, type ModuleContext } from "../platform/module-context";
 import type { OperatingFrame, OperatingRuntimeController } from "../runtime/contracts";
 import { OperatingSelection } from "../runtime/selection";
@@ -128,9 +129,9 @@ function CatalogNavigation({ initialPath }: { initialPath: string }) {
   const location = useLocation(), navigate = useNavigate();
   return <Notice title="Local navigation preview">Selected {location.pathname}{location.search}. Open the matching App entry to review that screen.<div className="mt-3"><Button variant="secondary" onClick={() => navigate(initialPath, { replace: true })}>Return to story</Button></div></Notice>;
 }
-export function CatalogEnvironment({ children, path = "/", route = "/*", options }: { children: ReactNode; path?: string; route?: string; options?: Parameters<typeof createCatalogContext>[0] }) {
+export function CatalogEnvironment({ children, path = "/", route = "/*", options, consoleFrame = false, fullscreen = false }: { children: ReactNode; path?: string; route?: string; options?: Parameters<typeof createCatalogContext>[0]; consoleFrame?: boolean; fullscreen?: boolean }) {
   const [owner] = useState(() => createCatalogContext(options));
-  const [router] = useState(() => createMemoryRouter([{ path: route, element: <ActiveModuleContext.Provider value={owner.context}><div className="space-y-6"><Notice title="Synthetic catalog preview">Controls, search and navigation use local fixtures. Operational actions report local feedback.</Notice><CatalogRouteContent /></div></ActiveModuleContext.Provider> }, ...(route === "/*" ? [] : [{ path: "*", element: <CatalogNavigation initialPath={path} /> }])], { initialEntries: [path] }));
+  const [router] = useState(() => createMemoryRouter([{ path: route, element: <ActiveModuleContext.Provider value={owner.context}><div className={consoleFrame || fullscreen ? undefined : "space-y-6"}>{!consoleFrame && !fullscreen && <Notice title="Synthetic catalog preview">Controls, search and navigation use local fixtures. Operational actions report local feedback.</Notice>}<CatalogRouteContent /></div></ActiveModuleContext.Provider> }, ...(route === "/*" ? [] : [{ path: "*", element: <CatalogNavigation initialPath={path} /> }])], { initialEntries: [path] }));
   useEffect(() => () => { router.dispose(); owner.dispose(); }, [owner, router]);
-  return <CatalogContent.Provider value={children}><RouterProvider router={router} /></CatalogContent.Provider>;
+  return <CatalogContent.Provider value={consoleFrame ? <ShellView state={{ phase: "ready", bootstrap: catalogBootstrap, workspaceId: catalogWorkspace.id, checking: false, ending: false, generation: 1 }} realm="named" onRefresh={() => {}} onLogout={() => {}} onSelect={() => {}}>{children}</ShellView> : children}><RouterProvider router={router} /></CatalogContent.Provider>;
 }
