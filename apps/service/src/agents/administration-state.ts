@@ -81,7 +81,7 @@ export class AdministrationTasks {
     return administrationRecord(this.store, record);
   }
   project(record: AdministrationRecord): AdministrationTask {
-    const { proposal: _proposal, pendingField: _field, readAuthorizationId: _read, executionTaskId: _execution, executionMandateId: _mandate, approvedByActorId: _approver, fences: _fences, createdAuthorityFences: _created, readNativeDigest: _native, ...view } = record;
+    const { proposal: _proposal, pendingField: _field, readAuthorizationId: _read, executionMandateId: _mandate, approvedByActorId: _approver, fences: _fences, createdAuthorityFences: _created, readNativeDigest: _native, ...view } = record;
     return administrationTaskSchema.parse(view);
   }
   remaining(task: AdministrationRecord): AdministrationStep[] { return task.steps.filter(step => !task.receipts.some(receipt => receipt.stepId === step.id)); }

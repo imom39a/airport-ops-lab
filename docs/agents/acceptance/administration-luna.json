@@ -1,0 +1,242 @@
+{
+  "version": 2,
+  "name": "Administration GPT-6 Luna model update",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/specifications/live-account-management.md",
+    "docs/development/product-identity.md",
+    ".scratch/administration-luna/spec.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "agent-api",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/administration-model.test.ts",
+        "tests/api/administration-agent.test.ts",
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/system/administration-agent-restart.test.ts"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-accounts.spec.ts",
+        "tests/browser/platform-administration.spec.ts",
+        "tests/browser/ui-controls.spec.ts"
+      ]
+    },
+    {
+      "id": "openrouter-live",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--env-file-if-exists=.env",
+        "--import",
+        "tsx",
+        "scripts/verify-administration-openrouter.ts",
+        "--out",
+        ".scratch/administration-luna/probes/publication-01"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "admin.luna.selection",
+      "behavior": "Protected local configuration and the example select the requested OpenRouter GPT-6 Luna model.",
+      "checkIds": [
+        "environment",
+        "agent-api",
+        "openrouter-live"
+      ],
+      "proofPaths": [
+        ".env.example",
+        "tests/api/administration-model.test.ts",
+        ".scratch/administration-luna/probes/publication-01/live-openrouter-result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/administration-luna/issues/01-model.md",
+        "checkboxText": "[admin.luna.selection] Protected local configuration and the example select the requested OpenRouter GPT-6 Luna model."
+      },
+      "cases": [
+        {
+          "id": "admin.luna.selection.default",
+          "setup": "Read the documented example and the protected live configuration",
+          "action": "Plan through the HTTP service and actual OpenRouter",
+          "expected": "Both use openai/gpt-6-luna with the service-only credential",
+          "checkIds": [
+            "environment",
+            "agent-api",
+            "openrouter-live"
+          ],
+          "proofPaths": [
+            ".env.example",
+            "tests/api/administration-model.test.ts",
+            ".scratch/administration-luna/probes/publication-01/live-openrouter-result.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin.luna.protocol",
+      "behavior": "Luna sends a compatible forced typed function request while other configured models retain their request semantics.",
+      "checkIds": [
+        "agent-api",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/administration-model.test.ts",
+        "tests/support/administration-agent-fixture.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/administration-luna/issues/01-model.md",
+        "checkboxText": "[admin.luna.protocol] Luna sends a compatible forced typed function request while other configured models retain their request semantics."
+      },
+      "cases": [
+        {
+          "id": "admin.luna.protocol.forced-tool",
+          "setup": "The independent HTTP provider rejects Luna function requests without reasoning_effort none",
+          "action": "Submit a public Administration task using Luna, then another configured model",
+          "expected": "Luna uses none with the exact forced function and bounded tool output; the other model has no added reasoning parameter",
+          "checkIds": [
+            "agent-api",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-model.test.ts",
+            "tests/support/administration-agent-fixture.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin.luna.workflow",
+      "behavior": "Approval, secure execution and original recovery remain correct with Luna and model failure creates no effects.",
+      "checkIds": [
+        "agent-api",
+        "browser",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/administration-model.test.ts",
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/system/administration-agent-restart.test.ts",
+        "tests/browser/platform-accounts.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/administration-luna/issues/01-model.md",
+        "checkboxText": "[admin.luna.workflow] Approval, secure execution and original recovery remain correct with Luna and model failure creates no effects."
+      },
+      "cases": [
+        {
+          "id": "admin.luna.workflow.recovery",
+          "setup": "The HTTP model fixture produces an exact tenant plan under Luna and another configured model",
+          "action": "Approve, execute, replay the original request and restart",
+          "expected": "Approval creates no native effect, execution commits once and recovery keeps the original without another model call",
+          "checkIds": [
+            "agent-api",
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-model.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/system/administration-agent-restart.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        },
+        {
+          "id": "admin.luna.workflow.failure",
+          "setup": "The independent HTTP model provider has no response and current authority can change during an in-flight proposal",
+          "action": "Submit planning, then exercise held-response authorization and credential restart cases",
+          "expected": "Unavailable models retain a blocked request with no plan or native effect; original recovery makes no new provider call and withdrawn authority cannot establish an effect",
+          "checkIds": [
+            "agent-api",
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-model.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/system/administration-agent-restart.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin.luna.live",
+      "behavior": "A real Luna proposal completes five originals, canonical account login and bounded workspace access without fixture substitution or stored passwords.",
+      "checkIds": [
+        "openrouter-live"
+      ],
+      "proofPaths": [
+        "scripts/verify-administration-openrouter.ts",
+        ".scratch/administration-luna/probes/publication-01/live-openrouter-plan.json",
+        ".scratch/administration-luna/probes/publication-01/live-openrouter-result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/administration-luna/issues/01-model.md",
+        "checkboxText": "[admin.luna.live] A real Luna proposal completes five originals, canonical account login and bounded workspace access without fixture substitution or stored passwords."
+      },
+      "cases": [
+        {
+          "id": "admin.luna.live.compound",
+          "setup": "A synthetic operator and isolated temporary database use the protected OpenRouter Luna connection",
+          "action": "Plan Example Air, Departure practice and Avery; approve and supply a synthetic secure password",
+          "expected": "Exactly five shared originals commit, Avery signs in with airport-agent LAB/JFK/BOS access, fixture calls are zero and saved records contain no password",
+          "checkIds": [
+            "openrouter-live"
+          ],
+          "proofPaths": [
+            "scripts/verify-administration-openrouter.ts",
+            ".scratch/administration-luna/probes/publication-01/live-openrouter-plan.json",
+            ".scratch/administration-luna/probes/publication-01/live-openrouter-result.json"
+          ]
+        }
+      ]
+    }
+  ]
+}

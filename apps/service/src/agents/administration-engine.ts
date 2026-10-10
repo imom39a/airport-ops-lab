@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   administrationModelProposalSchema, administrationTaskCreateSchema, administrationTaskAnswerSchema, administrationTaskApproveSchema, administrationTaskExecuteSchema, administrationTaskStopSchema,
-  type AdministrationTask, type AgentTaskView, type AgentAuthorityTarget, type AgentExecutionPermission, type AgentTaskScope,
+  type AdministrationTask, type AdministrationModelProposal, type AgentTaskView, type AgentAuthorityTarget, type AgentExecutionPermission, type AgentTaskScope,
 } from "@airline/contracts";
 import { canonical, digest, HttpError } from "../auth.js";
 import type { CredentialAuthority } from "../credential-authority.js";
@@ -38,17 +38,20 @@ export class AdministrationAgent {
     this.assertInspection(task);
     return task;
   }
-  private inventory(credential: CredentialAuthority, installationId: string): AdministrationInventory {
+  private inventory(credential: CredentialAuthority, installationId: string, proposal?: AdministrationModelProposal): AdministrationInventory {
     const current = this.authority(credential, installationId, "ai.context.read"), target = current.installation.authorityTarget;
     const native = { actor_id: current.actorId, staff: 0 }, context = this.tenancy.context(native, false);
-    let tenants = context.tenants.filter(tenant => tenant.role === "tenant-admin"), workspaces = context.workspaces.filter(workspace => workspace.role === "administrator");
+    let tenants = context.tenants.filter(tenant => tenant.role === "tenant-admin"), workspaces = context.workspaces.filter(workspace => workspace.role === "administrator" || tenants.some(tenant => tenant.id === workspace.tenantId));
     if (target.kind !== "platform") tenants = tenants.filter(tenant => tenant.id === target.tenantId);
     if (target.kind === "tenant") workspaces = workspaces.filter(workspace => workspace.tenantId === target.tenantId);
     if (target.kind === "workspace") workspaces = workspaces.filter(workspace => workspace.id === target.workspaceId);
-    const accounts = target.kind === "platform" ? this.identity.accounts({ q: "", offset: 0 }).accounts
-      : target.kind === "tenant" ? this.identity.accounts({ q: "", offset: 0 }, target.tenantId).accounts
-        : this.store.all<{ actor_id: string }>("SELECT actor_id FROM workspace_grants WHERE workspace_id=? ORDER BY actor_id LIMIT 100", target.workspaceId).map(row => this.identity.accountView(row.actor_id));
-    return { accounts, tenants: tenants.map(({ id, name }) => ({ id, name })), workspaces: workspaces.map(workspace => ({ id: workspace.id, tenantId: workspace.tenantId, name: workspace.name, mode: workspace.mode, airlines: workspace.airlines, stations: workspace.stations, ...(workspace.capabilities === undefined ? {} : { capabilities: workspace.capabilities }) })),
+    const tenantId = target.kind === "platform" ? undefined : target.tenantId, workspaceId = target.kind === "workspace" ? target.workspaceId : undefined;
+    const initialAccounts = this.identity.accounts({ q: "", offset: 0 }, tenantId, workspaceId).accounts;
+    const selectors = proposal?.intents.flatMap(intent => "account" in intent ? intent.account ? [intent.account] : [] : intent.kind === "onboard" ? [intent.username, intent.email].filter((value): value is string => !!value) : []) ?? [];
+    const accounts = [...new Map([...initialAccounts, ...this.identity.accountCandidates(selectors, tenantId, workspaceId)].map(account => [account.actorId, account])).values()];
+    const discovery = proposal?.intents.find(intent => intent.kind === "discover");
+    const discoveryAccounts = discovery ? this.identity.accounts({ q: discovery.query ?? "", offset: 0 }, tenantId, workspaceId).accounts : undefined;
+    return { accounts, discoveryAccounts, tenants: tenants.map(({ id, name }) => ({ id, name })), workspaces: workspaces.map(workspace => ({ id: workspace.id, tenantId: workspace.tenantId, name: workspace.name, mode: workspace.mode, airlines: workspace.airlines, stations: workspace.stations, ...(workspace.capabilities === undefined ? {} : { capabilities: workspace.capabilities }) })),
       permittedTools: adminConstraints(current.grant.domainConstraints).payload.tools.filter(tool => current.grant.permissions.includes(ADMINISTRATION_TOOL_PERMISSIONS[tool])),
     };
   }
@@ -153,7 +156,7 @@ export class AdministrationAgent {
       task = this.store.transaction(() => {
         const original = this.tasks.get(task.id);
         if (original.status !== "planning") throw new HttpError(409, "ADMIN_TASK_CHANGED", "This task ended while planning.");
-        const planned = resolveAdministrationPlan({ ...original, proposal }, this.inventory(credential, input.installationId));
+        const planned = resolveAdministrationPlan({ ...original, proposal }, this.inventory(credential, input.installationId, proposal));
         this.validatePreview(planned, inventory); return this.tasks.save({ ...planned, fences: this.captureFences(planned) });
       });
     } catch (error) {
@@ -175,7 +178,7 @@ export class AdministrationAgent {
     this.store.transaction(() => {
       const current = this.owner(credential, id, "ai.tasks.create"); this.tasks.revision(current, input.expectedRevision);
       const proposal = administrationModelProposalSchema.parse(answerAdministrationQuestion(current, input.answer).proposal);
-      const inventory = this.inventory(credential, task.installationId), planned = resolveAdministrationPlan({ ...current, proposal }, inventory);
+      const inventory = this.inventory(credential, task.installationId, proposal), planned = resolveAdministrationPlan({ ...current, proposal }, inventory);
       this.validatePreview(planned, inventory); this.tasks.save({ ...planned, fences: this.captureFences(planned) }); this.tasks.remember(task.ownerActorId, `answer:${id}`, input, id);
     });
     if (this.tasks.get(id).steps.length) await this.prepareRuntime(credential, id, input.requestId);

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
+import { prepareBrowserAdministration } from "../tests/support/administration-browser-fixture.js";
 import { createService, type ServiceConfig } from "../apps/service/src/server.ts";
 import { hashStaffPassword } from "../apps/service/src/auth.ts";
 import { createControlledProvider } from "../apps/controlled-provider/src/provider.ts";
@@ -84,9 +85,11 @@ await inventoryProvider.control({ publication: { publicationId: "station-flat-A"
 const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } };
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
+const administrationCohort = process.env.OPS_E2E_ADMIN_AGENT_FIXTURE === "1";
+const administrationFixture = administrationCohort ? await prepareBrowserAdministration(databasePath, origin) : undefined;
 const platformConfigPath = join(directory, "platform.json");
 const agentCohort = process.env.OPS_E2E_AGENT_FIXTURE === "1";
-const agentModules = agentCohort ? Object.fromEntries(["workspaceAdmin", "home", "passengerDesk", "gate", "lab", "customerFields", "agentWork"].map(key => [key, { available: true, enabled: true }])) : {};
+const agentModules = agentCohort || administrationCohort ? Object.fromEntries(["workspaceAdmin", "home", "passengerDesk", "gate", "lab", "customerFields", "agentWork"].map(key => [key, { available: true, enabled: true }])) : {};
 await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoard: { enabled: true } }));
 const serviceConfig: ServiceConfig = {
   databasePath,
@@ -95,7 +98,10 @@ const serviceConfig: ServiceConfig = {
   staticDir: process.env.OPS_LEGACY_UI === "1" ? "legacy/workstation/dist" : undefined,
   productIdentity: { secret: productSecret },
   productPlatform: { configurationPath: platformConfigPath },
-  ...(agentCohort ? { agentRuntime: {}, legacyAdministrationTestMode: true } : {}),
+  // Historical fixture provisioning runs before the production listener.
+  legacyAdministrationTestMode: true,
+  ...(agentCohort ? { agentRuntime: {} } : {}),
+  ...(administrationFixture ? { administrationAgentModel: administrationFixture.model } : {}),
   integrationProfiles: [
     // Preserve the operational default; Station stories select their profiles explicitly.
     {
@@ -135,10 +141,10 @@ await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoa
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, agent: agentFixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
-service = await createService({ ...serviceConfig, legacyAdministrationTestMode: false });
+service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort) });
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );
@@ -147,6 +153,7 @@ async function stop() {
   if (stopping) return;
   stopping = true;
   await service.close();
+  await administrationFixture?.close();
   await provider.close();
   await secondProvider.close();
   await schemaProvider.close();

@@ -68,6 +68,7 @@ try {
     const discoveryOnly = args.some(arg => ['--list', '--help', '-h', '--version', '-V'].includes(arg));
     const env = discoveryOnly ? process.env : await preparedEnvironment();
     if (env && !interrupted) {
+      if (args.some(file => /platform-(accounts|administration)\.spec\.ts/.test(file))) env.OPS_E2E_ADMIN_AGENT_FIXTURE = "1";
       const { code } = await run(args, { env });
       if (!interrupted) process.exitCode = code;
     }
@@ -121,6 +122,7 @@ try {
           env: {
             ...preparedEnv,
             OPS_E2E_AGENT_FIXTURE: files.some(file => file.includes("platform-gate-agent.spec.ts") || file.includes("platform-console.spec.ts")) ? "1" : "0",
+            OPS_E2E_ADMIN_AGENT_FIXTURE: files.some(file => /platform-(accounts|administration)\.spec\.ts/.test(file)) ? "1" : "0",
             PLAYWRIGHT_HTML_OUTPUT_DIR: preparedEnv.OPS_E2E_ARTIFACT_DIR ? join(preparedEnv.OPS_E2E_ARTIFACT_DIR, 'playwright-report', name) : `playwright-report/${name}`,
             ...(preparedEnv.OPS_E2E_ARTIFACT_DIR ? { OPS_E2E_JSON_REPORT: join(preparedEnv.OPS_E2E_ARTIFACT_DIR, `cohort-${name}.json`) } : {}),
           },

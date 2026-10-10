@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { employee, identityCommand, ProductClient, productLab } from "../support/product-identity.js";
 import { administrationLab, adminRoot, adminConstraints, agentCommand } from "../support/administration-agent-fixture.js";
 import { ADMINISTRATION_PERMISSIONS } from "../../apps/service/src/agents/administration-profile.js";
-import { agentTaskViewSchema, type AdministrationModelProposal, type AdministrationTask, type AgentTaskAction } from "@airline/contracts";
+import { agentTaskViewSchema, type AdministrationModelIntent, type AdministrationModelProposal, type AdministrationTask, type AgentTaskAction } from "@airline/contracts";
 import { agentTargetQuery, awaitTask, taskMutation, taskRead, taskRoot } from "../support/agent-task-fixture.js";
 
 test("Administration registers an executable domain adapter in the running product", async t => {
@@ -62,8 +62,8 @@ async function execute(lab: Lab, task: AdministrationTask, password = "Synthetic
   const result = await lab.client.request(`${adminRoot}/agent-tasks/${task.id}/execute`, { expectedRevision: task.revision, planDigest: task.planDigest, secrets: task.steps.filter(step => step.needsSecret && !task.receipts.some(receipt => receipt.stepId === step.id)).map(step => ({ stepId: step.id, password })) }, { headers: lab.headers });
   assert.equal(result.status, 200, JSON.stringify(result.body)); return result.body as AdministrationTask;
 }
-async function configure(lab: Lab, name = "Example Air") {
-  const planned = await plan(lab, `Create tenant ${name} and a Demo workspace named Departure practice for LAB at JFK.`, { intents: [{ kind: "create-tenant", name }, { kind: "create-workspace", tenant: name, name: "Departure practice", mode: "demo", airlines: ["LAB"], stations: ["JFK"] }] });
+async function configure(lab: Lab, name = "Example Air", stations = ["JFK"]) {
+  const planned = await plan(lab, `Create tenant ${name} and a Demo workspace named Departure practice for LAB at ${stations.join(" and ")}.`, { intents: [{ kind: "create-tenant", name }, { kind: "create-workspace", tenant: name, name: "Departure practice", mode: "demo", airlines: ["LAB"], stations }] });
   assert.equal(planned.task.status, "awaiting-approval");
   const done = await execute(lab, await approve(lab, planned.task));
   assert.equal(done.status, "completed"); assert.equal(done.receipts.length, 2);
@@ -71,6 +71,62 @@ async function configure(lab: Lab, name = "Example Air") {
 }
 const onboardingGoal = "Create Avery with username avery.agent and work email avery@example.invalid, add them to Example Air, and give them airport-agent access to Departure practice.";
 const onboarding: AdministrationModelProposal = { intents: [{ kind: "onboard", name: "Avery", username: "avery.agent", email: "avery@example.invalid", tenant: "Example Air", workspace: "Departure practice", role: "airport-agent" }] };
+
+test("overlapping compound model intents commit five originals and one membership and grant", async t => {
+  const lab = await administrationLab(t);
+  const planned = await plan(lab, `Create tenant Example Air and a Demo workspace Departure practice for LAB at JFK. ${onboardingGoal}`, { intents: [
+    { kind: "create-tenant", name: "Example Air" },
+    { kind: "create-workspace", tenant: "Example Air", name: "Departure practice", mode: "demo", airlines: ["LAB"], stations: ["JFK"] },
+    ...onboarding.intents,
+    { kind: "assign-membership", tenant: "Example Air", account: "avery.agent", role: "member" },
+    { kind: "assign-grant", workspace: "Departure practice", account: "avery.agent", role: "airport-agent", airlines: ["LAB"], stations: ["JFK"] },
+  ] });
+  const tools = ["admin.tenant.create", "admin.workspace.create", "admin.account.create", "admin.membership.assign", "admin.grant.assign"];
+  assert.equal(planned.task.status, "awaiting-approval"); assert.deepEqual(planned.task.steps.map(step => step.operation.tool), tools);
+  assert.equal(lab.service.store.get("SELECT 1 FROM product_auth_user WHERE username='avery.agent'"), undefined);
+  const done = await execute(lab, await approve(lab, planned.task));
+  assert.equal(done.status, "completed"); assert.deepEqual(done.receipts.map(receipt => receipt.tool), tools);
+  assert.equal(new Set(done.receipts.map(receipt => receipt.stepId)).size, 5);
+  assert.equal(lab.service.store.get<{ count: number }>("SELECT COUNT(*) AS count FROM agent_actions")!.count, 5);
+  const tenantId = done.receipts[0]!.resourceId!, workspaceId = done.receipts[1]!.resourceId!, actorId = done.receipts[2]!.resourceId!;
+  assert.deepEqual({ ...lab.service.store.get<{ role: string; revoked: number }>("SELECT role,revoked FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", tenantId, actorId) }, { role: "member", revoked: 0 });
+  assert.deepEqual({ ...lab.service.store.get<{ version: number; role: string; revoked: number }>("SELECT version,role,revoked FROM workspace_grants WHERE workspace_id=? AND actor_id=?", workspaceId, actorId) }, { version: 1, role: "airport-agent", revoked: 0 });
+  const audit = (await lab.client.request(`${adminRoot}/tenants/${tenantId}/audit`)).body.entries.filter((entry: { subject: string }) => entry.subject === actorId);
+  assert.deepEqual(audit.map((entry: { action: string }) => entry.action), ["workspace.granted", "membership.granted"]);
+  assert.ok(audit.every((entry: { actorId: string }) => entry.actorId === done.agentActorId));
+  assert.ok(done.receipts.every(receipt => receipt.agentActorId !== receipt.delegatorActorId && receipt.delegatorActorId === lab.actorId && receipt.approverActorId === lab.actorId));
+  const user = new ProductClient(lab.base); assert.equal((await user.login("avery.agent", "Synthetic-Avery-agent-password-2026")).status, 200);
+  const context = (await user.request(`${adminRoot}/context`)).body;
+  assert.equal(context.workspaces[0].id, workspaceId); assert.equal(context.workspaces[0].role, "airport-agent");
+});
+
+test("assignment normalization preserves role and scope changes, withdrawals and membership grant barriers", async t => {
+  const lab = await administrationLab(t), scope = await configure(lab, "Example Air", ["JFK", "BOS"]);
+  const created = await execute(lab, await approve(lab, (await plan(lab, onboardingGoal, onboarding)).task)), actorId = created.receipts[0]!.resourceId!;
+  const member: AdministrationModelIntent = { kind: "assign-membership", tenant: "Example Air", account: "avery.agent", role: "member" };
+  const withdrawMember: AdministrationModelIntent = { kind: "withdraw-membership", tenant: "Example Air", account: "avery.agent" };
+  const airport: AdministrationModelIntent = { kind: "assign-grant", workspace: "Departure practice", account: "avery.agent", role: "airport-agent", airlines: ["LAB"], stations: ["JFK", "BOS"] };
+  const withdrawGrant: AdministrationModelIntent = { kind: "withdraw-grant", workspace: "Departure practice", account: "avery.agent" };
+  const subjectAudit = async () => (await lab.client.request(`${adminRoot}/tenants/${scope.tenantId}/audit`)).body.entries.filter((entry: { subject: string }) => entry.subject === actorId);
+  const transition = async (goal: string, intents: AdministrationModelIntent[], actions: string[]) => {
+    const before = await subjectAudit(), planned = await plan(lab, goal, { intents });
+    assert.equal(planned.task.status, "awaiting-approval"); assert.equal(planned.task.steps.length, intents.length);
+    const done = await execute(lab, await approve(lab, planned.task));
+    assert.equal(done.status, "completed"); assert.equal(done.receipts.length, intents.length);
+    assert.equal(new Set(done.receipts.map(receipt => receipt.stepId)).size, intents.length);
+    const audit = await subjectAudit(); assert.equal(audit.length - before.length, actions.length);
+    assert.deepEqual(audit.slice(0, actions.length).map((entry: { action: string }) => entry.action), [...actions].reverse());
+  };
+  await transition("Give avery.agent member, then tenant-admin, then member access to Example Air.", [member, { ...member, role: "tenant-admin" }, member], ["membership.granted", "membership.granted", "membership.granted"]);
+  await transition("Assign, withdraw and restore avery.agent member access to Example Air.", [member, withdrawMember, member], ["membership.granted", "membership.revoked", "membership.granted"]);
+  await transition("Give avery.agent airport-agent, then observer, then airport-agent access to Departure practice.", [airport, { ...airport, role: "observer" }, airport], ["workspace.granted", "workspace.granted", "workspace.granted"]);
+  await transition("Give avery.agent JFK access, then JFK and BOS access, then JFK access to Departure practice.", [{ ...airport, stations: ["JFK"] }, airport, { ...airport, stations: ["JFK"] }], ["workspace.granted", "workspace.granted", "workspace.granted"]);
+  assert.equal(lab.service.store.get<{ stations: string }>("SELECT stations FROM workspace_grants WHERE workspace_id=? AND actor_id=?", scope.workspaceId, actorId)!.stations, '["JFK"]');
+  await transition("Assign, withdraw and restore avery.agent airport-agent access to Departure practice.", [airport, withdrawGrant, airport], ["workspace.granted", "workspace.revoked", "workspace.granted"]);
+  await transition("Give avery.agent airport-agent access, withdraw and restore membership, then restore airport-agent access.", [airport, withdrawMember, member, airport], ["workspace.granted", "membership.revoked", "membership.granted", "workspace.granted"]);
+  assert.deepEqual({ ...lab.service.store.get<{ role: string; revoked: number }>("SELECT role,revoked FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", scope.tenantId, actorId) }, { role: "member", revoked: 0 });
+  assert.deepEqual({ ...lab.service.store.get<{ role: string; stations: string; version: number; revoked: number }>("SELECT role,stations,version,revoked FROM workspace_grants WHERE workspace_id=? AND actor_id=?", scope.workspaceId, actorId) }, { role: "airport-agent", stations: '["JFK","BOS"]', version: 14, revoked: 0 });
+});
 
 test("the agent configures scopes and executes compound onboarding with exact receipts and distinct attribution", async t => {
   const lab = await administrationLab(t), scope = await configure(lab);

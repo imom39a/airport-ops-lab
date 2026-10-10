@@ -35,6 +35,7 @@ export const administrationReceiptSchema = z.strictObject({
 export type AdministrationReceipt = z.infer<typeof administrationReceiptSchema>;
 export const administrationTaskSchema = z.strictObject({
   contractVersion: z.literal(1), id: z.uuid(), ownerActorId: id, installationId: id, authorityTarget: agentAuthorityTargetSchema,
+  executionTaskId: z.uuid().optional(),
   agentActorId: id, goal: z.string().min(1).max(1000), revision: z.number().int().positive(),
   status: z.enum(["planning", "needs-input", "awaiting-approval", "needs-secret", "ready", "running", "completed", "blocked", "stopped"]),
   steps: z.array(administrationStepSchema).max(8), planDigest: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
@@ -58,13 +59,14 @@ export const administrationOfflineInstallSchema = z.strictObject({
 
 // Model proposals contain selectors, never credentials, receipts or authorization.
 const selector = z.string().trim().min(1).max(160).optional();
+const accountSelector = z.string().trim().min(1).max(254).optional();
 export const administrationModelIntentSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("onboard"), name: selector, username: selector, email: selector, tenant: selector, workspace: selector, role: workspaceRoleSchema.optional() }),
+  z.strictObject({ kind: z.literal("onboard"), name: selector, username: selector, email: accountSelector, tenant: selector, workspace: selector, role: workspaceRoleSchema.optional() }),
   z.strictObject({ kind: z.literal("create-tenant"), name: selector }),
   z.strictObject({ kind: z.literal("create-workspace"), tenant: selector, name: selector, mode: workspaceInputSchema.shape.mode.optional(), airlines: workspaceInputSchema.shape.airlines.optional(), stations: workspaceInputSchema.shape.stations.optional() }),
-  z.strictObject({ kind: z.enum(["assign-membership", "withdraw-membership"]), tenant: selector, account: selector, role: z.enum(["member", "tenant-admin"]).optional() }),
-  z.strictObject({ kind: z.enum(["assign-grant", "withdraw-grant"]), workspace: selector, account: selector, role: workspaceRoleSchema.optional(), airlines: grantInputSchema.shape.airlines.optional(), stations: grantInputSchema.shape.stations.optional(), capabilities: grantInputSchema.shape.capabilities }),
-  z.strictObject({ kind: z.literal("account-lifecycle"), account: selector, action: productAccountActionSchema.optional() }),
+  z.strictObject({ kind: z.enum(["assign-membership", "withdraw-membership"]), tenant: selector, account: accountSelector, role: z.enum(["member", "tenant-admin"]).optional() }),
+  z.strictObject({ kind: z.enum(["assign-grant", "withdraw-grant"]), workspace: selector, account: accountSelector, role: workspaceRoleSchema.optional(), airlines: grantInputSchema.shape.airlines.optional(), stations: grantInputSchema.shape.stations.optional(), capabilities: grantInputSchema.shape.capabilities }),
+  z.strictObject({ kind: z.literal("account-lifecycle"), account: accountSelector, action: productAccountActionSchema.optional() }),
   z.strictObject({ kind: z.literal("discover"), query: z.string().max(100).optional() }),
 ]);
 export const administrationModelProposalSchema = z.strictObject({ intents: z.array(administrationModelIntentSchema).min(1).max(8) });

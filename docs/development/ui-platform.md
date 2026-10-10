@@ -96,14 +96,17 @@ arguments or shell history. The command returns a stable `actorId`, `userId` and
 normalized username. Keep the actor ID for authorized administration. Duplicate
 username or email rejects. Public registration and email reset delivery are off.
 
-After bootstrap, a named deployment operator creates further employees in
-Administration → Users while the service runs. A fresh employee can sign in but sees no workspaces until
-explicit grants exist. Provision a named administrator as described below and
-enable Administration. At `/app/administration`, choose the customer tenant.
-Use Setup to create its workspace and Access to assign current membership and
-bounded grants. The Actor identifier accepts the provisioned actor ID even while
-that employee is signed out. A dedicated installation uses its configured tenant
-and an explicitly provisioned tenant administrator.
+After bootstrap, enable Administration and explicitly provision its AI setup
+and execution grants. Configure the protected OpenRouter connection. Follow the
+[agent setup guide](product-identity.md#live-account-management). At
+`/app/administration`, Agent is the primary task. Describe the employee, tenant,
+workspace and exact access. The agent asks for missing or ambiguous details,
+then presents ordered actions for review. Approve the plan, enter any password
+in its separate masked secure input, and explicitly execute it. Inspect shows
+the current directory, account activity and accessible configuration. A fresh
+employee can sign in but sees no workspaces until explicit grants exist. A
+dedicated installation keeps its configured tenant and explicitly provisioned
+native tenant administrator.
 
 1. Add the named actor as a tenant `member`.
 2. Create a `demo` or `training` workspace with explicit airline/station scope.
@@ -132,16 +135,22 @@ Observer assignment verifies the current account, active run, workspace grant,
 The active assignment is idempotent. Reset or run withdrawal removes old access;
 assign any replacement deliberately after checking its scope.
 
-Administration has native public API equivalents. They require the named device's
-canonical cookie, configured Origin, current own `X-CSRF-Token` and administrative
-admission. Product and legacy credentials cannot substitute for one another.
+Agent requests require the named device's canonical cookie, configured Origin,
+current own `X-CSRF-Token`, native Administration admission and explicit AI
+execution permission. Product and Demo credentials cannot substitute for one
+another. Normal named configuration POST and DELETE routes return
+`AGENT_WORKFLOW_REQUIRED`. They have no production environment bypass.
 
-| Method and path under `/api/v1/app/operations/platform` | Input |
+| Method and path under `/api/v1/app/operations/platform` | Purpose |
 | --- | --- |
-| `POST /tenants` | `{name}` in the shared lab |
-| `POST /tenants/:tenantId/memberships` | `{actorId,role:"member"}` |
-| `POST /tenants/:tenantId/workspaces` | `{name,mode:"demo",airlines:["LAB"],stations:["JFK","BOS","ATL","ORD"]}` |
-| `POST /workspaces/:workspaceId/grants` | `{actorId,role,airlines,stations,capabilities}`; omit capabilities only for intentional role defaults |
+| `POST /agent-tasks` | Create a goal with an original request UUID and installation ID |
+| `POST /agent-tasks/:taskId/answer` | Answer the exact saved question at its current revision |
+| `POST /agent-tasks/:taskId/approve` | Approve the current exact plan digest and revision |
+| `POST /agent-tasks/:taskId/execute` | Explicitly execute the approved current revision with any separate secure inputs |
+| `POST /agent-tasks/:taskId/stop` | Stop pending work and preserve committed originals |
+| `GET /agent-tasks/:taskId` | Inspect current status, discovery and committed receipts |
+| `GET /agent-requests/:requestId` | Recover the original nonsecret request without effect replay |
+| `GET /accounts` and `GET /accounts/audit` | Read the bounded directory and account activity under native scope |
 
 The existing first-slice container verifier retains its separately authorized
 legacy fixture: `POST /api/v1/runs` with
@@ -183,47 +192,39 @@ Enable the global presentation in the operator-owned platform JSON:
 {"workspaceAdmin":{"available":true,"enabled":true}}
 ```
 
-Restart, sign in at `/app/` and open Administration. An operator with zero
-workspace grants can create a shared-deployment tenant. The operator becomes
-that tenant's initial administrator. The page shows current tenants and their
-attributable activity. Users searches and creates named employee accounts without
-stopping the service. Choose Use for access to put the employee's stable actor into
-Access. Setup creates bounded `demo`, `training` or `connected`
-workspaces. Access saves tenant memberships, the four workspace roles, current
-carrier/station/capability grants and single-use invitations. Workspace creation
-assigns no operating grant. Named login creates none of these roles.
+Restart, sign in at `/app/` and open Administration. A named operator with zero
+workspace grants can ask the agent to create a shared-deployment tenant. The
+operator becomes its initial administrator. A compound goal can create a
+bounded workspace, create an employee, assign tenant membership and assign a
+workspace grant. Each action has a shared original receipt. The receipt names
+the agent performer and human delegator and approver separately. No action runs
+at plan generation or approval.
 
-Only a named deployment operator creates accounts, resets passwords, enables or
-disables accounts and revokes every device session. These changes apply across
-all tenants. Tenant administrators see only their selected tenant's named members,
-including withdrawn members. They manage tenant membership and workspace access
-separately. Workspace administrators retain their existing bounded delegation.
-Access provides Withdraw tenant membership and Withdraw workspace access.
-Account creation and workspace grants create no synthetic run participation.
-An employee explicitly creates or joins an authorized run under its own authority.
-The normal preset uses a Demo workspace; Training uses its explicit fixture program.
+Only a named deployment operator can delegate account creation, password reset,
+enablement, disablement or revocation of every device session. Those duties apply
+across all tenants. Tenant administrators discover their own named members and
+manage native memberships and workspaces. Workspace administrators retain their
+existing bounded grant authority. An enabled installation grants no AI execution
+permission by itself. Current native and explicit AI authority both apply before
+and after waits and inside each commit.
 
-Password inputs are masked and clear on submission, cancellation or context change.
-Use an approved secure channel to share an initial or replacement password.
-Account responses, activity and browser storage contain no credential material.
-Lifecycle requests carry the displayed account revision. Refresh when a concurrent
-change rejects a stale action. After a lost reply, inspect the directory and recent
-account activity before another submission. The application never replays it.
+Password inputs clear at dispatch, task replacement, scope replacement and
+unmount. Keep passwords out of the goal. Use an approved secure channel to share
+an initial or replacement password. The model, saved tasks, receipts, activity,
+URL and browser storage contain no submitted secure input. Account lifecycle
+carries the target's current authorization revision. A concurrent change,
+revocation, mandate replacement or Stop rejects a stale action. A lost reply
+recovers through its original task. The browser never automatically repeats an
+uncertain effect or password submission. Partial work retains prior receipts and
+requires fresh approval and secure reentry for a renewed remaining plan.
 
-Role permissions omit the capability field and use the role's declared defaults.
-Selected capabilities with no checked items saves an explicit empty list.
-Administration discovery creates no explicit operating grant or run membership.
-Operational reads and commands apply their own current resource, role and
-capability checks.
-A workspace administrator can delegate only its current scope and capabilities;
-tenant membership editing and workspace creation require tenant administration.
-Grant and invitation drafts are independent. Same-workspace refresh preserves
-newer edits. Workspace replacement, changed visibility, revoked authority or a new
-credential disposes old private projections and issued tokens.
+Role defaults omit the capability field. An explicit empty capability list grants
+none. A workspace administrator can delegate only current scope and capabilities.
+Account and workspace creation grant no run participation. An employee explicitly
+creates or joins an authorized run. The normal preset uses a Demo workspace;
+Training uses its explicit fixture program. The offline identity command remains
+the bootstrap, provisioning and recovery path when the service is stopped.
 
-An administrator uses Copy invitation token to share the masked value securely.
-This deliberate action writes the clipboard; it does not persist the bearer in
-the application. Copy feedback belongs to that issued invitation and context.
 An authenticated recipient can
 open Join workspace at `/app/invitations/redeem` with zero tenant/workspace grants.
 This purpose uses current application availability and rollout, not Admin-role
@@ -243,23 +244,19 @@ bootstrap does not adopt retained opaque actors or override their role decisions
 The global host injects the public operational transport and context lease. Each
 named mutation supplies its own canonical bootstrap CSRF value. A new native
 credential replaces the lease even for the same actor and workspace. Refreshes
-with unchanged credentials and authority preserve local intent. Tenant creation
-does not have an original-operation receipt or automatic retry: review current
-tenants after an unconfirmed submission before making another deliberate request.
+with unchanged credentials and authority preserve local intent. Named agent tasks
+retain their original request, exact interpretation and each committed action in
+the shared durable journal. After an unconfirmed reply, use Recover original or
+open the saved task. Current authority still protects those reads. A matching
+resource name cannot establish the outcome of the original request. Restart after
+commit recovers its receipt; restart before a credential commit requires secure
+input again. No uncertain effect or password request resends automatically.
 
-Delivery loss or denial retains the original submitted name separately from a
-newer editable draft. This small intent record belongs to its actor and explicit
-credential realm. It survives disposal of the module view within the current
-browser document and appears only under current module admission. It stores no
-credential, draft or private projection and supplies no authority. A matching
-current tenant name does not resolve that original uncertainty. A delivered,
-decoded tenant result remains confirmed if its later context or audit read fails;
-the page reports that read failure separately. Document reload still uses current
-tenant discovery and deliberate review; this baseline action has no durable
-original receipt or resend protocol. Workspace, membership, grant, invitation and
-redemption saves likewise retain only volatile original uncertainty when delivery
-is lost or denied. They never resend automatically or store an invitation bearer
-in that record. A decoded save remains known when its following read fails.
+Retained Demo configuration forms and native invitation redemption have a
+separate baseline recovery path. They keep only volatile original uncertainty
+within the current browser document. Review current configuration after reload.
+These forms never resend automatically or store an invitation bearer in their
+intent record. A decoded result remains known when its following read fails.
 
 Entering Administration from Station retains that admitted Station destination.
 Return to Station Board opens fresh authorized data while retaining the original
@@ -334,13 +331,13 @@ date. See the [Station guide](product-station.md).
 
 ## Recover or withdraw an account
 
-A named deployment operator can use Users while the service runs. Reset password,
-Disable account and Revoke device sessions end all canonical device sessions.
-Enable account requires a fresh sign-in. The account's actor, tenant memberships,
-workspace grants and historical attribution remain durable. Use Access to withdraw
-only a tenant membership or workspace grant. Tenant administrators cannot reset,
-disable or revoke an account-wide identity, including an employee shared with
-another tenant.
+A named deployment operator can ask the Administration agent to reset, disable,
+enable or revoke an account while the service runs. Reset, disable and revoke
+end all canonical device sessions. Enable requires a fresh sign-in. The actor,
+tenant memberships, workspace grants and historical attribution remain durable.
+Ask for a membership or workspace grant withdrawal to remove only that native
+scope. Tenant administrators cannot reset, disable or revoke an account-wide
+identity, including an employee shared with another tenant.
 
 Keep the offline CLI for bootstrap, provisioning and recovery when live admission
 is unavailable. The following commands still require stopping the complete writer.

@@ -23,7 +23,10 @@ export async function modelFixture() {
   const server = createServer(async (req, res) => {
     if (req.url !== "/chat/completions" || req.method !== "POST" || req.headers.authorization !== "Bearer Synthetic-admin-model-token-2026") { res.writeHead(403); res.end("{}"); return; }
     let raw = ""; for await (const chunk of req) raw += chunk.toString();
-    requests.push(JSON.parse(raw));
+    const request = JSON.parse(raw); requests.push(request);
+    if (request.model === "openai/gpt-6-luna" && request.reasoning_effort !== "none") {
+      res.writeHead(400); res.end('{"error":{"message":"Luna function calls require reasoning_effort none."}}'); return;
+    }
     const proposal = queue.shift();
     if (barrier) { const held = barrier; barrier = undefined; held.entered(); await held.wait; }
     if (!proposal) { res.writeHead(503); res.end("{}"); return; }

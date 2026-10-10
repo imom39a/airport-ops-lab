@@ -10,6 +10,12 @@ One Node service serves the built UI, API, durable simulator and live events.
 One Docker container deploys the application with a persistent SQLite volume.
 Worldstream's role remains a later decision. Vercel is outside the deployment path.
 
+Named Administration uses the OpenRouter agent for employee and configuration
+tasks. It presents exact plans for human approval and explicit execution.
+Inspect provides the current directory, configuration and audit. Follow the
+[Administration setup guide](docs/development/product-identity.md#live-account-management)
+and [verification record](docs/development/administration-agent-verification.md).
+
 ## Run locally
 
 Use Node 24.18.1 and pnpm 11.19.0:

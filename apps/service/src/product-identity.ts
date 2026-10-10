@@ -142,16 +142,33 @@ export class ProductIdentity {
   }
 
   /** Credential-free projection. Tenant filtering precedes pagination and disclosure. */
-  accounts(input: unknown, tenantId?: string) {
+  accounts(input: unknown, tenantId?: string, workspaceId?: string) {
     const query = productAccountQuerySchema.safeParse(input);
     if (!query.success) throw new HttpError(400, "ACCOUNT_QUERY_INVALID", "Use a bounded account search and page.");
     const { q, offset } = query.data;
     const rows = this.store.all(`SELECT d.actor_id AS actorId,u.username,u.name,u.email,d.enabled,d.authorization_revision AS authorizationRevision
       FROM product_actor_directory d JOIN product_auth_user u ON u.id=d.user_id
       WHERE (? IS NULL OR EXISTS(SELECT 1 FROM tenant_memberships m WHERE m.tenant_id=? AND m.actor_id=d.actor_id))
-      AND (instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR instr(lower(u.email),?)>0)
-      ORDER BY u.username,d.actor_id LIMIT 101 OFFSET ?`, tenantId ?? null, tenantId ?? null, q.toLowerCase(), q.toLowerCase(), q.toLowerCase(), offset);
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM workspace_grants g WHERE g.workspace_id=? AND g.actor_id=d.actor_id))
+      AND (d.actor_id=? OR instr(lower(u.username),?)>0 OR instr(lower(u.name),?)>0 OR instr(lower(u.email),?)>0)
+      ORDER BY u.username,d.actor_id LIMIT 101 OFFSET ?`, tenantId ?? null, tenantId ?? null, workspaceId ?? null, workspaceId ?? null, q, q.toLowerCase(), q.toLowerCase(), q.toLowerCase(), offset);
     return { accounts: rows.slice(0, 100).map(row => ({ ...row, enabled: !!row.enabled }) as ProductAccount), nextOffset: rows.length > 100 ? offset + 100 : null };
+  }
+
+  /** Resolve bounded exact subjects after applying the same native directory scope. */
+  accountCandidates(selectors: readonly string[], tenantId?: string, workspaceId?: string): ProductAccount[] {
+    const accounts = new Map<string, ProductAccount>();
+    for (const selector of [...new Set(selectors)].slice(0, 16)) {
+      const value = selector.toLowerCase();
+      const rows = this.store.all(`SELECT d.actor_id AS actorId,u.username,u.name,u.email,d.enabled,d.authorization_revision AS authorizationRevision
+        FROM product_actor_directory d JOIN product_auth_user u ON u.id=d.user_id
+        WHERE (? IS NULL OR EXISTS(SELECT 1 FROM tenant_memberships m WHERE m.tenant_id=? AND m.actor_id=d.actor_id))
+        AND (? IS NULL OR EXISTS(SELECT 1 FROM workspace_grants g WHERE g.workspace_id=? AND g.actor_id=d.actor_id))
+        AND (d.actor_id=? OR lower(u.username)=? OR lower(u.name)=? OR lower(u.email)=?)
+        ORDER BY u.username,d.actor_id LIMIT 101`, tenantId ?? null, tenantId ?? null, workspaceId ?? null, workspaceId ?? null, selector, value, value, value);
+      for (const row of rows) accounts.set(row.actorId as string, { ...row, enabled: !!row.enabled } as ProductAccount);
+    }
+    return [...accounts.values()];
   }
 
   accountView(actorId: string): ProductAccount {

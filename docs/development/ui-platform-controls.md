@@ -94,7 +94,7 @@ stale exclusions. Add view stories when a new presentation seam becomes availabl
 | App / Client Naming | Positions, profiles, association setup and current client | `apps/platform-ui/src/modules/client-naming` |
 | App / Customer fields | Records, query controls, local capture, schema definition and permissions | `apps/platform-ui/src/modules/customer-fields` |
 | App / Lab | Run creation, clock, workstations, flights, invitations, members and training | `apps/platform-ui/src/modules/lab` |
-| App / Administration | Overview, workspace setup, access and invitation redemption | `apps/platform-ui/src/modules/administration` |
+| App / Administration | Named agent workbench, read-only directory/configuration, retained Demo setup and invitation redemption | `apps/platform-ui/src/modules/administration` |
 | App / Scanner | Paired reader, issued pass and PDF417, faults, feedback and retained history | `apps/platform-ui/src/scanner` |
 | App / Runtime | Training comparison and protocol-specific original request results | `apps/platform-ui/src/runtime` |
 

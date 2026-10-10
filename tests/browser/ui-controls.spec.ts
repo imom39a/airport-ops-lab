@@ -396,3 +396,38 @@ test("owned panels retain explicit native names and their visible headings", asy
     await page.screenshot({ path: testInfo.outputPath("catalog-panel-names.png"), fullPage: true });
   } finally { await close(); }
 });
+
+
+test("Administration agent and read-only directory support keyboard tasks, long content and narrow themes", async ({ page }, info) => {
+  const { origin, close } = await serveCatalog();
+  try {
+    await page.setViewportSize({ width: 320, height: 900 });
+    for (const theme of ["light", "dark"]) {
+      for (const story of ["app-administration-agent--long-content", "app-administration-directory--long-content"]) {
+        await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}&globals=theme:${theme}`);
+        await expect(page.locator("#storybook-root > div")).toBeVisible();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await page.screenshot({ path: info.outputPath(`${story}-${theme}-320.png`), fullPage: true });
+      }
+    }
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--ambiguity&globals=theme:dark`);
+    const choice = page.getByRole("combobox", { name: "Which Example Air tenant should this task use?", exact: true });
+    await choice.press("Enter");
+    await page.getByRole("option", { name: "Example Air · first synthetic tenant", exact: true }).press("ArrowDown");
+    await page.getByRole("option", { name: "Example Air · second synthetic tenant", exact: true }).press("Enter");
+    await expect(choice).toContainText("second synthetic tenant"); await expect(page.getByRole("button", { name: "Reply to agent", exact: true })).toBeEnabled();
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--plan-review`);
+    const summary = page.locator("summary").filter({ hasText: "Exact approved targets and values" });
+    await summary.press("Enter"); await expect(page.locator("details[open] pre")).toContainText("admin.account.create");
+    await page.getByRole("button", { name: "Approve 1 action", exact: true }).click();
+    const secret = page.getByLabel("Initial password for Avery", { exact: true }); await expect(secret).toHaveAttribute("type", "password"); await expect(secret).toHaveValue("");
+    await page.screenshot({ path: info.outputPath("agent-secure-input-empty-320.png"), fullPage: true });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-tasks--overview`);
+    await expect(page.getByRole("tab", { name: "Agent", exact: true })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "Inspect", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Employee directory", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create tenant", exact: true })).toHaveCount(0);
+  } finally { await close(); }
+});

@@ -46,7 +46,10 @@ entry's Inspect tab shows current scopes, the employee directory and audit.
 
 Configure `OPENROUTER_API_KEY` and `OPS_ADMIN_AGENT_MODEL` in protected deployment
 configuration or the ignored local `.env`. The local selected model is
-`openai/gpt-4.1-mini`. The key stays on the service. Never put it in a tracked
+`openai/gpt-6-luna` (GPT-6 Luna). The service sets `reasoning_effort: "none"`
+for its Chat Completions function calls, as required by the
+[model documentation](https://developers.openai.com/api/docs/models/gpt-6-luna).
+The key stays on the service. Never put it in a tracked
 configuration, browser storage or evidence. An unavailable connection prevents
 planning and causes no configuration change. API and browser acceptance use an
 independent HTTP model fixture. Live provider proof uses synthetic goals.

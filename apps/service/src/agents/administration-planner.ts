@@ -55,8 +55,23 @@ export function resolveAdministrationPlan(task: AdministrationRecord, inventory:
     return `“${resource.name.slice(0, 64)}” (${id})`;
   }
   function add(index: number, operation: AdministrationOperation, label: string) {
-    if (steps.length === 8) throw new HttpError(400, "ADMIN_PLAN_TOO_LARGE", "Use a goal with at most eight Administration actions.");
     const step = administrationStepSchema.parse({ id: stepId(task.id, index, operation.tool), operation, label: label.slice(0, 300), needsSecret: operation.tool === "admin.account.create" || operation.tool === "admin.account.lifecycle" && operation.action === "reset" });
+    const next = step.operation;
+    const previous = steps.findLast(({ operation: prior }) => {
+      if (next.tool === "admin.membership.assign")
+        return (prior.tool === "admin.membership.assign" || prior.tool === "admin.membership.withdraw")
+          && canonical(prior.tenant) === canonical(next.tenant) && canonical(prior.subject) === canonical(next.subject);
+      if (next.tool === "admin.grant.assign") {
+        // Membership changes can withdraw workspace grants. Keep them as ordering barriers.
+        if (prior.tool === "admin.membership.assign" || prior.tool === "admin.membership.withdraw")
+          return canonical(prior.subject) === canonical(next.subject);
+        return (prior.tool === "admin.grant.assign" || prior.tool === "admin.grant.withdraw")
+          && canonical(prior.workspace) === canonical(next.workspace) && canonical(prior.subject) === canonical(next.subject);
+      }
+      return false;
+    });
+    if (previous && canonical(previous.operation) === canonical(next)) return previous.id;
+    if (steps.length === 8) throw new HttpError(400, "ADMIN_PLAN_TOO_LARGE", "Use a goal with at most eight Administration actions.");
     steps.push(step); return step.id;
   }
   try {
@@ -124,7 +139,7 @@ export function resolveAdministrationPlan(task: AdministrationRecord, inventory:
     return { ...task, status: "needs-input", steps: [], planDigest: null, question: { id: randomUUID(), prompt: error.prompt, choices: error.choices.slice(0, 100) }, pendingField: { intentIndex: error.intentIndex, field: error.field, candidates: error.choices.map(choice => choice.value).slice(0, 100) } };
   }
   const discoveryIntent = task.proposal.intents.find(intent => intent.kind === "discover");
-  return { ...task, steps, planDigest: digest(canonical(steps)), question: null, pendingField: undefined, status: steps.length ? "awaiting-approval" : "completed", discovery: discoveryIntent ? inventory.accounts.filter(item => !discoveryIntent.query || [item.name, item.username, item.email].some(value => value.toLocaleLowerCase().includes(discoveryIntent.query!.toLocaleLowerCase()))) : [] };
+  return { ...task, steps, planDigest: digest(canonical(steps)), question: null, pendingField: undefined, status: steps.length ? "awaiting-approval" : "completed", discovery: discoveryIntent ? (inventory.discoveryAccounts ?? inventory.accounts).slice(0, 100) : [] };
 }
 export function answerAdministrationQuestion(task: AdministrationRecord, answer: string): AdministrationRecord {
   const field = task.pendingField;

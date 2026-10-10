@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "name": "Live named account administration",
+  "name": "Agent-led named Administration",
   "sourceInputs": [
     "apps/service",
     "apps/platform-ui",
@@ -26,7 +26,9 @@
     "docs/development/product-identity.md",
     "docs/development/ui-platform.md",
     "docs/development/ui-platform-controls.md",
-    "docs/architecture/tenancy-and-authentication.md"
+    "docs/architecture/tenancy-and-authentication.md",
+    "docs/specifications/ai-mode/auth-foundation.md",
+    "docs/specifications/ai-mode/task-runtime.md"
   ],
   "checks": [
     {
@@ -37,14 +39,16 @@
       ]
     },
     {
-      "id": "account-api",
+      "id": "agent-api",
       "argv": [
         "scripts/agent-env.sh",
         "node",
         "--import",
         "tsx",
         "--test",
-        "tests/api/product-accounts.test.ts"
+        "tests/api/administration-agent.test.ts",
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/system/administration-agent-restart.test.ts"
       ]
     },
     {
@@ -55,6 +59,7 @@
         "--import",
         "tsx",
         "--test",
+        "tests/api/product-accounts.test.ts",
         "tests/api/product-identity.test.ts",
         "tests/api/product-workspaces.test.ts",
         "tests/system/product-identity-lifecycle.test.ts"
@@ -75,189 +80,479 @@
         "pnpm",
         "test:e2e",
         "tests/browser/platform-accounts.spec.ts",
-        "tests/browser/platform-administration.spec.ts"
+        "tests/browser/platform-administration.spec.ts",
+        "tests/browser/ui-controls.spec.ts"
+      ]
+    },
+    {
+      "id": "openrouter-live",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--env-file-if-exists=.env",
+        "--import",
+        "tsx",
+        "scripts/verify-administration-openrouter.ts"
       ]
     }
   ],
   "criteria": [
     {
-      "id": "accounts.live",
-      "behavior": "Operators create atomic named accounts while the service owns the writer, with stable actors and no implicit access.",
+      "id": "admin.agent.flow",
+      "behavior": "Authorized agent tasks create and manage employees, tenants, workspaces, memberships and grants through exact ordered tools.",
       "checkIds": [
-        "account-api"
+        "agent-api",
+        "browser"
       ],
       "proofPaths": [
-        "tests/api/product-accounts.test.ts",
-        ".scratch/live-account-management/probes/initial-accounts.log"
+        "tests/api/administration-agent.test.ts",
+        "tests/browser/platform-accounts.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.live] Operators create atomic named accounts while the service owns the writer, with stable actors and no implicit access."
+        "checkboxText": "[admin.agent.flow] Authorized agent tasks create and manage employees, tenants, workspaces, memberships and grants through exact ordered tools."
       },
       "cases": [
         {
-          "id": "accounts.live.creation",
-          "setup": "Fresh named operator and a running service",
-          "action": "Create an account, sign in and attempt concurrent duplicate creation and an offline second writer",
-          "expected": "One canonical account and actor commit; duplicate rejects; no membership, grant or run appears; second writer rejects",
+          "id": "admin.agent.flow.overlap",
+          "setup": "The independent model supplies compound onboarding plus identical explicit membership and grant intents",
+          "action": "Approve and execute the normalized plan; execute distinct role/scope changes, withdrawals and restorations through public tasks",
+          "expected": "Five original setup/onboarding actions create one membership and grant; ordered distinct assignments and restoration after membership withdrawal remain real effects with exact audit counts",
           "checkIds": [
-            "account-api"
+            "agent-api"
           ],
           "proofPaths": [
+            "tests/api/administration-agent.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.flow.compound",
+          "setup": "A named operator has explicit Administration AI authority and an empty tenant",
+          "action": "Submit a tenant/workspace goal then compound Avery onboarding; approve and explicitly execute",
+          "expected": "Each native effect commits once with distinct agent, delegator and approver receipts; Avery signs in, checks in a synthetic traveller and loses access after withdrawal",
+          "checkIds": [
+            "agent-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.flow.eight-actions",
+          "setup": "A named operator approves eight tenant creations",
+          "action": "Execute the full compiled plan",
+          "expected": "Eight original actions commit and the shared runtime reaches completed",
+          "checkIds": [
+            "agent-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.flow.no-implicit",
+          "setup": "A named operator approves account creation only",
+          "action": "Sign in as that synthetic employee",
+          "expected": "The canonical account and actor exist with no tenant, workspace or run access",
+          "checkIds": [
+            "agent-api",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin.agent.authority",
+      "behavior": "Current native scope and explicit AI permission jointly fence tools and protected task inspection.",
+      "checkIds": [
+        "agent-api",
+        "identity-regression",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/api/product-accounts.test.ts",
+        "tests/api/product-agent-auth.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[admin.agent.authority] Current native scope and explicit AI permission jointly fence tools and protected task inspection."
+      },
+      "cases": [
+        {
+          "id": "admin.agent.authority.scope",
+          "setup": "Platform, tenant and workspace administrators hold explicit bounded installations",
+          "action": "Discover current subjects, attempt account-wide tools and cross-tenant writes",
+          "expected": "Only authorized native subjects are visible; AI authority cannot exceed the human native boundary",
+          "checkIds": [
+            "agent-api",
+            "identity-regression",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent-authority.test.ts",
             "tests/api/product-accounts.test.ts",
-            ".scratch/live-account-management/probes/initial-accounts.log"
+            "tests/api/product-agent-auth.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.authority.denied",
+          "setup": "A named actor lacks or has withdrawn AI authority and another owner has a saved task",
+          "action": "Request planning, execute or inspect protected work",
+          "expected": "Missing permissions, withdrawn installation or another actor uniformly rejects; no effect or protected data appears",
+          "checkIds": [
+            "agent-api",
+            "identity-regression",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/api/product-accounts.test.ts",
+            "tests/api/product-agent-auth.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.authority.workspace",
+          "setup": "A native workspace administrator has LAB/JFK and flight.read, two current grant subjects and an explicit Administration installation",
+          "action": "Assign a narrowed grant through the compiled public agent adapter; try broader airlines, stations, capabilities, membership, global account tools and private workspace subjects",
+          "expected": "The narrowed grant commits once with agent attribution; broader or account-wide effects cannot commit and private subjects stay hidden",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent-authority.test.ts"
           ]
         }
       ]
     },
     {
-      "id": "accounts.scope",
-      "behavior": "Directory and account management respect named operator, tenant and workspace boundaries without cross-tenant disclosure.",
+      "id": "admin.agent.current",
+      "behavior": "Policy waits, stale account revisions, Stop and revoke-and-restore cannot establish an unauthorized native effect.",
       "checkIds": [
-        "account-api"
+        "agent-api",
+        "checks"
       ],
       "proofPaths": [
-        "tests/api/product-accounts.test.ts"
+        "tests/api/administration-agent.test.ts",
+        "tests/api/administration-agent-authority.test.ts"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.scope] Directory and account management respect named operator, tenant and workspace boundaries without cross-tenant disclosure."
+        "checkboxText": "[admin.agent.current] Policy waits, stale account revisions, Stop and revoke-and-restore cannot establish an unauthorized native effect."
       },
       "cases": [
         {
-          "id": "accounts.scope.authority",
-          "setup": "Tenant and workspace administrators plus a member shared with another tenant",
-          "action": "Search own, other and nonexistent tenants; submit all account lifecycle actions; use Demo credentials and another device CSRF",
-          "expected": "Only own tenant members are disclosed; only named deployment operators manage accounts; Origin and exact device CSRF are required",
+          "id": "admin.agent.current.waits",
+          "setup": "Model planning or password preparation is held at its real asynchronous boundary",
+          "action": "Change native authority, account revision, installation or module state, then release",
+          "expected": "The stale task cannot commit a native effect or regain validity after restore",
           "checkIds": [
-            "account-api"
+            "agent-api",
+            "checks"
           ],
           "proofPaths": [
-            "tests/api/product-accounts.test.ts"
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.current.stop",
+          "setup": "An approved account action is held after hashing",
+          "action": "Stop through the public API and release",
+          "expected": "No pending account effect commits; existing original receipts remain",
+          "checkIds": [
+            "agent-api",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts"
           ]
         }
       ]
     },
     {
-      "id": "accounts.current",
-      "behavior": "Account effects recheck the original device, module and operator authority after hashing and policy waits, and reject stale target revisions.",
+      "id": "admin.agent.secrets",
+      "behavior": "Secure passwords bind the current approved generation and remain absent from models, task records, receipts, browser persistence and diagnostics.",
       "checkIds": [
-        "account-api"
+        "agent-api",
+        "browser",
+        "openrouter-live"
       ],
       "proofPaths": [
-        "tests/api/product-accounts.test.ts"
+        "tests/api/administration-agent.test.ts",
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/browser/platform-accounts.spec.ts",
+        "scripts/verify-administration-openrouter.ts"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.current] Account effects recheck the original device, module and operator authority after hashing and policy waits, and reject stale target revisions."
+        "checkboxText": "[admin.agent.secrets] Secure passwords bind the current approved generation and remain absent from models, task records, receipts, browser persistence and diagnostics."
       },
       "cases": [
         {
-          "id": "accounts.current.waits",
-          "setup": "Account creation and reset held in final policy evaluation after hashing",
-          "action": "End the original device, withdraw availability or change target lifecycle; release",
-          "expected": "No unauthorized account or audit effect; stale reset cannot overwrite the newer account change",
+          "id": "admin.agent.secrets.credential",
+          "setup": "A plan contains one or two account creation or reset actions",
+          "action": "Approve the exact plan, submit masked secure input, inspect saved originals and provider requests",
+          "expected": "Credential input travels directly to canonical account preparation, clears from the UI and never appears in saved work or the model",
           "checkIds": [
-            "account-api"
+            "agent-api",
+            "browser",
+            "openrouter-live"
           ],
           "proofPaths": [
-            "tests/api/product-accounts.test.ts"
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/browser/platform-accounts.spec.ts",
+            "scripts/verify-administration-openrouter.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.secrets.binding",
+          "setup": "A partial plan pauses after one original and creates a replacement generation",
+          "action": "Reuse old revision, proposal or plan bindings, then provide only the currently pending secret",
+          "expected": "Old bindings reject; fresh remaining-plan approval and exact secure input are required",
+          "checkIds": [
+            "agent-api",
+            "browser",
+            "openrouter-live"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/browser/platform-accounts.spec.ts",
+            "scripts/verify-administration-openrouter.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.secrets.goal",
+          "setup": "The independent HTTP model fixture supplies typed proposals and a saved display-name question",
+          "action": "Submit conventional labelled credentials in goals, clarification answers and typed model strings, including JSON/escaped/Unicode quotes, Markdown, compound field keys, authorization headers and reverse noun phrases; submit a valid full-name reset with keyword-containing canonical username/email",
+          "expected": "Credential-bearing goals reject before model requests or admission; answers and typed model strings cannot add credentials to durable work; canonical names and email remain valid and the reset commits through separate secure input",
+          "checkIds": [
+            "agent-api"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent-authority.test.ts"
           ]
         }
       ]
     },
     {
-      "id": "accounts.lifecycle",
-      "behavior": "Reset, disable, enable and revoke retain actors and grants, invalidate all intended device sessions and keep the offline CLI available.",
+      "id": "admin.agent.recovery",
+      "behavior": "Uncertain replies, restart and partial renewal retain shared original identities and never repeat completed effects.",
       "checkIds": [
-        "account-api",
-        "identity-regression"
+        "agent-api",
+        "browser",
+        "checks"
       ],
       "proofPaths": [
-        "tests/api/product-accounts.test.ts",
+        "tests/api/administration-agent.test.ts",
+        "tests/api/administration-agent-authority.test.ts",
+        "tests/browser/platform-administration.spec.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/system/administration-agent-restart.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/live-account-management/issues/01-live-accounts.md",
+        "checkboxText": "[admin.agent.recovery] Uncertain replies, restart and partial renewal retain shared original identities and never repeat completed effects."
+      },
+      "cases": [
+        {
+          "id": "admin.agent.recovery.original",
+          "setup": "Creation has an original request UUID and committed execution receipts",
+          "action": "Repeat the original, alter reused intent, lose a reply and restart",
+          "expected": "Exact original interpretation and receipts recover under current access; altered reuse rejects and native counts remain unchanged",
+          "checkIds": [
+            "agent-api",
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/browser/platform-administration.spec.ts",
+            "tests/system/product-agent-restart.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.recovery.partial",
+          "setup": "Two approved credential actions run and the second hash is held",
+          "action": "Pause after the first receipt, Resume, freshly approve the remaining plan and execute only the second action",
+          "expected": "The shared runtime preserves the first original and completes exactly one second action; no domain dispatch journal exists",
+          "checkIds": [
+            "agent-api",
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/administration-agent.test.ts",
+            "tests/api/administration-agent-authority.test.ts",
+            "tests/browser/platform-administration.spec.ts",
+            "tests/system/product-agent-restart.test.ts"
+          ]
+        },
+        {
+          "id": "admin.agent.recovery.precommit",
+          "setup": "A genuine service process has approved a canonical account action and holds its actual password hash before commit",
+          "action": "Kill the process; recover without secure input, then reenter a different password and execute; restart again after commit",
+          "expected": "The interrupted password does not survive; missing secure input rejects; the same proposal operation ID commits one account and original, and the postcommit restart never repeats it",
+          "checkIds": [
+            "agent-api",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/system/administration-agent-restart.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin.agent.lifecycle",
+      "behavior": "Agent reset, disable, enable and revoke preserve actors and grants while invalidating every intended device session and retaining offline recovery.",
+      "checkIds": [
+        "agent-api",
+        "identity-regression",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/administration-agent.test.ts",
+        "tests/api/product-identity.test.ts",
         "tests/system/product-identity-lifecycle.test.ts",
-        "tests/api/product-identity.test.ts"
+        "tests/browser/platform-accounts.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.lifecycle] Reset, disable, enable and revoke retain actors and grants, invalidate all intended device sessions and keep the offline CLI available."
+        "checkboxText": "[admin.agent.lifecycle] Agent reset, disable, enable and revoke preserve actors and grants while invalidating every intended device session and retaining offline recovery."
       },
       "cases": [
         {
-          "id": "accounts.lifecycle.invalidation",
-          "setup": "Named accounts on multiple devices with explicit tenant access",
-          "action": "Apply each live lifecycle action, try old passwords and revoked cookies, run offline CLI recovery and restart probes",
-          "expected": "Reset, disable and revoke end all devices; enable requires new login; actors, grants and attribution persist; offline bootstrap/recovery and writer checks remain supported",
+          "id": "admin.agent.lifecycle.devices",
+          "setup": "A synthetic employee uses two named devices and explicit workspace grants",
+          "action": "Execute reset, disable, enable and revoke through approved agent tools; exercise offline recovery",
+          "expected": "All intended canonical sessions end, enable requires new login, old credentials stay invalid and actor/grant attribution remains stable",
           "checkIds": [
-            "account-api",
-            "identity-regression"
+            "agent-api",
+            "identity-regression",
+            "browser"
           ],
           "proofPaths": [
-            "tests/api/product-accounts.test.ts",
+            "tests/api/administration-agent.test.ts",
+            "tests/api/product-identity.test.ts",
             "tests/system/product-identity-lifecycle.test.ts",
-            "tests/api/product-identity.test.ts"
+            "tests/browser/platform-accounts.spec.ts"
           ]
         }
       ]
     },
     {
-      "id": "accounts.ui",
-      "behavior": "Administration supports discovery, creation, explicit membership and workspace grants, login, an attributed authorized operation and access withdrawal through shared controls.",
+      "id": "admin.agent.ui",
+      "behavior": "Named Administration opens Agent with read-only Inspect; newer drafts survive refresh while retired contexts and uncertain effects stay bound to their original owner.",
       "checkIds": [
         "browser",
         "checks"
       ],
       "proofPaths": [
-        "tests/browser/platform-accounts.spec.ts",
-        "apps/platform-ui/src/modules/administration/UserAccounts.stories.tsx"
+        "tests/browser/platform-administration.spec.ts",
+        "apps/platform-ui/src/modules/administration/use-administration-agent.ts",
+        "apps/platform-ui/src/modules/administration/AgentWorkbench.stories.tsx",
+        "apps/platform-ui/src/modules/administration/AccountDirectory.stories.tsx"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.ui] Administration supports discovery, creation, explicit membership and workspace grants, login, an attributed authorized operation and access withdrawal through shared controls."
+        "checkboxText": "[admin.agent.ui] Named Administration opens Agent with read-only Inspect; newer drafts survive refresh while retired contexts and uncertain effects stay bound to their original owner."
       },
       "cases": [
         {
-          "id": "accounts.ui.journey",
-          "setup": "Fresh production browser build, named operator and synthetic employee",
-          "action": "Create employee and assign access in Administration; log in as employee, check in a synthetic traveller, withdraw grant and apply lifecycle changes",
-          "expected": "No access before grants; authorized operation attributes stable actor; denied scope and lifecycle revoke access; catalog supports bounded tables, keyboard dialogs, light/dark and narrow states",
+          "id": "admin.agent.ui.entry",
+          "setup": "An operator has zero workspaces and a current Administration installation",
+          "action": "Open Administration, review exact values, use keyboard controls and inspect accounts/configuration",
+          "expected": "Agent is the default task, normal manual write forms are absent, direct named writes reject and owned controls work in light/dark at narrow widths",
           "checkIds": [
             "browser",
             "checks"
           ],
           "proofPaths": [
-            "tests/browser/platform-accounts.spec.ts",
-            "apps/platform-ui/src/modules/administration/UserAccounts.stories.tsx"
+            "tests/browser/platform-administration.spec.ts",
+            "apps/platform-ui/src/modules/administration/use-administration-agent.ts",
+            "apps/platform-ui/src/modules/administration/AgentWorkbench.stories.tsx",
+            "apps/platform-ui/src/modules/administration/AccountDirectory.stories.tsx"
+          ]
+        },
+        {
+          "id": "admin.agent.ui.ordering",
+          "setup": "An original plan or task-list read is held while a newer goal or faster plan appears",
+          "action": "Edit, refresh and release the earlier response",
+          "expected": "The newer draft and returned plan remain; the original envelope stays unchanged",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts",
+            "apps/platform-ui/src/modules/administration/use-administration-agent.ts",
+            "apps/platform-ui/src/modules/administration/AgentWorkbench.stories.tsx",
+            "apps/platform-ui/src/modules/administration/AccountDirectory.stories.tsx"
+          ]
+        },
+        {
+          "id": "admin.agent.ui.retirement",
+          "setup": "Credential, actor or module state replaces a held task context",
+          "action": "Refresh access, release the earlier response or lose execution delivery",
+          "expected": "Protected projections and secure inputs retire; recovery reads originals without automatic mutation replay",
+          "checkIds": [
+            "browser",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-administration.spec.ts",
+            "apps/platform-ui/src/modules/administration/use-administration-agent.ts",
+            "apps/platform-ui/src/modules/administration/AgentWorkbench.stories.tsx",
+            "apps/platform-ui/src/modules/administration/AccountDirectory.stories.tsx"
           ]
         }
       ]
     },
     {
-      "id": "accounts.intent",
-      "behavior": "Account UI keeps original nonsecret intent and newer drafts through held replies and hides retired data without persisting credential material or replaying mutations.",
+      "id": "admin.agent.provider",
+      "behavior": "The selected OpenRouter connection powers a real compound workflow with canonical login and shared receipts.",
       "checkIds": [
-        "browser"
+        "openrouter-live",
+        "environment"
       ],
       "proofPaths": [
-        "tests/browser/platform-accounts.spec.ts",
-        "apps/platform-ui/src/modules/administration/account-intents.ts"
+        "scripts/verify-administration-openrouter.ts",
+        ".scratch/live-account-management/probes/live-openrouter-plan.json",
+        ".scratch/live-account-management/probes/live-openrouter-result.json",
+        ".env.example"
       ],
       "ticket": {
         "path": ".scratch/live-account-management/issues/01-live-accounts.md",
-        "checkboxText": "[accounts.intent] Account UI keeps original nonsecret intent and newer drafts through held replies and hides retired data without persisting credential material or replaying mutations."
+        "checkboxText": "[admin.agent.provider] The selected OpenRouter connection powers a real compound workflow with canonical login and shared receipts."
       },
       "cases": [
         {
-          "id": "accounts.intent.drafts",
-          "setup": "Account creation reply held or lost and another tenant or device context replaces it",
-          "action": "Edit a newer draft, refresh or change context, release/drop reply and inspect directory/activity and browser storage",
-          "expected": "Newer draft survives same-context reply; original effect is unchanged; lost reply shows nonsecret uncertainty; context replacement retires data and password inputs; no automatic replay or credential persistence",
+          "id": "admin.agent.provider.live",
+          "setup": "The protected deployment key and configured model are available; a temporary synthetic database has explicit AI authority",
+          "action": "Call OpenRouter once, answer the exact membership-role question with member from the original goal if requested, approve and execute five actions, then sign in as Avery",
+          "expected": "The real provider supplies the plan, independent fixture receives zero calls, five shared originals commit and no password enters saved work",
           "checkIds": [
-            "browser"
+            "openrouter-live",
+            "environment"
           ],
           "proofPaths": [
-            "tests/browser/platform-accounts.spec.ts",
-            "apps/platform-ui/src/modules/administration/account-intents.ts"
+            "scripts/verify-administration-openrouter.ts",
+            ".scratch/live-account-management/probes/live-openrouter-plan.json",
+            ".scratch/live-account-management/probes/live-openrouter-result.json",
+            ".env.example"
           ]
         }
       ]

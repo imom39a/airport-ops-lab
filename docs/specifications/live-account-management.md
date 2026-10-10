@@ -8,9 +8,9 @@ supports inspection, approval, status, receipts and audit. Normal named
 configuration writes have no parallel manual form path. The offline CLI remains
 available for bootstrap, provisioning and recovery.
 
-Implementation and acceptance are in progress. The authorization foundation's
-accepted checkpoint remains historical. This feature requires fresh evidence
-after Administration joins the shared task runtime.
+The authorization foundation's accepted checkpoint remains historical.
+The [Administration verification record](../development/administration-agent-verification.md)
+owns current acceptance for this feature through the shared task runtime.
 
 ## Confirmed product requirements
 
@@ -32,6 +32,14 @@ model ID. The model proposes strict typed domain intents. It cannot execute
 tools, author policy, supply credentials, or establish completion. Server code
 resolves exact native resources and validates registered tools and permissions.
 Unsupported or unavailable model responses cause no configuration effect.
+
+The server normalizes overlapping intents before approval. Identical membership
+or workspace grant assignments become one action when the latest write to that
+same relation is identical. Different roles, scope or capabilities remain ordered
+actions. Withdrawals preserve a following restoration. Actual membership edits
+also prevent reuse of an earlier workspace assignment because withdrawal can
+revoke its grants. Creation and lifecycle actions remain separate. Normalization
+does not change saved plans, approvals or committed originals.
 
 ## Native and AI authority
 
@@ -107,7 +115,11 @@ local commit and preserves already committed actions.
 Current native scope, explicit AI read permission, module availability and rollout
 also protect saved plans, discovery and historical receipts. Actor, credential,
 realm or installation replacement retires protected UI state. A same-scope
-refresh preserves a newer nonsecret goal draft.
+refresh preserves a newer nonsecret goal draft. Reference-only shared task events
+retire protected plans and secure inputs when authority ends, including during a
+held mutation reply. The browser confirms a fresh protected task read before
+delivering a mutation response. An earlier task-list read cannot replace a newer
+returned plan.
 
 ## Inspection and source interpretation
 
@@ -119,7 +131,10 @@ An explicit trusted test fixture can exercise retained native primitives for
 regression evidence. Production environment and HTTP inputs cannot enable it.
 
 Directory reads filter native scope before pagination. Reads return at most 100
-accounts per page. Account activity retains the newest 1,000 mutations and
+accounts per page. The model receives a bounded initial inventory. Server-side
+scoped search resolves exact account selectors and discovery queries beyond that
+first page. A tenant administrator retains workspace administration when their
+separate operating grant uses another role. Account activity retains the newest 1,000 mutations and
 returns the newest 100. Unknown and out-of-scope tenant discovery deny uniformly.
 
 The knowledge-transfer capture describes employee login and authenticated API
