@@ -1,0 +1,68 @@
+.gate { display: grid; gap: .5rem; min-width: 0; }
+.heading { display: flex; align-items: start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.heading h1 { font-size: 1.5rem; font-weight: 650; }
+.heading p, .secondary { color: var(--color-subtle); }
+.facts { display: flex; gap: .75rem 1.25rem; flex-wrap: wrap; }
+.details { display: grid; gap: .75rem; }
+.details div { display: grid; grid-template-columns: minmax(8rem, 10rem) minmax(0, 1fr); gap: .75rem; }
+.details dt { color: var(--color-subtle); }
+.details dd { overflow-wrap: anywhere; }
+.secondary { display: block; margin-top: .25rem; }
+.actions, .check { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.checks { display: flex; flex-wrap: wrap; gap: .5rem .75rem; padding: .5rem; border: 1px solid var(--color-border); border-radius: .5rem; font-size: .8rem; }
+.checks legend { padding: 0 .25rem; font-weight: 600; }
+.scanner { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.scanner > div { flex: 1; min-width: min(20rem, 100%); }
+.result { display: grid; gap: .25rem; border: 1px solid var(--color-border); border-radius: .5rem; padding: .5rem; font-size: .8rem; overflow-wrap: anywhere; }
+.boardingPanel { display: grid; gap: .5rem; padding: .75rem; }
+.boardingPanel > * { margin-block: 0; }
+.context { display: grid; gap: .25rem; padding: .5rem .75rem; }
+.context > * { margin-block: 0; }
+.context h2 { font-size: .75rem; }
+.context .facts { gap: .25rem .75rem; font-size: .75rem; }
+.registration { display: grid; gap: .5rem; border: 1px solid var(--color-border); border-radius: .5rem; padding: .5rem .75rem; font-size: .75rem; background: var(--color-surface); }
+.registration summary { cursor: pointer; }
+.registration .details { margin-top: .5rem; }
+.history { display: grid; gap: 1rem; padding-left: 1.5rem; }
+.manifestRegion { max-height: min(32rem, 65vh); }
+.manifest { min-width: 52rem; }
+.filters { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
+.filters > div:first-child { flex: 1; min-width: min(18rem, 100%); }
+.activeRow { background: var(--color-muted); }
+.boardingGrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.blockers { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+
+@media (min-width: 80rem) {
+  .manifest th, .manifest td { padding: .125rem .75rem; }
+  .manifest td:first-child { white-space: nowrap; }
+  .manifest td:first-child button { min-height: 1.75rem; padding: .25rem .5rem; }
+  .manifest td:first-child .secondary { display: inline; margin: 0 0 0 .5rem; }
+}
+
+.context .registration { border: 0; padding: 0; background: transparent; }
+
+@media (max-width: 42rem) {
+  .details div { grid-template-columns: 1fr; gap: .25rem; }
+  .boardingGrid { grid-template-columns: 1fr; }
+  .heading { gap: .25rem .5rem; align-items: center; }
+  .heading > div { flex: 1; min-width: 0; }
+  .heading h1, .heading p { margin-block: 0; }
+  .heading h1 { font-size: 1.25rem; line-height: 1.25; }
+  .heading p { font-size: .75rem; line-height: 1.35; }
+  .heading > button { min-height: 2rem; padding: .25rem .5rem; font-size: .75rem; }
+  .boardingPanel .actions { gap: .25rem; }
+  .boardingPanel .actions > button { min-height: 2rem; padding: .25rem .5rem; font-size: .75rem; }
+  .scanner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+  .scanner > div { min-width: 0; }
+  .scanner label, .scanner p { font-size: .75rem; }
+  .scanner > button { min-height: 2rem; padding: .25rem .5rem; font-size: .75rem; margin-bottom: 1.5rem; }
+  .result { font-size: .75rem; line-height: 1.25; }
+  .result p { margin: 0; }
+  .gate { gap: .25rem; }
+  .context, .registration, .boardingPanel { padding: .5rem; }
+  .context, .context h2 { line-height: 1.25; }
+  .boardingActions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .boardingPanel .boardingActions > button { padding-inline: .125rem; font-size: .7rem; white-space: nowrap; }
+  .gate [role="tabpanel"] { margin-top: .5rem; padding-block: .25rem; }
+  .scanner p { line-height: 1.25; }
+}

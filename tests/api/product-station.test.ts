@@ -1,12 +1,75 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { appendFile, writeFile } from "node:fs/promises";
+import { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, snapshotSchema, stationBoardEnvelopeSchema, stationFlightDetailSchema } from "@airline/contracts";
 import { join } from "node:path";
 import { employee, identityCommand, ProductClient, productLab, productSecret } from "../support/product-identity.js";
 import { LabClient, testOrigin } from "./helpers.js";
 import { sourceProvider, sourceProfile } from "../support/source-lab.js";
 import type { ProductPlatformConfig } from "../../apps/service/src/product-platform.js";
+
+
+test("Named Station declares exact Gate and Lobby servicing only under current run and departure permissions", async t => {
+  const lab = await productLab(), flags = externalFlags();
+  t.after(async () => { flags.releaseAll(); await lab.dispose(); });
+  for (const [command, input] of [["create", employee], ["assign-operator", undefined]] as const) {
+    const result = identityCommand(lab.databasePath, command, input, employee.username); assert.equal(result.status, 0, result.stderr);
+  }
+  const configurationPath = join(lab.directory, "station-parity.json");
+  await writeFile(configurationPath, JSON.stringify({
+    workspaceAdmin: { enabled: true, available: true }, home: { enabled: true, available: true },
+    lab: { enabled: true, available: true }, stationBoard: { enabled: true, available: true },
+  }));
+  const base = await lab.start({ productPlatform: { configurationPath, rolloutProvider: flags.provider } }), client = new ProductClient(base);
+  assert.equal((await client.login()).status, 200);
+  const identity = productBootstrapSchema.parse((await client.request("/api/v1/app/bootstrap")).body), headers = { "X-CSRF-Token": identity.csrfToken };
+  const publicCall = async (label: string, path: string, status: number, input?: unknown) => {
+    const response = await client.request(path, input, input === undefined ? {} : { headers });
+    if (process.env.OPS_STATION_PARITY_FACTS) await appendFile(process.env.OPS_STATION_PARITY_FACTS, JSON.stringify({ label, path, input, ...response }) + "\n");
+    assert.equal(response.status, status, label + ": " + JSON.stringify(response.body)); return response.body;
+  };
+  const nativePlatform = "/api/v1/app/operations/platform", operating = "/api/v1/app/operations";
+  const tenant = await publicCall("create-exact-tenant", nativePlatform + "/tenants", 201, { name: "Native Station handoff customer" });
+  const stations = ["JFK", "ATL", "BOS", "ORD", "LAX"];
+  const workspace = await publicCall("create-exact-workspace", nativePlatform + "/tenants/" + tenant.id + "/workspaces", 201,
+    { name: "Native Station handoff", mode: "demo", airlines: ["LAB"], stations });
+  const root = nativePlatform + "/workspaces/" + workspace.id;
+  const capabilities = [...FULL_RUN_READ_CAPABILITIES, "boarding.board", "acceptance.checkIn"];
+  const grant = (role: string, rights: string[]) => ({ actorId: identity.identity.actorId, role, airlines: ["LAB"], stations, capabilities: rights });
+  await publicCall("deliberate-facilitator-servicing-grant", root + "/grants", 201, grant("facilitator", capabilities));
+  const run = snapshotSchema.parse(await publicCall("create-exact-station-run", operating + "/runs", 201,
+    { preset: "station-operations", kind: "staff", workspaceId: workspace.id }));
+  const before = snapshotSchema.parse(await publicCall("unchanged-synthetic-before-movement-reads", operating + "/runs/" + run.runId + "/snapshot", 200));
+  const boardRoot = "/api/v1/app/workspaces/" + workspace.id + "/station-board";
+  const query = boardRoot + "?" + new URLSearchParams({ runId: run.runId, station: "JFK", date: "2026-10-04" });
+  const board = stationBoardEnvelopeSchema.parse(await publicCall("current-servicing-board", query, 200));
+  const departure = board.rows.find(row => row.reference.externalId === "leg-102-20261004" && row.direction === "departures");
+  assert.ok(departure); assert.equal(departure.reference.runId, run.runId); assert.equal(departure.reference.namespace, "synthetic:" + run.runId);
+  assert.deepEqual(departure.workflows, { gate: true, lobby: true }, "An exact current permitted departure must expose its already supported Native servicing handoffs.");
+  const detailPath = (row: typeof departure) => boardRoot + "/flights/" + encodeURIComponent(row.reference.recordId) + "?" + new URLSearchParams({
+    runId: run.runId, station: "JFK", namespace: row.reference.namespace, contextId: row.reference.contextId,
+  });
+  const detail = stationFlightDetailSchema.parse(await publicCall("exact-dated-servicing-detail", detailPath(departure), 200));
+  assert.deepEqual(detail.movement.reference, departure.reference); assert.deepEqual(detail.movement.workflows, departure.workflows);
+  const inbound = board.rows.find(row => row.reference.externalId === "leg-610-20261004" && row.direction === "arrivals");
+  assert.ok(inbound); assert.deepEqual(inbound.workflows, { gate: false, lobby: false }, "Arrival visibility alone cannot confer origin servicing.");
+  assert.deepEqual(snapshotSchema.parse(await publicCall("movement-detail-has-no-run-effect", operating + "/runs/" + run.runId + "/snapshot", 200)), before);
+
+  await publicCall("withdraw-only-boarding-write", root + "/grants", 201, grant("facilitator", [...FULL_RUN_READ_CAPABILITIES, "acceptance.checkIn"]));
+  await publicCall("old-detail-current-context-is-retired", boardRoot + "/context?" + new URLSearchParams({ runId: run.runId, station: "JFK", contextId: board.contextId }), 409);
+  const narrowed = stationBoardEnvelopeSchema.parse(await publicCall("current-separate-workflow-permissions", query, 200));
+  const narrowedDeparture = narrowed.rows.find(row => row.reference.externalId === departure.reference.externalId && row.direction === "departures");
+  assert.ok(narrowedDeparture); assert.deepEqual(narrowedDeparture.workflows, { gate: false, lobby: true });
+
+  const held = flags.holdNext(), pending = publicCall("held-old-detail-revalidates-current-witness", detailPath(narrowedDeparture), 409);
+  await held.started;
+  await publicCall("withdraw-full-passenger-desk-while-detail-is-held", root + "/grants", 201, grant("observer", ["flight.read"]));
+  held.release(); await pending;
+  const readOnly = stationBoardEnvelopeSchema.parse(await publicCall("movement-only-observer-board", query, 200));
+  assert.ok(readOnly.rows.length); assert.ok(readOnly.rows.every(row => !row.workflows.gate && !row.workflows.lobby));
+  await publicCall("movement-grant-cannot-read-passenger-snapshot", operating + "/runs/" + run.runId + "/snapshot", 403);
+});
 
 function assignObserver(databasePath: string, runId: string, username = employee.username, environment: NodeJS.ProcessEnv = {}) {
   return spawnSync(process.execPath, ["--import", "tsx", "scripts/product-identity.ts", "assign-observer", "--username", username, "--run-id", runId], {

@@ -6,6 +6,8 @@ type TransportOptions = {
   origin?: string;
   fetch?: typeof globalThis.fetch;
   realm: ClientRealm;
+  /** Modern demo admission is explicit; the retained comparison keeps its established namespace. */
+  demoNamespace?: "platform";
   csrfToken: () => string;
 };
 export type OperationalRequest<T> = {
@@ -15,6 +17,8 @@ export type OperationalRequest<T> = {
   signal?: AbortSignal;
   /** Legacy core commands return authoritative rejected receipts with HTTP 409/422. */
   allowOutcome?: boolean;
+  /** Retiring cleanup may finish dispatch after its local owner closes. Replies still require a current lease. */
+  keepalive?: boolean;
 } & (
   { method: "GET" }
   | { method: "POST"; body: unknown; naming: NamingCapture | null }
@@ -38,7 +42,7 @@ function requestPath(path: string) {
 
 /** Explicit same-origin route realm. Context metadata is not transmitted as authority. */
 export function createOperationalTransport(options: TransportOptions): OperationalTransport {
-  const prefix = options.realm === "named" ? "/api/v1/app/operations" : "/api/v1";
+  const prefix = options.realm === "named" ? "/api/v1/app/operations" : options.demoNamespace === "platform" ? "/api/v1/demo/operations" : "/api/v1";
   const fetchRequest = options.fetch ?? globalThis.fetch;
   const url = (path: `/${string}`) => options.origin
     ? new URL(prefix + requestPath(path), options.origin).href
@@ -64,7 +68,8 @@ export function createOperationalTransport(options: TransportOptions): Operation
       const body = request.method === "POST" ? JSON.stringify(request.body) : undefined;
       try {
         const response = await fetchRequest(url(request.path), {
-          credentials: "include", method: request.method, headers, body, signal,
+          credentials: "include", method: request.method, headers, body,
+          ...(request.keepalive ? { keepalive: true } : { signal }),
         });
         current();
         const data: unknown = await response.json();

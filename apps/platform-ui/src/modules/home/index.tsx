@@ -11,6 +11,8 @@ import { RunInvitation } from "./RunInvitation";
 import { presetLabel, roleLabels, stationTime } from "./presentation";
 import styles from "./Home.module.css";
 import { useHomeScroll } from "./use-home-scroll";
+import { TrainingComparisonHost } from "../../runtime/TrainingComparisonHost";
+import { useTrainingSource } from "../../runtime/use-training-source";
 
 export default function Home() {
   const { runtime, workspace } = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"];
@@ -20,6 +22,7 @@ export default function Home() {
   const subscribeSelection = useCallback((listener: () => void) => runtime.selection.subscribe(listener), [runtime]);
   const readSelection = useCallback(() => runtime.selection.snapshot(), [runtime]);
   const frame = useSyncExternalStore(subscribe, read), selection = useSyncExternalStore(subscribeSelection, readSelection);
+  const source = useTrainingSource(workspace.mode === "training" && workspace.modules.some(module => module.id === "sources" && module.status === "ready"));
   const navigation = useRef(0), [navigationError, setNavigationError] = useState<string | null>(null);
   const [joiningReplacement, setJoiningReplacement] = useState(false);
   const [runProblem, setRunProblem] = useState<string | null>(null);
@@ -111,6 +114,10 @@ export default function Home() {
     ++navigation.current;
     setNavigationError(null);
     runtime.selection.selectFlight(snapshot, flight.id, task);
+    if (workspace.modules.some(module => module.id === "gate" && module.status === "ready")) {
+      navigate(`/workspaces/${encodeURIComponent(workspace.id)}/gate/flights/${encodeURIComponent(flight.id)}/boarding?${new URLSearchParams({ runId: snapshot.runId })}`);
+      return;
+    }
     navigate(recordPath(`flights/${encodeURIComponent(flight.id)}/${task}`, snapshot.runId));
   }
   function openReservation(reservation: Reservation) {
@@ -137,6 +144,7 @@ export default function Home() {
     {frame.phase === "loading" && <Spinner label="Opening the current operating context" />}
     {snapshot && frame.context && <>
       <Panel title="Operating context" aria-label="Operating context"><dl className={styles.contextFacts}><div><dt>Run</dt><dd>{presetLabel(snapshot.run.preset)} · {snapshot.runId.slice(0, 8)}</dd></div><div><dt>Role</dt><dd>{roleLabels[frame.context.runRole]}</dd></div><div><dt>Workspace</dt><dd>{workspace.name}</dd></div><div><dt>Clock</dt><dd>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {stationTime(snapshot.clock.simulationTime, snapshot.state.stations.find(station => station.code === selection.draft.station)?.timeZone)} simulation</dd></div><div><dt>Delivery</dt><dd><StatusBadge tone={frame.connection === "Current" ? "success" : "warning"}>{frame.connection}</StatusBadge></dd></div><div><dt>Workstation</dt><dd>{frame.workstation ? `${frame.workstation.station} · ${frame.workstation.mode}` : "Read only"}</dd></div></dl></Panel>
+      {frame.context.training && <TrainingComparisonHost runtime={runtime} source={source} moduleId="home" />}
       {selection.error && <Notice tone="danger" title="Search or selection could not be applied">{selection.error}</Notice>}
       {navigationError && <Notice tone="danger" title="Selected record could not be opened">{navigationError}</Notice>}
       {destination ? <div className={styles.task}><div><Button variant="secondary" onClick={() => { saveScroll(); ++navigation.current; runtime.selection.setTask("home"); navigate(homePath); }}>Back to Home</Button></div>{explicitRunId ? <HomeTask destination={destination} state={snapshot.state} selection={selection} controller={runtime.selection} openReservation={openReservation} openPassenger={openPassenger} /> : <Notice title="Selected context unavailable">Open the exact dated flight or reservation from Home. This address has no originating run reference.</Notice>}</div> : <div className={styles.grid}><div className={styles.primary}><Panel title="Search your operation"><HomeSearch runtime={runtime} selection={selection} stations={snapshot.state.stations} /></Panel><HomeLists runtime={runtime} state={snapshot.state} selection={selection} openFlight={openFlight} openReservation={openReservation} /></div><DeskOverview state={snapshot.state} selection={selection} openReservation={openReservation} /></div>}

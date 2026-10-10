@@ -206,7 +206,13 @@ test("Native Lab bounds three flights and revalidates the exact preview against 
 });
 
 test("Native Lab delays actual retained transactions for five real seconds while another named desk stays current", async t => {
-  const { client, headers, workspaceId, accounts } = await nativeDeskFixture(t, [{ username: "lab08.delivery.agent", role: "airport-agent" }], labRolloutProvider);
+  const deliveryRolloutProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...labRolloutProvider,
+    async resolveBooleanEvaluation(key, fallback, context, logger) {
+      return key === "ui.gate" ? { value: true, reason: "STATIC" } : labRolloutProvider.resolveBooleanEvaluation(key, fallback, context, logger);
+    },
+  };
+  const { client, headers, workspaceId, accounts } = await nativeDeskFixture(t, [{ username: "lab08.delivery.agent", role: "airport-agent" }], deliveryRolloutProvider);
   const created = await client.request(labRuns, { workspaceId, preset: "normal", kind: "staff" }, { headers }); assert.equal(created.status, 201);
   const run = snapshotSchema.parse(created.body), root = labRuns + "/" + run.runId;
   const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201);

@@ -2,14 +2,17 @@ import { useState, useSyncExternalStore } from "react";
 import type { Snapshot } from "@airline/contracts";
 import { Button, FormField, Notice, Panel, Select } from "@airline/ui";
 import type { OperatingRuntimeController } from "../../runtime";
+import { useModuleContext } from "../../platform/module-context";
+import { canControlLabClock } from "./control-access";
 import styles from "./Lab.module.css";
 
 export function LabWorkstation({ runtime, snapshot }: { runtime: OperatingRuntimeController; snapshot: Snapshot }) {
+  const { transport } = useModuleContext();
   const frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
   const [station, setStation] = useState(frame.workstation?.station ?? ""), [busy, setBusy] = useState(false), [problem, setProblem] = useState<string | null>(null);
   const scope = frame.context?.stations ?? [];
   const stations = snapshot.state.stations.filter(row => scope.includes("*") || scope.includes(row.code));
-  const enabled = snapshot.run.status === "active" && frame.context?.runRole === "facilitator";
+  const enabled = snapshot.run.status === "active" && canControlLabClock(transport.realm, frame.context?.runRole);
   async function register() {
     if (!enabled || !station || busy) return;
     const resource = runtime.resource("lab"), lease = resource.capture();

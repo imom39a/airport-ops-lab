@@ -1,0 +1,45 @@
+import { test, expect } from "@playwright/test";
+import { readFile, writeFile } from "node:fs/promises";
+import { demoBootstrapSchema, productBootstrapSchema, snapshotSchema } from "@airline/contracts";
+import { chooseOwned, nativeHomeFixture } from "./support/product-home.js";
+
+test.use({ trace: "on" });
+
+test("P20-01 explicit Native Visitor entry creates its paused private run and keeps named and demo views separate through reload and mode changes", async ({ page }, info) => {
+  await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
+  const named = await nativeHomeFixture(page), configuration = JSON.parse(await readFile(named.configurationPath, "utf8"));
+  await writeFile(named.configurationPath, JSON.stringify({ ...configuration, home: { enabled: true }, passengerDesk: { enabled: true }, lab: { enabled: true }, clientNaming: { enabled: true }, stationBoard: { enabled: true } }));
+  const requests: string[] = [];
+  page.on("request", request => { const path = new URL(request.url()).pathname; if (path.startsWith("/api/v1/")) requests.push(path); });
+  await page.goto("/app/demo");
+  await expect(page.getByRole("heading", { name: "Demo access", exact: true })).toBeVisible();
+  await chooseOwned(page, "Demo scenario", "Normal departure");
+  const createdReply = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/demo/operations/runs" && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Start private demo", exact: true }).click();
+  const created = await createdReply; expect(created.status()).toBe(201); const run = snapshotSchema.parse(await created.json());
+  expect(run.run.kind).toBe("visitor"); expect(run.run.preset).toBe("normal"); expect(run.clock.state).toBe("paused"); expect(run.runId).not.toBe(named.run.runId);
+  const bootstrapReply = await page.request.get("/api/v1/demo/bootstrap"); expect(bootstrapReply.status()).toBe(200); const demo = demoBootstrapSchema.parse(await bootstrapReply.json());
+  expect(demo.identity.actorId).not.toBe(named.actorId); expect(demo.staff).toBe(false);
+  await expect(page).toHaveURL(new RegExp(`/app/demo/workspaces/demo-workspace/home\\?runId=${run.runId}`));
+  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(run.runId.slice(0, 8));
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText("Visitor airport agent");
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(run.runId.slice(0, 8));
+  const beforeModeChange = requests.length;
+  await page.getByRole("link", { name: "Named employee workspace", exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/?$/); await expect(page.getByRole("navigation")).toContainText("Overview");
+  const namedAfterReply = await page.request.get("/api/v1/app/bootstrap"); expect(namedAfterReply.status()).toBe(200);
+  const namedAfter = productBootstrapSchema.parse(await namedAfterReply.json()); expect(namedAfter.identity.actorId).toBe(named.actorId);
+  expect(namedAfter.workspaces.some(value => value.id === named.workspace.id)).toBe(true);
+  expect(namedAfter.workspaces.some(value => value.id === "demo-workspace")).toBe(false);
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toHaveCount(0);
+  expect(requests.slice(beforeModeChange).some(path => /^\/api\/v1\/session(\/|$)/.test(path)), "The named document never acquires a demo credential.").toBe(false);
+  await page.goto(`/app/workspaces/${named.workspace.id}/home?runId=${named.run.runId}`);
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(named.run.runId.slice(0, 8));
+  await page.getByRole("link", { name: "Explicit demo access", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Demo access", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Return to current demo", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(run.runId.slice(0, 8));
+  await info.attach("native-demo-entry-and-mode-facts", { body: JSON.stringify({ namedActorId: named.actorId, namedActorAfterModeChange: namedAfter.identity.actorId, namedWorkspaceIdsAfterModeChange: namedAfter.workspaces.map(value => value.id), demoActorId: demo.identity.actorId, namedRunId: named.run.runId, demoRun: run, requests, bootstrap: { realm: demo.realm, staff: demo.staff, workspaces: demo.workspaces } }), contentType: "application/json" });
+});

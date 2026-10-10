@@ -3,7 +3,9 @@ import { OperationalContext, StaleContextError, RequestError, installSnapshot, m
 import type { HomeSearchDraft, HomeSearchResult, OperatingFrame, OperatingRuntimeController, OriginalRunOperation, RunCreationPreparation } from "./contracts";
 import { OperatingSelection } from "./selection";
 import { OriginalOperations, type OriginalStorage } from "./originals";
-export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage;captureNaming?:()=>Promise<NamingCapture|null>};
+import type { OriginalTrainingApply } from "./training-original";
+export type RuntimeOptions={scope:ClientContext;transport:OperationalTransport;originals:OriginalOperations;storage:OriginalStorage;creationKind?:"visitor"|"staff";captureNaming?:()=>Promise<NamingCapture|null>};
+export const operatingRunStorageKey=(scope:Pick<ClientContext,"realm"|"actorId"|"workspaceId">)=>"airline-runtime-run-v1:"+scope.realm+":"+scope.actorId+":"+scope.workspaceId;
 type Path=Parameters<OperationalTransport["url"]>[0];
 type FacilitatorLabScope={lease:ContextLease;runId:string;workspaceId:string;isCurrent():boolean};
 
@@ -24,6 +26,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   private resources=new Map<string,Set<()=>void>>();
   private moduleStates=new Map<import("@airline/contracts").ProductWorkspaceModuleId,Set<()=>void>>();
   private requestEpoch=0;
+  private attachingEpoch:number|null=null;
   private registrationIntent=0;
   private refreshing:Promise<boolean>|undefined;
   private purpose:"operating"|"lab"="operating";
@@ -63,6 +66,10 @@ export class OperatingRuntime implements OperatingRuntimeController {
       readRunMembers:(...args)=>{enter();return this.readRunMembers(...args);},
       revokeRunMember:(...args)=>{enter();return this.revokeRunMember(...args);},
       readRunExperiment:(...args)=>{enter();return this.readRunExperiment(...args);},
+      applyTraining:(...args)=>{enter();return this.applyTraining(...args);},
+      resolveTraining:(...args)=>{enter();return this.resolveTraining(...args);},
+      refreshTraining:preparation=>{enter();return this.refreshTraining(preparation);},
+      forgetTrainingComparison:owner=>this.forgetTrainingComparison(owner),
       rejoin:()=>{enter();return this.rejoin();},refresh:()=>{enter();return this.refresh();},
       register:(mode,station)=>{enter();return this.register(mode,station);},search:input=>{enter();return this.search(input);},
       command:(...args)=>{enter();return this.command(...args);},resource:moduleId=>{enter();return this.resource(moduleId);},
@@ -81,6 +88,16 @@ export class OperatingRuntime implements OperatingRuntimeController {
       this.registrations.clear();this.registering.clear();this.selection.clearContext();
     }
     this.publish({phase:"blocked",connection:"Reconnecting",...(withdrawn?{view:null,context:null,workstation:null,runs:[],headSequence:0}:{}),message:error instanceof Error?error.message:"The current operating scope could not be confirmed."});
+    // Retry only retained, same-lease reads after transient service loss. The
+    // current context is revalidated before install; no reader or write starts.
+    if(!withdrawn&&!this.paused&&this.state.view&&this.state.context&&(error instanceof TypeError||error instanceof RequestError&&error.status>=500)){
+      const lease=this.capture();
+      this.reconnect=setTimeout(()=>{
+        this.reconnect=undefined;
+        if(!this.isCurrent(lease)||this.paused)return;
+        void this.refresh().then(confirmed=>{if(confirmed&&this.isCurrent(lease)&&!this.paused){this.connect();this.startPresence();}});
+      },500);
+    }
   }
   async refreshRuns(){
     const workspaceId=this.options.scope.workspaceId;if(!workspaceId)throw Error("Select an explicit workspace.");
@@ -90,7 +107,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   async attach(runId:string,continuing?:()=>boolean){
     if(continuing&&!continuing())return;
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
-    const epoch=++this.requestEpoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
+    const epoch=++this.requestEpoch;this.attachingEpoch=epoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
     // Only prepared creation supplies this continuation. Other attach callers retain their current behavior.
     const currentIntent=()=>{if(!continuing)return true;if(epoch!==this.requestEpoch)return false;if(continuing())return true;this.retireReadPurpose();return false;};
     const previous=this.scope.capture().context,sameRun=previous.runId===runId;
@@ -108,10 +125,11 @@ export class OperatingRuntime implements OperatingRuntimeController {
       this.install(snapshot);this.options.storage.setItem(this.runKey(),runId);
       const station=snapshot.state.flights[0]?.departureStation;
       if(context.runRole!=="observer"&&station&&snapshot.run.status==="active")await this.register("lobby",station);
-      if(this.isCurrent(lease)&&currentIntent()){this.publish({phase:"ready"});this.connect();this.startPresence();}
+      if(this.isCurrent(lease)&&epoch===this.requestEpoch&&currentIntent()){this.publish({phase:"ready"});this.connect();this.startPresence();}
     }catch(failure){if(epoch===this.requestEpoch&&currentIntent())this.fail(failure);throw failure;}
+    finally{if(this.attachingEpoch===epoch)this.attachingEpoch=null;}
   }
-  private runKey(){return "airline-runtime-run-v1:"+this.options.scope.realm+":"+this.options.scope.actorId+":"+this.options.scope.workspaceId;}
+  private runKey(){return operatingRunStorageKey(this.options.scope);}
   rememberedRun(){return this.options.storage.getItem(this.runKey());}
   private install(snapshot:Snapshot){
     if(snapshot.runId!==this.scope.capture().context.runId)throw Error("The snapshot belongs to another run.");
@@ -132,7 +150,8 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const lease=this.capture(),workspaceId=this.options.scope.workspaceId,purpose=this.purpose;if(!workspaceId)throw Error("Select an explicit workspace.");
     const current=()=>this.isCurrent(lease)&&(!preparation||preparation.lease.isCurrent()&&preparation.isCurrent());
     if(!current())return null;
-    const result=await this.post(this.runsPath(),{preset,kind:"staff",workspaceId,...(importRecordId?{importRecordId}:{})},snapshotSchema.parse,lease);
+    const admission:ContextLease=preparation?{context:lease.context,signal:AbortSignal.any([lease.signal,preparation.lease.signal]),isCurrent:current}:lease;
+    const result=await this.post(this.runsPath(),{preset,kind:preparation?.kind??this.options.creationKind??"staff",workspaceId,...(importRecordId?{importRecordId}:{})},snapshotSchema.parse,admission);
     if(!current())return null;
     // The captured reply supplies the target. Attach still revalidates its exact current context and snapshot.
     const continuing=()=>!this.closed&&this.purpose===purpose&&(!preparation||preparation.isCurrent());
@@ -226,24 +245,94 @@ export class OperatingRuntime implements OperatingRuntimeController {
       this.publish({context});return this.install(snapshot);
     }catch(failure){if(this.isCurrent(lease))this.fail(failure);return false;}finally{if(this.refreshing===request)this.refreshing=undefined;}});this.refreshing=request;return request;
   }
+  forgetTrainingComparison(owner:ContextLease){
+    const context=this.state.context,training=context?.training;
+    if(!this.isCurrent(owner)||!training||this.scope.capture().context.runId!==owner.context.runId)return;
+    if(!training.currentExternalFlight&&!training.overlayReady&&!training.comparison?.current)return;
+    this.publish({context:{...context,training:{...training,currentExternalFlight:null,overlayReady:false,...(training.comparison?{comparison:{...training.comparison,current:null}}:{})}}});
+  }
+  async refreshTraining(preparation:ContextLease):Promise<boolean>{
+    const owner=this.capture(),runId=owner.context.runId;
+    const current=()=>this.isCurrent(owner)&&preparation.isCurrent()&&preparation.context.runId===runId&&preparation.context.workspaceId===owner.context.workspaceId;
+    if(!runId||!this.state.context?.training||!current())return false;
+    const lease:ContextLease={context:owner.context,signal:AbortSignal.any([owner.signal,preparation.signal]),isCurrent:current};
+    try{
+      const context=await this.get(this.path("/context",runId),operatingContextSchema.parse,lease);
+      if(!current())return false;
+      if(context.tenantId!==owner.context.tenantId||context.workspaceId!==owner.context.workspaceId||context.sourceGeneration!==owner.context.sourceGeneration||context.visibilityVersion!==owner.context.visibilityVersion||context.runRole!==this.state.context?.runRole)throw new RequestError("The original run scope changed. Select and reload its current context.",409,{});
+      this.publish({context});return true;
+    }catch(failure){if(current())this.fail(failure);return false;}
+  }
+  async applyTraining(preparation:ContextLease):Promise<Receipt|null>{
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
+    const context=this.state.context,training=context?.training,workstation=this.state.workstation;
+    const flight=this.state.view?.snapshot.state.flights.find(row=>row.id===training?.syntheticFlightId);
+    if(!context||!training?.overlayReady||!workstation||!flight)throw Error("Confirm the current imported comparison and synthetic workstation before applying a change.");
+    if(this.options.originals.hasUnresolvedRun(scope.workspaceId,scope.runId)||this.options.originals.trainingSnapshot().some(row=>row.runId===scope.runId&&row.workspaceId===scope.workspaceId))throw Error("Resolve and acknowledge the original imported change before applying another.");
+    const naming=await this.options.captureNaming?.()??null;
+    if(!scope.isCurrent())return null;
+    if(this.options.originals.hasUnresolvedRun(scope.workspaceId,scope.runId)||this.options.originals.trainingSnapshot().some(row=>row.runId===scope.runId&&row.workspaceId===scope.workspaceId))throw Error("Resolve the original request before another action in this run.");
+    const original=this.options.originals.retainTraining({kind:"training-apply",realm:scope.lease.context.realm,actorId:scope.lease.context.actorId!,tenantId:context.tenantId,workspaceId:scope.workspaceId,runId:scope.runId,sourceGeneration:context.sourceGeneration,importedRecordId:training.importedFlight.id,syntheticFlightId:flight.id,request:{operationId:crypto.randomUUID(),workstationId:workstation.workstationId,expected:{flightRevision:flight.revision}},naming});
+    return this.sendTraining(original,scope,preparation);
+  }
+  async resolveTraining(original:OriginalTrainingApply,preparation:ContextLease):Promise<Receipt|null>{
+    const scope=this.facilitatorScope(preparation);if(!scope)return null;
+    const lease={...scope.lease,signal:AbortSignal.any([scope.lease.signal,preparation.signal]),isCurrent:scope.isCurrent};
+    const receipt=await this.options.originals.resolveTraining(original,lease);
+    if(receipt)return receipt;
+    if(!scope.isCurrent())return null;
+    const training=this.state.context?.training,flight=this.state.view?.snapshot.state.flights.find(row=>row.id===original.syntheticFlightId);
+    if(original.state==="terminal"||original.workspaceId!==scope.workspaceId||original.runId!==scope.runId||original.sourceGeneration!==scope.lease.context.sourceGeneration
+      ||training?.importedFlight.id!==original.importedRecordId||training.syntheticFlightId!==original.syntheticFlightId||!training.overlayReady
+      ||this.state.workstation?.workstationId!==original.request.workstationId||flight?.revision!==original.request.expected.flightRevision)
+      throw Error("The original is currently absent. Its captured run, workstation and import must still match before exact resend.");
+    return this.sendTraining(original,scope,preparation);
+  }
+  private async sendTraining(original:OriginalTrainingApply,scope:FacilitatorLabScope,preparation:ContextLease):Promise<Receipt|null>{
+    const lease={...scope.lease,signal:AbortSignal.any([scope.lease.signal,preparation.signal]),isCurrent:()=>scope.isCurrent()&&preparation.isCurrent()};
+    try{
+      const receipt=await this.post(this.path("/imported-flight/apply",original.runId),original.request,receiptSchema.parse,lease,original.naming,true);
+      this.options.originals.settleTraining(original,receipt,lease);
+      if(lease.isCurrent()&&this.state.view){const view=mergeReceipt(this.state.view,receipt);this.selection.reconcile(view.snapshot);this.publish({view,headSequence:Math.max(this.state.headSequence,receipt.committedCursor.sequence),message:receipt.outcome.message});}
+      if(lease.isCurrent())await this.refresh();
+      return receipt;
+    }catch(failure){
+      if(!lease.isCurrent()||!this.options.originals.rejectTraining(original,failure,lease))this.options.originals.noteTrainingUncertain(original);
+      throw failure;
+    }
+  }
   async register(mode:"lobby"|"gate",station:string):Promise<RegisteredWorkstation>{
-    const lease=this.capture(),runId=lease.context.runId;if(!runId||this.state.context?.runRole==="observer")throw Error("Observers read the run without registering devices.");
-    const intent=++this.registrationIntent;
-    const promote=(registration:RegisteredWorkstation)=>{if(!this.isCurrent(lease))throw new StaleContextError();if(intent===this.registrationIntent){const previous=this.state.workstation;this.publish({workstation:registration});if(previous?.workstationId!==registration.workstationId)this.connect();}return registration;};
-    const key=runId+":"+mode+":"+station,cached=this.registrations.get(key);if(cached)return promote(cached);
-    const pending=this.registering.get(key);if(pending)return pending.then(promote);
-    const storageKey="airline-runtime-workstation-v1:"+this.options.scope.realm+":"+this.options.scope.actorId+":"+this.options.scope.workspaceId+":"+key;
-    const request:Promise<RegisteredWorkstation>=(async()=>{
-      const saved=this.options.storage.getItem(storageKey);
-      if(saved){
-        const reply=await this.get(this.path("/workstations"),operatingWorkstationsSchema.parse,lease),owned=reply.workstations.find(value=>value.workstationId===saved&&value.mode===mode),ws=this.state.view?.snapshot.state.workstations.find(value=>value.id===owned?.workstationId&&value.mode===mode&&value.station===station);
-        if(ws&&owned&&this.isCurrent(lease)){const registration={workstationId:ws.id,readerId:owned.readerId??undefined,mode,station};this.registrations.set(key,registration);return registration;}
-      }
-      const result=await this.post(this.path("/workstations"),{mode,station},workstationReplySchema.parse,lease);
-      if(!this.isCurrent(lease))throw new StaleContextError();
-      const registration={workstationId:result.workstationId,readerId:result.readerId,mode,station:result.workstation.station};
-      this.registrations.set(key,registration);this.options.storage.setItem(storageKey,registration.workstationId);this.install(result.snapshot);return registration;
-    })().finally(()=>{if(this.registering.get(key)===request)this.registering.delete(key);});this.registering.set(key,request);return request.then(promote);
+    const resource=mode==="gate"?this.resource("gate"):undefined;
+    const captured=resource?.capture()??this.capture(),epoch=this.requestEpoch;
+    const lease:ContextLease={...captured,isCurrent:()=>captured.isCurrent()&&epoch===this.requestEpoch},runId=lease.context.runId;
+    try{
+      if(!runId||this.state.context?.runRole==="observer")throw Error("Observers read the run without registering devices.");
+      const intent=++this.registrationIntent;
+      const promote=(registration:RegisteredWorkstation)=>{
+        if(!this.isCurrent(lease))throw new StaleContextError();
+        if(intent===this.registrationIntent){const previous=this.state.workstation;this.publish({workstation:registration});if(this.attachingEpoch===null&&previous?.workstationId!==registration.workstationId)this.connect();}
+        return registration;
+      };
+      const key=runId+":"+mode+":"+station,cached=this.registrations.get(key);
+      if(cached)return promote(cached);
+      const pending=this.registering.get(key);
+      if(pending)return await pending.then(promote);
+      const storageKey="airline-runtime-workstation-v1:"+this.options.scope.realm+":"+this.options.scope.actorId+":"+this.options.scope.workspaceId+":"+key;
+      const request:Promise<RegisteredWorkstation>=(async()=>{
+        const saved=this.options.storage.getItem(storageKey);
+        if(saved){
+          const reply=await this.get(this.path("/workstations"),operatingWorkstationsSchema.parse,lease),owned=reply.workstations.find(value=>value.workstationId===saved&&value.mode===mode),ws=this.state.view?.snapshot.state.workstations.find(value=>value.id===owned?.workstationId&&value.mode===mode&&value.station===station);
+          if(ws&&owned&&this.isCurrent(lease)){const registration={workstationId:ws.id,readerId:owned.readerId??undefined,mode,station};this.registrations.set(key,registration);return registration;}
+        }
+        const result=await this.post(this.path("/workstations"),{mode,station},workstationReplySchema.parse,lease);
+        if(!this.isCurrent(lease))throw new StaleContextError();
+        const registration={workstationId:result.workstationId,readerId:result.readerId,mode,station:result.workstation.station};
+        this.registrations.set(key,registration);this.options.storage.setItem(storageKey,registration.workstationId);this.install(result.snapshot);return registration;
+      })().finally(()=>{if(this.registering.get(key)===request)this.registering.delete(key);});
+      this.registering.set(key,request);
+      resource?.own(()=>{if(this.registering.get(key)===request)this.registering.delete(key);});
+      return await request.then(promote);
+    }finally{resource?.dispose();}
   }
   async search(input:HomeSearchDraft):Promise<HomeSearchResult>{
     const lease=this.capture();
@@ -255,13 +344,13 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const canPrepare=()=>this.isCurrent(lease)&&(!preparation||preparation.isCurrent());
     if(!canPrepare())return null;
     if(!lease.context.runId||!context||!workstation)throw Error("Register your current operating workstation before acting.");
-    if(this.options.originals.snapshot().some(row=>row.runId===lease.context.runId&&row.workspaceId===context.workspaceId&&row.state!=="terminal")){const message="Resolve the original request before another action in this run.";this.publish({message});feedback.failed?.(message);return null;}
+    if(this.options.originals.hasUnresolvedRun(context.workspaceId,lease.context.runId)){const message="Resolve the original request before another action in this run.";this.publish({message});feedback.failed?.(message);return null;}
     const envelope=structuredClone(operationEnvelope(command,workstation.workstationId,payload,expected));
     let original:OriginalRunOperation;
     try{
       const captured=naming===undefined?await this.options.captureNaming?.()??null:naming;
       if(!canPrepare())throw new StaleContextError();
-      if(this.options.originals.snapshot().some(row=>row.runId===lease.context.runId&&row.workspaceId===context.workspaceId&&row.state!=="terminal"))throw Error("Resolve the original request before another action in this run.");
+      if(this.options.originals.hasUnresolvedRun(context.workspaceId,lease.context.runId))throw Error("Resolve the original request before another action in this run.");
       original=this.options.originals.retain({kind:"run-command",realm:lease.context.realm,actorId:lease.context.actorId!,tenantId:context.tenantId,workspaceId:context.workspaceId,runId:lease.context.runId,sourceGeneration:context.sourceGeneration,envelope,naming:captured});
     }
     catch(failure){if(canPrepare()&&!(failure instanceof StaleContextError)){const message=failure instanceof Error?failure.message:"The original could not be retained. Keep existing originals before starting another operation.";this.publish({message});feedback.failed?.(message);}return null;}
@@ -276,7 +365,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     }catch(failure){this.options.originals.noteUncertain(original,failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original.");if(this.isCurrent(lease)){feedback.unconfirmed?.();this.publish({message:failure instanceof Error?failure.message:"Result not confirmed. Resolve the exact original."});}return null;}
   }
   resource(moduleId:string){
-    if(moduleId==="home"||moduleId==="passenger-desk")this.selectPurpose("operating");
+    if(moduleId==="home"||moduleId==="passenger-desk"||moduleId==="gate")this.selectPurpose("operating");
     if(moduleId==="lab")this.selectPurpose("lab");
     const lease=this.capture(),controller=new AbortController(),owned=new Set<()=>void>();
     const context=Object.freeze({...lease.context,moduleId});
@@ -316,7 +405,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     source.onopen=()=>{if(current())this.publish({connection:"Reconnecting"});};
     source.addEventListener("transaction",raw=>{if(!current()||!this.state.view)return;try{const event=journalEventSchema.parse(JSON.parse((raw as MessageEvent<string>).data)),result=applyTransaction(this.state.view,event);if(result.resync){recover();return;}this.selection.reconcile(result.view.snapshot);this.publish({view:result.view,connection:connectionFreshness(this.validatedHead,result.view.appliedSequence,this.state.headSequence)});if(event.type==="run.replaced"){
       // Retire mounted input and registrations. The exact replaced projection stays unavailable for actions until explicit rejoin; the submitted Original can still settle.
-      this.stopDelivery();++this.registrationIntent;this.registrations.clear();this.registering.clear();this.selection.clearContext();
+      this.stopDelivery();++this.registrationIntent;this.registrations.clear();this.registering.clear();this.selection.retireReplacedRun();
       for(const moduleId of [...this.resources.keys()])this.retireResources(moduleId);
       for(const moduleId of [...this.moduleStates.keys()])this.retireModuleStates(moduleId);
       this.publish({workstation:null,connection:"Reconnecting",message:"Run replaced. Join its replacement explicitly."});

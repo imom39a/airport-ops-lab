@@ -1,3 +1,4 @@
+import { readFile as readFixtureConfig, writeFile as writeFixtureConfig } from "node:fs/promises";
 import { test, expect, type Page, type Request, type Response, type Route } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { commandEnvelopeSchema, originalRunResultSchema, productModuleAdmissionSchema, receiptSchema } from "@airline/contracts";
@@ -108,6 +109,8 @@ test("the admitted named Passenger Overview renders exact party facts and indepe
 test("Passenger freezes each check-in original and keeps an unattempted sibling through reload and exact recovery", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   await openHomeRun(page, fixture);
   const root = `${nativeOperating}/runs/${fixture.run.runId}`;
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
@@ -457,6 +460,8 @@ test("ready Passenger handoffs preserve exact flight or reservation context, ros
 test("unsubmitted exact party intent survives reload in its chosen order without names, credentials or guessed resend", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   await openHomeRun(page, fixture);
   const root = `${nativeOperating}/runs/${fixture.run.runId}`, ownedReply = await page.request.get(root + "/workstations");
   expect(ownedReply.status()).toBe(200);
@@ -479,8 +484,11 @@ test("unsubmitted exact party intent survives reload in its chosen order without
   await expect(mayaChoice).toBeChecked(); await expect(noahChoice).toBeChecked();
   await mayaChoice.uncheck(); await roster.getByRole("button", { name: names[0], exact: true }).click();
   await expect(page.getByRole("button", { name: "Check in 1 selected traveller", exact: true })).toBeEnabled();
+  const retainedSelection = await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.startsWith("airline-passenger-intent-")));
+  expect(retainedSelection).toHaveLength(1);
   await page.reload();
   await expect(mayaChoice).not.toBeChecked(); await expect(noahChoice).toBeChecked();
+  expect(await page.evaluate(() => Object.entries(sessionStorage).filter(([key]) => key.startsWith("airline-passenger-intent-")))).toEqual(retainedSelection);
   expect(submitted).toEqual([]);
   const reloaded = await currentNativeRun(page, fixture.run.runId);
   expect(reloaded.state.passengerLegs).toEqual(before.state.passengerLegs); expect(reloaded.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(reloaded.state.audit).toEqual(before.state.audit);
@@ -565,6 +573,8 @@ test("a frozen mixed party retains each terminal outcome, exact order and delibe
 test("two actual Lobby views freeze competing seats and deliberate accepted moves supersede issued credentials", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, gate: { available: true, enabled: true } }));
   const root = `${nativeOperating}/runs/${fixture.run.runId}`, before = await currentNativeRun(page, fixture.run.runId);
   const legs = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(row => row.id === id)!), target = before.state.seats.find(row => row.flightLegId === legs[0]!.flightLegId && row.label === "20A")!;
   expect(target.passengerLegId).toBeNull(); expect(legs.map(row => [row.accepted, row.hold])).toEqual([[false, null], [false, null]]);
@@ -834,6 +844,8 @@ test("a frozen Passenger assignment cannot dispatch after current grant narrowin
 test("a committed hold original stays exact after run replacement without reopening its old dialog or applying its newer reason", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const { snapshotSchema } = await import("@airline/contracts"), fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const root = `${nativeOperating}/runs/${fixture.run.runId}`, before = await currentNativeRun(page, fixture.run.runId), leg = before.state.passengerLegs.find(row => row.id === "pax-003-leg-102")!, person = before.state.passengers.find(row => row.id === leg.passengerId)!, reservation = before.state.reservations.find(row => row.id === person.reservationId)!;
   expect(leg.hold).not.toBeNull(); expect(leg.accepted).toBe(false);
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200); const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json(), workstation = owned.workstations.find(row => row.mode === "lobby")!; expect(workstation).toBeTruthy();
@@ -1466,6 +1478,8 @@ test("Passenger loads receipt-era reservation History after audit rollover and r
   const receiptPath = info.outputPath("certified-build-receipt.json"); await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, receiptPath);
   await info.attach("prepared-build-receipt", { path: receiptPath, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const root = nativeOperating + "/runs/" + fixture.run.runId;
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
   const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();
@@ -1564,6 +1578,8 @@ test("Passenger keeps submitted pass output and original recovery with the exact
   await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
   await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
   const fixture = await nativeHomeFixture(page);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const { readFile } = await import("node:fs/promises");
   const { currentNamingSchema, productBootstrapSchema } = await import("@airline/contracts");
   const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
@@ -1699,6 +1715,8 @@ test("Passenger recovers an exact lost bag acceptance without replacing newer tr
   await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
   await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
   const fixture = await nativeHomeFixture(page);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const { readFile } = await import("node:fs/promises");
   const { currentNamingSchema, productBootstrapSchema } = await import("@airline/contracts");
   const { registerNativePortable, associateNativeProfile } = await import("./support/product-naming.js");
@@ -1821,7 +1839,7 @@ test("Passenger merges live History with held older pages and preserves admitted
   const { namingHeaders } = await import("@airline/operational-client");
   await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json")); await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
   const fixture = await nativeHomeFixture(page), configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
-  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, clientNaming: { enabled: true, available: true } }));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, lab: { available: true, enabled: true }, clientNaming: { enabled: true, available: true } }));
   const beforeGrantReply = await page.request.get("/api/v1/app/bootstrap"); expect(beforeGrantReply.status()).toBe(200); const beforeGrant = productBootstrapSchema.parse(await beforeGrantReply.json()).workspaces.find(row => row.id === fixture.workspace.id)!;
   const stations = ["JFK", "ATL", "BOS", "ORD"];
   const grantReply = await page.request.post(nativeOperating + "/platform/workspaces/" + fixture.workspace.id + "/grants", { headers: fixture.headers, data: { actorId: fixture.actorId, role: beforeGrant.role, airlines: beforeGrant.airlines, stations, capabilities: beforeGrant.capabilities } }); expect(grantReply.status()).toBe(201);
@@ -2063,6 +2081,8 @@ test("Passenger keeps the oldest failed bag output visible after three successfu
   await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
   await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
   const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const root = nativeOperating + "/runs/" + fixture.run.runId;
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
   const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json(), lobby = owned.workstations.find(row => row.mode === "lobby")!; expect(lobby).toBeTruthy();
@@ -2142,6 +2162,8 @@ test("Passenger Bags changes the exact traveller in its current task while draft
   await copyFile(process.env.OPS_E2E_BUILD_RECEIPT!, info.outputPath("certified-build-receipt.json"));
   await info.attach("prepared-build-receipt", { path: info.outputPath("certified-build-receipt.json"), contentType: "application/json" });
   const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const root = nativeOperating + "/runs/" + fixture.run.runId;
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
   const owned: { workstations: { workstationId: string; mode: string }[] } = await ownedReply.json();

@@ -6,6 +6,7 @@ import { employee, identityCommand, ProductClient, productLab } from "./product-
 import { sourceProfile, sourceProvider } from "./source-lab.js";
 import { testOrigin } from "../api/helpers.js";
 import type { ProductPlatformConfig } from "../../apps/service/src/product-platform.js";
+import type { IntegrationProfile } from "../../apps/service/src/integrations/runtime.js";
 
 const platform = "/api/v1/app/operations/platform";
 export const schemaRollout: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
@@ -55,13 +56,17 @@ class SchemaEvidenceClient extends ProductClient {
 }
 
 /** A canonical named actor and independent HTTP provider, with private ephemeral stores. */
-export async function nativeCustomerSchemaFixture(t: { after(callback: () => Promise<void>): void }, options: { stations?: string[]; rollout?: ProductPlatformConfig["rolloutProvider"]; memberAdministrator?: boolean } = {}) {
+export async function nativeCustomerSchemaFixture(t: { after(callback: () => Promise<void>): void }, options: {
+  stations?: string[]; rollout?: ProductPlatformConfig["rolloutProvider"]; memberAdministrator?: boolean; capabilities?: IntegrationProfile["capabilities"];
+  start?: (databasePath: string, profile: IntegrationProfile) => Promise<{ base: string; stop(): Promise<void> }>;
+} = {}) {
   const evidence = join(".scratch/schema11/http", randomUUID());
   await mkdir(evidence, { recursive: true });
   const provider = await sourceProvider();
   t.after(async () => { await writeFile(join(evidence, "provider.json"), JSON.stringify(await provider.control())); await provider.dispose(); });
   const lab = await productLab();
-  t.after(() => lab.dispose());
+  let launched: { stop(): Promise<void> } | undefined;
+  t.after(async () => { await launched?.stop(); await lab.dispose(); });
   const created = identityCommand(lab.databasePath, "create", employee);
   assert.equal(created.status, 0, created.stderr);
   const actorId = JSON.parse(created.stdout).actorId as string;
@@ -71,8 +76,11 @@ export async function nativeCustomerSchemaFixture(t: { after(callback: () => Pro
   if (memberCreated) assert.equal(memberCreated.status, 0, memberCreated.stderr);
   const memberActorId = memberCreated ? JSON.parse(memberCreated.stdout).actorId as string : undefined;
   const stations = options.stations ?? ["JFK"];
-  const profile = sourceProfile(provider.base, { capabilities: ["flight.read"], stations });
-  const client = new SchemaEvidenceClient(await lab.start({ integrationProfiles: [profile], productPlatform: { rolloutProvider: options.rollout ?? schemaRollout } }), evidence);
+  const profile = sourceProfile(provider.base, { capabilities: options.capabilities ?? ["flight.read"], stations });
+  let base: string;
+  if (options.start) { const process = await options.start(lab.databasePath, profile); launched = process; base = process.base; }
+  else base = await lab.start({ integrationProfiles: [profile], productPlatform: { rolloutProvider: options.rollout ?? schemaRollout } });
+  const client = new SchemaEvidenceClient(base, evidence);
   assert.equal((await client.login()).status, 200);
   const headers = { "X-CSRF-Token": (await client.session()).body.csrfToken };
   const tenant = await client.request(`${platform}/tenants`, { name: "Synthetic schema customer" }, { headers });
@@ -97,7 +105,7 @@ export async function nativeCustomerSchemaFixture(t: { after(callback: () => Pro
   if (memberActorId) {
     assert.equal((await client.request(`${platform}/tenants/${tenantId}/memberships`, { actorId: memberActorId, role: "member" }, { headers })).status, 201);
     assert.equal((await client.request(`${sourceRoot}/grants`, { actorId: memberActorId, role: "administrator", airlines: ["LAB"], stations, capabilities: ["flight.read"] }, { headers })).status, 201);
-    const memberClient = new SchemaEvidenceClient(lab.base, evidence);
+    const memberClient = new SchemaEvidenceClient(base, evidence);
     assert.equal((await memberClient.login(schemaMember.username, schemaMember.password)).status, 200);
     member = { client: memberClient, actorId: memberActorId, headers: { "X-CSRF-Token": (await memberClient.session()).body.csrfToken } };
   }

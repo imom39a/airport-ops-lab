@@ -30,7 +30,7 @@ export function ModuleRoute() {
   if (!module || result.admission.module.id !== module.id) return <Notice tone="warning" title="Application unavailable">Choose an available application from your workspace.</Notice>;
   const decision = workspace.modules.find(value => value.id === module.id);
   if (decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current workspace access does not include this application. Choose another workspace or contact your administrator.</Notice>;
-  const contextKey = workspaceContextKey(state.bootstrap!.identity.actorId, workspace, state.bootstrap!.csrfToken);
+  const contextKey = JSON.stringify([platform.realm, workspaceContextKey(state.bootstrap!.identity.actorId, workspace, state.bootstrap!.csrfToken)]);
   const Module = module.Component;
   return <ActiveModuleContext.Provider value={{ runtime: platform.operatingHost.forWorkspace(workspace), operations: platform.operations, transport: platform.transport, naming: platform.operatingHost.namingForWorkspace(workspace), originals: platform.operatingHost.originals()!, featureStorage: platform.operatingHost.featureStorage(), workspace, actorId: state.bootstrap!.identity.actorId, contextKey, generation: state.generation, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={`${contextKey}:${module.id}`} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveModuleContext.Provider>;
 }
@@ -42,7 +42,7 @@ export function GlobalModuleRoute() {
   const decision = bootstrap?.globalModules.find(value => value.id === result.moduleId);
   if (result.problem) return <Notice tone={result.status === "denied" ? "danger" : "warning"} title={result.status === "denied" ? "Application access denied" : result.status === "unavailable" ? "Application unavailable" : "Application request failed"}>{result.problem}</Notice>;
   if (!bootstrap || !module || !result.admission || result.admission.scope !== "global" || result.admission.module.id !== module.id || decision?.status !== "ready") return <Notice tone={decision?.status === "denied" ? "danger" : "warning"} title={decision?.status === "denied" ? "Application access denied" : "Application unavailable"}>Current access does not include this application. Refresh access or contact your administrator.</Notice>;
-  const contextKey = JSON.stringify(["named", bootstrap.identity.actorId, bootstrap.csrfToken, module.id]), Module = module.Component;
+  const contextKey = JSON.stringify([platform.realm, bootstrap.identity.actorId, bootstrap.csrfToken, module.id]), Module = module.Component;
   return <ActiveGlobalModuleContext.Provider value={{ moduleId: result.moduleId, identity: bootstrap.identity, contextKey, scopeRevision: JSON.stringify([decision.revision, platform.operations.capture().context]), purpose: "administration", selectScope: (tenantId, workspace) => platform.selectAdministrationScope(tenantId, workspace), returnDestination: returnDestination(state), operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label={module.label}><Suspense fallback={<Spinner label={`Opening ${module.label}`} />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
 }
 
@@ -52,6 +52,6 @@ export function InvitationModuleRoute() {
   const module = compiledModules.find(value => value.id === "workspace-admin"), decision = bootstrap?.globalModules.find(value => value.id === "workspace-admin");
   if (result.problem) return <Notice tone="warning" title="Invitations unavailable">{result.problem}</Notice>;
   if (!bootstrap || !module || !result.admission || !decision?.available || !decision.rollout) return <Notice tone="warning" title="Invitations unavailable">Current application availability does not include invitation redemption. Refresh access or contact your administrator.</Notice>;
-  const contextKey = JSON.stringify(["named", bootstrap.identity.actorId, bootstrap.csrfToken, module.id, "invitation-redemption"]), Module = module.Component;
+  const contextKey = JSON.stringify([platform.realm, bootstrap.identity.actorId, bootstrap.csrfToken, module.id, "invitation-redemption"]), Module = module.Component;
   return <ActiveGlobalModuleContext.Provider value={{ moduleId: "workspace-admin", identity: bootstrap.identity, contextKey, scopeRevision: JSON.stringify([decision.revision, platform.operations.capture().context]), purpose: "invitation-redemption", selectScope: () => {}, returnDestination: returnDestination(state), operations: platform.operations, transport: platform.transport, refreshAccess: () => platform.refresh() }}><ModuleBoundary key={contextKey} label="Invitations"><Suspense fallback={<Spinner label="Opening invitations" />}><Module /></Suspense></ModuleBoundary></ActiveGlobalModuleContext.Provider>;
 }

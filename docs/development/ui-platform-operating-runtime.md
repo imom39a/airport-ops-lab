@@ -114,6 +114,14 @@ returns `capture`, `own` and `dispose`. Register feature timers and cleanup with
 and attempt before installing a result or clearing pending state. It cannot ask a
 mutable owner for a fresh lease and relabel old work as current.
 
+Gate pairs also have a run-owned lifetime through `runtime.ownModuleState`.
+Leaving Boarding confirms pause before navigation. Home and another dated flight
+retain the exact paused pairing and its loaded pass until explicit replacement.
+Workspace, run, credential or Gate access withdrawal disposes the owner. A closed
+reader stays sanitized until the user selects Connect reader again. Transient
+service loss retries only current-authorized reads under the original lease;
+restored delivery never creates a pair, arms a reader or repeats a command.
+
 Same-context refresh preserves newer drafts. Changed actor, realm, credential,
 workspace, source generation, visibility or run retires the relevant projection
 and resources. Definite current read denial clears protected run facts. A

@@ -7,7 +7,7 @@ export const nativePlatform = "/api/v1/app/operations/platform";
 export const nativeOperating = "/api/v1/app/operations";
 
 /** Fresh cohort supplies offline accounts; all operating setup below is native. */
-export async function nativeHomeFixture(page: Page, preset: Preset = "normal") {
+export async function nativeHomeFixture(page: Page, preset: Preset = "normal", stations = ["JFK", "ATL", "BOS", "ORD", "LAX"]) {
   const fixture: { configurationPath: string } = JSON.parse(await readFile(process.env.OPS_E2E_PRODUCT_FIXTURE!, "utf8"));
   const configuration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
   await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, workspaceAdmin: { enabled: true, available: true }, home: { enabled: true, available: true }, passengerDesk: { enabled: true, available: true } }));
@@ -21,7 +21,6 @@ export async function nativeHomeFixture(page: Page, preset: Preset = "normal") {
   const createdTenant = await page.request.post(`${nativePlatform}/tenants`, { headers, data: { name: "Native Home customer" } });
   expect(createdTenant.status()).toBe(201);
   const tenant = productTenantCreatedSchema.parse(await createdTenant.json());
-  const stations = ["JFK", "ATL", "BOS", "ORD", "LAX"];
   const createdWorkspace = await page.request.post(`${nativePlatform}/tenants/${tenant.id}/workspaces`, { headers, data: { name: "Native Home operation", mode: "demo", airlines: ["LAB"], stations } });
   expect(createdWorkspace.status()).toBe(201);
   const workspace = productAdministrationWorkspaceSchema.parse(await createdWorkspace.json());

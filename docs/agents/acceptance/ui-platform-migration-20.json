@@ -76,7 +76,9 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-demo.spec.ts"
+        "tests/browser/platform-demo.spec.ts",
+        "tests/browser/platform-demo-lifecycle.spec.ts",
+        "tests/browser/platform-demo-parity.spec.ts"
       ]
     }
   ],
@@ -92,7 +94,9 @@
       ],
       "proofPaths": [
         "tests/api/product-demo-boundaries.test.ts",
-        "tests/browser/platform-demo.spec.ts"
+        "tests/browser/platform-demo.spec.ts",
+        "tests/browser/platform-demo-lifecycle.spec.ts",
+        "tests/browser/platform-demo-parity.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/20-demo-entry.md",
@@ -112,7 +116,9 @@
           ],
           "proofPaths": [
             "tests/api/product-demo-boundaries.test.ts",
-            "tests/browser/platform-demo.spec.ts"
+            "tests/browser/platform-demo.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts"
           ]
         },
         {
@@ -128,7 +134,9 @@
           ],
           "proofPaths": [
             "tests/api/product-demo-boundaries.test.ts",
-            "tests/browser/platform-demo.spec.ts"
+            "tests/browser/platform-demo.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts"
           ]
         }
       ]
@@ -144,7 +152,9 @@
       ],
       "proofPaths": [
         "tests/api/product-demo-boundaries.test.ts",
-        "tests/browser/platform-demo.spec.ts"
+        "tests/browser/platform-demo.spec.ts",
+        "tests/browser/platform-demo-lifecycle.spec.ts",
+        "tests/browser/platform-demo-parity.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/20-demo-entry.md",
@@ -164,7 +174,9 @@
           ],
           "proofPaths": [
             "tests/api/product-demo-boundaries.test.ts",
-            "tests/browser/platform-demo.spec.ts"
+            "tests/browser/platform-demo.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts"
           ]
         },
         {
@@ -180,7 +192,9 @@
           ],
           "proofPaths": [
             "tests/api/product-demo-boundaries.test.ts",
-            "tests/browser/platform-demo.spec.ts"
+            "tests/browser/platform-demo.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts"
           ]
         }
       ]

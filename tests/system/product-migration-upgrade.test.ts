@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { commandEnvelopeSchema, originalRunResultSchema, snapshotSchema } from "@airline/contracts";
+import { employee, identityCommand, ProductClient, productSecret } from "../support/product-identity.js";
+import { LabClient, testOrigin } from "../api/helpers.js";
+import { startProcess } from "./process.js";
+
+const native = "/api/v1/app/operations", platform = native + "/platform";
+const stations = ["JFK", "ATL", "BOS", "ORD"];
+
+test("current Native and legacy Originals survive supported online backup, isolated restore and two real upgrades without adopting the other realm", { timeout: 45000 }, async t => {
+  const directory = await mkdtemp(join(tmpdir(), "ui-migration-restore-"));
+  const database = join(directory, "operations.sqlite"), backup = join(directory, "backup.sqlite"), configuration = join(directory, "platform.json");
+  const created = identityCommand(database, "create", employee); assert.equal(created.status, 0, created.stderr);
+  assert.equal(identityCommand(database, "assign-operator").status, 0);
+  await writeFile(configuration, JSON.stringify({ workspaceAdmin: { enabled: true }, home: { enabled: true }, passengerDesk: { enabled: true }, lab: { enabled: true } }));
+  const environment = { OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret, OPS_PRODUCT_PLATFORM_CONFIG_PATH: configuration };
+  let child = await startProcess(database, undefined, testOrigin, environment);
+  t.after(async () => { await child.stop("SIGKILL"); await rm(directory, { recursive: true, force: true }); });
+  const client = new ProductClient(child.base); assert.equal((await client.login()).status, 200);
+  const session = await client.session(), actorId = session.body.identity.actorId;
+  const headers = { "X-CSRF-Token": session.body.csrfToken };
+  const tenant = await client.request(platform + "/tenants", { name: "Migration backup airline" }, { headers }); assert.equal(tenant.status, 201);
+  const workspace = await client.request(`${platform}/tenants/${tenant.body.id}/workspaces`, { name: "Retained native desk", mode: "demo", airlines: ["LAB"], stations }, { headers }); assert.equal(workspace.status, 201);
+  assert.equal((await client.request(`${platform}/workspaces/${workspace.body.id}/grants`, { actorId, role: "facilitator", airlines: ["LAB"], stations }, { headers })).status, 201);
+  const run = await client.request(native + "/runs", { workspaceId: workspace.body.id, kind: "staff", preset: "normal" }, { headers }); assert.equal(run.status, 201);
+  const runId = snapshotSchema.parse(run.body).runId, root = `${native}/runs/${runId}`;
+  const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201);
+  const snapshot = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  const leg = snapshot.state.passengerLegs.find(row => row.id === "pax-001-leg-102")!;
+  const seat = snapshot.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
+  assert.equal(seat.passengerLegId, null);
+  const envelope = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: "assignSeat", workstationId: registered.body.workstationId, expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } });
+  const applied = await client.request(root + "/commands", envelope, { headers }); assert.equal(applied.status, 200); assert.equal(applied.body.outcome.status, "committed");
+  const originalPath = `${native}/originals/runs/${runId}/operations/${envelope.operationId}`;
+  const original = await client.request(originalPath); assert.equal(original.status, 200);
+  const retained = originalRunResultSchema.parse(original.body);
+  assert.equal(retained.actorId, actorId); assert.deepEqual(retained.envelope, envelope); assert.deepEqual(retained.receipt, applied.body);
+  const originalBytes = await (await fetch(child.base + originalPath, { headers: { Cookie: client.cookie, Origin: testOrigin } })).text();
+  const nativeState = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+  assert.equal(nativeState.state.passengerLegs.find(row => row.id === leg.id)!.seat, "20A");
+
+  const legacy = await LabClient.create(child.base); await legacy.createRun(); await legacy.register();
+  const laterOriginalId = randomUUID();
+  const legacyApplied = await legacy.seat("pax-001-leg-102", "20B"); assert.equal(legacyApplied.status, 200);
+  const legacyReceiptPath = `/api/v1/runs/${legacy.runId}/operations/${legacyApplied.body.operationId}`;
+  const legacyBytes = await (await fetch(child.base + legacyReceiptPath, { headers: { Cookie: legacy.cookie } })).text();
+  const legacyState = await legacy.snapshot();
+  assert.equal(legacyState.state.passengerLegs.find(row => row.id === leg.id)!.seat, "20B");
+  assert.notEqual(legacy.runId, runId);
+
+  const backupResult = spawnSync(process.execPath, ["--import", "tsx", "scripts/backup.ts", backup], { encoding: "utf8", env: { ...process.env, OPS_DATABASE_PATH: database } });
+  assert.equal(backupResult.status, 0, backupResult.stderr);
+  const rejectedOverwrite = spawnSync(process.execPath, ["--import", "tsx", "scripts/backup.ts", backup], { encoding: "utf8", env: { ...process.env, OPS_DATABASE_PATH: database } });
+  assert.notEqual(rejectedOverwrite.status, 0); assert.match(rejectedOverwrite.stderr, /existing backups are preserved/);
+  // Prove restoration selects the consistent backup, not the live store after it.
+  const laterLeg = nativeState.state.passengerLegs.find(row => row.id === leg.id)!;
+  const laterSeat = nativeState.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20B")!;
+  const later = commandEnvelopeSchema.parse({ ...envelope, operationId: laterOriginalId, expected: { passengerLegRevision: laterLeg.revision, targetSeatRevision: laterSeat.revision }, payload: { passengerLegId: leg.id, seat: laterSeat.label } });
+  assert.equal((await client.request(root + "/commands", later, { headers })).body.outcome.status, "committed");
+  await child.stop();
+  const restored = join(directory, "restored.sqlite"); await writeFile(restored, await readFile(backup));
+  for (let upgrade = 0; upgrade < 2; upgrade++) {
+    child = await startProcess(restored, child.port, testOrigin, environment); client.base = child.base;
+    const read = await client.request(originalPath); assert.equal(read.status, 200); assert.deepEqual(read.body, retained);
+    assert.equal(await (await fetch(child.base + originalPath, { headers: { Cookie: client.cookie, Origin: testOrigin } })).text(), originalBytes);
+    const observed = snapshotSchema.parse((await client.request(root + "/snapshot")).body);
+    assert.deepEqual(observed.state, nativeState.state); assert.deepEqual(observed.run, nativeState.run);
+    assert.deepEqual(observed.clock, { ...nativeState.clock, reason: "Paused after restart" });
+    assert.equal(observed.cursor.sequence, nativeState.cursor.sequence + upgrade + 1);
+    assert.deepEqual((await client.request(root + "/commands", envelope, { headers })).body, applied.body);
+    assert.equal((await client.request(`${native}/originals/runs/${runId}/operations/${later.operationId}`)).status, 404);
+    const demoOriginal = await fetch(child.base + legacyReceiptPath, { headers: { Cookie: legacy.cookie } }); assert.equal(demoOriginal.status, 200); assert.equal(await demoOriginal.text(), legacyBytes);
+    const demoSnapshot = await fetch(child.base + `/api/v1/runs/${legacy.runId}/snapshot`, { headers: { Cookie: legacy.cookie } }); const observedDemo = snapshotSchema.parse(await demoSnapshot.json());
+    assert.deepEqual(observedDemo.state, legacyState.state); assert.deepEqual(observedDemo.run, legacyState.run);
+    assert.deepEqual(observedDemo.clock, { ...legacyState.clock, reason: "Paused after restart" });
+    assert.equal(observedDemo.cursor.sequence, legacyState.cursor.sequence + upgrade + 1);
+    assert.equal((await fetch(child.base + legacyReceiptPath, { headers: { Cookie: client.cookie } })).status, 401);
+    assert.equal((await fetch(child.base + originalPath, { headers: { Cookie: legacy.cookie } })).status, 401);
+    assert.equal((await client.request(`${native}/originals/runs/${legacy.runId}/operations/${legacyApplied.body.operationId}`)).status, 403);
+    const independent = new ProductClient(child.base); assert.equal((await independent.login()).status, 200);
+    assert.deepEqual((await independent.request(originalPath)).body, retained);
+    assert.equal(snapshotSchema.parse((await client.request(root + "/snapshot")).body).state.audit.filter(row => row.operationId === envelope.operationId).length, 1);
+    t.diagnostic(JSON.stringify({ upgrade, actorId, workspaceId: workspace.body.id, nativeRun: runId, legacyRun: legacy.runId, originalId: envelope.operationId, rawNativeBytesRetained: true, rawLegacyBytesRetained: true, noLaterIntentRestored: true, oneSeatEffect: true, separateRealm: true }));
+    await child.stop(upgrade ? "SIGTERM" : "SIGKILL");
+  }
+});

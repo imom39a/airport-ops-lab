@@ -48,7 +48,7 @@
 .historyFacts > div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: .5rem; }
 .historyFacts dt { color: var(--color-subtle); }
 .seatLegend { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; font-size: .85rem; color: var(--color-subtle); }
-.seatMap { display: grid; gap: 1.25rem; max-width: 30rem; margin-inline: auto; }
+.seatMap { display: grid; gap: 1.25rem; max-width: 30rem; max-height: min(24rem, 40dvh); overflow: auto; overscroll-behavior: contain; scroll-padding-block: .5rem; margin-inline: auto; }
 .seatMap h3 { margin-bottom: .5rem; font-weight: 650; }
 .seatRow { display: grid; grid-template-columns: 1rem repeat(6, minmax(0, 1fr)); gap: .3rem; align-items: center; margin-block: .3rem; }
 .rowNumber { font-size: .75rem; color: var(--color-subtle); }
@@ -59,3 +59,8 @@
 .chosenSeat { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-foreground); }
 @media (max-width: 68rem) { .grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 38rem) { .filters, .bagForm { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 68rem) {
+  .seatActions { position: sticky; top: 0; z-index: 1; justify-content: space-between; background: var(--color-surface); border-bottom: 1px solid var(--color-border); padding-block: .5rem; }
+  .seatActions p { flex: 1; min-width: 0; }
+}

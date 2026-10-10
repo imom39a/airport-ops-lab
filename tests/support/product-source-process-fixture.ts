@@ -3,9 +3,9 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import type { IntegrationProfile } from "../../apps/service/src/integrations/runtime.js";
 
-export async function launchProductSourceProcess(databasePath: string, profile: IntegrationProfile, now: number) {
+export async function launchProductSourceProcess(databasePath: string, profile: IntegrationProfile, now: number, options: { customerFields?: boolean } = {}) {
   const child = spawn(process.execPath, ["--import", "tsx", "tests/support/product-source-process.ts"], {
-    env: { ...process.env, SOURCE_PROCESS_DB: databasePath, SOURCE_PROCESS_PROFILES: JSON.stringify([profile]), SOURCE_PROCESS_NOW: String(now) },
+    env: { ...process.env, SOURCE_PROCESS_DB: databasePath, SOURCE_PROCESS_PROFILES: JSON.stringify([profile]), SOURCE_PROCESS_NOW: String(now), SOURCE_PROCESS_CUSTOMER_FIELDS: options.customerFields === true ? "true" : "false" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let diagnostic = "";

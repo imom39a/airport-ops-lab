@@ -1,0 +1,242 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { customerProjectionSchema, partyApprovalSchema, partyReceiptSchema, type PartyRequest } from "../../packages/contracts/src/index.js";
+import { nativeCustomerSchemaFixture, schemaRollout } from "../support/product-customer-schema-fixture.js";
+import { ProductClient } from "../support/product-identity.js";
+import { eventually } from "../support/source-lab.js";
+import { nativePartyFixture as preparedParty, partyCapabilities as capabilities } from "../support/product-party-fixture.js";
+
+async function retainFacts(name: string, facts: unknown) {
+  const evidence = join(".scratch/party13/http", randomUUID());
+  await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, name + ".json"), JSON.stringify(facts, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, name }));
+}
+
+test("Native controlled party approval and selected check-in preserve exact originals and provider effects", async t => {
+  const x = await nativeCustomerSchemaFixture(t, { capabilities });
+  await x.control({ fixture: "party-passengers" });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants`, { actorId: x.actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"], capabilities }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${x.root}/grants`, { actorId: x.actorId, permissions: ["schema.preview", "source.actions.approve"], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  const query = { contractVersion: 1, kind: "passengerLeg", fields: { required: [], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } };
+  const read = await x.client.request(`${x.root}/query?namespace=${x.profile.namespace}`, query, { headers: x.headers });
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const before = customerProjectionSchema.parse(read.body);
+  assert.equal(before.records.length, 3);
+  assert.ok(before.records.every(row => row.record.kind === "passengerLeg" && row.record.namespace === x.profile.namespace && row.actions?.some(action => action.action === "checkIn" && action.code === "PARTY_ACTION_NOT_APPROVED")));
+  assert.deepEqual((await x.control()).partyEffects, []);
+  const approval = await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/party-approval?namespace=${x.profile.namespace}`, { action: "checkIn" }, { headers: x.headers });
+  assert.equal(approval.status, 201, JSON.stringify(approval.body));
+  assert.equal(partyApprovalSchema.parse(approval.body).connectionId, x.connection.id);
+  const request: PartyRequest = { contractVersion: 1, operationId: randomUUID(), action: "checkIn", items: before.records.map(({ record }) => ({ itemId: record.id, passengerLegId: record.id, expectedRevision: record.revision, input: {} })) };
+  const submitted = await x.client.request(`${x.sourceRoot}/party-operations`, request, { headers: x.headers });
+  assert.equal(submitted.status, 202, JSON.stringify(submitted.body));
+  const result = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}`), reply => reply.status === 200 && reply.body.outcome === "confirmed");
+  const receipt = partyReceiptSchema.parse(result.body);
+  assert.equal(receipt.operationId, request.operationId); assert.equal(receipt.resolution, "resolved"); assert.equal(receipt.progress, "finished");
+  assert.deepEqual(receipt.items.map(item => [item.itemId, item.passengerLegId, item.status]), request.items.map(item => [item.itemId, item.passengerLegId, "confirmed"]));
+  assert.equal(receipt.groups.length, 1); assert.equal(receipt.groups[0]!.connectionId, x.connection.id); assert.equal(receipt.groups[0]!.accountNamespace, x.profile.namespace);
+  assert.deepEqual(receipt.groups[0]!.itemIds, request.items.map(item => item.itemId));
+  const original = await x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}/original`);
+  assert.equal(original.status, 200, JSON.stringify(original.body));
+  assert.deepEqual(original.body.request, request);
+  assert.deepEqual(original.body.receipt, receipt);
+  assert.equal(original.body.realm, "named"); assert.equal(original.body.actorId, x.actorId);
+  const replay = await x.client.request(`${x.sourceRoot}/party-operations`, request, { headers: x.headers });
+  assert.equal(replay.status, 202); assert.deepEqual(replay.body, receipt);
+  const altered = await x.client.request(`${x.sourceRoot}/party-operations`, { ...request, items: request.items.slice(0, 1) }, { headers: x.headers });
+  assert.equal(altered.status, 409); assert.equal(altered.body.error.code, "OPERATION_ID_REUSED");
+  const provider = await x.control(); assert.deepEqual(provider.effects, []); assert.equal(provider.partyEffects.length, 3); assert.equal(provider.partyOperations.length, 1);
+  assert.ok(provider.partyEffects.every((effect: { operationId: string; action: string }) => effect.operationId === receipt.groups[0]!.externalKey && effect.action === "checkIn"));
+  assert.deepEqual(provider.partyEffects.map((effect: { itemId: string }) => effect.itemId).sort(), request.items.map(item => item.itemId).sort());
+  const evidence = join(".scratch/party13/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "native-party-confirmed.json"), JSON.stringify({ approval, before, request, submitted, result, replay, altered, provider }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, operationId: request.operationId, providerEffects: 3, originalGroups: 1 }));
+});
+
+test("separately approved Native party consumer needs no Sources administrator or rollout", async t => {
+  let sourcesEnabled = true;
+  const rollout: typeof schemaRollout = { ...schemaRollout, async resolveBooleanEvaluation(key, value, context, options) { return key === "ui.sources" ? { value: sourcesEnabled, reason: "STATIC" } : schemaRollout.resolveBooleanEvaluation(key, value, context, options); } };
+  const x = await nativeCustomerSchemaFixture(t, { capabilities, memberAdministrator: true, rollout });
+  assert.ok(x.member);
+  assert.equal((await x.client.request(`${x.sourceRoot}/grants`, { actorId: x.member.actorId, role: "facilitator", airlines: ["LAB"], stations: ["JFK"], capabilities }, { headers: x.headers })).status, 201);
+  assert.equal((await x.client.request(`${x.root}/grants`, { actorId: x.member.actorId, permissions: ["schema.preview", "source.actions.approve"], airlines: ["LAB"], stations: ["JFK"] }, { headers: x.headers })).status, 201);
+  sourcesEnabled = false;
+  assert.equal((await x.member.client.request(`${x.sourceRoot}/snapshot`)).status, 404);
+  const context = await x.member.client.request(`${x.sourceRoot}/party-operations/context?namespace=${x.profile.namespace}`);
+  assert.equal(context.status, 200, JSON.stringify(context.body));
+  assert.equal(context.body.installation.namespace, x.profile.namespace);
+  assert.deepEqual(context.body.owners, [{ action: "checkIn", connectionId: x.connection.id }, { action: "board", connectionId: x.connection.id }]);
+  assert.equal(JSON.stringify(context.body).includes("credential"), false);
+  assert.equal((await x.member.client.request(`${x.sourceRoot}/connections/${x.connection.id}/party-approval?namespace=${x.profile.namespace}`, { action: "checkIn" }, { headers: x.member.headers })).status, 201);
+  assert.deepEqual((await x.control()).partyEffects, []);
+  assert.deepEqual((await x.control()).partyOperations, []);
+});
+
+test("Native party restart cannot revive a proven-unsent original with another device login", async t => {
+  const x = await preparedParty(t);
+  await x.control({ holdPartyLookup: true });
+  let submitted;
+  try {
+    submitted = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+    assert.equal(submitted.status, 202, JSON.stringify(submitted.body));
+    await eventually(x.control, value => value.heldPartyLookups === 1);
+    assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: true }, { headers: x.headers })).status, 200);
+  } finally { await x.control({ releasePartyLookups: true }); }
+  const queued = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}`), reply => reply.body.items?.[0].code === "SOURCE_DISPATCH_PAUSED");
+  assert.equal(queued.body.items[0].status, "localaccepted");
+  assert.deepEqual((await x.control()).partyEffects, []);
+  const replacement = new ProductClient(x.lab.base);
+  assert.equal((await replacement.login()).status, 200);
+  assert.equal((await replacement.session()).body.identity.actorId, x.actorId);
+  assert.equal((await x.client.request("/api/auth/sign-out", {})).status, 200);
+  assert.equal((await x.client.session()).status, 401);
+  await x.lab.stop();
+  replacement.base = await x.lab.start({ integrationProfiles: [x.profile], productPlatform: { rolloutProvider: schemaRollout } });
+  assert.equal((await replacement.session()).status, 200);
+  const headers = { "X-CSRF-Token": (await replacement.session()).body.csrfToken };
+  assert.equal((await replacement.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers })).status, 200);
+  const recovered = await replacement.request(`${x.sourceRoot}/party-operations/${x.request.operationId}`);
+  assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+  assert.deepEqual(recovered.body.groups, queued.body.groups);
+  const resumed = await replacement.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: false }, { headers });
+  const restartEvidence = join(".scratch/party13/http", randomUUID()); await mkdir(restartEvidence, { recursive: true });
+  await writeFile(join(restartEvidence, "restart-before-resume.json"), JSON.stringify({ submitted, queued, recovered, resumed, provider: await x.control() }, null, 2) + "\n");
+  console.log(JSON.stringify({ restartEvidence }));
+  assert.equal(recovered.body.outcome, "rejected", "Definitive not-sent recovery must revalidate the exact original device, never install this new login as its worker.");
+  assert.equal(resumed.status, 200, JSON.stringify({ recovered: recovered.body, resumed: resumed.body }));
+  const settled = await eventually(() => replacement.request(`${x.sourceRoot}/party-operations/${x.request.operationId}`), reply => reply.body.resolution === "resolved");
+  const provider = await x.control();
+  const evidence = join(".scratch/party13/http", randomUUID()); await mkdir(evidence, { recursive: true });
+  await writeFile(join(evidence, "revoked-party-original.json"), JSON.stringify({ submitted, queued, recovered, settled, provider }, null, 2) + "\n");
+  console.log(JSON.stringify({ evidence, operationId: x.request.operationId }));
+  assert.equal(settled.body.outcome, "rejected", "A later device is a recovery reader, never fresh dispatch authority for this original.");
+  assert.deepEqual(settled.body.groups, queued.body.groups);
+  assert.deepEqual(provider.partyEffects, []);
+  assert.deepEqual(provider.partyOperations, []);
+});
+
+for (const action of ["checkIn", "board"] as const) test(`Native mixed pending ${action} recovers the original after a lost reply and completes only its healthy sibling`, async t => {
+  const x = await preparedParty(t, { count: 3 });
+  let request: PartyRequest = x.request;
+  if (action === "board") {
+    assert.equal((await x.client.request(`${x.sourceRoot}/party-operations`, request, { headers: x.headers })).status, 202);
+    await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}`), reply => reply.body.outcome === "confirmed");
+    assert.equal((await x.control()).partyEffects.length, 3);
+    assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+    assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/party-approval`, { action }, { headers: x.headers })).status, 201);
+    const rows = customerProjectionSchema.parse((await x.client.request(`${x.root}/query?namespace=${x.profile.namespace}`, { contractVersion: 1, kind: "passengerLeg", fields: { required: [], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } }, { headers: x.headers })).body).records;
+    request = { ...request, operationId: randomUUID(), action, items: [...rows].sort((a, b) => a.record.id.localeCompare(b.record.id)).map(({ record }) => ({ itemId: record.id, passengerLegId: record.id, expectedRevision: record.revision, input: { operatingLegId: record.relationships.operatingLegId!.id } })) };
+  }
+  const [invalid, healthy, rejected] = request.items;
+  await x.control({ partyBehavior: { [invalid!.itemId]: "pending", [healthy!.itemId]: "pending", [rejected!.itemId]: "reject" }, partyLoseReply: true });
+  const before = await x.control();
+  const submitted = await x.client.request(`${x.sourceRoot}/party-operations`, request, { headers: x.headers });
+  assert.equal(submitted.status, 202);
+  const pending = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}`), reply => reply.body.items?.[0].status === "externallyaccepted");
+  assert.equal(pending.body.outcome, "pending"); assert.equal(pending.body.resolution, "unresolved");
+  assert.deepEqual(pending.body.items.map((item: { status: string }) => item.status), ["externallyaccepted", "externallyaccepted", "rejected"]);
+  assert.deepEqual(pending.body.groups, submitted.body.groups);
+  assert.deepEqual((await x.control()).partyEffects, before.partyEffects);
+  const key = pending.body.groups[0].externalKey;
+  const initialProvider = (await x.control()).partyOperations.find((row: { request: { operationId: string } }) => row.request.operationId === key);
+  assert.ok(initialProvider);
+  const facts = await x.control();
+  const passenger = facts.records.find((record: { externalId: string }) => record.externalId === initialProvider.request.items.find((item: { itemId: string }) => item.itemId === invalid!.itemId).externalId);
+  const entitlement = facts.records.find((record: { externalId: string }) => record.externalId === passenger.data.entitlementId);
+  await x.control({ record: { ...entitlement, deleted: true } });
+  await x.control({ resolvePartyOperation: { operationId: key, itemIds: [invalid!.itemId] } });
+  const partial = await x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}`);
+  assert.deepEqual(partial.body.items.map((item: { status: string }) => item.status), ["rejected", "externallyaccepted", "rejected"]);
+  assert.equal(partial.body.items[0].code, "PROVIDER_PRECONDITION_FAILED");
+  assert.equal(partial.body.outcome, "pending");
+  assert.deepEqual((await x.control()).partyEffects, before.partyEffects);
+  await x.control({ resolvePartyOperation: { operationId: key } });
+  const settled = await x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}`);
+  assert.equal(settled.status, 200); assert.equal(settled.body.resolution, "resolved"); assert.equal(settled.body.outcome, "mixed");
+  assert.deepEqual(settled.body.items.map((item: { status: string }) => item.status), ["rejected", "confirmed", "rejected"]);
+  assert.deepEqual(settled.body.groups, submitted.body.groups);
+  assert.deepEqual(settled.body.items[2], pending.body.items[2]);
+  const replay = await x.client.request(`${x.sourceRoot}/party-operations`, request, { headers: x.headers });
+  assert.equal(replay.status, 202); assert.deepEqual(replay.body, settled.body);
+  const original = await x.client.request(`${x.sourceRoot}/party-operations/${request.operationId}/original`);
+  assert.deepEqual(original.body.request, request); assert.deepEqual(original.body.receipt, settled.body);
+  await x.control({ resolvePartyOperation: { operationId: key } });
+  const provider = await x.control();
+  assert.deepEqual(provider.effects, []);
+  const healthyTarget = initialProvider.request.items.find((item: { itemId: string }) => item.itemId === healthy!.itemId);
+  assert.deepEqual(provider.partyEffects.slice(before.partyEffects.length), [{ operationId: key, itemId: healthy!.itemId, externalId: healthyTarget.externalId, operatingLegId: healthyTarget.operatingLegId, action }]);
+  const retainedProvider = provider.partyOperations.filter((row: { request: { operationId: string } }) => row.request.operationId === key);
+  assert.equal(retainedProvider.length, 1); assert.deepEqual(retainedProvider[0].request, initialProvider.request);
+  await retainFacts(`native-mixed-pending-${action}`, { request, submitted, pending, partial, settled, replay, original, before, provider });
+});
+
+test("Native Fields withdrawal during the original lookup prevents fresh party I/O but leaves visible recovery available", async t => {
+  let fieldsEnabled = true;
+  const rollout: typeof schemaRollout = { ...schemaRollout, async resolveBooleanEvaluation(key, value, context, options) { return key === "ui.customer-fields" ? { value: fieldsEnabled, reason: "STATIC" } : schemaRollout.resolveBooleanEvaluation(key, value, context, options); } };
+  const x = await preparedParty(t, { rollout });
+  await x.control({ holdPartyLookup: true });
+  let submitted;
+  try {
+    submitted = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+    assert.equal(submitted.status, 202);
+    await eventually(x.control, value => value.heldPartyLookups === 1);
+    fieldsEnabled = false;
+  } finally { await x.control({ releasePartyLookups: true }); }
+  const recovered = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`), reply => reply.status === 200 && reply.body.receipt?.resolution === "resolved");
+  assert.deepEqual(recovered.body.request, x.request);
+  assert.deepEqual(recovered.body.receipt.groups, submitted.body.groups);
+  assert.equal(recovered.body.receipt.outcome, "rejected"); assert.equal(recovered.body.receipt.items[0].code, "MODULE_WITHDRAWN");
+  const forbidden = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+  assert.equal(forbidden.status, 404); assert.equal(forbidden.body.error.code, "MODULE_WITHDRAWN");
+  const provider = await x.control();
+  assert.deepEqual(provider.partyEffects, []); assert.deepEqual(provider.partyOperations, []); assert.deepEqual(provider.effects, []);
+  await retainFacts("native-held-fields-withdrawal", { request: x.request, submitted, recovered, forbidden, provider });
+});
+
+test("Native deferred party rechecks restored essential facts and an empty selected passenger view before fresh I/O", async t => {
+  const x = await preparedParty(t);
+  await x.control({ holdPartyLookup: true });
+  let submitted;
+  const entitlements = (await x.control()).records.filter((record: { kind: string }) => record.kind === "entitlement");
+  assert.equal(entitlements.length, 3);
+  try {
+    submitted = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+    assert.equal(submitted.status, 202);
+    await eventually(x.control, value => value.heldPartyLookups === 1);
+    assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: true }, { headers: x.headers })).status, 200);
+  } finally { await x.control({ releasePartyLookups: true }); }
+  const queued = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}`), reply => reply.body.items?.[0].code === "SOURCE_DISPATCH_PAUSED");
+  for (const record of entitlements) await x.control({ record: { ...record, revision: record.revision + 1, deleted: true } });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  const blocked = await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: false }, { headers: x.headers });
+  assert.equal(blocked.status, 409); assert.equal(blocked.body.error.code, "RECONCILIATION_REQUIRED");
+  const pending = await x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`);
+  assert.equal(pending.status, 200); assert.equal(pending.body.receipt.outcome, "pending");
+  assert.deepEqual(pending.body.request, x.request); assert.deepEqual(pending.body.receipt.groups, submitted.body.groups);
+  const providerBlocked = await x.control(); assert.deepEqual(providerBlocked.partyEffects, []); assert.deepEqual(providerBlocked.partyOperations, []);
+  for (const record of entitlements) await x.control({ record: { ...record, revision: record.revision + 2, deleted: false } });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: false }, { headers: x.headers })).status, 200);
+  const recovered = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`), reply => reply.status === 200 && reply.body.receipt?.outcome === "confirmed");
+  assert.deepEqual(recovered.body.request, x.request); assert.deepEqual(recovered.body.receipt.groups, submitted.body.groups);
+  const passengers = (await x.control()).records.filter((record: { kind: string }) => record.kind === "passengerLeg");
+  assert.equal(passengers.length, 3);
+  for (const passenger of passengers) await x.control({ record: { ...passenger, revision: passenger.revision + 1, deleted: true } });
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  const emptyReply = await x.client.request(`${x.root}/query?namespace=${x.profile.namespace}`, { contractVersion: 1, kind: "passengerLeg", fields: { required: [], optional: [] }, filters: [], sorts: [], limit: 25, reader: { versions: [1], features: [] } }, { headers: x.headers });
+  assert.equal(emptyReply.status, 200);
+  const empty = customerProjectionSchema.parse(emptyReply.body); assert.deepEqual(empty.records, []); assert.equal(empty.nextCursor, null);
+  const fresh = await x.client.request(`${x.sourceRoot}/party-operations`, { ...x.request, operationId: randomUUID() }, { headers: x.headers });
+  assert.equal(fresh.status, 404); assert.equal(fresh.body.error.code, "RECORD_NOT_FOUND");
+  const retained = await x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`);
+  assert.deepEqual(retained.body.request, x.request); assert.deepEqual(retained.body.receipt, recovered.body.receipt);
+  const provider = await x.control();
+  assert.equal(provider.partyEffects.length, 1); assert.equal(provider.partyOperations.length, 1); assert.deepEqual(provider.effects, []);
+  assert.equal(provider.partyEffects[0].operationId, submitted.body.groups[0].externalKey); assert.equal(provider.partyEffects[0].itemId, x.request.items[0]!.itemId);
+  await retainFacts("native-deferred-empty", { request: x.request, submitted, queued, blocked, pending, providerBlocked, recovered, empty, fresh, retained, provider });
+});

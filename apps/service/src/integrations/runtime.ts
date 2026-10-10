@@ -174,7 +174,7 @@ export class IntegrationRuntime {
   private partySchemaRevision: (ctx: IntegrationContext, namespace?: string) => number = () => 0;
   constructor(
     private store: Store,
-    config: { profiles?: IntegrationProfile[]; now?: () => number; restoreSourceContext?: (saved: SourceCredentialScope) => IntegrationContext } = {},
+    config: { profiles?: IntegrationProfile[]; now?: () => number; restoreSourceContext?: (saved: SourceCredentialScope) => IntegrationContext; restorePartyContext?: (saved: SourceCredentialScope) => IntegrationContext } = {},
   ) {
     this.now = config.now ?? Date.now;
     this.restoreSourceContext = config.restoreSourceContext;
@@ -229,6 +229,7 @@ export class IntegrationRuntime {
       },
       emit: (ctx, operationId, group, evidence) => this.bump(ctx.workspaceId, "party.operation", group?.targets[0].connectionId ?? null, ctx.actorId, operationId, evidence),
       sanitize: (id, value) => { const c = this.connection(id); return c ? this.safeData(c, value) : undefined; },
+      restore: config.restorePartyContext ?? config.restoreSourceContext,
     }, this.now);
 
     for (const row of store.all("SELECT value FROM source_connections")) {
@@ -591,7 +592,7 @@ export class IntegrationRuntime {
   /** Native configuration cannot hand over retained original dispatch authority. */
   private requireConfigurationResume(c: Connection, ctx: IntegrationContext) {
     if (!ctx.sourceAdministrationOnly) return;
-    if (this.parties.unresolved(c.id) || this.store.all("SELECT * FROM external_operations WHERE connection_id=?", c.id).some(row => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status) && !this.currentExplicitUnsentResume(c, row)))
+    if (!this.parties.configurationResumeReady(c.id) || this.store.all("SELECT * FROM external_operations WHERE connection_id=?", c.id).some(row => !["confirmed", "rejected"].includes(JSON.parse(row.receipt).status) && !this.currentExplicitUnsentResume(c, row)))
       fail(409, "RECONCILIATION_REQUIRED", "Reconcile the exact original requests before resuming dispatch. Source administration cannot adopt their credentials.");
   }
   /** Configuration may release a pause; it cannot establish a worker credential. */
@@ -1700,6 +1701,24 @@ export class IntegrationRuntime {
   }
   partySubmit(ctx: IntegrationContext, input: unknown) { return this.parties.submit(ctx, input); }
   partyGet(ctx: IntegrationContext, id: string) { return this.parties.get(ctx, id); }
+  partyResume(ctx: IntegrationContext, id: string) { return this.parties.resume(ctx, id); }
+  async partyOriginal(ctx: IntegrationContext, id: string) {
+    const result = await this.parties.original(ctx, id);
+    return result.state === "retained" ? { ...result, clientAttribution: this.clientAttribution.read("connected", ctx.tenantId, result.actorId, id) ?? null } : result;
+  }
+  partyOwners(ctx: IntegrationContext, namespace: string) {
+    this.check(ctx);
+    const owners = new Map<string, { action: "checkIn" | "board"; connectionId: string }>();
+    if (!ctx.canOperate) return [];
+    for (const binding of this.bindings.all(ctx.workspaceId)) {
+      const action = binding.capability === "acceptance.checkIn" ? "checkIn" : binding.capability === "boarding.board" ? "board" : undefined;
+      if (!action || ctx.capabilities && !ctx.capabilities.includes("*") && !ctx.capabilities.includes(binding.capability)
+        || !ctx.airlines.includes("*") && !ctx.airlines.includes(binding.airline) || !ctx.stations.includes("*") && !ctx.stations.includes(binding.station)) continue;
+      const connection = this.scoped(ctx, binding.connectionId);
+      if (connection.namespace === namespace && connection.active && connection.adapterId === "controlled-http") owners.set(action + ":" + connection.id, { action, connectionId: connection.id });
+    }
+    return [...owners.values()].sort((left, right) => (left.action === "checkIn" ? 0 : 1) - (right.action === "checkIn" ? 0 : 1) || left.connectionId.localeCompare(right.connectionId));
+  }
   partyList(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) { return this.parties.list(ctx, query); }
   connectionInstallation(ctx: IntegrationContext, connectionId: string) {
     this.check(ctx);

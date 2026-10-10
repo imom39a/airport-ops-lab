@@ -3,7 +3,7 @@ import { Button, Notice, Panel, StatusBadge, Table } from "@airline/ui";
 import type { LocalChange } from "@airline/contracts";
 import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation, OriginalLocalEditOperation } from "../runtime";
 import { useParams } from "react-router";
-import { SourceOriginalView } from "../runtime/views";
+import { SourceOriginalView, PartyOriginalView, TrainingOriginalView } from "../runtime/views";
 import { platform, usePlatform } from "./context";
 import styles from "./Originals.module.css";
 
@@ -35,8 +35,10 @@ function OriginalList({ owner }: { owner: OriginalOperations }) {
   const naming = useSyncExternalStore(owner.subscribe, owner.namingSnapshot);
   const local = useSyncExternalStore(owner.subscribe, owner.localSnapshot);
   const sources = useSyncExternalStore(owner.subscribe, owner.sourceSnapshot);
-  useEffect(() => () => owner.forgetSourceReceipts(), [owner]);
-  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
+  const training = useSyncExternalStore(owner.subscribe, owner.trainingSnapshot);
+  const parties = useSyncExternalStore(owner.subscribe, owner.partySnapshot);
+  useEffect(() => () => { owner.forgetSourceReceipts(); owner.forgetPartyReceipts(); owner.forgetTrainingReceipts(); }, [owner]);
+  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{parties.map(record => <PartyOriginalView key={`party:${record.request.operationId}`} record={record} onRecover={() => owner.resolveParty(record, platform.identityOperations.capture())} />)}{training.map(record => <TrainingOriginalView key={`training:${record.runId}:${record.request.operationId}`} record={record} onRecover={() => owner.resolveTraining(record)} onAcknowledge={() => owner.acknowledgeTraining(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && !parties.length && !training.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
 }
 
 function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; owner: OriginalOperations }) {

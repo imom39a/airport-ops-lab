@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
-import type { ProductAdministrationWorkspace, ProductBootstrap, ProductGlobalModuleAdmission, ProductGlobalModuleId, ProductInvitationAdmission, ProductModuleAdmission, ProductWorkspaceModuleId, ProductWorkspace } from "@airline/contracts";
+import type { ProductAdministrationWorkspace, PlatformBootstrap, ProductGlobalModuleAdmission, ProductGlobalModuleId, ProductInvitationAdmission, ProductModuleAdmission, ProductWorkspaceModuleId, ProductWorkspace } from "@airline/contracts";
 import { createOperationalTransport, OperationalContext, RequestError, StaleContextError } from "@airline/operational-client";
-import { PlatformError, productApi } from "./api";
+import { demoApi, PlatformError, productApi } from "./api";
 import { OperatingHost } from "../runtime/host";
 export interface PlatformState {
   phase: "loading" | "signed-out" | "ready" | "failed" | "unavailable";
-  bootstrap?: ProductBootstrap;
+  bootstrap?: PlatformBootstrap;
   workspaceId?: string;
   checking: boolean;
   ending: boolean;
@@ -19,16 +19,19 @@ export interface GlobalModuleResult extends ModuleProblem { scope: "global"; mod
 export interface InvitationModuleResult extends ModuleProblem { purpose: "invitation-redemption"; admission?: ProductInvitationAdmission }
 /** Shell request epochs are separate from module mount identity and local intent. */
 class PlatformContext {
+  readonly realm = /^\/app\/demo(?:\/|$)/.test(location.pathname) ? "demo" : "named";
+  readonly basename = this.realm === "demo" ? "/app/demo" : "/app";
   private state: PlatformState = { phase: "loading", checking: false, ending: false, generation: 0 };
   private listeners = new Set<() => void>();
   private requests = new Set<AbortController>();
   private bootPromise?: Promise<void>;
   private bootstrapRequest?: AbortController;
+  private pendingDemoLogoutCsrf?: string;
   private refreshSequence = 0;
   private operationalScope?: { scope: "workspace"; moduleId: ProductWorkspaceModuleId; workspaceId: string } | { scope: "global"; moduleId: ProductGlobalModuleId; purpose?: "invitation-redemption"; tenantId?: string; workspaceId?: string; sourceGeneration?: number; viewRevision?: string };
-  readonly operations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
-  readonly transport = createOperationalTransport({ realm: "named", csrfToken: () => this.state.bootstrap?.csrfToken ?? "" });
-  readonly identityOperations = new OperationalContext({ realm: "named", actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+  readonly operations = new OperationalContext({ realm: this.realm, actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+  readonly transport = createOperationalTransport({ realm: this.realm, ...(this.realm === "demo" ? { demoNamespace: "platform" as const } : {}), csrfToken: () => this.state.bootstrap?.csrfToken ?? "" });
+  readonly identityOperations = new OperationalContext({ realm: this.realm, actorId: null, credentialReference: null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
   readonly operatingHost = new OperatingHost({ transport: this.transport, captureIdentity: () => this.identityOperations.capture(), captureWorkspace: () => this.operations.capture(), refreshAccess: () => this.refresh(), storage: window.sessionStorage });
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   snapshot = () => this.state;
@@ -36,10 +39,10 @@ class PlatformContext {
     const bootstrap = state.phase === "ready" ? state.bootstrap : undefined, scope = this.operationalScope;
     const workspace = scope?.workspaceId ? bootstrap?.workspaces.find(value => value.id === scope.workspaceId) : undefined;
     const global = scope?.scope === "global" ? bootstrap?.globalModules.find(value => value.id === scope.moduleId) : undefined;
-    this.operations.replace({ realm: "named", actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null,
+    this.operations.replace({ realm: this.realm, actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null,
       tenantId: workspace?.tenantId ?? (scope?.scope === "global" && bootstrap?.tenants.some(tenant => tenant.id === scope.tenantId) ? scope.tenantId! : null), workspaceId: workspace?.id ?? null, runId: null, installationId: null, sourceGeneration: scope?.scope === "global" && workspace ? scope.sourceGeneration ?? workspace.sourceGeneration : workspace?.sourceGeneration ?? null,
       visibilityVersion: global ? JSON.stringify([global.revision, workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null, scope?.scope === "global" ? scope.viewRevision ?? null : null]) : (workspace ? workspaceContextKey(bootstrap!.identity.actorId, workspace, bootstrap!.csrfToken) : null), moduleId: scope?.scope === "global" && scope.purpose ? `${scope.moduleId}:${scope.purpose}` : scope?.moduleId ?? null });
-    this.identityOperations.replace({ realm: "named", actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
+    this.identityOperations.replace({ realm: this.realm, actorId: bootstrap?.identity.actorId ?? null, credentialReference: bootstrap?.csrfToken ?? null, tenantId: null, workspaceId: null, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: null, moduleId: null });
     this.operatingHost.reconcile(bootstrap, state.workspaceId);
     this.state = state; for (const listener of this.listeners) listener();
   }
@@ -52,13 +55,23 @@ class PlatformContext {
   restore = () => this.state.phase === "ready" ? Promise.resolve() : this.bootPromise ??= this.refresh(true).finally(() => { this.bootPromise = undefined; });
   async ensureReady() { if (this.state.phase === "loading") await this.restore(); }
   async refresh(initial = false) {
+    if (this.realm === "demo" && (this.state.ending || this.pendingDemoLogoutCsrf !== undefined)) return;
     this.bootstrapRequest?.abort();
     const sequence = ++this.refreshSequence;
     const generation = initial ? this.advance() : this.state.generation, request = new AbortController();
     this.bootstrapRequest = request; this.requests.add(request);
     this.publish(initial ? { phase: "loading", checking: true, ending: false, generation } : { ...this.state, checking: true, message: undefined, generation });
     try {
-      const bootstrap = await productApi.bootstrap(request.signal);
+      let bootstrap: PlatformBootstrap;
+      if (this.realm === "named") bootstrap = await productApi.bootstrap(request.signal);
+      else {
+        try { bootstrap = await demoApi.bootstrap(request.signal); }
+        catch (failure) {
+          if (!initial || location.pathname.replace(/\/$/, "") !== this.basename || !(failure instanceof PlatformError) || failure.status !== 401) throw failure;
+          await demoApi.open(request.signal);
+          bootstrap = await demoApi.bootstrap(request.signal);
+        }
+      }
       if (this.state.generation !== generation || sequence !== this.refreshSequence) return;
       const selected = this.state.workspaceId, stillAllowed = bootstrap.workspaces.some(workspace => workspace.id === selected);
       const previous = this.state.bootstrap, oldWorkspace = previous?.workspaces.find(workspace => workspace.id === selected), newWorkspace = bootstrap.workspaces.find(workspace => workspace.id === selected);
@@ -84,15 +97,37 @@ class PlatformContext {
     this.publish({ ...this.state });
   }
   async login(username: string, password: string) {
+    if (this.realm !== "named") throw Error("Use the explicit Staff demo sign-in.");
     const generation = this.advance(); this.publish({ phase: "signed-out", checking: false, ending: false, generation });
     await productApi.login(username, password);
     if (generation === this.state.generation) await this.refresh(true);
   }
   async logout() {
+    if (this.state.ending) return;
+    const csrfToken = this.state.bootstrap?.csrfToken ?? this.pendingDemoLogoutCsrf ?? "";
+    if (this.realm === "demo") {
+      if (!csrfToken) return;
+      this.pendingDemoLogoutCsrf = csrfToken;
+    }
+    this.bootstrapRequest?.abort(); ++this.refreshSequence;
     const generation = this.advance();
     this.publish({ phase: "signed-out", checking: false, ending: true, generation });
-    try { await productApi.logout(); if (this.state.generation === generation) this.publish({ phase: "signed-out", checking: false, ending: false, generation }); }
+    try { await (this.realm === "named" ? productApi.logout() : demoApi.logout(csrfToken)); if (this.state.generation === generation) { this.pendingDemoLogoutCsrf = undefined; this.publish({ phase: "signed-out", checking: false, ending: false, generation }); } }
     catch { if (this.state.generation === generation) this.publish({ phase: "signed-out", checking: false, ending: false, generation, message: "Your session could not be ended. Retry signing out before leaving this workstation." }); }
+  }
+  async signInStaff(password: string) {
+    if (this.realm !== "demo" || !this.state.bootstrap) throw Error("Open explicit demo access first.");
+    const lease = this.identityOperations.capture();
+    await demoApi.staff(password, this.state.bootstrap.csrfToken, lease.signal);
+    if (!lease.isCurrent()) throw new StaleContextError();
+    await this.refresh(true);
+  }
+  /** Retire observations and requests before a full document mode change or cache restore. */
+  retire() {
+    this.bootstrapRequest?.abort(); ++this.refreshSequence;
+    this.pendingDemoLogoutCsrf = undefined;
+    this.operationalScope = undefined;
+    this.publish({ phase: "signed-out", checking: false, ending: false, generation: this.advance() });
   }
   async module(workspaceId: string, moduleId: ProductWorkspaceModuleId, signal: AbortSignal): Promise<ModuleResult> {
     await this.ensureReady();
@@ -103,7 +138,7 @@ class PlatformContext {
     const generation = this.state.generation, request = new AbortController(); this.requests.add(request);
     const abort = () => request.abort(); signal.addEventListener("abort", abort, { once: true });
     try {
-      const admission = await productApi.module(workspaceId, moduleId, request.signal);
+      const admission = await (this.realm === "named" ? productApi : demoApi).module(workspaceId, moduleId, request.signal);
       if (generation !== this.state.generation || request.signal.aborted) return { scope: "workspace", moduleId, generation };
       const bootstrap = this.state.bootstrap!;
       this.publish({ ...this.state, bootstrap: { ...bootstrap, workspaces: bootstrap.workspaces.map(workspace => workspace.id === workspaceId ? admission.workspace : workspace) } });
@@ -146,6 +181,8 @@ class PlatformContext {
   }
 }
 export const platform = new PlatformContext();
+window.addEventListener("pagehide", () => { platform.operatingHost.preserveFeatureIntentForDocumentExit(); platform.retire(); });
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 export const usePlatform = () => useSyncExternalStore(platform.subscribe, platform.snapshot);
 export function workspaceContextKey(actorId: string, workspace: ProductWorkspace, credentialReference: string) {
   return JSON.stringify({ actorId, credentialReference, id: workspace.id, visibilityVersion: workspace.visibilityVersion, role: workspace.role, airlines: workspace.airlines, stations: workspace.stations, capabilities: workspace.capabilities, sourceGeneration: workspace.sourceGeneration, modules: workspace.modules });

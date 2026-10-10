@@ -8,21 +8,21 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hashStaffPassword } from '../apps/service/src/auth.ts';
 import { evidenceStore } from './lib/acceptance-store.mjs';
+import { pathToFileURL } from 'node:url';
 
 // Public packaging, CLI and HTTP proof. It never opens an existing lab store or
 // loads .env. Every Docker resource and secret belongs to this invocation.
+export async function verifyUIPlatformContainer({ planPath = 'docs/agents/acceptance/ui-platform.json', receiptFile = '.scratch/ui-platform-first-slice/container/receipt.json', platformModules = false, verifyAdditional } = {}) {
 const root = process.cwd();
-const args = process.argv.slice(2);
-if (args.length && (args.length !== 2 || args[0] !== '--receipt' || !args[1])) {
-  throw new Error('Usage: verify-ui-platform-container.mjs [--receipt PATH]');
-}
-const receiptPath = resolve(args[1] ?? '.scratch/ui-platform-first-slice/container/receipt.json');
+const receiptPath = resolve(receiptFile);
 const id = randomUUID();
 const prefix = `airline-ui-platform-${id}`;
 const imageTag = `${prefix}:current`;
 const volume = `${prefix}-data`;
 const serviceName = `${prefix}-service`;
 const containers = new Set();
+const volumes = new Set();
+let activeVolume = volume;
 const secrets = new Set();
 const interrupted = new AbortController();
 const store = evidenceStore(root);
@@ -32,7 +32,7 @@ const receipt = {
   cleanup: { result: 'pending', resources: [] },
 };
 let secretDirectory, contextProbe, environmentPath, configurationPath;
-let imageId, base, currentStep = 'setup', signal, volumeAttempted = false;
+let imageId, base, currentStep = 'setup', signal;
 const onSignal = value => {
   signal ??= value;
   receipt.result = 'interrupted';
@@ -100,10 +100,10 @@ async function unusedPort() {
   await new Promise((resolvePort, reject) => socket.close(error => error ? reject(error) : resolvePort()));
   return port;
 }
-const mounts = () => ['--env-file', environmentPath, '-v', `${volume}:/data`, '--mount', `type=bind,source=${dirname(configurationPath)},target=/configuration,readonly`];
+const mounts = () => ['--env-file', environmentPath, '-v', `${activeVolume}:/data`, '--mount', `type=bind,source=${dirname(configurationPath)},target=/configuration,readonly`];
 async function configure(enabled) {
   const next = `${configurationPath}.next`;
-  await writeFile(next, JSON.stringify({ stationBoard: { available: true, enabled } }), { mode: 0o644 });
+  await writeFile(next, JSON.stringify({ ...(platformModules ? { workspaceAdmin: { available: true, enabled: true }, home: { available: true, enabled: true }, passengerDesk: { available: true, enabled: true }, gate: { available: true, enabled: true }, lab: { available: true, enabled: true } } : {}), stationBoard: { available: true, enabled } }), { mode: 0o644 });
   await rename(next, configurationPath);
   if (containers.has(serviceName)) {
     // Docker Desktop can publish host file replacements asynchronously. Observe
@@ -200,7 +200,7 @@ async function session(client, account) {
 
 try {
   await save();
-  const { plan, planDigest } = await store.loadPlan('docs/agents/acceptance/ui-platform.json');
+  const { plan, planDigest } = await store.loadPlan(planPath);
   const before = await store.fingerprint(plan.sourceInputs);
   const requirements = await store.fingerprint(plan.requirementInputs);
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
@@ -250,9 +250,10 @@ try {
     'OPS_PRODUCT_PLATFORM_CONFIG_PATH=/configuration/platform.json',
   ].join('\n') + '\n', { mode: 0o600 });
   await configure(true);
-  volumeAttempted = true; await docker(['volume', 'create', volume]);
+  volumes.add(volume); await docker(['volume', 'create', volume]);
   const account = await offline('create', [], { name: 'Container Station Reader', email: 'station.reader@example.invalid', password });
   receipt.identity = { userId: account.userId, actorId: account.actorId, username: account.username };
+  if (platformModules) assert.equal((await offline('assign-operator')).actorId, account.actorId);
   containers.add(serviceName);
   await docker(['run', '-d', '--name', serviceName, '-p', `127.0.0.1:${port}:4318`, ...mounts(), imageId]);
   await ready();
@@ -375,6 +376,31 @@ try {
   await start(); assert.equal((await employee.request('/api/v1/app/session')).status, 401);
   await employee.login(replacementPassword); await station();
   passed('offline-account-recovery', { stableActor: true, resetDisableRevokeDeleteSessions: true, enableNeedsFreshLogin: true, loginRequests: employee.loginRequests });
+  if (verifyAdditional) {
+    currentStep = 'migrated-operational-recovery';
+    async function backupAndRestore(inspect) {
+      const backupPath = '/data/migration-backup.sqlite';
+      await docker(['exec', serviceName, 'node', '--import', 'tsx', 'scripts/backup.ts', backupPath]);
+      const overwrite = await command(['exec', serviceName, 'node', '--import', 'tsx', 'scripts/backup.ts', backupPath]);
+      assert.notEqual(overwrite.code, 0); assert.match(overwrite.stderr, /existing backups are preserved/);
+      await docker(['kill', '--signal', 'KILL', serviceName]); await start(); await inspect('forced-restart');
+      await stop(); await start(); await inspect('graceful-restart');
+      await stop(); await docker(['rm', serviceName]);
+      const restoredVolume = `${prefix}-restored`; volumes.add(restoredVolume); await docker(['volume', 'create', restoredVolume]);
+      const restoreName = `${prefix}-restore`; containers.add(restoreName);
+      await docker(['run', '--rm', '--name', restoreName, '-v', `${volume}:/backup:ro`, '-v', `${restoredVolume}:/data`, imageId, 'node', '-e',
+        'require("node:fs").copyFileSync("/backup/migration-backup.sqlite","/data/airline-ops.sqlite")']);
+      activeVolume = restoredVolume;
+      await docker(['run', '-d', '--name', serviceName, '-p', `127.0.0.1:${port}:4318`, ...mounts(), imageId]); await ready();
+      assert.equal(await docker(['inspect', '--format', '{{.Image}}', serviceName]), imageId);
+      assert.notEqual(await docker(['exec', serviceName, 'id', '-u']), '0');
+      await inspect('isolated-backup-restore');
+      await stop(); await start(); await inspect('restored-second-upgrade');
+      passed('supported-online-backup-and-restore', { backupPreserved: true, sameImage: true, distinctVolume: true, upgrades: 2 });
+    }
+    const additional = await verifyAdditional({ employee, operator, account, Client, base, document, passed, backupAndRestore, protectSecret: value => secrets.add(value), signal: interrupted.signal });
+    receipt.migrated = additional;
+  }
   assert.equal((await store.fingerprint(plan.sourceInputs)).fingerprint, before.fingerprint, 'Source changed during packaging verification.');
   assert.equal((await store.fingerprint(plan.requirementInputs)).fingerprint, requirements.fingerprint, 'Requirements changed during packaging verification.');
   interrupted.signal.throwIfAborted();
@@ -391,9 +417,9 @@ try {
     const result = await command(['rm', '-f', name], { cleanup: true }).catch(error => ({ code: -1, stderr: safe(error.message) }));
     cleanup.push({ resource: name, removed: result.code === 0 || /No such container/.test(result.stderr) });
   }
-  if (volumeAttempted) {
-    const result = await command(['volume', 'rm', volume], { cleanup: true }).catch(() => ({ code: -1 }));
-    cleanup.push({ resource: volume, removed: result.code === 0 || /no such volume/i.test(result.stderr ?? '') });
+  for (const ownedVolume of volumes) {
+    const result = await command(['volume', 'rm', ownedVolume], { cleanup: true }).catch(() => ({ code: -1 }));
+    cleanup.push({ resource: ownedVolume, removed: result.code === 0 || /no such volume/i.test(result.stderr ?? '') });
   }
   // Remove only our tag. The underlying image ID may have other owners.
   const imageRemoval = await command(['image', 'rm', imageTag], { cleanup: true }).catch(error => ({ code: -1, stderr: safe(error.message) }));
@@ -408,4 +434,13 @@ try {
   await save();
   process.off('SIGINT', onInt); process.off('SIGTERM', onTerm);
   console.info(`Container verification: ${receipt.result}; cleanup: ${receipt.cleanup.result}; receipt: ${receiptPath}`);
+}
+
+return receipt;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 2 || args[0] !== '--receipt' || !args[1])) throw new Error('Usage: verify-ui-platform-container.mjs [--receipt PATH]');
+  await verifyUIPlatformContainer({ receiptFile: args[1] });
 }

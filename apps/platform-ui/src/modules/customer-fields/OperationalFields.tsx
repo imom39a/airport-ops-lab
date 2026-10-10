@@ -1,11 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { canonicalKindSchema } from "@airline/contracts";
-import { Button, FormField, MultiChoice, Notice, Panel, Select, Spinner, StatusBadge, Table } from "@airline/ui";
+import { Button, Checkbox, FormField, MultiChoice, Notice, Panel, Select, Spinner, StatusBadge, Table } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import { fieldEntityKey, fieldKindLabels, fieldLiveLabels, fieldRecordTitle, OperationalFieldsController } from "./fields-controller";
 import { LocalCapture } from "./LocalCapture";
 import { QueryControls } from "./QueryControls";
 import { fieldValueLabel, RecordDetails } from "./RecordDetails";
+import { usePassengerParty, PassengerPartyActions, PassengerPartyRequest } from "./PassengerParty";
+import { partyReadinessLabel } from "./party-controller";
 import styles from "./Fields.module.css";
 
 export function OperationalFields() {
@@ -18,6 +20,7 @@ export function OperationalFields() {
 }
 function Records({ controller }: { controller: OperationalFieldsController }) {
   const context = useModuleContext();
+  const party = usePassengerParty(controller);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot), fields = controller.fields(), rows = controller.visibleRecords(), queryFields = controller.queryFieldIds();
   const selected = state.projection?.records.find(row => fieldEntityKey(row.record) === state.selectedEntity);
   async function exportPage() {
@@ -47,15 +50,19 @@ function Records({ controller }: { controller: OperationalFieldsController }) {
     {state.loading && <Spinner label="Loading selected field view" />}
     {!state.namespace && <p className={styles.hint}>Choose an installation before reading operational values.</p>}
     {state.projection && <>
+      {state.kind === "passengerLeg" && context.workspace.mode === "connected" && party.owner && <PassengerPartyActions controller={party.owner} />}
       <div className={styles.actions}><StatusBadge>{state.kind ? fieldKindLabels[state.kind] : "Records"} · {state.projection.records.length} records · page {state.previous.length + 1}</StatusBadge><span className={styles.hint}>Coverage {state.projection.coverage.state} · schema {state.projection.schemaRevision} · source {state.projection.sourceGeneration}</span></div>
       {rows.length ? <Table caption="Selected operational field records" regionClassName={styles.tableRegion}>
-        <thead><tr><th scope="col">Record</th>{state.projection.fields.map(field => <th key={field.fieldId} scope="col">{field.label}</th>)}</tr></thead>
+        <thead><tr>{state.kind === "passengerLeg" && context.workspace.mode === "connected" && <th scope="col">Select</th>}<th scope="col">Record</th>{state.projection.fields.map(field => <th key={field.fieldId} scope="col">{field.label}</th>)}{state.kind === "passengerLeg" && context.workspace.mode === "connected" && <th scope="col">Controlled actions</th>}</tr></thead>
         <tbody>{rows.map(row => <tr key={fieldEntityKey(row.record)} aria-selected={state.selectedEntity === fieldEntityKey(row.record)}>
+          {state.kind === "passengerLeg" && context.workspace.mode === "connected" && <td><Checkbox aria-label={`Select passenger leg ${row.record.id}`} disabled={party.state.busy || !state.context?.canOperate} checked={party.state.selected.includes(row.record.id)} onCheckedChange={checked => party.owner?.selected(row.record.id, checked === true)} /></td>}
           <td><Button variant="ghost" data-entity-id={row.record.id} aria-label={`Open record ${row.record.id}`} onClick={() => controller.selectEntity(fieldEntityKey(row.record))}>{fieldRecordTitle(row.record)}</Button><span className={styles.identity}>{row.record.namespace} · {row.record.kind} · {row.record.id}</span></td>
           {state.projection!.fields.map(field => { const entry = row.fields.find(entry => entry.fieldId === field.fieldId); return <td key={field.fieldId} className={styles.typedValue}>{fieldValueLabel(entry?.value, entry?.targetLabel)}</td>; })}
+          {state.kind === "passengerLeg" && context.workspace.mode === "connected" && <td>Check-in: {partyReadinessLabel(row, "checkIn")}<br />Boarding: {partyReadinessLabel(row, "board")}<span className={styles.identity}>Operating leg {row.record.relationships.operatingLegId?.id ?? "Unavailable"}</span></td>}
         </tr>)}</tbody>
       </Table> : <p>{state.projection.records.length ? "No records on this page match Find." : "No authorized records match this view."}</p>}
       <div className={styles.actions}><Button variant="secondary" disabled={state.loading || !state.previous.length} onClick={controller.previous}>Previous records</Button><Button variant="secondary" disabled={state.loading || !state.projection.nextCursor} onClick={controller.next}>Next records</Button><Button variant="secondary" disabled={state.loading} onClick={() => void exportPage()}>Export selected field page</Button></div>
+      {state.kind === "passengerLeg" && context.workspace.mode === "connected" && party.owner && <PassengerPartyRequest controller={party.owner} />}
     </>}
     {selected && state.projection && <RecordDetails projection={state.projection} row={selected} />}
   </Panel>;

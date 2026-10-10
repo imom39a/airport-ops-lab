@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { operatingSearchSchema, snapshotSchema, type Flight, type Snapshot } from "@airline/contracts";
-import { createOperationalTransport, OperationalContext, type ClientContext } from "@airline/operational-client";
+import { createOperationalTransport, OperationalContext, StaleContextError, type ClientContext } from "@airline/operational-client";
 import { OperatingSelection } from "../../apps/platform-ui/src/runtime/selection";
 import { OperatingRuntime, OriginalOperations } from "../../apps/platform-ui/src/runtime/index.js";
 import { nativeDeskFixture } from "../support/product-desk-fixture.js";
@@ -218,6 +218,9 @@ test("definite operating context retirement withdraws private selection and forg
   assert.deepEqual(selection.snapshot().selectedLegIds, ["leg-maya", "leg-jon"]);
   assert.equal(selection.snapshot().activeLegId, "leg-maya");
   selection.setTask("gate");
+  assert.deepEqual(selection.snapshot().selectedLegIds, []);
+  assert.equal(selection.snapshot().activeLegId, "");
+  selection.setParty(["leg-maya"], "leg-maya");
   assert.equal(selection.snapshot().activeLegId, "leg-maya");
   assert.deepEqual(selection.snapshot().scroll, {});
 });
@@ -330,4 +333,72 @@ test("retiring a Home search resource preserves current intent and its late fina
   assert.deepEqual(after.state.audit, snapshot.state.audit);
   assert.deepEqual(after.state.passengerLegs, snapshot.state.passengerLegs);
   assert.deepEqual(after.state.seats, snapshot.state.seats);
+});
+
+test("a newer same-run attachment retires an older real registration reply before projection or stream admission", async t => {
+  const { client, headers, actorId, workspaceId, tenantId } = await nativeDeskFixture(t);
+  const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
+  assert.equal(created.status, 201);
+  const snapshot = snapshotSchema.parse(created.body);
+  const scope: ClientContext = { realm: "named", actorId, credentialReference: headers["X-CSRF-Token"], tenantId, workspaceId, runId: null, installationId: null, sourceGeneration: null, visibilityVersion: 1, moduleId: null };
+  const registrationReturned = Promise.withResolvers<number>(), newerContextReturned = Promise.withResolvers<number>();
+  const releaseRegistration = Promise.withResolvers<void>(), releaseContext = Promise.withResolvers<void>();
+  let contextReads = 0, registrations = 0, streams = 0;
+  // Observe native subscription construction; all admission and registration bytes come from the real service.
+  const previousEventSource = Object.getOwnPropertyDescriptor(globalThis, "EventSource");
+  Object.defineProperty(globalThis, "EventSource", { configurable: true, value: class {
+    onopen = null; onerror = null;
+    constructor() { streams++; }
+    addEventListener() {}
+    close() {}
+  } });
+  t.after(() => {
+    releaseRegistration.resolve(); releaseContext.resolve();
+    if (previousEventSource) Object.defineProperty(globalThis, "EventSource", previousEventSource);
+    else Reflect.deleteProperty(globalThis, "EventSource");
+  });
+  const transport = createOperationalTransport({ realm: "named", origin: client.base, csrfToken: () => headers["X-CSRF-Token"], fetch: async (input, init) => {
+    const requestHeaders = new Headers(init?.headers);
+    requestHeaders.set("Cookie", client.cookie); requestHeaders.set("Origin", testOrigin);
+    const response = await fetch(input, { ...init, headers: requestHeaders });
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.pathname.endsWith(`/runs/${snapshot.runId}/context`) && ++contextReads === 2) {
+      const bytes = await response.text(); newerContextReturned.resolve(response.status);
+      await releaseContext.promise;
+      return new Response(bytes, { status: response.status, headers: response.headers });
+    }
+    if (url.pathname.endsWith(`/runs/${snapshot.runId}/workstations`) && init?.method === "POST" && ++registrations === 1) {
+      const bytes = await response.text(); registrationReturned.resolve(response.status);
+      await releaseRegistration.promise;
+      return new Response(bytes, { status: response.status, headers: response.headers });
+    }
+    return response;
+  } });
+  const values = new Map<string, string>(), storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  const current = new OperationalContext(scope);
+  const originals = new OriginalOperations({ realm: "named", actorId, transport, capture: () => current.capture(), storage });
+  const runtime = new OperatingRuntime({ scope, transport, originals, storage });
+  t.after(() => { runtime.dispose(); current.close(); });
+  const older = runtime.attach(snapshot.runId);
+  const olderOutcome = older.then(() => null, error => error);
+  assert.equal(await registrationReturned.promise, 201);
+  const newer = runtime.attach(snapshot.runId);
+  const newerOutcome = newer.then(() => null, error => error);
+  assert.equal(await newerContextReturned.promise, 200);
+  assert.equal(runtime.snapshot().phase, "loading");
+  releaseRegistration.resolve();
+  assert.ok(await olderOutcome instanceof StaleContextError);
+  assert.equal(runtime.snapshot().phase, "loading");
+  assert.equal(runtime.snapshot().view, null);
+  assert.equal(runtime.snapshot().workstation, null);
+  assert.equal([...values.keys()].filter(key => key.startsWith("airline-runtime-workstation-v1:")).length, 0);
+  assert.equal(streams, 0, "An older registration cannot open a stream during newer admission.");
+  releaseContext.resolve(); assert.equal(await newerOutcome, null);
+  assert.equal(runtime.snapshot().phase, "ready");
+  assert.equal(runtime.snapshot().view?.snapshot.runId, snapshot.runId);
+  assert.ok(runtime.snapshot().workstation);
+  assert.equal(streams, 1, "Only the admitted attachment owns the initial stream.");
+  assert.equal(contextReads, 2);
+  assert.equal(registrations, 2);
+  assert.equal(originals.snapshot().length, 0);
 });

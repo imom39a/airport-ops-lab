@@ -1,18 +1,23 @@
 # Run and extend the UI platform
 
-The named employee platform opens at `/app/`. It runs beside the workstation at
-`/` and paired reader at `/scanner`. One Node service serves both documents and
-their APIs from one origin. The platform has its own stylesheet, compact shared
-Radix controls, workspace shell and compiled module registry. Station Board is
-its first read-only workspace module. Administration is a global module at
-`/app/administration`; it requires no selected workspace.
+The named employee platform opens at `/app/`. Deliberate Demo entry opens at
+`/app/demo`. The paired reader opens from Gate in a separate `/app/scanner`
+document. One Node service serves these documents, their APIs and the retained
+workstation at `/` and `/scanner` from one origin.
 
-This slice supports internal synthetic demonstrations and connected observations.
-Named login does not create a tenant, grant, staff role or public demo. Home uses the named operating API, shared run controller and independent original
-recovery at `/app/originals`. The [operating runtime guide](ui-platform-operating-runtime.md)
-explains its complete read scope, exact run selection, delivery and uncertainty
-contracts. Passenger Desk, Gate and scanner presentation remain with their own
-migration slices.
+The platform uses a workspace shell, compiled lazy modules, owned Radix controls,
+semantic tokens and scoped feature styles. Home, Passenger Desk, Gate, Lab,
+Station Board, Sources, Customer fields and Client names share the operating
+host. Administration is global at `/app/administration`; it needs no selected
+workspace. The [operating runtime guide](ui-platform-operating-runtime.md)
+explains exact selection, current authorization, live delivery and uncertainty.
+The [shared controls guide](ui-platform-controls.md) covers the component library.
+
+Named login creates no tenant, grant, staff role or public demo. Named Originals
+open at `/app/originals`; Demo Originals open at `/app/demo/originals`. Recovery
+keeps its original actor, credential realm, installation and submitted intent.
+The [migration specification](../specifications/ui-platform-full-migration.md)
+and checked acceptance record govern parity; a served route alone is not proof.
 
 ## Configure a persisted installation
 
@@ -140,7 +145,17 @@ legacy fixture: `POST /api/v1/runs` with
 legacy cookie and CSRF value. It uses public interfaces rather than private SQL.
 Native operating routes use the named credential exclusively and reuse the same
 application authority. Legacy reference APIs remain compatible with retained
-data; explicit `/app/demo` presentation remains a later migration slice.
+data. Explicit Demo presentation uses its canonical `/api/v1/demo/operations`
+boundary. A named cookie cannot replace the Demo credential.
+
+Older retained party admissions may lack an original device reference. Reading
+their result preserves the restart fence. The original legacy actor can explicitly
+resume proven unsent work with `POST /api/v1/platform/workspaces/:workspaceId/party-operations/:operationId/resume`
+and an empty object, using its current cookie, Origin and CSRF value. The service
+checks current permission, exact targets and provider absence before recording a
+separate dispatch credential and scope with an audit event. It preserves the
+original request and historical authorization. Another administrator cannot resume
+the request, and existing provider evidence permits recovery without submission.
 
 For a connected workspace, bind and activate an approved backend profile through
 the [source lab workflow](tenant-and-source-lab.md). Grant the employee current
@@ -226,9 +241,33 @@ in that record. A decoded save remains known when its following read fails.
 Entering Administration from Station retains that admitted Station destination.
 Return to Station Board opens fresh authorized data while retaining the original
 run and applied query. If its current access or availability is withdrawn, the
-page explains why return is unavailable. Home now preserves its own exact run and
-task intent through the shared operating host. Passenger Desk, Gate and explicit
-demo return journeys remain with their later migration owners.
+page explains why return is unavailable. The shared operating host retains exact
+run, flight, party and traveller selection across Home, Passenger Desk, Gate
+and Lab. Changing credential realm starts a new document and retires the old
+private views.
+
+## Enter Demo deliberately
+
+Open `/app/demo` or use Explicit demo access in the named shell. Select Normal
+departure, Core recovery or Station operations and choose Start private demo.
+The private run starts paused. Reload restores the same eligible run. Visitor
+controls preserve the existing bounded speed, reset and operational permissions.
+
+Staff lab accepts the separately configured staff password. It offers Normal,
+Core recovery, Station operations and Empty runs, plus bounded single-use run
+invitations. A named employee login does not supply that staff authority.
+Join run redeems only its intended Demo invitation. Reset requires deliberate
+replacement entry; it does not silently switch the current operation.
+
+The shell labels its credential realm. Named employee workspace and Explicit
+demo access perform full document changes. Each destination admits its own
+current credential, grants and module rollout. Module configuration controls
+presentation in both realms; it grants neither run membership nor an operation.
+
+Open the paired reader from Gate. Its launch declares `named` or `demo`, the
+exact workspace, run, pairing and one-time reader token. Arm remains deliberate.
+Current and Previous scan history retain their own decoded payload, issuance,
+Original and receipt. Leaving Boarding must confirm the pause before navigation.
 
 ## Enable the module
 

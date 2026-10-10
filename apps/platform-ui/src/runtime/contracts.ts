@@ -1,6 +1,7 @@
 import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers, LocalEditReceipt } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
 import type { OriginalLocalEditOperation, RetainedLocalEditInput } from "./local-original";
+import type { OriginalTrainingApply } from "./training-original";
 
 export type HomeSearchDraft = { q: string; station: string; date: string; kind: "all" | "flight" | "pnr" };
 export type HomeSearchResult = { flights: Flight[]; reservations: Reservation[]; passengers: Passenger[] };
@@ -48,6 +49,7 @@ export interface OperatingFrame {
 /** Prepared creation keeps mounted UI intent separate from the run lease that attach replaces. */
 export interface RunCreationPreparation {
   readonly lease: ContextLease;
+  readonly kind?: "visitor" | "staff";
   isCurrent(): boolean;
 }
 /** One scoped operating owner, mounted above feature/task views. */
@@ -71,8 +73,13 @@ export interface OperatingRuntimeController {
   revokeRunMember(actorId: string, preparation: ContextLease): Promise<OperatingMembers | null>;
   /** Exact server experiment JSON, admitted for the current facilitator and mounted Lab lifetime. */
   readRunExperiment(preparation: ContextLease): Promise<string | null>;
+  applyTraining(preparation: ContextLease): Promise<Receipt | null>;
+  resolveTraining(record: OriginalTrainingApply, preparation: ContextLease): Promise<Receipt | null>;
   rejoin(): Promise<void>;
   refresh(): Promise<boolean>;
+  /** Read-only training comparison under the caller's current source and mounted feature witness. */
+  refreshTraining(preparation: ContextLease): Promise<boolean>;
+  forgetTrainingComparison(owner: ContextLease): void;
   register(mode: "lobby" | "gate", station: string): Promise<RegisteredWorkstation>;
   search(input: HomeSearchDraft): Promise<HomeSearchResult>;
   command(command: CommandName, payload?: Record<string, unknown>, expected?: Record<string, number>, feedback?: CommandFeedback, naming?: NamingCapture | null, preparation?: ContextLease): Promise<Receipt | null>;
@@ -94,4 +101,9 @@ export interface OriginalOperationsController {
   retainLocal(input: RetainedLocalEditInput): OriginalLocalEditOperation;
   settleLocal(record: OriginalLocalEditOperation, input: unknown, context: ContextLease): LocalEditReceipt;
   noteLocalUncertain(record: OriginalLocalEditOperation, message?: string): void;
+  trainingSnapshot(): readonly OriginalTrainingApply[];
+  resolveTraining(record: OriginalTrainingApply, context?: ContextLease): Promise<Receipt | null>;
+  acknowledgeTraining(record: OriginalTrainingApply): void;
+  forgetTrainingReceipts(workspaceId?: string): void;
+  hasUnresolvedRun(workspaceId: string, runId: string): boolean;
 }

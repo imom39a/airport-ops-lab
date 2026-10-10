@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { stationBoardRequestSchema, type StationBoardEnvelope, type StationBoardRequest, type StationFlightDetail, type StationFlightReference, type ProductStationRuns } from "@airline/contracts";
 import type { ModuleContext } from "../../platform/module-context";
-import { stationApi, StationError, changedStationContext } from "./api";
+import { createStationApi, StationError, changedStationContext } from "./api";
 
 export interface StationDraft {
   station: string; direction: "both" | "departures" | "arrivals"; mode: "calendar" | "upcoming";
@@ -20,7 +20,8 @@ const remember = (key: string, value: Intent) => { intents.delete(key); intents.
 const rowKey = (reference: StationFlightReference, direction: string) => `${reference.namespace}:${reference.recordId}:${direction}`;
 
 /** Own domain requests, projections and drafts without changing shell authority. */
-export function useStationBoard(context: ModuleContext) {
+export function useStationBoard(context: ModuleContext, navigate: (path: string) => void) {
+  const stationApi = useMemo(() => createStationApi(context.transport.realm), [context.transport.realm]);
   const firstStation = context.workspace.stations.find(station => station !== "*") ?? "*", saved = useRef(intents.get(context.contextKey));
   const [draft, setDraft] = useState(() => saved.current?.draft ?? initialDraft(firstStation));
   const [applied, setApplied] = useState(() => saved.current?.applied ?? query(initialDraft(firstStation)));
@@ -28,6 +29,7 @@ export function useStationBoard(context: ModuleContext) {
   const [runsLoading, setRunsLoading] = useState(context.workspace.mode !== "connected");
   const [view, setView] = useState<StationBoardEnvelope | null>(null), [detail, setDetail] = useState<StationFlightDetail | null>(null);
   const [loading, setLoading] = useState(false), [detailLoading, setDetailLoading] = useState(false), [error, setError] = useState("");
+  const [handoffLoading, setHandoffLoading] = useState(false);
   const current = useRef(context), active = useRef(false), installed = useRef(view), selectedRun = useRef(runId), latestDraft = useRef(draft);
   const draftVersion = useRef(0), boardSequence = useRef(0), detailSequence = useRef(0), runSequence = useRef(0);
   const boardRequest = useRef<AbortController | undefined>(undefined), detailRequest = useRef<AbortController | undefined>(undefined), runRequest = useRef<AbortController | undefined>(undefined);
@@ -35,10 +37,12 @@ export function useStationBoard(context: ModuleContext) {
   // Cursors bind the exact wire query; refresh/remount use the resolved applied query.
   const pageQuery = useRef<StationBoardRequest | undefined>(undefined);
   const automaticRun = useRef(true);
+  const handoffRequest = useRef<AbortController | undefined>(undefined), handoffSequence = useRef(0);
   current.current = context; latestDraft.current = draft; selectedRun.current = runId;
   const epoch = () => `${current.current.contextKey}:${current.current.generation}:${selectedRun.current ?? "connected"}`;
   const valid = (captured: string, controller: AbortController) => active.current && !controller.signal.aborted && captured === epoch();
-  const closeDetail = () => { detailSequence.current++; detailRequest.current?.abort(); setDetail(null); setDetailLoading(false); };
+  const cancelHandoff = () => { handoffSequence.current++; handoffRequest.current?.abort(); setHandoffLoading(false); };
+  const closeDetail = () => { cancelHandoff(); detailSequence.current++; detailRequest.current?.abort(); setDetail(null); setDetailLoading(false); };
   const clear = () => { installed.current = null; pageQuery.current = undefined; setView(null); closeDetail(); };
   const fail = (failure: unknown) => {
     const problem = failure instanceof Error ? failure.message : "Station data could not be read.";
@@ -112,6 +116,41 @@ export function useStationBoard(context: ModuleContext) {
     } catch (failure) { if (sequence === detailSequence.current && valid(captured, controller)) fail(failure); }
     finally { if (sequence === detailSequence.current && valid(captured, controller)) setDetailLoading(false); }
   };
+  const handoff = async (task: "home" | "lobby" | "gate", selected?: StationFlightDetail) => {
+    const before = installed.current, run = selectedRun.current;
+    if (!before || !run || pending.current || task !== "home" && !selected?.movement.workflows[task]) return;
+    cancelHandoff();
+    const controller = new AbortController(), lease = current.current.operations.capture();
+    handoffRequest.current = controller;
+    const sequence = ++handoffSequence.current, captured = epoch(), signal = AbortSignal.any([controller.signal, lease.signal]);
+    const stillCurrent = () => sequence === handoffSequence.current && valid(captured, controller) && lease.isCurrent() && installed.current?.contextId === before.contextId;
+    setHandoffLoading(true); setError("");
+    try {
+      let exact: StationFlightDetail | undefined;
+      if (task !== "home" && selected) {
+        exact = await stationApi.detail(selected.movement.reference, before.query.station, signal);
+        if (!stillCurrent()) return;
+        if (JSON.stringify(exact.movement.reference) !== JSON.stringify(selected.movement.reference) || exact.contextId !== before.contextId || exact.movement.direction !== "departures" || !exact.movement.workflows[task]) throw changedStationContext();
+      }
+      await stationApi.revalidate(before, before.query.station, signal);
+      if (!stillCurrent()) return;
+      const snapshot = await stationApi.destination(before.workspaceId, run, task, signal);
+      if (!stillCurrent()) return;
+      // Revalidate after full passenger admission too. A held old read cannot navigate or register.
+      await stationApi.revalidate(before, before.query.station, signal);
+      if (!stillCurrent()) return;
+      let destination = "home";
+      if (exact) {
+        const movement = exact.movement, reference = movement.reference;
+        const flight = snapshot.state.flights.find(row => row.id === reference.externalId);
+        if (reference.runId !== snapshot.runId || reference.namespace !== `synthetic:${snapshot.runId}` || !flight || flight.originDate !== movement.flight.originDate || flight.departureStation !== before.query.station || flight.departureStation !== movement.flight.departureStation || flight.arrivalStation !== movement.flight.arrivalStation) throw changedStationContext();
+        destination = task === "gate" ? `gate/flights/${encodeURIComponent(flight.id)}/boarding` : `home/flights/${encodeURIComponent(flight.id)}/lobby`;
+      }
+      // The existing destination owner admits this exact run and owns its registration/selection.
+      navigate(`/workspaces/${encodeURIComponent(before.workspaceId)}/${destination}?${new URLSearchParams({ runId: snapshot.runId })}`);
+    } catch (failure) { if (stillCurrent()) fail(failure); }
+    finally { if (stillCurrent()) setHandoffLoading(false); }
+  };
   const refreshRuns = async () => {
     runRequest.current?.abort(); const controller = new AbortController(); runRequest.current = controller;
     const sequence = ++runSequence.current, key = current.current.contextKey; setRunsLoading(true); setError("");
@@ -135,8 +174,8 @@ export function useStationBoard(context: ModuleContext) {
   useEffect(() => {
     active.current = true;
     if (context.workspace.mode === "connected") void loadRef.current(requested.current, !saved.current); else void refreshRuns();
-    const timer = setInterval(() => { if (document.visibilityState === "visible" && !pending.current && !blocked.current && (current.current.workspace.mode === "connected" || selectedRun.current)) void loadRef.current(); }, 30000);
-    return () => { active.current = false; boardSequence.current++; detailSequence.current++; runSequence.current++; boardRequest.current?.abort(); detailRequest.current?.abort(); runRequest.current?.abort(); clearInterval(timer); };
+    const timer = setInterval(() => { if (document.visibilityState === "visible" && !pending.current && !blocked.current && (current.current.workspace.mode === "connected" || selectedRun.current)) void loadRef.current(); }, 4000);
+    return () => { active.current = false; handoffSequence.current++; handoffRequest.current?.abort(); boardSequence.current++; detailSequence.current++; runSequence.current++; boardRequest.current?.abort(); detailRequest.current?.abort(); runRequest.current?.abort(); clearInterval(timer); };
   }, [context.contextKey]);
   useEffect(() => {
     if (!runId) return;
@@ -144,8 +183,16 @@ export function useStationBoard(context: ModuleContext) {
     // Restore applied records separately from a possibly newer unsaved draft.
     void loadRef.current(restored?.applied ?? query(initialDraft(firstStation)), !restored);
   }, [runId]);
-  const edit = (next: Partial<StationDraft>) => { draftVersion.current++; setDraft(value => { const changed = { ...value, ...next }; remember(context.contextKey, { draft: changed, applied: requested.current, runId, contextId: previousContext.current }); return changed; }); setError(""); };
-  const apply = (next = draft, updateDraft = false) => { try { if (next.mode === "calendar" && !next.date && !updateDraft) throw new Error("A calendar date is required."); const input = query(next); requested.current = input; void load(input, updateDraft); } catch { setError("Choose a valid date and a same-day end time after the start time. The applied results are unchanged."); } };
+  const edit = (next: Partial<StationDraft>) => { cancelHandoff(); draftVersion.current++; setDraft(value => { const changed = { ...value, ...next }; remember(context.contextKey, { draft: changed, applied: requested.current, runId, contextId: previousContext.current }); return changed; }); setError(""); };
+  const apply = (next = draft, updateDraft = false) => {
+    const zone = installed.current?.stations.find(station => station.code === next.station)?.timeZone;
+    if (next.mode === "calendar" && next.range && !zone) { setError("A verified station time zone is required for a calendar range."); return; }
+    try {
+      if (next.mode === "calendar" && zone && !next.date && !updateDraft) throw new Error("A calendar date is required.");
+      const input = query(next.mode === "calendar" && !zone ? { ...next, date: "" } : next);
+      requested.current = input; void load(input, updateDraft);
+    } catch { setError("Choose a valid date and a same-day end time after the start time. The applied results are unchanged."); }
+  };
   const chooseRun = (next: string) => { automaticRun.current = false; boardSequence.current++; boardRequest.current?.abort(); pending.current = false; clear(); saved.current = undefined; previousContext.current = undefined; setDraft(initialDraft(firstStation)); setRunId(next); };
-  return { draft, applied, edit, apply, view, runs, runId, chooseRun, refreshRuns, runsLoading, loading, error, detail, detailLoading, openDetail, closeDetail, refresh: () => void load(), loadMore };
+  return { draft, applied, edit, apply, view, runs, runId, chooseRun, refreshRuns, runsLoading, loading, error, detail, detailLoading, openDetail, closeDetail, handoffLoading, handoff, refresh: () => void load(), loadMore };
 }

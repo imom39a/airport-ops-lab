@@ -3,19 +3,20 @@ import { productStationRunsSchema } from "@airline/contracts";
 import { HttpError } from "./auth.js";
 import type { RunRecord } from "./authority.js";
 import type { Store } from "./store.js";
+import type { CredentialAuthority } from "./credential-authority.js";
 import { Tenancy, DEMO_WORKSPACE, type TenantSession } from "./tenancy.js";
 
-/** Named emulator access stays explicit and never exposes a passenger snapshot. */
+/** Canonical emulator reads stay explicit and never expose a passenger snapshot. */
 export class StationRuns {
   constructor(private readonly store: Store, private readonly tenancy: Tenancy, private readonly now: () => number) {}
-  private scope(runId: string, actor: TenantSession, workspaceId?: string) {
+  private scope(runId: string, actor: TenantSession, workspaceId?: string, credential?: CredentialAuthority) {
     const run = this.store.get<RunRecord>("SELECT * FROM runs WHERE id=?", runId);
     if (!run) throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     if (run.status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Choose a retained active run. Replaced runs cannot be reused.");
     if (run.retained_until <= this.now() || run.kind === "visitor" && (this.now() - run.activity >= 3600000 || this.now() - run.created >= 86400000))
       throw new HttpError(403, "RUN_EXPIRED", "This run has expired.");
     const access = this.tenancy.runMovementAccess(runId, actor);
-    if (access.id === DEMO_WORKSPACE || access.mode === "connected" || workspaceId && access.id !== workspaceId)
+    if (access.id === DEMO_WORKSPACE && credential?.reference.realm !== "legacy" || access.mode === "connected" || workspaceId && access.id !== workspaceId)
       throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Choose an explicitly authorized synthetic run in this workspace.");
     if (access.capabilities && !access.capabilities.includes("*") && !access.capabilities.includes("flight.read"))
       throw new HttpError(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
@@ -24,10 +25,11 @@ export class StationRuns {
       throw new HttpError(403, "OPERATIONAL_SCOPE_REQUIRED", "This run has no movements in your current airline and station scope.");
     return { run, access };
   }
-  authorize(runId: string, actor: TenantSession, workspaceId: string) {
-    const current = this.scope(runId, actor, workspaceId);
+  authorize(runId: string, credential: CredentialAuthority, workspaceId: string) {
+    const actor = credential.current(), current = this.scope(runId, actor, workspaceId, credential);
     if (!this.store.get("SELECT 1 FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, actor.actor_id))
-      throw new HttpError(403, "RUN_SCOPE_REQUIRED", "An operator must assign this named account to the run.");
+      throw new HttpError(403, "RUN_SCOPE_REQUIRED", "This credential must be assigned to the exact run.");
+    credential.current();
     return current;
   }
   assignObserver(runId: string, actorId: string) {
@@ -42,13 +44,15 @@ export class StationRuns {
       return { actorId, runId, tenantId: access.tenantId, workspaceId: access.id, role: "observer" as const };
     });
   }
-  list(actor: TenantSession, workspaceId: string) {
+  list(credential: CredentialAuthority, workspaceId: string) {
+    const actor = credential.current();
     const runs = this.store.all<{ run_id: string }>("SELECT m.run_id FROM memberships m JOIN runs r ON r.id=m.run_id JOIN run_scopes s ON s.run_id=r.id WHERE m.actor_id=? AND m.revoked=0 AND s.workspace_id=? ORDER BY r.created DESC,r.id LIMIT 200", actor.actor_id, workspaceId).flatMap(({ run_id }) => {
       try {
-        const { run } = this.authorize(run_id, actor, workspaceId), clock: Clock = JSON.parse(run.clock);
+        const { run } = this.authorize(run_id, credential, workspaceId), clock: Clock = JSON.parse(run.clock);
         return [{ runId: run.id, preset: run.preset, kind: run.kind, clock: { basis: "simulation" as const, time: clock.simulationTime, state: clock.state === "running" ? "running" as const : "paused" as const } }];
       } catch (error) { if (error instanceof HttpError && [403, 404, 409].includes(error.status)) return []; throw error; }
     });
+    credential.current();
     return productStationRunsSchema.parse({ contractVersion: 1, workspaceId, runs });
   }
 }

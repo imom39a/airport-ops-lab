@@ -4,23 +4,28 @@ import { Button, Dialog, FormField, Input, Notice, Panel, Select } from "@airlin
 import { flightWorkLimit } from "@airline/operational-client";
 import type { OperatingRuntimeController } from "../../runtime";
 import { useModuleContext } from "../../platform/module-context";
+import { canControlLabClock, canSubmitLabControl } from "./control-access";
 import styles from "./Lab.module.css";
 
 export function RunControls({ runtime, snapshot }: { runtime: OperatingRuntimeController; snapshot: Snapshot }) {
-  const { originals } = useModuleContext(), frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
+  const { originals, transport } = useModuleContext(), frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
+  const commandOriginals = useSyncExternalStore(originals.subscribe, originals.snapshot), trainingOriginals = useSyncExternalStore(originals.subscribe, originals.trainingSnapshot);
   const [open, setOpen] = useState(false), [confirmReset, setConfirmReset] = useState(false), [busy, setBusy] = useState(false), [message, setMessage] = useState<string | null>(null);
   const [flightId, setFlightId] = useState(""), [milestone, setMilestone] = useState("boarding-open");
   const [gate, setGate] = useState("B18"), [delay, setDelay] = useState("15");
   const [deviceId, setDeviceId] = useState("");
   const [deliveryId, setDeliveryId] = useState("");
   useEffect(() => { setOpen(false); setConfirmReset(false); setBusy(false); setMessage(null); setFlightId(""); setMilestone("boarding-open"); setGate("B18"); setDelay("15"); setDeviceId(""); setDeliveryId(""); }, [snapshot.runId, snapshot.run.status]);
-  const enabled = snapshot.run.status === "active" && frame.context?.runRole === "facilitator" && !!frame.workstation && frame.connection === "Current";
+  const facilitator = frame.context?.runRole === "facilitator";
+  const unresolved = [...commandOriginals, ...trainingOriginals].some(record => record.workspaceId === frame.context?.workspaceId && record.runId === snapshot.runId && record.state !== "terminal");
+  const draftEnabled = snapshot.run.status === "active" && canControlLabClock(transport.realm, frame.context?.runRole) && !!frame.workstation && frame.connection === "Current";
+  const enabled = draftEnabled && !unresolved;
   const flight = flightId ? snapshot.state.flights.find(row => row.id === flightId) : snapshot.state.flights.find(row => row.departureStation === frame.workstation?.station);
   const printers = snapshot.state.devices.filter(row => row.type === "passPrinter" || row.type === "bagTagPrinter");
   const printer = deviceId ? printers.find(row => row.id === deviceId) : printers[0];
   const delivery = snapshot.state.workstations.find(row => row.id === (deliveryId || frame.workstation?.workstationId));
   async function control(command: CommandName, payload: Record<string, unknown> = {}, expected: Record<string, number> = {}) {
-    if (!enabled || busy) return;
+    if (!enabled || busy || !canSubmitLabControl(transport.realm, frame.context?.runRole, command)) return;
     const resource = runtime.resource("lab"), lease = resource.capture();
     let operationId: string | undefined;
     setBusy(true); setMessage(null);
@@ -41,7 +46,7 @@ export function RunControls({ runtime, snapshot }: { runtime: OperatingRuntimeCo
     finally { if (lease.isCurrent()) setBusy(false); resource.dispose(); }
   }
   async function downloadExperiment() {
-    if (!enabled || busy) return;
+    if (!enabled || !facilitator || busy) return;
     const resource = runtime.resource("lab"), lease = resource.capture();
     let downloading = false;
     setBusy(true); setMessage(null);
@@ -58,17 +63,17 @@ export function RunControls({ runtime, snapshot }: { runtime: OperatingRuntimeCo
   }
   return <Dialog title="Run controls" description="Explicit controls for this synthetic run." open={open} onOpenChange={value => { setOpen(value); setConfirmReset(false); }} trigger={<Button variant="secondary" disabled={snapshot.run.status !== "active"}>Run controls</Button>}>
     <div className={styles.controls}>
-      <Panel title="Simulation clock" aria-label="Simulation clock"><p>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {snapshot.clock.simulationTime} simulation</p><div className={styles.actions}><Button disabled={!enabled || busy || snapshot.clock.state !== "paused"} onClick={() => void control("resume")}>Resume simulation</Button><Button variant="secondary" disabled={!enabled || busy || snapshot.clock.state === "paused"} onClick={() => void control("pause")}>Pause simulation</Button><Button variant="secondary" disabled={!enabled || busy} onClick={() => void control("step")}>Step next activity</Button></div><FormField id="lab-speed" label="Speed">{props => <Select {...props} value={String(snapshot.clock.speed)} options={[1, 4, 8, 16].map(speed => ({ value: String(speed), label: `${speed}×` }))} disabled={!enabled || busy} onValueChange={speed => void control("setSpeed", { speed: Number(speed) })} />}</FormField></Panel>
+      <Panel title="Simulation clock" aria-label="Simulation clock"><p>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {snapshot.clock.simulationTime} simulation</p><div className={styles.actions}><Button disabled={!enabled || busy || snapshot.clock.state !== "paused"} onClick={() => void control("resume")}>Resume simulation</Button><Button variant="secondary" disabled={!enabled || busy || snapshot.clock.state === "paused"} onClick={() => void control("pause")}>Pause simulation</Button><Button variant="secondary" disabled={!enabled || busy} onClick={() => void control("step")}>Step next activity</Button></div><FormField id="lab-speed" label="Speed">{props => <Select {...props} value={String(snapshot.clock.speed)} options={(facilitator ? [1, 4, 8, 16] : [1, 4, 8]).map(speed => ({ value: String(speed), label: `${speed}×` }))} disabled={!enabled || busy} onValueChange={speed => void control("setSpeed", { speed: Number(speed) })} />}</FormField></Panel>
       <Panel title="Flight milestones" description="Process intervening background activity in order. Boarding and closeout still require employee actions.">
         <FormField id="lab-control-flight" label="Run control flight">{props => <Select {...props} value={flight?.id ?? ""} options={snapshot.state.flights.map(row => ({ value: row.id, label: `${row.displayFlight} · ${row.departureStation} → ${row.arrivalStation} · ${row.departureLocalDate ?? row.originDate}` }))} placeholder="Choose a dated flight" disabled={!enabled || busy} onValueChange={setFlightId} />}</FormField>
         <FormField id="lab-milestone" label="Advance to milestone">{props => <Select {...props} value={milestone} options={[{ value: "boarding-open", label: "Boarding opens" }, { value: "check-in-close", label: "Check-in closes" }, { value: "boarding-close", label: "Boarding closes" }, { value: "closeout", label: "Closeout time" }]} disabled={!enabled || busy || !flight} onValueChange={setMilestone} />}</FormField>
         <Button disabled={!enabled || busy || !flight} onClick={() => { if (flight) void control("advance", { flightLegId: flight.id, milestone }); }}>Advance and pause</Button>
       </Panel>
-      <Panel title="Gate and delay">
+      {facilitator && <><Panel title="Gate and delay">
         <form aria-label="Change flight gate and delay" onSubmit={event => { event.preventDefault(); if (flight && !flightWorkLimit(flight)) void control("changeGateAndDelay", { flightLegId: flight.id, gate, delayMinutes: Number(delay) }, { flightRevision: flight.revision }); }}>
           <div className={styles.formGrid}>
-            <FormField id="lab-control-gate" label="New gate">{props => <Input {...props} value={gate} required disabled={!enabled || !flight} onChange={event => setGate(event.target.value)} />}</FormField>
-            <FormField id="lab-control-delay" label="Delay (minutes)">{props => <Input {...props} type="number" min={1} max={180} required value={delay} disabled={!enabled || !flight} onChange={event => setDelay(event.target.value)} />}</FormField>
+            <FormField id="lab-control-gate" label="New gate">{props => <Input {...props} value={gate} required disabled={!draftEnabled || !flight} onChange={event => setGate(event.target.value)} />}</FormField>
+            <FormField id="lab-control-delay" label="Delay (minutes)">{props => <Input {...props} type="number" min={1} max={180} required value={delay} disabled={!draftEnabled || !flight} onChange={event => setDelay(event.target.value)} />}</FormField>
           </div>
           {flightWorkLimit(flight) && <p>{flightWorkLimit(flight)}</p>}
           <Button type="submit" disabled={!enabled || busy || !flight || !!flightWorkLimit(flight)}>Change gate and delay</Button>
@@ -89,7 +94,7 @@ export function RunControls({ runtime, snapshot }: { runtime: OperatingRuntimeCo
       </Panel>
       <Panel title="Experiment evidence" description="Download the initial and final synthetic state, exact original commands, outcomes, versions and retained client attribution.">
         <Button variant="secondary" disabled={!enabled || busy} onClick={() => void downloadExperiment()}>Download experiment</Button>
-      </Panel>
+      </Panel></>}
       <Panel title="Reset this demo" description="Replace this run with a fresh paused run. Join its replacement explicitly; existing registrations stay with this run.">
         {confirmReset ? <div className={styles.actions}><Button disabled={!enabled || busy} onClick={() => { setConfirmReset(false); void control("reset"); }}>Confirm reset</Button><Button variant="secondary" disabled={busy} onClick={() => setConfirmReset(false)}>Cancel reset</Button></div> : <Button variant="secondary" disabled={!enabled || busy} onClick={() => setConfirmReset(true)}>Reset this demo</Button>}
       </Panel>

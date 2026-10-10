@@ -1,5 +1,7 @@
+import { hasOperatingDeskRole } from "../../runtime";
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { flightWorkLimit } from "@airline/operational-client";
 import { Button, Notice, Panel, Spinner, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import { passengerIntent } from "./intent";
@@ -14,7 +16,7 @@ import { TravellerSelect } from "./TravellerSelect";
 import styles from "./PassengerDesk.module.css";
 
 export default function PassengerDesk() {
-  const { runtime, workspace } = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"];
+  const { runtime, workspace, transport } = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"];
   const [parameters] = useSearchParams(), runId = parameters.get("runId");
   const frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
   const subscribeSelection = useCallback((listener: () => void) => runtime.selection.subscribe(listener), [runtime]);
@@ -54,7 +56,7 @@ export default function PassengerDesk() {
   const local = snapshot && snapshot.run.status === "active" && flight ? passengerIntent(runtime, snapshot.runId, flight.id, reservation?.id ?? null) : null;
   const taskPath = reservation ? `reservations/${encodeURIComponent(reservation.id)}` : flight ? `flights/${encodeURIComponent(flight.id)}` : "";
   const selected = legs.filter(leg => selection.selectedLegIds.includes(leg.id));
-  const canOperate = (frame.context?.runRole === "airport-agent" || frame.context?.runRole === "facilitator") && (!("canOperate" in frame.context) || frame.context.canOperate !== false) && frame.workstation?.mode === "lobby" && frame.workstation.station === flight?.departureStation && frame.connection === "Current";
+  const canOperate = !!frame.context && hasOperatingDeskRole(frame.context.runRole, transport.realm) && (!("canOperate" in frame.context) || frame.context.canOperate !== false) && frame.workstation?.mode === "lobby" && frame.workstation.station === flight?.departureStation && frame.connection === "Current" && !!flight && !flightWorkLimit(flight);
   const canCheckIn = canOperate && (workspace.capabilities === undefined || workspace.capabilities.includes("acceptance.checkIn"));
   return <section className={styles.desk}><div className={styles.heading}><div><h1>Passenger Desk</h1><p>Serve the exact traveller in this synthetic operation.</p></div><Button variant="secondary" onClick={() => { runtime.selection.setTask("home"); navigate(`/workspaces/${workspace.id}/home?${new URLSearchParams({ runId: runId ?? "" })}`); }}>Back to Home</Button></div>
     {problem && <Notice tone="danger" title="Operating run unavailable">{problem}</Notice>}

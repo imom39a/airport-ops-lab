@@ -21,7 +21,7 @@ import { Authority, type RunRecord, type RunMetadata } from "./authority.js";
 import { acquireWriterLease } from "./writer-lease.js";
 import { Store } from "./store.js";
 import { ProductIdentity, productIdentityConfiguration, type ProductIdentityConfig } from "./product-identity.js";
-import { ProductPlatform, type ProductPlatformConfig } from "./product-platform.js";
+import { ProductPlatform, type ProductPlatformConfig, type OperatingModuleId } from "./product-platform.js";
 import { CredentialAuthorities, type CredentialAuthority } from "./credential-authority.js";
 import { DeploymentOperators } from "./deployment-operators.js";
 import { PlatformApplication } from "./platform-application.js";
@@ -59,6 +59,7 @@ import { ScannerRuntime } from "./scanner.js";
 import { scannerPhaseBarrier } from "./scanner-phase.js";
 import { scannerFixtureSetup } from "./scanner-fixtures.js";
 import { fieldMappingSchema, staffTargetListSchema, customerSnapshotRequestSchema, partyApprovalRequestSchema, partyApprovalSchema, CUSTOMER_SCHEMA_LIMITS, type FieldDefinition, type FieldMapping, type CanonicalRecord, type FieldValue } from "../../../packages/contracts/src/customer-schema.js";
+import { partyOriginalResultSchema, partyActionContextSchema } from "../../../packages/contracts/src/party-original.js";
 import {
   canonical,
   digest,
@@ -178,7 +179,7 @@ export async function createService(config: ServiceConfig = {}) {
     productIdentity = identityConfig ? await ProductIdentity.create(store, identityConfig, origin, now, !!config.secureCookies) : undefined;
     tenancy = new Tenancy(store, now, config.deployment, actorId => productIdentity?.actorExists(actorId) ?? false);
     deploymentOperators = new DeploymentOperators(store, now, actorId => productIdentity?.actorExists(actorId) ?? false);
-    productPlatform = productIdentity ? await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }, actorId => deploymentOperators.has(actorId)) : undefined;
+    productPlatform = await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }, actorId => deploymentOperators.has(actorId));
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     await authority.recover();
@@ -186,6 +187,7 @@ export async function createService(config: ServiceConfig = {}) {
       profiles: config.integrationProfiles,
       now,
       restoreSourceContext,
+      restorePartyContext,
     });
     stationBoards = new StationBoardReader(store, now);
     stationRuns = new StationRuns(store, tenancy, now);
@@ -221,6 +223,15 @@ export async function createService(config: ServiceConfig = {}) {
     const authorization = { airlines: access.airlines, stations: access.stations, capabilities: access.capabilities, visibilityVersion: access.visibilityVersion, canAdmin: access.canAdmin, canOperate: access.canOperate && access.mode === "connected" };
     if (access.tenantId !== saved.tenantId || access.actorId !== saved.actorId || canonical(authorization) !== canonical(saved.authorization)) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The original captured source authority is no longer current.");
     return { ...workspaceReadContext(access, () => tenancy.access(saved.workspaceId, credential.current(), "read")), credential };
+  }
+  function restorePartyContext(saved: SourceCredentialScope): IntegrationContext {
+    const context = restoreSourceContext(saved);
+    if (saved.credential.realm === "legacy") return context;
+    return { ...context, revalidate: async () => {
+      if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Named passenger dispatch is unavailable.");
+      const admission = await productPlatform.admitFields(context.credential!, saved.workspaceId);
+      await productPlatform.revalidateFields(admission); context.authorize();
+    } };
   }
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
   const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
@@ -323,6 +334,14 @@ export async function createService(config: ServiceConfig = {}) {
           );
         return tenancy.access(workspaceId, live, action);
     }), credential: credentials.legacy(s) };
+  }
+  function stationServicing(runId: string, credential: CredentialAuthority): StationReadSource["servicing"] {
+    try {
+      const role = operatingApplication.membership(credential, runId), access = tenancy.runAccess(runId, credential.current(), true);
+      const permits = (capability: string) => !access.capabilities || access.capabilities.includes("*") || access.capabilities.includes(capability);
+      const canService = role !== "observer" && access.canOperate && permits("passenger.read") && permits("reservation.read") && permits("flight.read");
+      return { gate: canService && permits("boarding.read") && permits("boarding.board"), lobby: canService && permits("acceptance.read") && permits("acceptance.checkIn") };
+    } catch (error) { if (!(error instanceof HttpError) || error.status !== 403) throw error; return { gate: false, lobby: false }; }
   }
   function stationRead(route: string, ctx: IntegrationContext, source: StationReadSource, url: URL) {
     if (route.startsWith("station-board/flights/")) return stationFlightDetail(ctx, source, {
@@ -533,13 +552,25 @@ export async function createService(config: ServiceConfig = {}) {
   const scanner = new ScannerRuntime(store, {
     now,
     snapshot: (runId) => authority.snapshot(runId),
-    execute: (runId, s, envelope, clientAttribution) => command(runId, s, currentAccess(s, runId), envelope, () => clientAttribution),
-    admitClient: (runId, s, captured) => admitNaming(s, tenancy.runAccess(runId, s, true).id, captured),
+    execute: (runId, credential, envelope, clientAttribution, revalidate) => operatingApplication.command(runId, credential, envelope, () => clientAttribution, revalidate),
+    admitClient: (runId, credential, captured) => admitCurrentNaming(credential, tenancy.runAccess(runId, credential.current(), true).id, captured),
+    restore: (reference) => credentials.restore(reference),
+    admit: async (runId, credential) => {
+      const captured = operatingApplication.scopeStamp(credential, runId), access = tenancy.runAccess(runId, credential.current());
+      const currentScope = () => {
+        if (operatingApplication.scopeStamp(credential, runId) !== captured) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Reader access changed. Refresh the exact current Gate context.");
+      };
+      if (credential.reference.realm === "legacy") return async () => { currentScope(); };
+      if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
+      const admission = await productPlatform.admitOperating(credential, access.id, "gate");
+      currentScope();
+      return async () => { await productPlatform!.revalidateOperating(admission); currentScope(); };
+    },
     lookup: (runId, actorId, operationId) => authority.lookup(runId, actorId, operationId),
     phase: scannerPhaseBarrier(),
-    authorize: (runId, s, operate) => {
-      const role = currentAccess(s, runId, operate);
-      const access = tenancy.runAccess(runId, s, operate);
+    authorize: (runId, credential, operate) => {
+      const role = operatingApplication.currentAccess(credential, runId, operate);
+      const access = tenancy.runAccess(runId, credential.current(), operate);
       if (operate && role === "observer")
         throw new HttpError(403, "FORBIDDEN", "Observers cannot operate a reader.");
       return { role, tenantId: access.tenantId, workspaceId: access.id };
@@ -550,7 +581,20 @@ export async function createService(config: ServiceConfig = {}) {
     if (original) scanner.captureIssuances(runId, original, simulationTime);
     scanner.captureIssuances(runId, state, simulationTime);
   };
-  async function operatingHttp(req: IncomingMessage, res: ServerResponse, url: URL, path: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}, admitCommand?: (command: CommandName) => Promise<() => Promise<unknown>>) {
+  async function scannerHttp(req: IncomingMessage, res: ServerResponse, url: URL, runId: string, route: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}) {
+    const captured = operatingApplication.scopeStamp(credential, runId);
+    const currentScope = () => {
+      if (operatingApplication.scopeStamp(credential, runId) !== captured) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Reader access changed. Refresh the exact current context.");
+    };
+    const input = req.method === "GET" ? undefined : await body(req);
+    await revalidate(); currentScope();
+    if (req.method !== "GET") credential.assertMutation(req);
+    const result = await scanner.http(runId, credential, route, req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, credential.current()).id, credential.reference.realm));
+    await revalidate(); currentScope();
+    if (req.method !== "GET") credential.assertMutation(req);
+    json(res, result.status, result.body);
+  }
+  async function operatingHttp(req: IncomingMessage, res: ServerResponse, url: URL, path: string, credential: CredentialAuthority, revalidate: () => Promise<unknown> = async () => {}, admitCommand?: (command: CommandName) => Promise<() => Promise<unknown>>, admitPurpose?: (moduleId: OperatingModuleId) => Promise<() => Promise<unknown>>) {
     const s=credential.current();
     if(req.method!=="GET") credential.assertMutation(req);
       if (path === "/api/v1/runs" && req.method === "POST") {
@@ -578,13 +622,7 @@ export async function createService(config: ServiceConfig = {}) {
         );
       if (route !== "events") activity(runId);
       if (route.startsWith("scanner/")) {
-        if (credential.reference.realm !== "legacy") throw new HttpError(404, "NOT_FOUND", "The scanner has its own document and authority adapter.");
-        const legacy=auth(req);
-        const input = req.method === "GET" ? undefined : await body(req);
-        const result = await scanner.http(runId, legacy, route.slice(8), req.method ?? "GET", url, input, captureNaming(req, tenancy.runAccess(runId, credential.current()).id, credential.reference.realm));
-        operatingApplication.currentAccess(credential, runId);
-        tenancy.runAccess(runId, credential.current());
-        await revalidate(); credential.current(); json(res, result.status, result.body);
+        await scannerHttp(req, res, url, runId, route.slice(8), credential, revalidate);
         return;
       }
       if (route === "context" && req.method === "GET") {
@@ -785,8 +823,10 @@ export async function createService(config: ServiceConfig = {}) {
           mode = String(b.mode ?? "lobby").toLowerCase();
         if (!["lobby", "gate"].includes(mode))
           throw new HttpError(422, "INVALID_MODE", "Choose Lobby or Gate.");
+        const registrationRevalidate = mode === "gate" && admitPurpose
+          ? await admitPurpose("gate") : revalidate;
         const result = await authority.queue(runId, async () => {
-          await revalidate();
+          await registrationRevalidate();
           const effectiveRole = operatingApplication.currentAccess(credential, runId, true);
           if (effectiveRole === "observer")
             throw new HttpError(
@@ -883,7 +923,7 @@ export async function createService(config: ServiceConfig = {}) {
             snapshot: authority.snapshot(runId),
           };
         });
-        await revalidate(); credential.current(); json(res, 201, result);
+        await registrationRevalidate(); credential.current(); json(res, 201, result);
         return;
       }
       if (
@@ -1272,8 +1312,10 @@ export async function createService(config: ServiceConfig = {}) {
   }
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url ?? "/", origin),
-        path = url.pathname;
+      const url = new URL(req.url ?? "/", origin);
+      // Only this explicit adapter selects the demo credential. The named and retained routes stay strict.
+      const demoOperations = url.pathname.startsWith("/api/v1/demo/operations/");
+      const path = demoOperations ? url.pathname.replace("/api/v1/demo/operations", "/api/v1/app/operations") : url.pathname;
       res.setHeader("X-Content-Type-Options", "nosniff");
       if (req.headers.origin === origin) {
         res.setHeader("Access-Control-Allow-Origin", origin);
@@ -1311,9 +1353,22 @@ export async function createService(config: ServiceConfig = {}) {
         await productIdentity.handle(req, res);
         return;
       }
+      if (path === "/api/v1/demo/bootstrap" && req.method === "GET") {
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        const session = auth(req), credential = credentials.legacy(session);
+        const result = await productPlatform!.demoBootstrap(credential, { csrfToken: session.csrf, expiresAt: new Date(session.expires).toISOString() });
+        credential.current(); json(res, 200, result); return;
+      }
+      const demoModule = path.match(/^\/api\/v1\/demo\/workspaces\/([^/]+)\/modules\/([^/]+)$/);
+      if (demoModule && req.method === "GET") {
+        if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
+        const credential = credentials.legacy(auth(req));
+        const result = await productPlatform!.demoModule(credential, decodeURIComponent(demoModule[1]!), demoModule[2]!);
+        credential.current(); json(res, 200, result); return;
+      }
       if (path.startsWith("/api/v1/app/operations/")) {
         if (closing) throw new HttpError(503, "SERVICE_STOPPING", "The service is stopping.");
-        const credential = await credentials.product(req);
+        const credential = demoOperations ? credentials.legacy(auth(req)) : await credentials.product(req);
         if (req.method !== "GET") credential.assertMutation(req);
         if (path === "/api/v1/app/operations/platform/context" && req.method === "GET") {
           json(res, 200, platformApplication.context(credential)); return;
@@ -1326,7 +1381,7 @@ export async function createService(config: ServiceConfig = {}) {
           const consumer = !/^(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish)$/.test(route);
           const context = consumer ? schemaApplication.consumerContext(credential, workspaceId, url) : schemaApplication.context(credential, workspaceId, url);
           const captured = consumer ? schemaApplication.view(context) : undefined;
-          const naming = route === "edits" ? captureNaming(req, workspaceId, "product") : undefined;
+          const naming = route === "edits" ? captureNaming(req, workspaceId, credential.reference.realm) : undefined;
           const input = req.method === "POST" ? await body(req, CUSTOMER_SCHEMA_LIMITS.bundleBytes) : undefined;
           const revalidate = async () => {
             await productPlatform!.revalidateFields(admission);
@@ -1388,6 +1443,65 @@ export async function createService(config: ServiceConfig = {}) {
           const result = localOriginal[3] ? schemaApplication.originalContext(context, operationId) : customerSchemas.original(context, operationId);
           credential.current(); context.authorize(); json(res, 200, result); return;
         }
+        const nativeParty = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(party-operations(?:\/[^/]+(?:\/original)?)?|connections\/([^/]+)\/party-approval)$/);
+        if (nativeParty) {
+          const workspaceId = decodeURIComponent(nativeParty[1]!), route = nativeParty[2]!;
+          const mutation = req.method === "POST";
+          const capturedNaming = route === "party-operations" && mutation ? captureNaming(req, workspaceId, credential.reference.realm) : undefined;
+          const admission = mutation || route === "party-operations/context" ? await productPlatform.admitFields(credential, workspaceId) : productPlatform.admitSourceOriginals(credential, workspaceId);
+          if (admission.access.mode !== "connected") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "Select a connected workspace for controlled passenger requests.");
+          const current = workspaceReadContext(admission.access, () => tenancy.access(workspaceId, credential.current(), "read"));
+          const revalidate = async () => {
+            if ("view" in admission) await productPlatform!.revalidateFields(admission);
+            else productPlatform!.revalidateSourceOriginals(admission);
+            if (mutation) credential.assertMutation(req);
+            current.authorize();
+          };
+          const context: IntegrationContext = { ...current, credential, revalidate,
+            admitClient: capturedNaming ? (operationId, destinations) => {
+              const clientAttribution = admitCurrentNaming(credential, workspaceId, capturedNaming);
+              if (clientAttribution) operationalAttribution.save("connected", current.tenantId, { contractVersion: 1, operationId,
+                tenantId: current.tenantId, workspaceId, actorId: current.actorId, clientAttribution, destinations });
+            } : undefined,
+          };
+          const input = mutation ? await body(req) : undefined;
+          await revalidate();
+          const deliver = async (status: number, value: unknown) => { await revalidate(); json(res, status, value); };
+          if (route === "party-operations/context" && req.method === "GET") {
+            const selected = schemaApplication.consumerContext(credential, workspaceId, url), view = schemaApplication.view(selected);
+            const result = partyActionContextSchema.parse({ installation: selected.installation, sourceGeneration: view.sourceGeneration,
+              permissionRevision: view.permissionRevision, owners: integrations.partyOwners(context, selected.installation.namespace) });
+            await revalidate(); schemaApplication.revalidate(selected, view); json(res, 200, result); return;
+          }
+          if (nativeParty[3] && mutation) {
+            const connectionId = decodeURIComponent(nativeParty[3]), request = partyApprovalRequestSchema.parse(input);
+            const installation = integrations.connectionInstallation(context, connectionId), selected = new URL(url);
+            if (selected.searchParams.has("namespace") && selected.searchParams.get("namespace") !== installation.namespace) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The selected source installation does not match this approval.");
+            selected.searchParams.set("namespace", installation.namespace);
+            const schema = schemaApplication.context(credential, workspaceId, selected);
+            if (schema.installation.environment !== installation.environment) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "The source environment changed. Refresh before approval.");
+            const permission = customerSchemas.permissionScope(schema, "source.actions.approve"), signature = canonical(permission);
+            const intersection = (left: string[], right: string[]) => left.includes("*") ? right : right.includes("*") ? left : left.filter(value => right.includes(value));
+            const approvalContext: IntegrationContext = { ...context, airlines: intersection(context.airlines, permission.airlines), stations: intersection(context.stations, permission.stations),
+              capabilities: [...(context.capabilities ?? []), "source.actions.approve"], authorize: () => {
+                context.authorize(); schema.authorize();
+                if (canonical(customerSchemas.permissionScope(schema, "source.actions.approve")) !== signature) throw new HttpError(409, "VIEW_SCOPE_CHANGED", "Source approval authority changed. Refresh your scope.");
+                return true;
+              },
+            };
+            const result = partyApprovalSchema.parse(integrations.partyApprove(approvalContext, connectionId, request.action));
+            await revalidate(); approvalContext.authorize(); json(res, 201, result); return;
+          }
+          if (route === "party-operations" && mutation) { await deliver(202, integrations.partySubmit(context, input)); return; }
+          if (route === "party-operations" && req.method === "GET") {
+            await deliver(200, integrations.partyList(context, { after: url.searchParams.get("after") ?? undefined, limit: url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : undefined })); return;
+          }
+          if (route.startsWith("party-operations/") && req.method === "GET") {
+            const operationId = decodeURIComponent(route.split("/")[1]!);
+            await deliver(200, route.endsWith("/original") ? partyOriginalResultSchema.parse(await integrations.partyOriginal(context, operationId)) : await integrations.partyGet(context, operationId)); return;
+          }
+          throw new HttpError(404, "NOT_FOUND", "This controlled passenger endpoint is unavailable.");
+        }
         const sourceRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(connections(?:\/[^/]+(?:\/(?:comparison|update|test|preview|sync|activate|pause|rotate))?)?|snapshot|events|audit)$/);
         if (sourceRoute && (sourceRoute[2] !== "audit" || url.searchParams.get("purpose") !== "originals")) {
           const workspaceId = sourceRoute[1]!, route = sourceRoute[2]!;
@@ -1402,7 +1516,7 @@ export async function createService(config: ServiceConfig = {}) {
         const sourceOriginalRoute = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/(commands|operations(?:\/[^/]+(?:\/(?:resume|original))?)?|diagnostics|export|retention|audit)$/);
         if (sourceOriginalRoute) {
           const workspaceId = sourceOriginalRoute[1]!, route = sourceOriginalRoute[2]!;
-          const capturedNaming = route === "commands" && req.method === "POST" ? captureNaming(req, workspaceId, "product") : undefined;
+          const capturedNaming = route === "commands" && req.method === "POST" ? captureNaming(req, workspaceId, credential.reference.realm) : undefined;
           const admission = route === "commands" ? await productPlatform.admitSources(credential, workspaceId) : productPlatform.admitSourceOriginals(credential, workspaceId);
           if (admission.access.mode !== "connected") throw new HttpError(409, "CONNECTED_SOURCE_REQUIRED", "Select a connected workspace for external original requests.");
           const context = workspaceReadContext(admission.access, () => tenancy.access(workspaceId, credential.current(), "read"));
@@ -1426,8 +1540,8 @@ export async function createService(config: ServiceConfig = {}) {
         const nativeNaming = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/client-naming(?:\/(.*))?$/);
         if (nativeNaming) {
           const workspaceId = decodeURIComponent(nativeNaming[1]!), route = nativeNaming[2] ?? "";
-          const reference = namingBrowserCookie(req, workspaceId, "product");
-          const setReference = (id: string) => { if (!reference) res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId, "product")}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`); };
+          const reference = namingBrowserCookie(req, workspaceId, credential.reference.realm);
+          const setReference = (id: string) => { if (!reference) res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId, credential.reference.realm)}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`); };
           // Current binding and exact original lookup outlive registry UI rollout.
           if (req.method === "GET" && route === "current") {
             const result = namingApplication.current(credential, workspaceId, reference);
@@ -1463,13 +1577,19 @@ export async function createService(config: ServiceConfig = {}) {
         }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
+        const nativeScanner = path.match(/^\/api\/v1\/app\/operations\/runs\/([^/]+)\/scanner\/(.+)$/);
+        if (nativeScanner) {
+          operatingApplication.currentAccess(credential, nativeScanner[1]!);
+          activity(nativeScanner[1]!);
+          await scannerHttp(req, res, url, nativeScanner[1]!, nativeScanner[2]!, credential); return;
+        }
         if (path === "/api/v1/app/operations/lab/runs" && req.method === "GET") {
           const workspaceId = url.searchParams.get("workspaceId");
           if (!workspaceId) throw new HttpError(403, "WORKSPACE_SCOPE_REQUIRED", "Select an explicit workspace.");
           const admission = await productPlatform.admitLab(credential, workspaceId);
           const result = operatingApplication.list(credential, workspaceId);
           await productPlatform.revalidateOperating(admission);
-          json(res, 200, { runs: result.runs.filter(run => run.role === "facilitator") }); return;
+          json(res, 200, { runs: result.runs.filter(run => run.role === "facilitator" || demoOperations && run.role === "visitor-agent") }); return;
         }
         if (path === "/api/v1/app/operations/lab/runs" && req.method === "POST") {
           const input = await body(req);
@@ -1478,7 +1598,8 @@ export async function createService(config: ServiceConfig = {}) {
           credential.assertMutation(req);
           const result = operatingApplication.create(credential, input);
           await productPlatform.revalidateOperating(admission);
-          if (operatingApplication.membership(credential, result.runId) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
+          const role = operatingApplication.membership(credential, result.runId);
+          if (role !== "facilitator" && !(demoOperations && role === "visitor-agent")) throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
           json(res, 201, result); return;
         }
         const labRoute = path.match(/^\/api\/v1\/app\/operations\/lab\/runs\/([^/]+)\/(.+)$/);
@@ -1489,16 +1610,23 @@ export async function createService(config: ServiceConfig = {}) {
           const admission = await productPlatform.admitLab(credential, context.workspaceId);
           const stamp = operatingApplication.scopeStamp(credential, runId);
           const currentScope = () => {
-            if (operatingApplication.membership(credential, runId) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
+            const role = operatingApplication.membership(credential, runId);
+            if (role !== "facilitator" && !(demoOperations && role === "visitor-agent" && !labResourceRoute(req.method ?? "GET", route))) throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
             if (operatingApplication.scopeStamp(credential, runId) !== stamp) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The original run scope changed. Refresh before continuing.");
           };
           currentScope();
           const revalidate = async () => { await productPlatform!.revalidateOperating(admission); currentScope(); };
           const admitCommand = async (command: CommandName) => {
             if (!labCommandNames.includes(command)) throw new HttpError(403, "LAB_COMMAND_REQUIRED", "This action belongs to its operating task.");
+            if (operatingApplication.membership(credential, runId) !== "facilitator" && !["pause", "resume", "setSpeed", "step", "advance", "reset"].includes(command)) throw new HttpError(403, "FACILITATOR_REQUIRED", "This control requires a current facilitator.");
             await revalidate(); return revalidate;
           };
-          await operatingHttp(req, res, url, path.replace("/api/v1/app/operations/lab", "/api/v1"), credential, revalidate, admitCommand); return;
+          const admitPurpose = async (moduleId: OperatingModuleId) => {
+            const purposeAdmission = await productPlatform!.admitOperating(credential, context.workspaceId, moduleId);
+            await revalidate();
+            return async () => { await revalidate(); await productPlatform!.revalidateOperating(purposeAdmission); currentScope(); };
+          };
+          await operatingHttp(req, res, url, path.replace("/api/v1/app/operations/lab", "/api/v1"), credential, revalidate, admitCommand, admitPurpose); return;
         }
         if(path==="/api/v1/app/operations/runs"&&req.method==="GET"){
           const workspaceId=url.searchParams.get("workspaceId");if(!workspaceId)throw new HttpError(403,"WORKSPACE_SCOPE_REQUIRED","Select an explicit workspace.");
@@ -1531,17 +1659,24 @@ export async function createService(config: ServiceConfig = {}) {
           const resourceLabAdmission = labResourceRoute(req.method ?? "GET", route) ? await productPlatform.admitLab(credential, workspaceId) : null;
           const currentScope=()=>{if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
           const currentFacilitator = () => { if (operatingApplication.membership(credential, runId!) !== "facilitator") throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab."); };
+          const currentClockOperator = (command: CommandName) => { if (!(demoOperations && operatingApplication.membership(credential, runId!) === "visitor-agent" && ["pause", "resume", "setSpeed", "step", "advance", "reset"].includes(command))) currentFacilitator(); };
           if (resourceLabAdmission) { currentScope(); currentFacilitator(); }
           const revalidate=async()=>{await productPlatform!.revalidateOperating(admission);if(resourceLabAdmission){await productPlatform!.revalidateOperating(resourceLabAdmission);currentFacilitator();}currentScope();};
-          const admitCommand=async(command:CommandName)=>{
-            const moduleId=["checkIn","assignSeat","resolveHold","acceptBag","printDocument","reprintDocument"].includes(command)?"passenger-desk":"home";
-            const commandAdmission=admission.view.module.id===moduleId?admission:await productPlatform!.admitOperating(credential,workspaceId,moduleId);
-            const commandLabAdmission = labCommandNames.includes(command) ? await productPlatform!.admitLab(credential, workspaceId) : null;
-            if (commandLabAdmission) currentFacilitator();
+          const admitPurpose=async(moduleId:OperatingModuleId)=>{
+            const purposeAdmission=admission.view.module.id===moduleId?admission:await productPlatform!.admitOperating(credential,workspaceId,moduleId);
             currentScope();
-            return async()=>{await productPlatform!.revalidateOperating(commandAdmission);if(commandLabAdmission){await productPlatform!.revalidateOperating(commandLabAdmission);currentFacilitator();}currentScope();};
+            return async()=>{await productPlatform!.revalidateOperating(purposeAdmission);currentScope();};
           };
-          await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate,admitCommand);return;
+          const admitCommand=async(command:CommandName)=>{
+            const guard=await admitPurpose(
+              ["checkIn","assignSeat","resolveHold","acceptBag","printDocument","reprintDocument"].includes(command)?"passenger-desk":["bindReader","acknowledgeReadiness","startBoarding","pauseBoarding","boardPassenger","closeoutFlight"].includes(command)?"gate":"home",
+            );
+            const commandLabAdmission = labCommandNames.includes(command) ? await productPlatform!.admitLab(credential, workspaceId) : null;
+            if (commandLabAdmission) currentClockOperator(command);
+            currentScope();
+            return async()=>{await guard();if(commandLabAdmission){await productPlatform!.revalidateOperating(commandLabAdmission);currentClockOperator(command);}currentScope();};
+          };
+          await operatingHttp(req,res,url,path.replace("/api/v1/app/operations","/api/v1"),credential,revalidate,admitCommand,admitPurpose);return;
         }
         if (!path.startsWith("/api/v1/app/operations/platform/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
         if (!productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
@@ -1558,7 +1693,11 @@ export async function createService(config: ServiceConfig = {}) {
           json(res, 200, admission.view); return;
         }
         if (path === "/api/v1/app/operations/platform/view" && req.method === "GET") {
-          json(res, 200, platformApplication.context(credential)); return;
+          const context = platformApplication.context(credential);
+          // Native administration presents actual customer scopes. Public Demo stays in explicit entry.
+          json(res, 200, demoOperations ? { ...context, deploymentMode: tenancy.deployment.mode,
+            tenants: context.tenants.filter(tenant => tenant.role !== "visitor"),
+            workspaces: context.workspaces.filter(workspace => workspace.id !== DEMO_WORKSPACE) } : context); return;
         }
         if (path === "/api/v1/app/operations/platform/tenants" && req.method === "POST") {
           const input = await body(req);
@@ -1624,29 +1763,30 @@ export async function createService(config: ServiceConfig = {}) {
         json(res, 200, productIdentity.view(await productIdentity.admit(req)));
         return;
       }
-      const productStation = path.match(/^\/api\/v1\/app\/workspaces\/([^/]+)\/(station-board(?:\/context|\/runs|\/flights\/[^/]+)?)$/);
+      const productStation = path.match(/^\/api\/v1\/(app|demo)\/workspaces\/([^/]+)\/(station-board(?:\/context|\/runs|\/flights\/[^/]+)?)$/);
       if (productStation && req.method === "GET") {
-        if (!productIdentity || !productPlatform) throw new HttpError(503, "PRODUCT_IDENTITY_DISABLED", "Application sign-in is not configured.");
-        const principal = await productIdentity.admit(req);
-        const admission = await productPlatform.admit(principal, productStation[1]!);
+        const credential = productStation[1] === "demo" ? credentials.legacy(auth(req)) : await credentials.product(req);
+        const admission = await productPlatform.admitStation(credential, productStation[2]!);
         // Finish all awaited policy work before capturing current source/run facts.
         // Station projection is synchronous; no stale capture crosses a flag await.
-        const current = () => tenancy.access(admission.access.id, productIdentity!.assertCurrent(principal), "read");
-        const ctx = workspaceReadContext(admission.access, current), route = productStation[2]!, url = new URL(req.url!, "http://localhost");
+        const current = () => tenancy.access(admission.access.id, credential.current(), "read");
+        const ctx = workspaceReadContext(admission.access, current), route = productStation[3]!, url = new URL(req.url!, "http://localhost");
         if (route === "station-board/runs") {
-          const result = stationRuns.list(productIdentity.assertCurrent(principal), admission.access.id);
+          const result = stationRuns.list(credential, admission.access.id);
           ctx.authorize(); json(res, 200, result); return;
         }
         const runId = url.searchParams.get("runId") ?? undefined;
         if (admission.access.mode !== "connected" && !runId) throw new HttpError(422, "RUN_SELECTION_REQUIRED", "Choose an explicitly assigned emulator run.");
-        if (runId) stationRuns.authorize(runId, productIdentity.assertCurrent(principal), admission.access.id);
+        if (runId) stationRuns.authorize(runId, credential, admission.access.id);
         const run = runId ? authority.snapshot(runId) : undefined;
-        const source = stationSource(ctx, run, run ? undefined : integrations.stationSource(ctx), now());
+        const servicing = runId ? stationServicing(runId, credential) : { gate: false, lobby: false };
+        const source = stationSource(ctx, run, run ? undefined : integrations.stationSource(ctx), now(), servicing);
         const result = stationRead(route, ctx, source, url);
         ctx.authorize();
-        if (runId) stationRuns.authorize(runId, productIdentity.assertCurrent(principal), admission.access.id);
+        if (runId) stationRuns.authorize(runId, credential, admission.access.id);
         json(res, 200, result); return;
       }
+      if (path.startsWith("/api/v1/demo/")) throw new HttpError(404, "NOT_FOUND", "This demo endpoint is unavailable.");
       if (path.startsWith("/api/v1/app/")) throw new HttpError(404, "NOT_FOUND", "This application endpoint is unavailable.");
       if (path === "/api/v1/session" && req.method === "GET") {
         let s = session(req);
@@ -1705,7 +1845,7 @@ export async function createService(config: ServiceConfig = {}) {
       }
       if (path === "/api/v1/session/signout" && req.method === "POST") {
         store.transaction(() => {
-          scanner.revokeSession(s.token_hash);
+          scanner.revokeCredential(credentials.legacy(s).reference);
           store.run("DELETE FROM sessions WHERE token_hash=?", s.token_hash);
         });
         scanner.revalidate();
@@ -1912,15 +2052,7 @@ export async function createService(config: ServiceConfig = {}) {
           }
           const run = runId ? authority.snapshot(runId) : undefined;
           const connected = run ? undefined : integrations.stationSource(ctx);
-          let servicing = { gate: false, lobby: false };
-          if (runId) {
-            try {
-              const role = membership(runId, s), access = tenancy.runAccess(runId, s, true);
-              const permits = (capability: string) => !access.capabilities || access.capabilities.includes("*") || access.capabilities.includes(capability);
-              const canService = role !== "observer" && access.canOperate && permits("passenger.read") && permits("reservation.read") && permits("flight.read");
-              servicing = { gate: canService && permits("boarding.read") && permits("boarding.board"), lobby: canService && permits("acceptance.read") && permits("acceptance.checkIn") };
-            } catch (error) { if (!(error instanceof HttpError) || error.status !== 403) throw error; }
-          }
+          const servicing = runId ? stationServicing(runId, credentials.legacy(s)) : { gate: false, lobby: false };
           const source = stationSource(ctx, run, connected, now(), servicing);
           json(res, 200, stationRead(route, ctx, source, url));
           return;
@@ -2003,6 +2135,11 @@ export async function createService(config: ServiceConfig = {}) {
           const url = new URL(req.url!, "http://localhost");
           json(res, 200, integrations.partyList(integrationContext(s, workspaceId), { after: url.searchParams.get("after") ?? undefined, limit: url.searchParams.has("limit") ? Number(url.searchParams.get("limit")) : undefined })); return;
         }
+        const partyResume = route.match(/^party-operations\/([^/]+)\/resume$/);
+        if (partyResume && req.method === "POST" && access.mode === "connected") {
+          await body(req); auth(req);
+          json(res, 202, await integrations.partyResume(integrationContext(s, workspaceId), decodeURIComponent(partyResume[1]!))); return;
+        }
         if (route.startsWith("party-operations/") && req.method === "GET" && access.mode === "connected") {
           json(res, 200, await integrations.partyGet(integrationContext(s, workspaceId), decodeURIComponent(route.slice(17)))); return;
         }
@@ -2080,7 +2217,7 @@ export async function createService(config: ServiceConfig = {}) {
       });
     }
   });
-  scanner.attach(server, origin, auth);
+  scanner.attach(server, origin, async (req, realm) => realm === "product" ? credentials.product(req) : credentials.legacy(auth(req)));
   const timer = setInterval(() => {
     if (closing) return;
     store.run(

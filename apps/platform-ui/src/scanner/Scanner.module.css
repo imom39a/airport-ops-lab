@@ -1,0 +1,19 @@
+.reader { display: grid; gap: 1rem; padding: 1.5rem; max-width: 100rem; margin: auto; min-width: 0; }
+.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+.heading h1 { font-size: 1.6rem; font-weight: 600; }
+.heading p { font-size: .75rem; color: var(--subtle); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
+.facts dt { color: var(--subtle); font-size: .8rem; }
+.facts dd { overflow-wrap: anywhere; }
+.roster { max-height: 32rem; }
+.roster table { min-width: 42rem; }
+.name { font-size: 1.1rem; }
+.barcode { width: 100%; max-width: 28rem; image-rendering: pixelated; }
+.exact { white-space: pre; overflow: auto; max-height: 20rem; max-width: 100%; border: 1px solid var(--border); border-radius: .5rem; padding: .75rem; font-size: .75rem; margin-top: .5rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.result { border: 1px solid var(--border); border-radius: .5rem; padding: .75rem; overflow-wrap: anywhere; }
+.history { display: grid; gap: .75rem; margin-top: 1rem; }
+.history h2 { font-size: 1rem; font-weight: 600; }
+@media (max-width: 60rem) { .grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 30rem) { .reader { padding: .75rem; } }

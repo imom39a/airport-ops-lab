@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { terminateProcessTree } from './process-tree.mjs';
 const require = createRequire(import.meta.url);
 const cli = require.resolve('@playwright/test/cli');
 const args = process.argv.slice(2);
-const isolatedFiles = ['platform-ui.spec.ts', 'platform-station.spec.ts', 'platform-administration.spec.ts', 'platform-home.spec.ts', 'platform-client-naming.spec.ts', 'platform-transport-recovery.spec.ts', 'platform-passenger.spec.ts', 'platform-sources.spec.ts', 'platform-customer-fields.spec.ts', 'platform-customer-field-recovery.spec.ts', 'platform-lab.spec.ts', 'platform-lab-controls.spec.ts', 'platform-source-recovery.spec.ts', 'saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
+const isolatedFiles = ["fidelity-revalidation.spec.ts", "recovery.spec.ts", "transport-recovery.spec.ts", "ui-controls.spec.ts", "usability.spec.ts", "workstation.spec.ts", 'platform-scanner-restart.spec.ts', 'platform-naming-operating-parity.spec.ts', 'platform-fields-naming.spec.ts', 'platform-demo-parity.spec.ts', 'platform-station-transitions.spec.ts', 'platform-source-transitions.spec.ts', 'platform-training-parity.spec.ts', 'platform-parity-passenger.spec.ts', 'platform-demo.spec.ts', 'platform-demo-lifecycle.spec.ts', 'platform-scanner-parity.spec.ts', 'platform-scanner.spec.ts', 'platform-scanner-acceptance.spec.ts', 'platform-lab-parity.spec.ts', 'platform-scanner-parent.spec.ts', 'platform-parity-gate.spec.ts', 'platform-parity-fields.spec.ts', 'platform-migration-transitions.spec.ts', 'platform-parity.spec.ts', 'platform-ui.spec.ts', 'platform-station.spec.ts', 'platform-station-parity.spec.ts', 'platform-administration.spec.ts', 'platform-home.spec.ts', 'platform-client-naming.spec.ts', 'platform-transport-recovery.spec.ts', 'platform-passenger.spec.ts', 'platform-gate.spec.ts', 'platform-sources.spec.ts', 'platform-customer-fields.spec.ts', 'platform-customer-party.spec.ts', 'platform-customer-party-recovery.spec.ts', 'platform-customer-field-recovery.spec.ts', 'platform-lab.spec.ts', 'platform-lab-controls.spec.ts', 'platform-training.spec.ts', 'platform-source-recovery.spec.ts', 'saas-workspaces.spec.ts', 'saas-story-audit.spec.ts', 'ux-updates.spec.ts', 'customer-schema.spec.ts', 'customer-schema-audit.spec.ts', 'boarding-pass-scanner.spec.ts', 'boarding-pass-scanner-acceptance.spec.ts', 'workstation-naming.spec.ts', 'station-board.spec.ts', 'station-connected.spec.ts'];
 const requestedFilesOnly = args.length > 0 && args.every(arg => /(?:^|[\\/])[\w-]+\.spec\.ts$/.test(arg));
 const isolatedFileRequest = requestedFilesOnly && args.some(arg => isolatedFiles.includes(arg.split(/[\\/]/).at(-1)));
 let child;
@@ -49,6 +49,10 @@ async function preparedEnvironment() {
   if (code !== 0 || interrupted) {
     if (!interrupted) process.exitCode = code;
     return undefined;
+  }
+  if (process.env.OPS_E2E_ARTIFACT_DIR) {
+    await mkdir(process.env.OPS_E2E_ARTIFACT_DIR, { recursive: true });
+    await copyFile(receipt, join(process.env.OPS_E2E_ARTIFACT_DIR, 'build-receipt.json'));
   }
   return { ...process.env, OPS_E2E_BUILD_RECEIPT: receipt, OPS_E2E_PRODUCT_FIXTURE: join(buildDirectory, 'product-fixture.json') };
 }
@@ -93,7 +97,7 @@ try {
       const cohorts = [
         ...(baseline.length ? [['baseline', baseline]] : []),
         ...stories.map(spec => {
-          const kind = /platform-(ui|station|administration|home|client-naming|transport-recovery|passenger|sources|customer-fields|customer-field-recovery|lab|source-recovery)/.test(spec.file) ? 'platform' : /station-(board|connected)/.test(spec.file) ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
+          const kind = /(?:^|[\\/])platform-[\w-]+\.spec\.ts$/.test(spec.file) ? 'platform' : /station-(board|connected)/.test(spec.file) ? 'station' : spec.file.includes('workstation-naming') ? 'naming' : spec.file.includes('boarding-pass-scanner') ? 'scanner' : spec.file.includes('ux-updates') ? 'ux' : 'saas';
           return [`${kind}-${String(++counts[kind]).padStart(2, '0')}`, [`${join(report.config.rootDir, spec.file)}:${spec.line}`]];
         }),
       ];
@@ -109,10 +113,11 @@ try {
           break;
         }
         console.info(`\nBrowser acceptance cohort: ${name}`);
-        const { code } = await run([...files, '--output', `test-results/${name}`], {
+        const { code } = await run([...files, '--output', preparedEnv.OPS_E2E_ARTIFACT_DIR ? join(preparedEnv.OPS_E2E_ARTIFACT_DIR, 'test-results', name) : `test-results/${name}`], {
           env: {
             ...preparedEnv,
-            PLAYWRIGHT_HTML_OUTPUT_DIR: `playwright-report/${name}`,
+            PLAYWRIGHT_HTML_OUTPUT_DIR: preparedEnv.OPS_E2E_ARTIFACT_DIR ? join(preparedEnv.OPS_E2E_ARTIFACT_DIR, 'playwright-report', name) : `playwright-report/${name}`,
+            ...(preparedEnv.OPS_E2E_ARTIFACT_DIR ? { OPS_E2E_JSON_REPORT: join(preparedEnv.OPS_E2E_ARTIFACT_DIR, `cohort-${name}.json`) } : {}),
           },
         });
         if (code !== 0 && !interrupted) process.exitCode = code;

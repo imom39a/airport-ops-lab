@@ -387,7 +387,7 @@ test("P12-06 Native local original resend preserves Naming and newer capture int
     page.off("request", recordEdit); await writeFile(fixture.configurationPath, configurationBefore);
     try { await effects("independent-provider-effects-at-terminal-boundary"); }
     finally { await info.attach("native-local-original-naming-public-facts", { body: JSON.stringify({ workspaceId: fixture.workspace.id, installationNamespace: fixture.connection.namespace,
-      browserEditRequests: browserEdits.map(request => ({ method: request.method(), path: new URL(request.url()).pathname, submitted: request.postData() })), observations }), contentType: "application/json" }); await flushHTTP(); }
+      browserEditRequests: browserEdits.map(request => ({ method: request.method(), path: new URL(request.url()).pathname, submitted: request.postData() })), observations }), contentType: "application/json" }); await page.close(); await flushHTTP(); }
   }
 });
 

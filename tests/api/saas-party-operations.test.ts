@@ -167,7 +167,7 @@ test("an incomplete customer capture form is not a new controlled check-in prere
 });
 
 
-test("quota-deferral preserves the same party intent with zero effects before one eligible retry", async () => {
+test("quota-deferral preserves the same party intent with zero effects before one eligible retry", async t => {
   let now = Date.now(); const x = await partyLab({ maxRequestsPerMinute: 3, freshnessMs: 120000 }, { now: () => now });
   try {
     await x.approve(); const request = x.request("checkIn", x.snapshot, 1);
@@ -175,7 +175,13 @@ test("quota-deferral preserves the same party intent with zero effects before on
     const queued = await eventually(() => x.get(request.operationId), (r) => r.body.items?.[0].code === "SOURCE_USAGE_LIMIT");
     assert.equal(queued.body.items[0].status, "localaccepted"); assert.equal((await x.control()).partyEffects.length, 0);
     now += 61000;
-    const confirmed = await eventually(() => x.get(request.operationId), (r) => r.body.outcome === "confirmed");
+    // Ingestion can hold the source when the quota window opens. Let the injected
+    // clock advance with polling so its bounded SOURCE_BUSY retry becomes due.
+    const confirmed = await eventually(() => { now += 10; return x.get(request.operationId); }, (r) => r.body.outcome === "confirmed").catch(async error => {
+      const inspection = await x.control();
+      t.diagnostic(JSON.stringify({ now, receipt: (await x.get(request.operationId)).body, effects: inspection.partyEffects, operations: inspection.partyOperations }));
+      throw error;
+    });
     assert.deepEqual(confirmed.body.groups, queued.body.groups);
     assert.equal((await x.control()).partyEffects.length, 1); assert.equal((await x.control()).partyOperations.length, 1);
   } finally { await x.dispose(); }

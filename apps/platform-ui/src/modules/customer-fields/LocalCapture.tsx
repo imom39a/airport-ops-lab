@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
 import type { CustomerProjection, FieldDefinition, StaffTarget } from "@airline/contracts";
 import { Button, FormField, Input, Notice, Panel, Select, Spinner } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
@@ -29,7 +30,7 @@ function Capture({ controller, fields }: { controller: LocalCaptureController; f
       <FormField id="local-contribution-scope" label="Local contribution scope">{props => <Select {...props} value={state.localScope} placeholder="Select a contribution scope" options={[{ value: "tenant", label: "Tenant" }, { value: "workspace", label: "Workspace" }]} onValueChange={controller.chooseScope} />}</FormField>
       <FormField id="local-capture-form" label="Local capture form">{props => <Select {...props} value={state.formId} disabled={!state.localScope} options={[{ value: "none", label: "No form" }, ...forms.map(form => ({ value: form.formId, label: form.label }))]} onValueChange={controller.chooseForm} />}</FormField>
     </div>
-    {original && <Notice title="Original local capture retained" tone="warning">{original.message} <a href="/app/originals">Review original operations</a></Notice>}
+    {original && <Notice title="Original local capture retained" tone="warning">{original.message} <Link to="/originals">Review original operations</Link></Notice>}
     {state.error && <Notice title="Review local capture" tone="danger">{state.error}</Notice>}
     {state.message && <Notice title={state.message} tone="success" />}
     {state.loadingTargets && <Spinner label="Loading approved reference targets" />}

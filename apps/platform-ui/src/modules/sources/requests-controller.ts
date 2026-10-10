@@ -111,7 +111,12 @@ export class SourceRequestsController {
     const original = this.state.original; if (!original || this.state.busy) return;
     const lease = this.capture(); this.publish({ busy: true, problem: "" });
     try { await this.options.originals.resolveSource(original, lease); }
-    catch (failure) { if (lease.isCurrent()) this.publish({ problem: failure instanceof Error ? failure.message : "The exact original remains uncertain." }); }
+    catch (failure) {
+      if (lease.isCurrent()) {
+        this.publish({ problem: failure instanceof Error ? failure.message : "The exact original remains uncertain." });
+        throw failure;
+      }
+    }
     finally { if (lease.isCurrent()) this.publish({ busy: false }); }
   }
   async resume() {

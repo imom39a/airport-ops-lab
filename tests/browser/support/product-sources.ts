@@ -17,7 +17,7 @@ export async function nativeSave(page: Page, fixture: SourcesBrowserFixture, pat
 }
 export async function nativeSourceSnapshot(page: Page, fixture: SourcesBrowserFixture, info?: TestInfo) { const result = await nativeRead(page, fixture.root + "/snapshot", info); expect(result.response.status()).toBe(200); return sourceSnapshotSchema.parse(result.body); }
 export async function nativeSourceConnection(page: Page, fixture: SourcesBrowserFixture, id: string, info?: TestInfo) { const result = await nativeRead(page, fixture.root + "/connections/" + id, info); expect(result.response.status()).toBe(200); return sourceConnectionSchema.parse(result.body); }
-export const sourceCard = (page: Page, connection: SourceConnection) => page.getByRole("region", { name: `${connection.label} · ${connection.id.slice(0, 8)}`, exact: true });
+export const sourceCard = (page: Page, connection: SourceConnection) => page.getByRole("region", { name: `Connection ${connection.label} · ${connection.id.slice(0, 8)}`, exact: true });
 export async function openSources(page: Page, fixture: SourcesBrowserFixture) { await page.goto(`/app/workspaces/${fixture.workspace.id}/sources`); await expect(page.getByRole("heading", { name: "Sources", level: 1, exact: true })).toBeVisible(); await expect(page.getByRole("region", { name: "Source observations", exact: true })).toBeVisible(); }
 export async function sourceConnections(page: Page) { await page.getByRole("tab", { name: "Connections", exact: true }).click(); }
 export async function createSourceUI(page: Page, fixture: SourcesBrowserFixture, label: string, info: TestInfo) {
@@ -31,6 +31,9 @@ export async function sourceActionUI(page: Page, fixture: SourcesBrowserFixture,
   const path = `${fixture.root}/connections/${connection.id}/${action}`, pattern = "**" + path;
   let complete!: (value: { request: Request; status: number; raw: string }) => void, fail!: (error: unknown) => void;
   const reply = new Promise<{ request: Request; status: number; raw: string }>((resolve, reject) => { complete = resolve; fail = reject; });
+  const trigger = sourceCard(page, connection).getByRole("button", { name, exact: true });
+  const triggerElement = await trigger.elementHandle();
+  if (!triggerElement) throw new Error("The exact Source action trigger must exist before submission.");
   let collected = false;
   const collect = async (route: import("@playwright/test").Route) => {
     if (collected) { await route.fallback(); return; }
@@ -38,16 +41,23 @@ export async function sourceActionUI(page: Page, fixture: SourcesBrowserFixture,
     try {
       const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }), raw = (await response.body()).toString();
       const actual = { request: route.request(), status: response.status(), raw };
+      await expect.poll(() => triggerElement.evaluate(element => !element.isConnected || element.getAttribute("aria-busy") === "true")).toBe(true);
       await route.fulfill({ response, body: raw }); complete(actual);
     } catch (error) { fail(error); }
   };
   await page.route(pattern, collect);
   try {
-    const [actual] = await Promise.all([reply, sourceCard(page, connection).getByRole("button", { name, exact: true }).click()]);
+    const [actual] = await Promise.all([reply, trigger.click()]);
     expect(actual.request.method()).toBe("POST"); expect(new URL(actual.request.url()).pathname).toBe(path);
     await info.attach(`source-${action}`, { body: JSON.stringify({ method: actual.request.method(), path, submitted: actual.request.postData(), headers: await actual.request.allHeaders(), status: actual.status, returned: actual.raw, collection: "Same original native POST fetched once; actual bytes fulfilled unchanged." }), contentType: "application/json" });
-    expect(actual.status).toBe(status); return JSON.parse(actual.raw);
-  } finally { await page.unroute(pattern, collect); }
+    expect(actual.status).toBe(status);
+    // The same public trigger survives pause/resume naming changes. Keep interception stable through its refresh.
+    await expect.poll(() => triggerElement.evaluate(element => !element.isConnected || element.getAttribute("aria-busy") !== "true")).toBe(true);
+    return JSON.parse(actual.raw);
+  } finally {
+    // Reviewed activation retires its trigger before delivery. Its collected, fallback-only route ends with this test Page.
+    if (!page.isClosed() && await triggerElement.evaluate(element => element.isConnected)) await page.unroute(pattern, collect);
+  }
 }
 export async function holdSourceReply(page: Page, url: string, info: TestInfo, delivery: "reply" | "drop" | "deny" = "reply") {
   const pattern = "**" + url, orderPath = info.outputPath(`held-source-delivery-order-${process.hrtime.bigint()}.json`);

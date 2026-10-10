@@ -219,7 +219,7 @@ test("returned emulator and cursor pages cannot restore revoked run or workspace
   const old = await held.started; expect(old.body.runId).toBe(setup.station.runs.north);
   await operatorRequest(page, setup, `/runs/${setup.station.runs.north}/memberships/${setup.actorId}`, undefined, "DELETE");
   held.release();
-  await expect(page.getByRole("status").filter({ hasText: "Station data could not be updated" })).toContainText("assign this named account");
+  await expect(page.getByRole("status").filter({ hasText: "Station data could not be updated" })).toContainText("This credential must be assigned to the exact run.");
   await expect(page.getByRole("button", { name: "LAB102", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Refresh runs", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "No assigned emulator run" })).toBeVisible();

@@ -1,0 +1,6 @@
+.identity { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.identity dt, .explanation { color: var(--subtle); font-size: 0.875rem; }
+.identity dd { overflow-wrap: anywhere; }
+.explanation { margin-top: 0.75rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.actionsSection { display: grid; gap: 1rem; }

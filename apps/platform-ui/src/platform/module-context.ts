@@ -2,8 +2,8 @@ import { createContext, useContext } from "react";
 import type { ProductAdministrationWorkspace, ProductGlobalModuleId, ProductWorkspace } from "@airline/contracts";
 import type { OperationalContext, OperationalTransport } from "@airline/operational-client";
 import type { OperatingRuntimeController, OriginalOperationsController } from "../runtime/contracts";
-import type { NamingController, SourceOriginalOperationsController } from "../runtime";
-export interface ModuleContext { runtime: OperatingRuntimeController; naming: NamingController; operations: Pick<OperationalContext, "capture">; transport: OperationalTransport; originals: OriginalOperationsController & SourceOriginalOperationsController; featureStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">; workspace: ProductWorkspace; actorId: string; contextKey: string; generation: number; refreshAccess: () => Promise<void> }
+import type { NamingController, SourceOriginalOperationsController, PartyOriginalOperationsController } from "../runtime";
+export interface ModuleContext { runtime: OperatingRuntimeController; naming: NamingController; operations: Pick<OperationalContext, "capture">; transport: OperationalTransport; originals: OriginalOperationsController & SourceOriginalOperationsController & PartyOriginalOperationsController; featureStorage: Pick<Storage, "getItem" | "setItem" | "removeItem">; workspace: ProductWorkspace; actorId: string; contextKey: string; generation: number; refreshAccess: () => Promise<void> }
 export const ActiveModuleContext = createContext<ModuleContext | undefined>(undefined);
 /** Public shell contract. Modules retain their own domain state. */
 export function useModuleContext() {

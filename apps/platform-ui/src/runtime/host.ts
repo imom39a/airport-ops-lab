@@ -1,6 +1,6 @@
-import type { ProductBootstrap, ProductWorkspace, ProductWorkspaceModuleId } from "@airline/contracts";
+import type { PlatformBootstrap, ProductWorkspace, ProductWorkspaceModuleId } from "@airline/contracts";
 import type { ContextLease, OperationalTransport } from "@airline/operational-client";
-import { OperatingRuntime } from "./operating-runtime";
+import { OperatingRuntime, operatingRunStorageKey } from "./operating-runtime";
 import { OriginalOperations, type OriginalStorage } from "./originals";
 import { NamingController } from "./naming";
 
@@ -9,12 +9,20 @@ export class OperatingHost {
   private identityKey = "";
   private receiptScopeKey = "";
   private namingReceiptScopes = new Map<string, string>();
+  private documentExiting = false;
+  private readonly featureStore: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   private owner: OriginalOperations | null = null;
   private active: { key: string; workspaceId: string; runtime: OperatingRuntime; modules: Set<ProductWorkspaceModuleId> } | null = null;
   private naming: { key: string; workspaceId: string; controller: NamingController } | null = null;
-  constructor(private readonly options: { transport: OperationalTransport; captureIdentity: () => ContextLease; captureWorkspace?: () => ContextLease; refreshAccess?: () => Promise<void>; storage: OriginalStorage & Pick<Storage, "removeItem"> }) {}
+  constructor(private readonly options: { transport: OperationalTransport; captureIdentity: () => ContextLease; captureWorkspace?: () => ContextLease; refreshAccess?: () => Promise<void>; storage: OriginalStorage & Pick<Storage, "removeItem"> }) {
+    this.featureStore = {
+      getItem: key => this.options.storage.getItem(key),
+      setItem: (key, value) => this.options.storage.setItem(key, value),
+      removeItem: key => { if (!this.documentExiting) this.options.storage.removeItem(key); },
+    };
+  }
 
-  reconcile(bootstrap: ProductBootstrap | undefined, selectedWorkspaceId: string | undefined) {
+  reconcile(bootstrap: PlatformBootstrap | undefined, selectedWorkspaceId: string | undefined) {
     const identity = this.options.captureIdentity().context;
     const key = JSON.stringify([identity.realm, identity.actorId, identity.credentialReference]);
     if (key !== this.identityKey) {
@@ -51,7 +59,7 @@ export class OperatingHost {
   }
 
   private operatingModules(workspace: ProductWorkspace) {
-    return new Set(workspace.modules.filter(module => (module.id === "home" || module.id === "passenger-desk" || module.id === "lab") && module.status === "ready").map(module => module.id));
+    return new Set(workspace.modules.filter(module => (module.id === "home" || module.id === "passenger-desk" || module.id === "lab" || module.id === "gate") && module.status === "ready").map(module => module.id));
   }
 
   private workspaceKey(workspace: ProductWorkspace) {
@@ -72,12 +80,12 @@ export class OperatingHost {
 
   forWorkspace(workspace: ProductWorkspace): OperatingRuntime {
     const lease = this.options.captureIdentity(), identity = lease.context;
-    if (!lease.isCurrent() || !identity.actorId || !identity.credentialReference || !this.owner) throw new Error("A current named identity is required for an operating workspace.");
+    if (!lease.isCurrent() || !identity.actorId || !identity.credentialReference || !this.owner) throw new Error("A current credential is required for an operating workspace.");
     const key = this.workspaceKey(workspace);
     if (this.options.captureWorkspace) this.namingForWorkspace(workspace);
     if (!this.active || this.active.key !== key) {
       this.closeRuntime();
-      this.active = { key, workspaceId: workspace.id, modules: this.operatingModules(workspace), runtime: new OperatingRuntime({ scope: { ...identity, tenantId: workspace.tenantId, workspaceId: workspace.id, visibilityVersion: workspace.visibilityVersion, sourceGeneration: workspace.sourceGeneration }, transport: this.options.transport, originals: this.owner, storage: this.options.storage, captureNaming: this.options.captureWorkspace ? () => {
+      this.active = { key, workspaceId: workspace.id, modules: this.operatingModules(workspace), runtime: new OperatingRuntime({ scope: { ...identity, tenantId: workspace.tenantId, workspaceId: workspace.id, visibilityVersion: workspace.visibilityVersion, sourceGeneration: workspace.sourceGeneration }, transport: this.options.transport, originals: this.owner, storage: this.options.storage, creationKind: identity.realm === "demo" && workspace.role === "visitor-agent" ? "visitor" : "staff", captureNaming: this.options.captureWorkspace ? () => {
         if (!this.naming || this.naming.workspaceId !== workspace.id) throw Error("Refresh the current naming workspace before new work.");
         return this.naming.controller.capture();
       } : undefined }) };
@@ -86,7 +94,13 @@ export class OperatingHost {
   }
 
   originals() { return this.owner; }
-  featureStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> { return this.options.storage; }
+  rememberedRun(workspace: ProductWorkspace) {
+    const identity = this.options.captureIdentity();
+    return identity.isCurrent() && identity.context.actorId ? this.options.storage.getItem(operatingRunStorageKey({ ...identity.context, workspaceId: workspace.id })) : null;
+  }
+  /** Document exit retires authority while retaining strictly scoped reload intent. */
+  preserveFeatureIntentForDocumentExit() { this.documentExiting = true; }
+  featureStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> { return this.featureStore; }
   private closeRuntime() { this.active?.runtime.dispose(); this.active = null; }
   private closeNaming() { if (this.naming) { this.owner?.forgetNamingReceipts(this.naming.workspaceId); this.naming.controller.dispose(); this.naming = null; } }
 }

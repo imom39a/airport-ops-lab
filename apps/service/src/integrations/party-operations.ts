@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Store } from "../store.js";
 import { canonical, HttpError } from "../auth.js";
-import type { IntegrationContext } from "./runtime.js";
+import type { IntegrationContext, SourceCredentialScope } from "./runtime.js";
+import { credentialReferenceSchema, type CredentialReference } from "../credential-authority.js";
 import { partyRequestSchema, partyReceiptSchema, type PartyRequest, type PartyReceipt } from "../../../../packages/contracts/src/customer-schema.js";
 import { AdapterError } from "./adapters/index.js";
 import type { ControlledPartyAdapter, ProviderPartyRequest, ProviderPartyResult } from "./adapters/controlled-party.js";
@@ -19,7 +20,16 @@ export interface PartyGroup {
   groupId: string; externalKey: string; requestHash: string; targets: PinnedPartyTarget[];
   admission: "not-sent" | "io-started"; attempts: number; nextAttemptAt: number; recoveryRequired: boolean;
 }
-interface SavedParty { request: PartyRequest; receipt: PartyReceipt; groups: PartyGroup[]; authorization: { visibilityVersion?: number; capabilities?: string[]; airlines: string[]; stations: string[] } }
+interface SavedParty {
+  request: PartyRequest; receipt: PartyReceipt; groups: PartyGroup[];
+  /** Rows predating named credentials belong only to the Legacy realm. */
+  realm?: "legacy" | "product";
+  credential?: CredentialReference;
+  dispatchCredential?: CredentialReference;
+  dispatchAuthorization?: SourceCredentialScope["authorization"];
+  explicitlyResumedUnsent?: boolean;
+  authorization: SourceCredentialScope["authorization"];
+}
 export interface PartyHooks {
   resolve(ctx: IntegrationContext, action: "checkIn" | "board", item: PartyRequest["items"][number]): PinnedPartyTarget;
   check(ctx: IntegrationContext, party: SavedParty, group?: PartyGroup, recovery?: boolean): void;
@@ -27,6 +37,7 @@ export interface PartyHooks {
   adapter(group: PartyGroup, beforeCommandIo: () => void): ControlledPartyAdapter;
   emit(ctx: IntegrationContext, operationId: string, group: PartyGroup | undefined, evidence: Record<string, unknown>): void;
   sanitize(connectionId: string, value: unknown): unknown;
+  restore?(saved: SourceCredentialScope): IntegrationContext;
 }
 /** Original party membership, submission keys and item evidence survive every retry. */
 export class PartyOperations {
@@ -51,7 +62,7 @@ export class PartyOperations {
     const row = this.store.get("SELECT * FROM party_operations WHERE tenant_id=? AND operation_id=? AND workspace_id=?", ctx.tenantId, id, ctx.workspaceId);
     if (!row || (!ctx.canAdmin && row.actor_id !== ctx.actorId)) fail(404, "OPERATION_NOT_FOUND", "This original party request is not available.");
     const saved = JSON.parse(row!.value) as SavedParty;
-    if (!ctx.authorize() || !this.hooks.visible(ctx, saved)) fail(404, "OPERATION_NOT_FOUND", "This original party request is outside the current view.");
+    if ((saved.realm ?? "legacy") !== (ctx.credential?.reference.realm ?? "legacy") || !ctx.authorize() || !this.hooks.visible(ctx, saved)) fail(404, "OPERATION_NOT_FOUND", "This original party request is outside the current view.");
     return { row: row!, saved };
   }
   private aggregate(saved: SavedParty) {
@@ -94,7 +105,8 @@ export class PartyOperations {
       items: request.items.map((item) => ({ itemId: item.itemId, passengerLegId: item.passengerLegId, status: "localaccepted", recoveryEligible: true })),
       groups: groups.map((group) => { const target = group.targets[0]; return { groupId: group.groupId, itemIds: group.targets.map((item) => item.itemId), connectionId: target.connectionId, accountNamespace: target.namespace, externalKey: group.externalKey, interpretation: { schemaRevision: target.schemaRevision, mappingVersion: target.mappingVersion, policyVersion: target.policyVersion, configurationFingerprint: target.configurationFingerprint } }; }),
     };
-    const saved: SavedParty = { request, receipt, groups, authorization: { visibilityVersion: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations } };
+    const saved: SavedParty = { request, receipt, groups, realm: ctx.credential?.reference.realm ?? "legacy", credential: ctx.credential?.reference,
+      authorization: { visibilityVersion: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations, canAdmin: ctx.canAdmin, canOperate: ctx.canOperate } };
     this.store.transaction(() => {
       ctx.admitClient?.(request.operationId, targets.map(target => ({ itemId: target.itemId, passengerLegId: target.passengerLegId,
         connectionId: target.connectionId, namespace: target.namespace, externalId: target.externalId,
@@ -156,6 +168,7 @@ export class PartyOperations {
       for (const group of saved.groups) {
         if (group.admission !== "not-sent" || group.recoveryRequired || group.nextAttemptAt > this.now() || !this.unresolvedGroup(saved, group)) continue;
         try {
+          await ctx.revalidate?.();
           this.hooks.check(ctx, saved, group);
           const adapter = this.hooks.adapter(group, () => {
             this.hooks.check(ctx, saved, group);
@@ -166,9 +179,11 @@ export class PartyOperations {
               this.hooks.emit(ctx, id, group, { status: "dispatched", attempt: group.attempts });
             });
           });
-          const previous = await adapter.lookup(group.externalKey); this.hooks.check(ctx, saved, group); this.validate(saved, group, previous);
+          const previous = await adapter.lookup(group.externalKey);
+          await ctx.revalidate?.(); this.hooks.check(ctx, saved, group); this.validate(saved, group, previous);
           if (previous.status !== "not-found") { this.apply(ctx, id, saved, group, previous); continue; }
-          const result = await adapter.submit(this.providerRequest(saved, group)); this.hooks.check(ctx, saved, undefined, true); this.apply(ctx, id, saved, group, result);
+          const result = await adapter.submit(this.providerRequest(saved, group));
+          await ctx.revalidate?.(); this.hooks.check(ctx, saved, undefined, true); this.apply(ctx, id, saved, group, result);
         } catch (error) {
           if (this.closed) return;
           const code = error instanceof HttpError || error instanceof AdapterError ? error.code : "SOURCE_UNAVAILABLE";
@@ -182,7 +197,7 @@ export class PartyOperations {
     finally { this.inFlight.delete(key); }
   }
   async get(ctx: IntegrationContext, id: string): Promise<PartyReceipt> {
-    const { saved } = this.row(ctx, id);
+    const { row, saved } = this.row(ctx, id);
     if (this.inFlight.has(this.key(ctx.tenantId, id))) return saved.receipt;
     const key = this.key(ctx.tenantId, id); this.inFlight.add(key);
     try {
@@ -190,13 +205,31 @@ export class PartyOperations {
         this.hooks.check(ctx, saved, undefined, true);
         try {
           const result = await this.hooks.adapter(group, () => fail(409, "RECOVERY_READ_ONLY", "Lookup cannot submit replacement work.")).lookup(group.externalKey);
-          this.hooks.check(ctx, saved, undefined, true); this.validate(saved, group, result);
+          await ctx.revalidate?.(); this.hooks.check(ctx, saved, undefined, true); this.validate(saved, group, result);
           if (result.status === "not-found" && group.admission === "not-sent" && group.recoveryRequired) {
+            if (!saved.credential && !saved.dispatchCredential) {
+              // A recovery reader cannot supply the missing historical admission.
+              for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) {
+                item.status = "unknown"; item.code = "ORIGINAL_CREDENTIAL_REQUIRED";
+              }
+              this.save(ctx.tenantId, id, saved);
+              continue;
+            }
             // Definitive original absence plus durable not-sent admission removes only the uncertainty fence.
             // Current dispatch guards run when this same intent resumes; they may reject or defer it.
             group.recoveryRequired = false; group.nextAttemptAt = 0;
             for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) { item.status = "localaccepted"; item.code = "RECOVERED_NOT_SENT"; }
-            this.contexts.set(key, ctx); this.save(ctx.tenantId, id, saved);
+            try {
+              const original = this.originalContext(ctx, saved, row.actor_id);
+              await original.revalidate?.(); this.hooks.check(original, saved, undefined, true);
+              this.contexts.set(key, original);
+            } catch (error) {
+              // Proven absence permits rejection; it never permits another device to adopt this worker.
+              for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) {
+                item.status = "rejected"; item.code = error instanceof HttpError ? error.code : "ORIGINAL_AUTHORITY_UNAVAILABLE"; item.recoveryEligible = false;
+              }
+            }
+            this.save(ctx.tenantId, id, saved);
           } else this.apply(ctx, id, saved, group, result);
         } catch (error) {
           if (error instanceof HttpError && [401, 403, 404].includes(error.status)) throw error;
@@ -206,6 +239,15 @@ export class PartyOperations {
       return partyReceiptSchema.parse(saved.receipt);
     } finally { this.inFlight.delete(key); }
   }
+  async original(ctx: IntegrationContext, id: string) {
+    const realm = ctx.credential?.reference.realm === "product" ? "named" as const : "demo" as const;
+    if (!this.store.get("SELECT 1 FROM party_operations WHERE tenant_id=? AND operation_id=?", ctx.tenantId, id)) {
+      if (!ctx.authorize()) fail(403, "FORBIDDEN", "Current workspace access is required.");
+      return { state: "absent" as const, realm, actorId: ctx.actorId, tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, operationId: id };
+    }
+    const receipt = await this.get(ctx, id), { row, saved } = this.row(ctx, id);
+    return { state: "retained" as const, realm, actorId: row.actor_id as string, tenantId: ctx.tenantId, workspaceId: ctx.workspaceId, request: saved.request, receipt };
+  }
   list(ctx: IntegrationContext, query: { after?: string; limit?: number } = {}) {
     if (!ctx.authorize()) fail(403, "FORBIDDEN", "Current workspace authorization is required.");
     const scope = digest([ctx.tenantId, ctx.workspaceId, ctx.actorId, ctx.visibilityVersion, ctx.capabilities, ctx.airlines, ctx.stations]);
@@ -213,11 +255,86 @@ export class PartyOperations {
     if (query.after && (!match || match[1] !== scope)) fail(409, "PARTY_CURSOR_SCOPE_CHANGED", "Restart discovery under current grants.");
     const after = match ? Number(match[2]) : 0, limit = query.limit ?? 100;
     if (!Number.isSafeInteger(after) || !Number.isInteger(limit) || limit < 1 || limit > 100) fail(400, "INVALID_PARTY_CURSOR", "Use a bounded valid party cursor.");
-    const rows = this.store.all("SELECT rowid,* FROM party_operations WHERE tenant_id=? AND workspace_id=? AND rowid>? AND (? OR actor_id=?) ORDER BY rowid", ctx.tenantId, ctx.workspaceId, after, Number(ctx.canAdmin), ctx.actorId).filter((row) => this.hooks.visible(ctx, JSON.parse(row.value))).slice(0, limit + 1);
+    const rows = this.store.all("SELECT rowid,* FROM party_operations WHERE tenant_id=? AND workspace_id=? AND rowid>? AND (? OR actor_id=?) ORDER BY rowid", ctx.tenantId, ctx.workspaceId, after, Number(ctx.canAdmin), ctx.actorId).filter((row) => { const saved = JSON.parse(row.value) as SavedParty; return (saved.realm ?? "legacy") === (ctx.credential?.reference.realm ?? "legacy") && this.hooks.visible(ctx, saved); }).slice(0, limit + 1);
     return { operations: rows.slice(0, limit).map((row) => JSON.parse(row.value).receipt as PartyReceipt), nextCursor: rows.length > limit ? scope + ":" + rows[limit - 1].rowid : null };
   }
   pendingCount(ctx: IntegrationContext) {
-    return this.store.all("SELECT value FROM party_operations WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?) AND json_extract(value,'$.receipt.resolution')='unresolved'", ctx.tenantId, ctx.workspaceId, Number(ctx.canAdmin), ctx.actorId).filter((row) => this.hooks.visible(ctx, JSON.parse(row.value))).length;
+    return this.store.all("SELECT value FROM party_operations WHERE tenant_id=? AND workspace_id=? AND (? OR actor_id=?) AND json_extract(value,'$.receipt.resolution')='unresolved'", ctx.tenantId, ctx.workspaceId, Number(ctx.canAdmin), ctx.actorId).filter((row) => { const saved = JSON.parse(row.value) as SavedParty; return (saved.realm ?? "legacy") === (ctx.credential?.reference.realm ?? "legacy") && this.hooks.visible(ctx, saved); }).length;
+  }
+  private originalContext(reader: IntegrationContext, saved: SavedParty, actorId: string): IntegrationContext {
+    const reference = credentialReferenceSchema.safeParse(saved.explicitlyResumedUnsent ? saved.dispatchCredential : saved.credential);
+    if (!reference.success) {
+      return fail(409, "ORIGINAL_AUTHORITY_UNAVAILABLE", "This original has no valid retained credential authority.");
+    }
+    if (reference.data.actorId !== actorId || reference.data.realm !== (saved.realm ?? "legacy")) fail(409, "ORIGINAL_AUTHORITY_UNAVAILABLE", "The retained original credential does not match its owner.");
+    const authorization = saved.explicitlyResumedUnsent ? saved.dispatchAuthorization : saved.authorization;
+    if (!authorization) return fail(409, "ORIGINAL_AUTHORITY_UNAVAILABLE", "The explicitly resumed dispatch scope is unavailable.");
+    const restored = this.hooks.restore?.({ credential: reference.data, workspaceId: reader.workspaceId, tenantId: reader.tenantId, actorId, authorization });
+    if (!restored) fail(409, "ORIGINAL_AUTHORITY_UNAVAILABLE", "The original credential cannot be restored.");
+    return restored!;
+  }
+  /** Deliberately attach current same-actor authority only to proven historical unsent work. */
+  async resume(ctx: IntegrationContext, id: string): Promise<PartyReceipt> {
+    const { row, saved } = this.row(ctx, id), credential = ctx.credential;
+    if (row.actor_id !== ctx.actorId || !ctx.canOperate || !credential || credential.reference.realm !== "legacy" || credential.reference.actorId !== row.actor_id || saved.credential !== undefined || (saved.realm ?? "legacy") !== "legacy")
+      fail(403, "ORIGINAL_CREDENTIAL_REQUIRED", "Only the original actor can explicitly resume this historical unsent request.");
+    const key = this.key(ctx.tenantId, id);
+    if (this.inFlight.has(key)) fail(409, "ORIGINAL_RESUME_CHANGED", "Original recovery is still running. Inspect it before resuming.");
+    const groups = saved.groups.filter(group => this.unresolvedGroup(saved, group));
+    if (!groups.length || groups.some(group => group.admission !== "not-sent" || group.attempts !== 0 || !group.recoveryRequired))
+      fail(409, "ORIGINAL_RESUME_UNSAFE", "Only proven unsent groups with zero attempts can resume.");
+    const captured = canonical(saved);
+    const validate = () => {
+      credential!.current();
+      this.hooks.check(ctx, saved, undefined, true);
+      for (const group of groups) this.hooks.check(ctx, saved, group, true);
+      if (canonical(this.row(ctx, id).saved) !== captured) fail(409, "ORIGINAL_RESUME_CHANGED", "The original recovery state changed. Inspect its current evidence.");
+    };
+    this.inFlight.add(key);
+    try {
+      await ctx.revalidate?.(); validate();
+      for (const group of groups) {
+        const result = await this.hooks.adapter(group, () => fail(409, "RECOVERY_READ_ONLY", "Resumption lookup cannot submit work.")).lookup(group.externalKey);
+        await ctx.revalidate?.(); validate(); this.validate(saved, group, result);
+        if (result.status !== "not-found") {
+          this.apply(ctx, id, saved, group, result);
+          fail(409, "ORIGINAL_RESUME_UNSAFE", "Recover the existing provider evidence without repeating its submission.");
+        }
+      }
+      this.store.transaction(() => {
+        validate();
+        saved.dispatchCredential = { ...credential!.reference };
+        saved.dispatchAuthorization = { visibilityVersion: ctx.visibilityVersion, capabilities: ctx.capabilities, airlines: ctx.airlines, stations: ctx.stations, canAdmin: ctx.canAdmin, canOperate: ctx.canOperate };
+        saved.explicitlyResumedUnsent = true;
+        for (const group of groups) {
+          group.recoveryRequired = false; group.nextAttemptAt = 0;
+          for (const item of this.groupItems(saved, group)) if (!terminal(item.status)) {
+            item.status = "localaccepted"; item.code = "EXPLICIT_UNSENT_RESUMED";
+          }
+        }
+        this.save(ctx.tenantId, id, saved);
+        this.hooks.emit(ctx, id, undefined, { explicitResume: true, realm: credential!.reference.realm, dispatchCredentialDigest: digest(credential!.reference), groupIds: groups.map(group => group.groupId) });
+      });
+      this.contexts.set(key, ctx);
+      return partyReceiptSchema.parse(saved.receipt);
+    } finally { this.inFlight.delete(key); }
+  }
+  /** Configuration can release a pause only for already recovered exact Native workers. */
+  configurationResumeReady(connectionId: string): boolean {
+    const rows = this.store.all("SELECT DISTINCT party_operations.* FROM party_groups JOIN party_operations ON party_groups.tenant_id=party_operations.tenant_id AND party_groups.operation_id=party_operations.operation_id WHERE party_groups.connection_id=?", connectionId);
+    return rows.every(row => {
+      const saved = JSON.parse(row.value) as SavedParty, groups = saved.groups.filter(group => group.targets[0].connectionId === connectionId && this.unresolvedGroup(saved, group));
+      if (!groups.length) return true;
+      const ctx = this.contexts.get(this.key(row.tenant_id, row.operation_id));
+      if (!ctx || saved.realm !== "product" || canonical(ctx.credential?.reference) !== canonical(saved.credential)) return false;
+      try {
+        for (const group of groups) {
+          if (group.admission !== "not-sent" || group.recoveryRequired) return false;
+          this.hooks.check(ctx, saved, group, true);
+        }
+        return true;
+      } catch { return false; }
+    });
   }
   unresolved(connectionId: string, capability?: string, airlines?: string[], stations?: string[]) {
     return this.store.all("SELECT party_operations.value FROM party_groups JOIN party_operations ON party_groups.tenant_id=party_operations.tenant_id AND party_groups.operation_id=party_operations.operation_id WHERE party_groups.connection_id=?", connectionId).some((row) => { const saved = JSON.parse(row.value) as SavedParty; return (!capability || partyCapability(saved.request.action) === capability) && saved.groups.some((group) => group.targets.some((target) => target.connectionId === connectionId && (!airlines || airlines.includes(target.airline)) && (!stations || stations.includes(target.station))) && this.unresolvedGroup(saved, group)); });

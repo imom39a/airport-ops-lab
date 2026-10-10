@@ -17,6 +17,7 @@ function externalFlags() {
   const sourceRequests: typeof requests = [];
   const namingRequests: typeof requests = [];
   const fieldsRequests: typeof requests = [];
+  const gateRequests: typeof requests = [];
   const globalRequests: { key: string; targetingKey: unknown; realm: unknown; tenantId: unknown; workspaceId: unknown }[] = [];
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
     metadata: { name: "independent-synthetic-flags" }, runsOn: "server",
@@ -29,6 +30,7 @@ function externalFlags() {
       else if (key === "ui.sources") sourceRequests.push(target);
       else if (key === "ui.client-naming") namingRequests.push(target);
       else if (key === "ui.customer-fields") fieldsRequests.push(target);
+      else if (key === "ui.gate") gateRequests.push(target);
       else globalRequests.push({ key, ...target, realm: context.realm });
       if (pending) { const hold = pending; pending = undefined; reached(); await hold; }
       return { value: true, reason: "STATIC" };
@@ -37,7 +39,7 @@ function externalFlags() {
     async resolveNumberEvaluation(_key, value) { return { value }; },
     async resolveObjectEvaluation(_key, value) { return { value }; },
   };
-  return { provider, requests, homeRequests, labRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
+  return { provider, requests, homeRequests, labRequests, passengerRequests, sourceRequests, namingRequests, fieldsRequests, gateRequests, globalRequests, holdNext() { pending = new Promise<void>(resolve => { release = resolve; }); const started = new Promise<void>(resolve => { reached = resolve; }); return { started, release: () => release() }; } };
 }
 
 async function workspace(operator: LabClient, actorId: string, tenantName: string, name: string, capabilities = ["flight.read"]) {
@@ -136,6 +138,9 @@ test("current principal and workspace grants are rechecked after external rollou
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
   assert.deepEqual(flags.fieldsRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
+    [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
+  ].sort());
+  assert.deepEqual(flags.gateRequests.map(value => [value.targetingKey, value.tenantId, value.workspaceId]).sort(), [
     [actorId, north.tenantId, north.id], [actorId, south.tenantId, south.id],
   ].sort());
   assert.deepEqual(flags.globalRequests, [{ key: "ui.workspace-admin", targetingKey: actorId, realm: "product", tenantId: undefined, workspaceId: undefined }]);

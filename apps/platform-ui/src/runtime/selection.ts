@@ -23,6 +23,14 @@ export class OperatingSelection implements OperatingSelectionController {
     this.state = neutralSelection();
     this.publish();
   }
+  /** An authorized replaced run retains its Home draft until explicit rejoin, while retiring actionable selection. */
+  retireReplacedRun(): void {
+    ++this.searchAttempt;
+    this.taskIntents.clear();
+    const { draft, draftRevision } = this.state;
+    this.state = { ...neutralSelection(), draft: { ...draft }, draftRevision };
+    this.publish();
+  }
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -101,7 +109,7 @@ export class OperatingSelection implements OperatingSelectionController {
     this.rememberTaskIntent();
     if (changed) this.taskIntents.clear();
     const intent = !changed ? this.taskIntents.get(this.taskKey(task, flightId)) : undefined;
-    this.state = { ...this.state, flightId, task, error: null, ...(changed || task === "lobby" ? { reservationId: "", selectedLegIds: [], activeLegId: "" } : intent) };
+    this.state = { ...this.state, flightId, task, error: null, ...(changed || task === "lobby" ? { reservationId: "", selectedLegIds: [], activeLegId: "" } : intent ?? { selectedLegIds: [], activeLegId: "" }) };
     this.publish();
   }
   selectReservation(snapshot: Snapshot, reservationId: string): void {
@@ -134,7 +142,7 @@ export class OperatingSelection implements OperatingSelectionController {
     if (task === this.state.task) return;
     this.rememberTaskIntent();
     const intent = task !== "home" ? this.taskIntents.get(this.taskKey(task)) : undefined;
-    this.state = { ...this.state, task, ...intent };
+    this.state = { ...this.state, task, ...(task === "home" ? {} : intent ?? { selectedLegIds: [], activeLegId: "" }) };
     this.publish();
   }
   rememberScroll(taskKey: string, position: { top: number; left: number }): void {

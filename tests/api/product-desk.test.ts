@@ -16,6 +16,13 @@ import type { ProductPlatformConfig } from "../../apps/service/src/product-platf
 
 const platform = "/api/v1/app/operations/platform";
 const operating = "/api/v1/app/operations";
+const gateRolloutProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+  ...rolloutProvider,
+  async resolveBooleanEvaluation(key, value, context, logger) {
+    return key === "ui.gate" ? { value: true, reason: "STATIC" }
+      : rolloutProvider.resolveBooleanEvaluation(key, value, context, logger);
+  },
+};
 
 test("a native named Passenger destination admits the exact registered operating context", async t => {
   const passengerProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
@@ -79,7 +86,7 @@ test("parsed Passenger commands require their current feature while Home observa
 });
 
 test("native seat contenders retain exact originals and accepted A to B to A credentials stay superseded", async t => {
-  const { client, headers, workspaceId } = await nativeDeskFixture(t);
+  const { client, headers, workspaceId } = await nativeDeskFixture(t, [], gateRolloutProvider);
   const created = await client.request(operating + "/runs", { preset: "normal", kind: "staff", workspaceId }, { headers });
   assert.equal(created.status, 201);
   const runId = created.body.runId, root = operating + "/runs/" + runId;
@@ -455,7 +462,7 @@ test("a replaced run refresh cannot suppress or clear the newer native refresh o
 });
 
 test("an old A registration completion cannot clear the current A request after native A B A replacement",async t=>{
-  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t);
+  const {lab,client,headers,workspaceId,actorId,tenantId}=await nativeDeskFixture(t, [], gateRolloutProvider);
   const first=await client.request(operating+"/runs",{preset:"normal",kind:"staff",workspaceId},{headers});assert.equal(first.status,201);
   const second=await client.request(operating+"/runs",{preset:"empty-lab",kind:"staff",workspaceId},{headers});assert.equal(second.status,201);
   const identity=new OperationalContext({realm:"named",actorId,credentialReference:headers["X-CSRF-Token"],tenantId:null,workspaceId:null,runId:null,installationId:null,sourceGeneration:null,visibilityVersion:null,moduleId:null});
@@ -1322,8 +1329,15 @@ test("native late output jobs and observed bag loading preserve exact issuance a
 
   const facts: Record<string, unknown>[] = [], output = process.env.PASSENGER_07_FACTS;
   async function fact(row: Record<string, unknown>) { facts.push(row); if (output) await writeFile(output, JSON.stringify({ classification: "Existing public Native protocol observation; no missing-UI RED claim.", facts }, null, 2)); }
-  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t, [], labRolloutProvider); let wall = Date.now();
-  await lab.stop(); client.base = await lab.start({ now: () => wall, schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider: labRolloutProvider } });
+  const labGateProvider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = {
+    ...labRolloutProvider,
+    async resolveBooleanEvaluation(key, value, context, logger) {
+      return key === "ui.gate" ? { value: true, reason: "STATIC" }
+        : labRolloutProvider.resolveBooleanEvaluation(key, value, context, logger);
+    },
+  };
+  const { lab, client, headers, workspaceId, configurationPath } = await nativeDeskFixture(t, [], labGateProvider); let wall = Date.now();
+  await lab.stop(); client.base = await lab.start({ now: () => wall, schedulerIntervalMs: 20, productPlatform: { configurationPath, rolloutProvider: labGateProvider } });
   await fact({ phase: "fixture", directory: lab.directory, dynamicBase: client.base, isolation: "one private temporary store/configuration/listen0; public now factory and 20ms owned scheduler; unchanged 500ms output due time" });
   const created = await client.request("/api/v1/app/operations/runs", { preset: "normal", kind: "staff", workspaceId }, { headers }); assert.equal(created.status, 201);
   const runId = snapshotSchema.parse(created.body).runId, root = "/api/v1/app/operations/runs/" + runId;

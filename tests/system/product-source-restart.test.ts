@@ -11,8 +11,83 @@ import { nativeSourceRecoveryFixture, sourceFlightExternalId } from "../support/
 import { ProductClient, employee } from "../support/product-identity.js";
 import { eventually } from "../support/source-lab.js";
 import { launchProductSourceProcess as launch } from "../support/product-source-process-fixture.js";
-import { sourceOriginalResultSchema } from "@airline/contracts";
+import { partyOriginalResultSchema, sourceOriginalResultSchema } from "@airline/contracts";
 import { nativeResumedUnsentRestartFixture } from "../support/product-source-unsent-restart-fixture.js";
+import { nativePartyFixture } from "../support/product-party-fixture.js";
+
+for (const gap of ["before-party-io", "after-party-effect"] as const) test(`Native party ${gap} SIGKILL preserves its exact credential, request, group and independent effects`, { timeout: 30000 }, async t => {
+  const now = Date.now();
+  let app: Awaited<ReturnType<typeof launch>> | undefined;
+  const events: { pid?: number; event: string; signal?: string; at: string }[] = [];
+  const facts: Record<string, unknown> = { gap, processEvents: events };
+  const evidence = join(".scratch/party13/http", randomUUID());
+  await mkdir(evidence, { recursive: true });
+  t.after(async () => { await writeFile(join(evidence, `native-party-${gap}.json`), JSON.stringify(facts, null, 2) + "\n"); });
+  const x = await nativePartyFixture(t, { count: 3, start: async (database, profile) => {
+    app = await launch(database, profile, now, { customerFields: true });
+    events.push({ pid: app.child.pid, event: "initial-ready", at: new Date().toISOString() });
+    return { base: app.base, stop: async () => { await app?.stop(); } };
+  } });
+  if (gap === "before-party-io") await x.control({ holdPartyLookup: true });
+  else await x.control({ partyLoseReply: true });
+  const submitted = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+  assert.equal(submitted.status, 202);
+  const groups = submitted.body.groups;
+  if (gap === "before-party-io") await eventually(x.control, value => value.heldPartyLookups === 1);
+  else await eventually(x.control, value => value.partyEffects.length === 3);
+  const observed = await x.client.request(`${x.sourceRoot}/party-operations?limit=20`);
+  assert.equal(observed.status, 200);
+  const beforeKill = observed.body.operations.find((row: { operationId: string }) => row.operationId === x.request.operationId);
+  assert.ok(beforeKill); assert.equal(beforeKill.resolution, "unresolved");
+  assert.deepEqual(beforeKill.groups, groups);
+  const providerBefore = await x.control();
+  assert.equal(providerBefore.partyEffects.length, gap === "before-party-io" ? 0 : 3);
+  assert.equal(providerBefore.partyOperations.length, gap === "before-party-io" ? 0 : 1);
+  facts.beforeKill = { request: x.request, submitted, beforeKill, provider: providerBefore };
+  const killed = app!; await killed.stop(); assert.equal(killed.child.signalCode, "SIGKILL");
+  events.push({ pid: killed.child.pid, event: gap, signal: killed.child.signalCode!, at: new Date().toISOString() });
+  await x.control({ releasePartyLookups: true });
+  app = await launch(x.lab.databasePath, x.profile, now + 1000, { customerFields: true });
+  events.push({ pid: app.child.pid, event: "first-restored-ready", at: new Date().toISOString() });
+  x.client.base = app.base;
+  assert.equal((await x.client.session()).status, 200, "The admitted exact device credential remains current across the real restart.");
+  assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/sync`, {}, { headers: x.headers })).status, 200);
+  const recoveredReply = await x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`);
+  assert.equal(recoveredReply.status, 200, JSON.stringify(recoveredReply.body));
+  const recovered = partyOriginalResultSchema.parse(recoveredReply.body);
+  assert.equal(recovered.state, "retained");
+  if (recovered.state !== "retained") throw Error("A killed party must preserve its original input.");
+  assert.equal(recovered.realm, "named"); assert.equal(recovered.actorId, x.actorId);
+  assert.deepEqual(recovered.request, x.request); assert.deepEqual(recovered.receipt.groups, groups);
+  if (gap === "before-party-io") {
+    assert.deepEqual(recovered.receipt.items.map(item => [item.status, item.code]), x.request.items.map(() => ["localaccepted", "RECOVERED_NOT_SENT"]));
+    assert.deepEqual((await x.control()).partyEffects, []);
+    assert.equal((await x.client.request(`${x.sourceRoot}/connections/${x.connection.id}/pause`, { dispatchPaused: false }, { headers: x.headers })).status, 200);
+  } else {
+    assert.equal(recovered.receipt.outcome, "confirmed");
+    assert.deepEqual((await x.control()).partyEffects, providerBefore.partyEffects);
+  }
+  const settled = await eventually(() => x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}`), value => value.status === 200 && value.body.resolution === "resolved");
+  assert.equal(settled.body.outcome, "confirmed"); assert.deepEqual(settled.body.groups, groups);
+  const replay = await x.client.request(`${x.sourceRoot}/party-operations`, x.request, { headers: x.headers });
+  assert.equal(replay.status, 202); assert.deepEqual(replay.body, settled.body);
+  const provider = await x.control();
+  assert.equal(provider.partyEffects.length, 3); assert.equal(provider.partyOperations.length, 1); assert.deepEqual(provider.effects, []);
+  assert.deepEqual(provider.partyOperations[0].request.items.map((item: { itemId: string }) => item.itemId), x.request.items.map(item => item.itemId));
+  assert.equal(provider.partyOperations[0].request.operationId, groups[0].externalKey);
+  assert.ok(provider.partyEffects.every((effect: { operationId: string }) => effect.operationId === groups[0].externalKey));
+  const restored = app; await restored.stop(); assert.equal(restored.child.signalCode, "SIGKILL");
+  events.push({ pid: restored.child.pid, event: "confirmed-original-killed", signal: restored.child.signalCode!, at: new Date().toISOString() });
+  app = await launch(x.lab.databasePath, x.profile, now + 2000, { customerFields: true });
+  events.push({ pid: app.child.pid, event: "second-restored-ready", at: new Date().toISOString() });
+  x.client.base = app.base;
+  const durable = await x.client.request(`${x.sourceRoot}/party-operations/${x.request.operationId}/original`);
+  assert.equal(durable.status, 200); assert.deepEqual(durable.body.request, x.request); assert.deepEqual(durable.body.receipt, settled.body);
+  assert.deepEqual((await x.control()).partyEffects, provider.partyEffects);
+  assert.deepEqual((await x.control()).partyOperations, provider.partyOperations);
+  facts.outcome = { recovered, settled, replay, durable, provider };
+  console.log(JSON.stringify({ evidence, gap, realKills: 2, partyEffects: 3, partyProviderRequests: 1 }));
+});
 
 test("a pre-I/O killed Native original stays observational until an explicit same-actor unsent handover dispatches the exact original once", async t => {
   const { source, second, secondHeaders, input, providerKey, resumed } = await nativeResumedUnsentRestartFixture(t);

@@ -23,7 +23,7 @@ and [shared controls contract](ui-platform-controls.md). New domain controls
 need an actual consumer and catalog evidence. Module boundaries are checked
 with the repository checks.
 
-## Current accepted workflows
+## Earlier accepted slices
 
 Passenger Overview and Seats, Source administration and Client Naming passed
 [integrated acceptance](../../.scratch/ui-platform-full-migration/acceptance/frontier-06-09-14-05/manifest.json).
@@ -49,23 +49,43 @@ compares the selected original ticket checkboxes and case identities directly.
 The verifier's optional ticket-directory contract requires the complete mapped
 inventory. Final full-plan verification will use the original whole directory.
 
-## Remaining acceptance
+## Full migration acceptance
 
-Source original recovery, Lab controls, and field projection and local capture
-are in progress. Passing focused probes establish only their tested behavior.
-They still require current whole-workflow acceptance and separate resolved reviews.
-The [local board](../../.scratch/ui-platform-full-migration/board.md) tracks
-accepted dependencies and remaining work.
+The complete migration passes the [current acceptance bundle](../../.scratch/ui-platform-full-migration/final/acceptance04-final/manifest.json)
+and [exact ticket verification](../../.scratch/ui-platform-full-migration/final/closure-verification04.json).
+Separate [Standards](../../.scratch/ui-platform-full-migration/final/reviews/standards-report04-final.md)
+and [Spec](../../.scratch/ui-platform-full-migration/final/reviews/spec-report04-final.md)
+reviews verify every original criterion and case with no unresolved findings.
+The [resolved review records](../../.scratch/ui-platform-full-migration/final/reviews/reviews.json)
+bind their reports to the current source, requirements and plan.
 
-Explicit modern demo entry remains a later migration. Named browser evidence
-does not establish demo UI parity. Shared module contracts and deliberate demo
-transports must also pass the applicable migrated demo destinations.
+The [parity map](ui-platform-parity-coverage.json) records actual migrated proof
+for every frozen feature and expanded baseline story. Browser evidence compares
+original and migrated workflows, including independent workstations completing
+the Normal departure. Controlled transitions cover pending completion, lost
+replies, newer drafts, revoked grants, context replacement and restart.
+Public API supplements retain their separate scope. Parameterized browser
+selection overlaps are disclosed without concealing failed or retried results.
 
-Final parity requires actual migrated proof for every frozen feature and story,
-fresh equivalent baseline and migrated operational journeys, current recovery
-and packaged-process checks, and both independent review axes. Accepted scoped
-workflows do not establish full migration completion.
+Field projection and local capture, controlled passenger parties, Gate and its
+paired reader, Station transitions, training comparison and apply, and explicit
+Demo entry are accepted. Named employees use `/app`. Visitor, staff and invitation
+demos use `/app/demo`. The reader opens a separate same-origin document in its
+declared realm. Demo acceptance covers isolated presets, staff entry, invitation
+redemption, Add Flight, original lost-reply recovery and complete closeout.
 
-The [first-slice verification](ui-platform-verification.md) remains its historical
-record. ADR0014 governs this migration. Worldstream and the separate Centrifugo
-proposals remain outside its implementation scope.
+The [packaged receipt](../../.scratch/ui-platform-full-migration/container/receipt.json)
+verifies the same current image through forced restart, graceful shutdown,
+offline account recovery, reader recovery and online backup/restore into an
+independent volume. Its cleanup results preserve the resource lifecycle evidence.
+
+The original full-run parent failed during scratch evidence assembly after its
+application checks passed. The current bundle retains those actual successful
+command records with explicit log and time provenance, then runs canonical parity
+verification against the completed map. It does not represent the failed parent
+as a successful invocation. Earlier failed attempts and preparation notes remain
+local history; the final bundle and closure record select the current evidence.
+
+The [first-slice verification](ui-platform-verification.md) and earlier scoped
+acceptances remain historical records. ADR0014 governs this migration.
+Worldstream and the separate Centrifugo proposals remain outside its scope.

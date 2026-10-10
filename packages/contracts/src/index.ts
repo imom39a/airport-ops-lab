@@ -2,11 +2,14 @@ import { connectedRecordSchema } from "./integrations.js";
 import { retainedNamingSummarySchema } from "./client-naming.ts";
 import { retainedLocalEditSummarySchema } from "./customer-local-original.ts";
 import { retainedSourceSummarySchema } from "./source-recovery.js";
+import { retainedPartySummarySchema } from "./party-original.js";
+import { retainedTrainingApplySummarySchema } from "./training-original.js";
 import { z } from "zod";
 export * from "./boarding-pass.ts";
 export * from "./customer-schema.ts";
 export * from "./customer-local-original.ts";
-export { operationClientAttributionSchema } from "./operational-attribution.ts";
+export { operationClientAttributionSchema, clientAttributionSchema, type ClientAttribution } from "./operational-attribution.ts";
+export * from "./training-original.js";
 export * from "./client-naming.ts";
 export * from "./station-board.ts";
 
@@ -15,6 +18,7 @@ export * from './platform.js';
 export * from './integrations.js';
 export * from './sources.js';
 export * from './source-recovery.js';
+export * from './party-original.js';
 export type Role =
   | "visitor-agent"
   | "airport-agent"
@@ -1040,6 +1044,8 @@ export const flightPreviewReplySchema = z.strictObject({
 });
 export type FlightPreviewReply = z.infer<typeof flightPreviewReplySchema>;
 export type { ProductModuleId, ProductWorkspaceModuleId, ProductGlobalModuleId, ModuleStatus, ProductModuleDecision, ProductWorkspace, ProductBootstrap, ProductModuleAdmission, ProductGlobalModuleAdmission, ProductInvitationAdmission, ProductAdministrationContext, ProductAdministrationWorkspace, ProductTenantCreated, ProductTenantAudit, ProductMembershipList, ProductGrantList, ProductCapabilityCatalog, ProductWorkspaceInvitation, ProductInvitationRedeemed } from "./product-platform.js";
+export { demoBootstrapSchema, demoModuleAdmissionSchema, demoWorkspaceSchema } from "./demo-platform.js";
+export type { DemoBootstrap, PlatformBootstrap } from "./demo-platform.js";
 export { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmissionSchema, productGlobalModuleAdmissionSchema, productInvitationAdmissionSchema, productAdministrationContextSchema, productAdministrationWorkspaceSchema, productTenantCreatedSchema, productTenantAuditSchema, productOperatorAuditSchema, productMembershipListSchema, productMembershipSavedSchema, productGrantListSchema, productCapabilityCatalogSchema, productWorkspaceInvitationSchema, productInvitationRedeemedSchema, productRevokedSchema } from "./product-platform.js";
 
 const trainingFactsSchema=z.object({recordId:id.optional(),observedAt:z.string().optional(),flightLegId:id.optional(),gate:z.string().nullable(),aircraftId:z.string().nullable(),scheduledDeparture:z.string().nullable(),scheduledArrival:z.string().nullable(),estimatedDeparture:z.string().nullable(),estimatedArrival:z.string().nullable(),counts:z.object({booked:z.number().nullable(),accepted:z.number().nullable(),boarded:z.number().nullable(),bagsAccepted:z.number().optional(),bagsLoaded:z.number().optional()})});
@@ -1086,4 +1092,4 @@ export const retainedRunSummarySchema=z.object({
 export const retainedRunIndexSchema=z.array(retainedRunSummarySchema);
 export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;
 /** One actor/realm index holds the developed immutable original protocols. */
-export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedLocalEditSummarySchema,retainedSourceSummarySchema]));
+export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedLocalEditSummarySchema,retainedSourceSummarySchema,retainedPartySummarySchema,retainedTrainingApplySummarySchema]));

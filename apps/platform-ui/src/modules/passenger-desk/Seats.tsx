@@ -68,7 +68,7 @@ export function Seats({ state, flight, legs, selection, intent, canOperate }: { 
 
   return <section aria-label="Seat map"><Panel title={`Choose a seat for ${name}`}>
     <TravellerSelect id="seat-traveller" label="Seat traveller" state={state} legs={legs} selection={selection} controller={runtime.selection} />
-    <div className={styles.actions}><p>Current seat {active?.seat ?? "not assigned"} · {cabin ?? "Unavailable cabin"}</p><Button disabled={!canOperate || !active || !target || submitting || unresolved || active.boarded || !!target.passengerLegId || target.cabin !== cabin || !!resolving} loading={draft.busy} onClick={() => void assign()}>Assign {draft.chosen || "seat"}</Button></div>
+    <div className={`${styles.actions} ${styles.seatActions}`}><p>Current seat {active?.seat ?? "not assigned"} · {cabin ?? "Unavailable cabin"}</p><Button disabled={!canOperate || !active || !target || submitting || unresolved || active.boarded || !!target.passengerLegId || target.cabin !== cabin || !!resolving} loading={draft.busy} onClick={() => void assign()}>Assign {draft.chosen || "seat"}</Button></div>
     {!active || !person || !layout ? <Notice title="Exact seat context unavailable">This address cannot choose another traveller, flight or layout.</Notice> : null}
     {active?.boarded && <Notice title="Traveller already boarded">This traveller cannot move seats.</Notice>}
     {unresolved && <Notice tone="warning" title="Original request unresolved">Resolve the exact original before another action in this run.</Notice>}

@@ -1,3 +1,4 @@
+import { readFile as readFixtureConfig, writeFile as writeFixtureConfig } from "node:fs/promises";
 import { test, expect, type Request } from "@playwright/test";
 import { operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, originalRunResultSchema, productAdministrationWorkspaceSchema, receiptSchema, runJoinSchema, snapshotSchema, workstationReplySchema } from "@airline/contracts";
 import { operationEnvelope } from "@airline/operational-client";
@@ -390,6 +391,8 @@ test("a real native reset retires old browser presence and retains its exact con
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   await page.clock.install();
   const fixture = await nativeHomeFixture(page), oldRoot = `${nativeOperating}/runs/${fixture.run.runId}`;
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   await openHomeRun(page, fixture);
   const operating = page.getByRole("region", { name: "Operating context", exact: true });
   await expect(operating.getByText("Current", { exact: true })).toBeVisible();
@@ -492,6 +495,8 @@ test("a real native reset retires old browser presence and retains its exact con
 test("a real Lobby station promotion owns its current native stream and renders the actual bounded delay before returning Current", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page, "station-operations"), root = `${nativeOperating}/runs/${fixture.run.runId}`;
+  const enabledModuleConfiguration = JSON.parse(await readFixtureConfig(fixture.configurationPath, "utf8"));
+  await writeFixtureConfig(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const first = fixture.run.state.flights[0]!, flight = fixture.run.state.flights.find(candidate => candidate.id === "leg-618-20261004")!;
   expect(first.departureStation).toBe("JFK");
   expect(flight).toMatchObject({ displayFlight: "LAB618", departureStation: "BOS" });

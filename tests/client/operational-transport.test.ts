@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { once } from "node:events";
 import { receiptSchema, type Receipt } from "@airline/contracts";
-import { createOperationalTransport, OperationalContext, RequestError, type ClientContext } from "@airline/operational-client";
+import { createOperationalTransport, createScannerClient, OperationalContext, StaleContextError, RequestError, type ClientContext } from "@airline/operational-client";
 
 const scope: ClientContext = {
   realm: "named", actorId: "synthetic-employee", credentialReference: "credential-one",
@@ -37,6 +37,25 @@ async function endpoint(reply: unknown, beforeReply?: () => Promise<void>, statu
     close: () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
   };
 }
+
+test("retiring scanner close keeps its transmitted identity and cannot install a late reply after credential replacement", async t => {
+  const received = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const server = await endpoint({ status: "closed" }, async () => { received.resolve(); await release.promise; });
+  t.after(() => { release.resolve(); return server.close(); });
+  const context = new OperationalContext({ ...scope, moduleId: "gate" });
+  const transport = createOperationalTransport({ realm: "named", origin: server.origin, csrfToken: () => "synthetic-product-csrf" });
+  const installed: unknown[] = [], gateContextId = "fe7b5313-89c2-4e11-9cff-c1784a60884a";
+  const pending = createScannerClient(transport).close(context.capture(), scope.runId!, { gateContextId }).then(reply => { installed.push(reply); return reply; });
+  const rejection = assert.rejects(pending, StaleContextError);
+  // A retiring owner ends immediately, before the TCP request reaches service.
+  context.replace({ ...scope, credentialReference: "credential-two", realm: "demo" });
+  await received.promise;
+  assert.deepEqual(server.received.map(row => ({ path: row.path, method: row.method, body: row.body, csrf: row.headers["x-csrf-token"] })), [{ path: "/api/v1/app/operations/runs/run-old/scanner/close", method: "POST", body: { gateContextId }, csrf: "synthetic-product-csrf" }]);
+  release.resolve(); await rejection;
+  assert.deepEqual(installed, []);
+  assert.throws(() => createScannerClient(transport).close(context.capture(), scope.runId!, { gateContextId }), /credential realm/);
+  assert.equal(server.received.length, 1);
+});
 
 test("returned named command bytes cannot install after workspace replacement, while original transmitted intent stays exact", async t => {
   const server = await endpoint(recorded);

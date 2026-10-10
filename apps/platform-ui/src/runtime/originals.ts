@@ -1,11 +1,13 @@
-import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, retainedSourceSummarySchema, sourceOperationReceiptSchema, namingMutationReceiptSchema, namingRequestSchema, retainedLocalEditSummarySchema, originalLocalEditResultSchema, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary, type LocalEditReceipt, type SourceOperationReceipt, type SourceOriginalResult } from "@airline/contracts";
-import { createSourceOriginalClient, sourceOriginalEnvelopeDigest, sourceProviderOperationId, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
+import { commandEnvelopeSchema, receiptSchema, originalRunResultSchema, retainedOriginalIndexSchema, legacyRetainedRunIndexSchema, retainedRunSummarySchema, retainedNamingSummarySchema, retainedSourceSummarySchema, sourceOperationReceiptSchema, namingMutationReceiptSchema, namingRequestSchema, retainedLocalEditSummarySchema, originalLocalEditResultSchema, retainedPartySummarySchema, retainedTrainingApplySummarySchema, partyOriginalResultSchema, type PartyReceipt, type Receipt, type RetainedRunSummary, type NamingMutationReceipt, type RetainedNamingSummary, type LocalEditReceipt, type SourceOperationReceipt, type SourceOriginalResult } from "@airline/contracts";
+import { createPartyClient, createSourceOriginalClient, sourceOriginalEnvelopeDigest, sourceProviderOperationId, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import type { OriginalRunOperation } from "./contracts";
 import { namingApi, namingRoute, matchedNamingRejection } from "./naming-api";
 import { namingCredentialDigest, type OriginalNamingOperation, type RetainedNamingInput } from "./naming-original";
 import { localEditSummary, localEditMessage, type OriginalLocalEditOperation, type RetainedLocalEditInput } from "./local-original";
 import { LocalOriginalObservation } from "./local-original-observation";
 import type { OriginalSourceOperation, RetainedSourceInput } from "./source-original";
+import { partySummary, partyMessage, type OriginalPartyOperation, type RetainedPartyInput } from "./party-original";
+import { trainingSummary, trainingMessage, matchedTrainingReceipt, matchedTrainingOriginal, trainingOriginalAbsent, trainingApplyRefused, type OriginalTrainingApply, type RetainedTrainingApplyInput } from "./training-original";
 
 function freeze<T>(value: T): T {
   if (value && typeof value === "object") { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
@@ -37,12 +39,16 @@ export class OriginalOperations {
   private namingRows: readonly OriginalNamingOperation[] = Object.freeze([]);
   private localRows: readonly OriginalLocalEditOperation[] = Object.freeze([]);
   private sourceRows: readonly OriginalSourceOperation[] = Object.freeze([]);
+  private partyRows: readonly OriginalPartyOperation[] = Object.freeze([]);
+  private trainingRows: readonly OriginalTrainingApply[] = Object.freeze([]);
   private listeners = new Set<() => void>();
   private receiptLifetimes = new Map<string, () => void>();
   private localObservations = new Map<string, LocalOriginalObservation>();
+  private trainingLookups = new Map<string, AbortController>();
   private receiptEpoch = 0;
   private namingReceiptEpoch = 0;
   private sourceReceiptEpoch = 0;
+  private partyReceiptEpoch = 0;
   private readonly storageKey: string;
   private readIssue: string | null = null;
   constructor(private readonly options: { realm: "named" | "demo"; actorId: string; transport: OperationalTransport; capture: () => ContextLease; storage: OriginalStorage }) {
@@ -60,6 +66,8 @@ export class OriginalOperations {
         this.namingRows = freeze(values.filter(record => record.kind === "naming-request").map(record => ({ ...record, message: safeNamingMessage(record) })));
         this.localRows = freeze(values.filter(record => record.kind === "customer-local-edit").map(record => ({ ...record, message: localEditMessage(record) })));
         this.sourceRows = freeze(values.filter(record => record.kind === "source-command").map(record => ({ ...record, message: safeSourceMessage(record) })));
+        this.partyRows = freeze(values.filter(record => record.kind === "party-request").map(record => ({ ...record, message: partyMessage(record) })));
+        this.trainingRows = freeze(values.filter(record => record.kind === "training-apply").map(record => ({ ...record, message: trainingMessage(record) })));
       }
     } catch { this.readIssue = "The stored original index cannot be read. Keep it for recovery before starting another operation."; }
   }
@@ -67,12 +75,17 @@ export class OriginalOperations {
   namingSnapshot = () => this.namingRows;
   localSnapshot = () => this.localRows;
   sourceSnapshot = () => this.sourceRows;
+  partySnapshot = () => this.partyRows;
+  trainingSnapshot = () => this.trainingRows;
+  hasUnresolvedRun(workspaceId: string, runId: string) {
+    return [...this.rows, ...this.trainingRows].some(row => row.workspaceId === workspaceId && row.runId === runId && row.state !== "terminal");
+  }
   problem = () => this.readIssue;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
-  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); this.localRows = freeze(this.localRows); this.sourceRows = freeze(this.sourceRows); for (const listener of this.listeners) listener(); }
+  private notify() { this.rows = freeze(this.rows); this.namingRows = freeze(this.namingRows); this.localRows = freeze(this.localRows); this.sourceRows = freeze(this.sourceRows); this.trainingRows = freeze(this.trainingRows); this.partyRows = freeze(this.partyRows); for (const listener of this.listeners) listener(); }
   private publish() {
     if (this.readIssue) throw Error(this.readIssue);
-    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary), ...this.localRows.map(localEditSummary), ...this.sourceRows.map(sourceSummary)]));
+    this.options.storage.setItem(this.storageKey, JSON.stringify([...this.rows.map(summary), ...this.namingRows.map(namingSummary), ...this.localRows.map(localEditSummary), ...this.sourceRows.map(sourceSummary), ...this.trainingRows.map(trainingSummary), ...this.partyRows.map(partySummary)]));
     this.notify();
   }
   retain(input: RetainedRunInput) {
@@ -94,6 +107,141 @@ export class OriginalOperations {
     this.forgetLocalReceipts(workspaceId);
     this.forgetNamingReceipts(workspaceId);
     this.forgetSourceReceipts(workspaceId);
+    this.forgetPartyReceipts(workspaceId);
+    this.forgetTrainingReceipts(workspaceId);
+  }
+  private partyReceiptKey(record: OriginalPartyOperation) { return "party:" + record.workspaceId + ":" + record.request.operationId; }
+  forgetPartyReceipts(workspaceId?: string) {
+    ++this.partyReceiptEpoch;
+    this.partyRows = this.partyRows.map(record => {
+      if (workspaceId && record.workspaceId !== workspaceId) return record;
+      const key = this.partyReceiptKey(record); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+      return { ...partySummary(record), message: partyMessage(record) };
+    });
+    this.notify();
+  }
+  retainParty(input: RetainedPartyInput): OriginalPartyOperation {
+    if (this.readIssue) throw Error(this.readIssue);
+    if (input.realm !== this.options.realm || input.actorId !== this.options.actorId) throw Error("The party original belongs to another actor or realm.");
+    const record = { ...retainedPartySummarySchema.parse({ ...input, state: "uncertain" }), message: partyMessage({ state: "uncertain" }) };
+    if (this.partyRows.some(row => row.request.operationId === record.request.operationId)) throw Error("This passenger request is already retained.");
+    this.partyRows = [...this.partyRows, structuredClone(record)]; this.publish(); return record;
+  }
+  private currentParty(record: OriginalPartyOperation, context: ContextLease) {
+    if (!context.isCurrent() || record.realm !== this.options.realm || record.actorId !== this.options.actorId || context.context.realm !== record.realm || context.context.actorId !== record.actorId
+      || context.context.workspaceId && context.context.workspaceId !== record.workspaceId || context.context.installationId && context.context.installationId !== record.installationId) throw new StaleContextError();
+  }
+  settleParty(record: OriginalPartyOperation, input: unknown, context: ContextLease): PartyReceipt {
+    this.currentParty(record, context);
+    const key = this.partyReceiptKey(record), current = this.partyRows.find(row => this.partyReceiptKey(row) === key);
+    if (!current || JSON.stringify(current.request) !== JSON.stringify(record.request)) throw Error("Use this owner's unchanged retained passenger request.");
+    const result = partyOriginalResultSchema.parse({ state: "retained", realm: record.realm, actorId: record.actorId, tenantId: record.tenantId, workspaceId: record.workspaceId, request: record.request, receipt: input, clientAttribution: null });
+    if (result.state !== "retained" || result.receipt.groups.some(group => group.accountNamespace !== record.namespace) || current.groups && JSON.stringify(current.groups) !== JSON.stringify(result.receipt.groups)) throw Error("The receipt does not match the original source and provider groups.");
+    const receipt = result.receipt, state = receipt.resolution === "resolved" ? "terminal" as const : receipt.items.some(item => item.status === "unknown") ? "uncertain" as const : "pending" as const;
+    this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.partyRows = this.partyRows.map(row => this.partyReceiptKey(row) === key ? { ...partySummary(row), groups: receipt.groups, receipt, state, outcome: receipt.outcome, message: partyMessage({ state, outcome: receipt.outcome }) } : row);
+    const retired = () => this.forgetPartyReceipts(record.workspaceId);
+    context.signal.addEventListener("abort", retired, { once: true }); this.receiptLifetimes.set(key, () => context.signal.removeEventListener("abort", retired));
+    this.publish(); this.currentParty(record, context); return receipt;
+  }
+  notePartyUncertain(record: OriginalPartyOperation) {
+    this.partyRows = this.partyRows.map(row => this.partyReceiptKey(row) === this.partyReceiptKey(record) && row.state !== "terminal" ? { ...partySummary(row), state: "uncertain", message: partyMessage({ state: "uncertain" }) } : row);
+    this.publish();
+  }
+  private async observeParty(record: OriginalPartyOperation, context: ContextLease) {
+    this.currentParty(record, context);
+    const result = await createPartyClient(this.options.transport, record.workspaceId).original(context, record.request.operationId);
+    this.currentParty(record, context);
+    if (result.realm !== record.realm || result.actorId !== record.actorId || result.workspaceId !== record.workspaceId || result.tenantId !== record.tenantId) throw Error("The original party observation belongs to another owner or scope.");
+    if (result.state === "retained" && (JSON.stringify(result.request) !== JSON.stringify(record.request) || (result.clientAttribution?.clientAttribution?.associationId ?? null) !== (record.naming?.associationId ?? null))) throw Error("The original party envelope or Naming attribution changed.");
+    return result;
+  }
+  async resolveParty(record: OriginalPartyOperation, context = this.options.capture()): Promise<PartyReceipt> {
+    const epoch = this.partyReceiptEpoch;
+    try {
+      const result = await this.observeParty(record, context);
+      if (epoch !== this.partyReceiptEpoch) throw new StaleContextError();
+      if (result.state === "absent") throw Error("No party was admitted for this original. An explicit resend can revalidate the same request.");
+      const receipt = this.settleParty(record, result.receipt, context), key = this.partyReceiptKey(record);
+      this.partyRows = this.partyRows.map(row => this.partyReceiptKey(row) === key ? { ...row, observation: result } : row); this.notify(); return receipt;
+    } catch (failure) { if (epoch === this.partyReceiptEpoch) { this.forgetPartyReceipts(record.workspaceId); this.notePartyUncertain(record); } throw failure; }
+  }
+  async resendParty(record: OriginalPartyOperation, context: ContextLease): Promise<PartyReceipt> {
+    const result = await this.observeParty(record, context);
+    if (result.state === "retained") return this.settleParty(record, result.receipt, context);
+    if (record.state === "terminal") throw Error("Recover this finished request instead of submitting it again.");
+    return this.settleParty(record, await createPartyClient(this.options.transport, record.workspaceId).submit(context, record.request, record.naming), context);
+  }
+  private trainingReceiptKey(record: OriginalTrainingApply) { return "training:" + record.runId + ":" + record.request.operationId; }
+  forgetTrainingReceipts(workspaceId?: string) {
+    this.trainingRows = this.trainingRows.map(record => {
+      if (workspaceId && record.workspaceId !== workspaceId) return record;
+      const key = this.trainingReceiptKey(record);
+      this.trainingLookups.get(key)?.abort(); this.trainingLookups.delete(key);
+      this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+      return { ...trainingSummary(record), message: trainingMessage(record) };
+    });
+    this.notify();
+  }
+  retainTraining(input: RetainedTrainingApplyInput): OriginalTrainingApply {
+    if (this.readIssue) throw Error(this.readIssue);
+    if (input.realm !== this.options.realm || input.actorId !== this.options.actorId) throw Error("The original belongs to another actor or credential realm.");
+    const record = { ...retainedTrainingApplySummarySchema.parse({ ...input, state: "uncertain" }), message: trainingMessage({ state: "uncertain" }) };
+    if (this.trainingRows.some(row => row.runId === record.runId && row.request.operationId === record.request.operationId)) throw Error("This imported change is already retained.");
+    this.trainingRows = [...this.trainingRows, structuredClone(record)]; this.publish(); return record;
+  }
+  private currentTraining(record: OriginalTrainingApply, context: ContextLease) {
+    const retained = this.trainingRows.find(row => this.trainingReceiptKey(row) === this.trainingReceiptKey(record));
+    if (!retained || JSON.stringify(trainingSummary({ ...record, state: retained.state, outcome: retained.outcome })) !== JSON.stringify(trainingSummary(retained))) throw Error("Use the exact retained imported change input and Naming capture.");
+    if (!context.isCurrent() || context.signal.aborted || record.realm !== this.options.realm || record.actorId !== this.options.actorId
+      || context.context.realm !== record.realm || context.context.actorId !== record.actorId
+      || context.context.tenantId && context.context.tenantId !== record.tenantId || context.context.workspaceId && context.context.workspaceId !== record.workspaceId)
+      throw new StaleContextError();
+  }
+  settleTraining(record: OriginalTrainingApply, input: unknown, context: ContextLease): Receipt {
+    const receipt = matchedTrainingReceipt(record, input); this.currentTraining(record, context);
+    const key = this.trainingReceiptKey(record), state = receipt.outcome.status === "pending" ? "pending" : "terminal";
+    this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.trainingRows = this.trainingRows.map(row => this.trainingReceiptKey(row) === key ? { ...trainingSummary(row), state, outcome: { status: receipt.outcome.status }, receipt, message: trainingMessage({ state, outcome: { status: receipt.outcome.status } }) } : row);
+    const retired = () => this.forgetTrainingReceipts(record.workspaceId);
+    context.signal.addEventListener("abort", retired, { once: true }); this.receiptLifetimes.set(key, () => context.signal.removeEventListener("abort", retired));
+    this.publish(); this.currentTraining(record, context); return receipt;
+  }
+  noteTrainingUncertain(record: OriginalTrainingApply) {
+    this.trainingRows = this.trainingRows.map(row => this.trainingReceiptKey(row) === this.trainingReceiptKey(record) && row.state !== "terminal"
+      ? { ...trainingSummary(row), state: "uncertain", outcome: undefined, message: trainingMessage({ state: "uncertain" }) } : row);
+    this.publish();
+  }
+  rejectTraining(record: OriginalTrainingApply, failure: unknown, context: ContextLease) {
+    if (!trainingApplyRefused(failure)) return false;
+    this.currentTraining(record, context);
+    this.trainingRows = this.trainingRows.map(row => this.trainingReceiptKey(row) === this.trainingReceiptKey(record) ? { ...trainingSummary(row), state: "terminal", outcome: { status: "rejected" }, message: trainingMessage({ state: "terminal", outcome: { status: "rejected" } }) } : row);
+    this.publish(); return true;
+  }
+  /** Passive public Original lookup. Only OPERATION_NOT_FOUND permits an explicit exact-input resend. */
+  async resolveTraining(record: OriginalTrainingApply, context = this.options.capture()): Promise<Receipt | null> {
+    this.currentTraining(record, context);
+    if (record.realm !== "named") throw Error("Use the developed explicit demo original adapter for its own realm.");
+    const key = this.trainingReceiptKey(record), controller = new AbortController();
+    this.trainingLookups.get(key)?.abort(); this.trainingLookups.set(key, controller);
+    const lease = { ...context, signal: AbortSignal.any([context.signal, controller.signal]), isCurrent: () => context.isCurrent() && this.trainingLookups.get(key) === controller && !controller.signal.aborted };
+    try {
+      const result = await this.options.transport.request({ method: "GET", path: `/originals/runs/${encodeURIComponent(record.runId)}/operations/${encodeURIComponent(record.request.operationId)}`, context: lease, decode: originalRunResultSchema.parse });
+      this.currentTraining(record, lease);
+      const matched = matchedTrainingOriginal(record, result), receipt = this.settleTraining(record, matched.receipt, context);
+      this.trainingRows = this.trainingRows.map(row => this.trainingReceiptKey(row) === key ? { ...row, clientAttribution: matched.attribution } : row); this.notify(); return receipt;
+    } catch (failure) {
+      this.noteTrainingUncertain(record);
+      this.currentTraining(record, lease);
+      if (trainingOriginalAbsent(failure)) return null;
+      throw failure;
+    } finally { if (this.trainingLookups.get(key) === controller) this.trainingLookups.delete(key); }
+  }
+  acknowledgeTraining(record: OriginalTrainingApply) {
+    const key = this.trainingReceiptKey(record), retained = this.trainingRows.find(row => this.trainingReceiptKey(row) === key);
+    if (!retained || retained.state !== "terminal") throw Error("Resolve the exact imported change before acknowledging a terminal result.");
+    this.trainingLookups.get(key)?.abort(); this.trainingLookups.delete(key); this.receiptLifetimes.get(key)?.(); this.receiptLifetimes.delete(key);
+    this.trainingRows = this.trainingRows.filter(row => this.trainingReceiptKey(row) !== key); this.publish();
   }
   private sourceReceiptKey(record: OriginalSourceOperation) { return "source:" + record.workspaceId + ":" + record.envelope.operationId; }
   forgetSourceReceipts(workspaceId?: string) {
@@ -372,7 +520,6 @@ export class OriginalOperations {
     const context = this.options.capture(), epoch = this.receiptEpoch;
     try {
       if (context.context.actorId !== record.actorId || context.context.realm !== record.realm) throw Error("Use the original actor and credential realm.");
-      if (record.realm !== "named") throw Error("The explicit demo owner supplies its developed original lookup adapter.");
       const result = await this.options.transport.request({ method: "GET", path: `/originals/runs/${encodeURIComponent(record.runId)}/operations/${encodeURIComponent(record.envelope.operationId)}`, context, decode: originalRunResultSchema.parse });
       if (result.actorId !== record.actorId || result.workspaceId !== record.workspaceId || result.runId !== record.runId || JSON.stringify(result.envelope) !== JSON.stringify(commandEnvelopeSchema.parse(record.envelope))) throw Error("This result does not match the immutable original actor, scope or body.");
       if (!context.isCurrent() || epoch !== this.receiptEpoch) throw new StaleContextError();

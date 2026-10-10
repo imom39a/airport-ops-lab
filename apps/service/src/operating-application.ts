@@ -116,7 +116,7 @@ export class OperatingApplication {
     const actor = credential.current();
     const snapshot = this.authority.create(preset, kind, actor.actor_id, state => {
       const initial = imported ? seedTraining(state, imported.importedFlight)
-        : { state: this.initialisePublicNormal && preset === "normal" && workspaceId === DEMO_WORKSPACE ? this.initialisePublicNormal(state) : state };
+        : { state: this.initialisePublicNormal && preset === "normal" ? this.initialisePublicNormal(state) : state };
       // Validate generated/imported whole-flight scope before Authority inserts any run rows.
       this.tenancy.assertRunStateScope(this.workspace(credential, workspaceId, "operate"), initial.state);
       return initial;

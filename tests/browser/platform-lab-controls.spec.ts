@@ -105,7 +105,13 @@ test("Native Lab gate and bounded delay submit the current flight revision and p
   try {
     await form.getByRole("button", { name: "Change gate and delay", exact: true }).click();
     await held;
+    await expect(form.getByRole("button", { name: "Change gate and delay", exact: true })).toBeDisabled();
+    await expect(form.getByLabel("New gate", { exact: true })).toBeEnabled();
+    await expect(form.getByLabel("Delay (minutes)", { exact: true })).toBeEnabled();
     await form.getByLabel("New gate", { exact: true }).fill("B19");
+    await form.getByLabel("Delay (minutes)", { exact: true }).fill("16");
+    await form.getByLabel("New gate", { exact: true }).press("Enter");
+    expect(lab.submitted).toHaveLength(1);
     release();
     await expect(form.getByRole("button", { name: "Change gate and delay", exact: true })).toBeEnabled();
   } finally { release(); await page.unroute(match, handler); }
@@ -116,6 +122,7 @@ test("Native Lab gate and bounded delay submit the current flight revision and p
   expect(after.state.flights.find(row => row.id === flight.id)).toMatchObject({ gate: "B18", estimatedDeparture: "2026-10-04T18:15:00.000Z", revision: flight.revision + 1, readiness: { readerAcknowledged: false, aircraftAcknowledged: false } });
   expect(after.state.flights.filter(row => row.id !== flight.id)).toEqual(before.state.flights.filter(row => row.id !== flight.id));
   await expect(form.getByLabel("New gate", { exact: true })).toHaveValue("B19");
+  await expect(form.getByLabel("Delay (minutes)", { exact: true })).toHaveValue("16");
   expect(lab.legacy).toEqual([]);
   await info.attach("native-ui-gate-delay-original", { body: JSON.stringify({ before, envelope, original, after, invalidBoundsHadNoEffect: true, newerUnsavedGate: "B19" }), contentType: "application/json" });
 });
@@ -169,6 +176,8 @@ test("Native Lab faults the selected pass and bag printers once while separate o
 
 test("Native Lab delivery diagnostics target an actual selected workstation and recover a lost clock reply and expired history", async ({ page }, info) => {
   const lab = await openLab(page, info);
+  const configuration = JSON.parse(await readFile(lab.fixture.configurationPath, "utf8"));
+  await writeFile(lab.fixture.configurationPath, JSON.stringify({ ...configuration, gate: { available: true, enabled: true } }));
   const peerReply = await page.request.post(lab.root + "/workstations", { headers: lab.fixture.headers, data: { mode: "gate", station: "JFK" } });
   expect(peerReply.status()).toBe(201);
   const peer = workstationReplySchema.parse(await peerReply.json());

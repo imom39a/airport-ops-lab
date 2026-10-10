@@ -77,7 +77,8 @@
         "scripts/agent-env.sh",
         "pnpm",
         "test:e2e",
-        "tests/browser/platform-customer-party.spec.ts"
+        "tests/browser/platform-customer-party.spec.ts",
+        "tests/browser/platform-customer-party-recovery.spec.ts"
       ]
     }
   ],
@@ -94,7 +95,8 @@
       "proofPaths": [
         "tests/api/product-party-operations.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-customer-party.spec.ts"
+        "tests/browser/platform-customer-party.spec.ts",
+        "tests/browser/platform-customer-party-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/13-customer-party-actions.md",
@@ -115,7 +117,8 @@
           "proofPaths": [
             "tests/api/product-party-operations.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-customer-party.spec.ts"
+            "tests/browser/platform-customer-party.spec.ts",
+            "tests/browser/platform-customer-party-recovery.spec.ts"
           ]
         },
         {
@@ -132,7 +135,8 @@
           "proofPaths": [
             "tests/api/product-party-operations.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-customer-party.spec.ts"
+            "tests/browser/platform-customer-party.spec.ts",
+            "tests/browser/platform-customer-party-recovery.spec.ts"
           ]
         }
       ]
@@ -149,7 +153,8 @@
       "proofPaths": [
         "tests/api/product-party-operations.test.ts",
         "tests/system/product-source-restart.test.ts",
-        "tests/browser/platform-customer-party.spec.ts"
+        "tests/browser/platform-customer-party.spec.ts",
+        "tests/browser/platform-customer-party-recovery.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ui-platform-full-migration/issues/13-customer-party-actions.md",
@@ -170,7 +175,8 @@
           "proofPaths": [
             "tests/api/product-party-operations.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-customer-party.spec.ts"
+            "tests/browser/platform-customer-party.spec.ts",
+            "tests/browser/platform-customer-party-recovery.spec.ts"
           ]
         },
         {
@@ -187,7 +193,8 @@
           "proofPaths": [
             "tests/api/product-party-operations.test.ts",
             "tests/system/product-source-restart.test.ts",
-            "tests/browser/platform-customer-party.spec.ts"
+            "tests/browser/platform-customer-party.spec.ts",
+            "tests/browser/platform-customer-party-recovery.spec.ts"
           ]
         }
       ]

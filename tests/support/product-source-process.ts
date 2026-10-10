@@ -6,11 +6,17 @@ import { testOrigin, testPassword } from "../api/helpers.js";
 
 const clockOrigin = Date.now();
 const sourceNow = Number(process.env.SOURCE_PROCESS_NOW);
+const rollout: typeof sourcesRollout = process.env.SOURCE_PROCESS_CUSTOMER_FIELDS === "true" ? {
+  ...sourcesRollout,
+  async resolveBooleanEvaluation(key, value, context, options) {
+    return key === "ui.customer-fields" ? { value: true, reason: "STATIC" } : sourcesRollout.resolveBooleanEvaluation(key, value, context, options);
+  },
+} : sourcesRollout;
 const app = await createService({
   databasePath: process.env.SOURCE_PROCESS_DB!, origin: testOrigin,
   staffPasswordHash: hashStaffPassword(testPassword),
   productIdentity: { secret: productSecret },
-  productPlatform: { rolloutProvider: sourcesRollout },
+  productPlatform: { rolloutProvider: rollout },
   integrationProfiles: JSON.parse(process.env.SOURCE_PROCESS_PROFILES!),
   now: () => sourceNow + Date.now() - clockOrigin, schedulerIntervalMs: 100000,
 });

@@ -8,6 +8,8 @@ test.use({trace:"off"});
 test("a retained named original remains independently recoverable after Home rollout withdrawal without another dispatch",async({page},info)=>{
   await info.attach("prepared-build-receipt",{path:process.env.OPS_E2E_BUILD_RECEIPT!,contentType:"application/json"});
   const fixture=await nativeHomeFixture(page),root=nativeOperating+"/runs/"+fixture.run.runId;
+  const enabledModuleConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const registered=await page.request.post(root+"/workstations",{headers:fixture.headers,data:{mode:"lobby",station:"JFK"}});expect(registered.status()).toBe(201);
   const workstation=await registered.json(),envelope={operationId:randomUUID(),command:"pause",workstationId:workstation.workstationId,expected:{},payload:{}};
   const original={kind:"run-command",realm:"named",actorId:fixture.actorId,tenantId:fixture.tenant.id,workspaceId:fixture.workspace.id,runId:fixture.run.runId,sourceGeneration:0,envelope,naming:null,state:"uncertain",message:"Result not confirmed. Resolve this exact original before another action."};
@@ -36,6 +38,8 @@ test("a retained named original remains independently recoverable after Home rol
 test("native pending and rejected originals retain distinct outcomes and exact lookup cannot dispatch again",async({page},info)=>{
   await info.attach("prepared-build-receipt",{path:process.env.OPS_E2E_BUILD_RECEIPT!,contentType:"application/json"});
   const fixture=await nativeHomeFixture(page),root=nativeOperating+"/runs/"+fixture.run.runId;
+  const enabledModuleConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const registered=await page.request.post(root+"/workstations",{headers:fixture.headers,data:{mode:"lobby",station:"JFK"}});expect(registered.status()).toBe(201);const workstation=await registered.json();
   const eligible=fixture.run.state.passengerLegs.find(leg=>!leg.accepted&&leg.seat&&!leg.hold)!;expect(eligible).toBeTruthy();expect(eligible.revision).toBeGreaterThan(0);
   const step={operationId:randomUUID(),command:"step",workstationId:workstation.workstationId,expected:{},payload:{}},checkIn={operationId:randomUUID(),command:"checkIn",workstationId:workstation.workstationId,expected:{passengerLegRevision:Number.MAX_SAFE_INTEGER},payload:{passengerLegId:eligible.id}};
@@ -69,6 +73,8 @@ test("native pending and rejected originals retain distinct outcomes and exact l
 test("an unrecognized original index stays intact with an explicit recovery notice instead of an empty successful index",async({page},info)=>{
   await info.attach("prepared-build-receipt",{path:process.env.OPS_E2E_BUILD_RECEIPT!,contentType:"application/json"});
   const fixture=await nativeHomeFixture(page),root=nativeOperating+"/runs/"+fixture.run.runId;
+  const enabledModuleConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const raw=JSON.stringify([{kind:"unrecognized-original-kind",realm:"named",actorId:fixture.actorId,workspaceId:fixture.workspace.id,runId:fixture.run.runId,opaqueOriginalReference:"preserve-without-interpreting"}]),key="airline-original-runs-v1:named:"+fixture.actorId;
   await page.evaluate(({key,raw})=>sessionStorage.setItem(key,raw),{key,raw});
   const beforeReply=await page.request.get(root+"/export");expect(beforeReply.status()).toBe(200);const before=await beforeReply.json();expect(before.commands).toHaveLength(0);
@@ -107,11 +113,15 @@ test("native journal expiration restores the current projection through the same
     };
   });
   const fixture = await nativeHomeFixture(page), root = nativeOperating + "/runs/" + fixture.run.runId;
+  const enabledModuleConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const methods: { method: string; path: string; query: string }[] = [];
   page.on("request", request => { const url = new URL(request.url()); if (url.pathname.startsWith(root)) methods.push({ method: request.method(), path: url.pathname, query: url.search }); });
   await openHomeRun(page, fixture);
   const operating = page.getByRole("region", { name: "Operating context", exact: true });
   await expect(operating.getByText("Current", { exact: true })).toBeVisible();
+  const deliveryFacts = () => page.evaluate(() => Reflect.get(window, "nativeDeliveryFacts") as { type: string; url: string; data?: string }[]);
+  expect((await deliveryFacts()).filter(value => value.type === "created")).toHaveLength(1);
   const query = page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true });
   await query.fill("keep-newer-home-intent-through-a-real-gap");
   const ownedReply = await page.request.get(root + "/workstations"); expect(ownedReply.status()).toBe(200);
@@ -132,7 +142,6 @@ test("native journal expiration restores the current projection through the same
   const current = await currentNativeRun(page, fixture.run.runId);
   const beforeReply = await page.request.get(root + "/export"); expect(beforeReply.status()).toBe(200); const before = await beforeReply.json();
   expect(before.commands.map((value: { input: { operationId: string } }) => value.input.operationId).sort()).toEqual([delay.operationId, gate.operationId, expire.operationId].sort());
-  const deliveryFacts = () => page.evaluate(() => Reflect.get(window, "nativeDeliveryFacts") as { type: string; url: string; data?: string }[]);
   await expect.poll(async () => (await deliveryFacts()).some(value => value.type === "resync.required")).toBe(true);
   const facts = await deliveryFacts(), resync = JSON.parse(facts.find(value => value.type === "resync.required")!.data!);
   expect(resync).toEqual({ runId: fixture.run.runId, floor: current.cursor.sequence, current: current.cursor.sequence });
@@ -158,6 +167,8 @@ test("native protected receipts migrate to a safe browser recovery index and wit
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const { receiptSchema, snapshotSchema, originalRunResultSchema } = await import("@airline/contracts");
   const fixture = await nativeHomeFixture(page), root = nativeOperating + "/runs/" + fixture.run.runId;
+  const enabledModuleConfiguration = JSON.parse(await readFile(fixture.configurationPath, "utf8"));
+  await writeFile(fixture.configurationPath, JSON.stringify({ ...enabledModuleConfiguration, lab: { available: true, enabled: true } }));
   const registered = await page.request.post(root + "/workstations", { headers: fixture.headers, data: { mode: "lobby", station: fixture.run.state.flights[0]!.departureStation } });
   expect(registered.status()).toBe(201);
   const workstation = await registered.json();
