@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Notice, Panel, StatusBadge, Table } from "@airline/ui";
 import type { LocalChange } from "@airline/contracts";
+import type { ContextLease } from "@airline/operational-client";
 import type { OriginalOperations, OriginalRunOperation, OriginalNamingOperation, OriginalLocalEditOperation } from "../runtime";
 import { useParams } from "react-router";
 import { SourceOriginalView, PartyOriginalView, TrainingOriginalView } from "../runtime/views";
@@ -30,7 +31,7 @@ function Original({ record, owner }: { record: OriginalRunOperation; owner: Orig
   </Panel>;
 }
 
-function OriginalList({ owner }: { owner: OriginalOperations }) {
+function OriginalList({ owner, captureOperating, captureIdentity }: { owner: OriginalOperations; captureOperating: () => ContextLease; captureIdentity: () => ContextLease }) {
   const records = useSyncExternalStore(owner.subscribe, owner.snapshot);
   const naming = useSyncExternalStore(owner.subscribe, owner.namingSnapshot);
   const local = useSyncExternalStore(owner.subscribe, owner.localSnapshot);
@@ -38,7 +39,7 @@ function OriginalList({ owner }: { owner: OriginalOperations }) {
   const training = useSyncExternalStore(owner.subscribe, owner.trainingSnapshot);
   const parties = useSyncExternalStore(owner.subscribe, owner.partySnapshot);
   useEffect(() => () => { owner.forgetSourceReceipts(); owner.forgetPartyReceipts(); owner.forgetTrainingReceipts(); }, [owner]);
-  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, platform.operations.capture())} onResume={() => owner.resumeSource(record, platform.operations.capture())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{parties.map(record => <PartyOriginalView key={`party:${record.request.operationId}`} record={record} onRecover={() => owner.resolveParty(record, platform.identityOperations.capture())} />)}{training.map(record => <TrainingOriginalView key={`training:${record.runId}:${record.request.operationId}`} record={record} onRecover={() => owner.resolveTraining(record)} onAcknowledge={() => owner.acknowledgeTraining(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && !parties.length && !training.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
+  return <div className={styles.records}>{owner.problem() ? <Notice title="Stored originals need recovery" tone="warning">{owner.problem()}</Notice> : <>{records.map(record => <Original key={`${record.runId}:${record.envelope.operationId}`} record={record} owner={owner} />)}{naming.map(record => <NamingOriginal key={`naming:${record.request.input.operationId}`} record={record} owner={owner} />)}{sources.map(record => <SourceOriginalView key={`source:${record.envelope.operationId}`} record={record} onResolve={() => owner.resolveSource(record, captureOperating())} onResume={() => owner.resumeSource(record, captureOperating())} onAcknowledge={() => owner.acknowledgeSource(record)} />)}{parties.map(record => <PartyOriginalView key={`party:${record.request.operationId}`} record={record} onRecover={() => owner.resolveParty(record, captureIdentity())} />)}{training.map(record => <TrainingOriginalView key={`training:${record.runId}:${record.request.operationId}`} record={record} onRecover={() => owner.resolveTraining(record)} onAcknowledge={() => owner.acknowledgeTraining(record)} />)}{local.map(record => <LocalOriginal key={`local:${record.workspaceId}:${record.request.operationId}`} record={record} owner={owner} />)}{!records.length && !naming.length && !local.length && !sources.length && !parties.length && !training.length && <Notice title="No retained originals">Requests retained by this actor and credential realm appear here.</Notice>}</>}</div>;
 }
 
 function NamingOriginal({ record, owner }: { record: OriginalNamingOperation; owner: OriginalOperations }) {
@@ -89,9 +90,12 @@ function LocalOriginal({ record, owner }: { record: OriginalLocalEditOperation; 
 export function Originals() {
   usePlatform();
   const owner = platform.operatingHost.originals();
+  return <OriginalsView owner={owner} captureOperating={() => platform.operations.capture()} captureIdentity={() => platform.identityOperations.capture()} />;
+}
+export function OriginalsView({ owner, captureOperating, captureIdentity }: { owner: OriginalOperations | null; captureOperating: () => ContextLease; captureIdentity: () => ContextLease }) {
   return <section className={styles.page}>
     <div><h1>Original operations</h1><p className={styles.introduction}>Review retained requests for this actor. Resolve an uncertain result before starting another action in its run.</p></div>
-    {owner ? <OriginalList owner={owner} /> : <Notice title="Current identity required">Sign in as the original actor to recover a retained operation.</Notice>}
+    {owner ? <OriginalList owner={owner} captureOperating={captureOperating} captureIdentity={captureIdentity} /> : <Notice title="Current identity required">Sign in as the original actor to recover a retained operation.</Notice>}
   </section>;
 }
 

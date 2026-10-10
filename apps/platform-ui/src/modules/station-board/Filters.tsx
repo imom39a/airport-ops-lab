@@ -1,4 +1,4 @@
-import { Button, Input, Label, Select } from "@airline/ui";
+import { Button, Checkbox, Input, Label, Select } from "@airline/ui";
 import type { StationDraft } from "./use-station-board";
 import styles from "./StationBoard.module.css";
 
@@ -18,7 +18,7 @@ export function Filters({ draft, stations, timeZone, edit, apply }: { draft: Sta
       <div><Label htmlFor="page-size">Page size</Label><Select id="page-size" aria-label="Page size" value={String(draft.limit)} options={[5, 20, 50].map(limit => ({ value: String(limit), label: `${limit} flights` }))} onValueChange={value => edit({ limit: Number(value) })} className="mt-2" /></div>
     </div>
     <div className="mt-4 flex flex-wrap items-end gap-3">
-      <div className="mr-auto flex flex-wrap items-end gap-3"><Button variant="ghost" aria-label="Previous day" disabled={dateDisabled} onClick={() => moveDate(-1)}>←</Button><Button variant="ghost" aria-label="Next day" disabled={dateDisabled} onClick={() => moveDate(1)}>→</Button><Button variant="ghost" disabled={dateDisabled} onClick={() => { edit({ date: "" }); apply({ ...draft, date: "" }, true); }}>Today</Button><Label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={draft.range} disabled={dateDisabled} onChange={event => edit({ range: event.target.checked })} />Time range</Label>{draft.range && draft.mode === "calendar" && <><div><Label htmlFor="range-start">From</Label><Input id="range-start" type="time" value={draft.startTime} disabled={dateDisabled} onChange={event => edit({ startTime: event.target.value })} /></div><div><Label htmlFor="range-end">Until</Label><Input id="range-end" type="time" value={draft.endTime} disabled={dateDisabled} onChange={event => edit({ endTime: event.target.value })} /></div></>}</div>
+      <div className="mr-auto flex flex-wrap items-end gap-3"><Button variant="ghost" aria-label="Previous day" disabled={dateDisabled} onClick={() => moveDate(-1)}>←</Button><Button variant="ghost" aria-label="Next day" disabled={dateDisabled} onClick={() => moveDate(1)}>→</Button><Button variant="ghost" disabled={dateDisabled} onClick={() => { edit({ date: "" }); apply({ ...draft, date: "" }, true); }}>Today</Button><div className="flex min-h-9 items-center gap-2"><Checkbox id="station-time-range" checked={draft.range} disabled={dateDisabled} onCheckedChange={checked => edit({ range: checked === true })} /><Label htmlFor="station-time-range">Time range</Label></div>{draft.range && draft.mode === "calendar" && <><div><Label htmlFor="range-start">From</Label><Input id="range-start" type="time" value={draft.startTime} disabled={dateDisabled} onChange={event => edit({ startTime: event.target.value })} /></div><div><Label htmlFor="range-end">Until</Label><Input id="range-end" type="time" value={draft.endTime} disabled={dateDisabled} onChange={event => edit({ endTime: event.target.value })} /></div></>}</div>
       <Button type="submit">Get flights</Button>
     </div>
   </form>;

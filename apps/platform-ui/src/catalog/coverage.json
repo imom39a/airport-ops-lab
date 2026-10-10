@@ -1,0 +1,6 @@
+{
+  "excluded": {
+    "main.tsx": "Document bootstrap imports global styles and mounts the application. Its presentation is covered through the Shell stories.",
+    "PlatformEntry.tsx": "Live router and authority bootstrap. Screen presentation is covered through the module, Shell and access stories."
+  }
+}

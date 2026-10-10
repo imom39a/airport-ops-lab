@@ -1,0 +1,13 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import Home from "./index";
+import { CatalogEnvironment } from "../../catalog/runtime";
+const meta = { title: "App/Home/Tasks", component: Home, tags: ["autodocs"], parameters: { layout: "fullscreen", docs: { story: { inline: false, height: "600px" }, description: { component: "The actual Home screen, search, flight worklists, desk overview, run invitation and record task views. Fixed synthetic runtime; actions remain local." } } } } satisfies Meta<typeof Home>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+const path = "/workspaces/catalog-workspace/home";
+const render = (task = "", readOnly = false) => <CatalogEnvironment path={`${path}${task}?runId=catalog-run`} route="/workspaces/:workspaceId/home/*" options={{ role: readOnly ? "observer" : "facilitator" }}><Home /></CatalogEnvironment>;
+export const Worklists: Story = { render: () => render() };
+export const FlightTask: Story = { render: () => render("/flights/catalog-flight/lobby") };
+export const ReservationTask: Story = { render: () => render("/reservations/catalog-reservation/lobby") };
+export const ReadOnly: Story = { render: () => render("", true) };
+export const MissingRecord: Story = { render: () => render("/flights/unavailable/lobby") };

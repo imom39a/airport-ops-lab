@@ -1,0 +1,11 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import Gate from "./index";
+import { CatalogEnvironment } from "../../catalog/runtime";
+const meta = { title: "App/Gate/Tasks", component: Gate, tags: ["autodocs"], parameters: { layout: "fullscreen", docs: { story: { inline: false, height: "600px" }, description: { component: "Actual Gate task tabs, boarding controls, manifest, closeout blockers and traveller details. Observer scope isolates the task UI from live scanner enrollment. Paired reader states have separate entries." } } } } satisfies Meta<typeof Gate>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+const render = (task: string) => <CatalogEnvironment path={`/workspaces/catalog-workspace/gate/flights/catalog-flight/${task}?runId=catalog-run`} route="/workspaces/:workspaceId/gate/*" options={{ role: "observer" }}><Gate /></CatalogEnvironment>;
+export const Boarding: Story = { render: () => render("boarding") };
+export const Manifest: Story = { render: () => render("manifest") };
+export const Closeout: Story = { render: () => render("closeout") };
+export const MissingRecord: Story = { render: () => <CatalogEnvironment path="/workspaces/catalog-workspace/gate/flights/unavailable/boarding?runId=catalog-run" route="/workspaces/:workspaceId/gate/*" options={{ role: "observer" }}><Gate /></CatalogEnvironment> };

@@ -11,6 +11,9 @@ selects an installed matching Node and verifies pnpm on the selected PATH.
 An unavailable tool returns an actionable error. Run subsequent commands through
 the wrapper, for example `scripts/agent-env.sh pnpm test`.
 
+For UI changes, complete the [Storybook workflow](../development/ui-platform-controls.md#storybook-workflow).
+Include affected catalog entries and their verification in the change evidence.
+
 Read the relevant specification and [tracker conventions](issue-tracker.md).
 Pin the review baseline. Record the ticket's criterion IDs, public evidence paths
 and required check commands in an acceptance plan. Keep the plan in `docs/agents/acceptance/`

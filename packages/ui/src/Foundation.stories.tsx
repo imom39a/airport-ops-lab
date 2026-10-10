@@ -25,6 +25,6 @@ function Foundation({ initialTheme = "light" }: { initialTheme?: "light" | "dark
   </main>;
 }
 export const Interactive: Story = { render: () => <Foundation /> };
-export const Dark: Story = { render: () => <Foundation initialTheme="dark" /> };
+export const Dark: Story = { globals: { theme: "dark" }, render: () => <Foundation initialTheme="dark" /> };
 export const InvalidInput: Story = { render: () => <div className="w-80 space-y-2"><Label htmlFor="invalid-username">Username</Label><Input id="invalid-username" aria-invalid aria-describedby="username-error" defaultValue="airport reader" /><p id="username-error" className="text-sm text-danger">Use your provisioned username.</p></div> };
 export const DisabledSelection: Story = { render: () => <div className="w-80 space-y-2"><Label htmlFor="disabled-workspace">Workspace</Label><Select id="disabled-workspace" aria-label="Workspace" disabled value="demo" options={[{ value: "demo", label: "Demo workspace" }]} /></div> };

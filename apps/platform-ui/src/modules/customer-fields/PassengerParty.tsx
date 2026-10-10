@@ -2,13 +2,13 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button, Notice } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import { PartyOriginalView } from "../../runtime/views";
-import type { OperationalFieldsController } from "./fields-controller";
+import type { OperationalFieldsModel } from "./fields-controller";
 import { PassengerPartyController, type PassengerPartyState } from "./party-controller";
 import styles from "./Fields.module.css";
 
 const empty: PassengerPartyState = { selected: [], busy: false, context: null, problem: "" };
 const emptySnapshot = () => empty, emptySubscribe = () => () => {};
-export function usePassengerParty(fields: OperationalFieldsController) {
+export function usePassengerParty(fields: OperationalFieldsModel) {
   const context = useModuleContext(), [owner, setOwner] = useState<PassengerPartyController>();
   useEffect(() => {
     const controller = new PassengerPartyController({ fields, tenantId: context.workspace.tenantId, workspaceId: context.workspace.id, actorId: context.actorId,

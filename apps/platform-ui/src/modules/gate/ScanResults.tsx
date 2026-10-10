@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import type { Snapshot } from "@airline/contracts";
 import { boardingFeedback } from "@airline/operational-client";
-import { Button } from "@airline/ui";
+import { Disclosure, Button } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import type { OriginalRunOperation } from "../../runtime";
 import styles from "./Gate.module.css";
@@ -31,5 +31,5 @@ export function ScanResults({ records, snapshot, flightId, busy, resolve }: { re
     return () => resource.dispose();
   }, [runtime, originals, snapshot.runId, flightId, identities]);
   if (!latest) return null;
-  return <><div role="status" aria-label="Latest boarding result" className={styles.result}>{scanResult(latest, snapshot)}{latest.state !== "terminal" && <p>Resolve the original request before another scan.</p>}{!latest.receipt && <Button variant="secondary" disabled={busy} onClick={() => resolve(latest)}>Resolve original boarding request</Button>}</div><details aria-label={`Recent scan attempts · ${scans.length}`} className={styles.result}><summary>Recent scan attempts · {scans.length}</summary><ol className={styles.history}>{scans.map(record => <li key={record.envelope.operationId}>{scanResult(record, snapshot)}</li>)}</ol></details></>;
+  return <><div role="status" aria-label="Latest boarding result" className={styles.result}>{scanResult(latest, snapshot)}{latest.state !== "terminal" && <p>Resolve the original request before another scan.</p>}{!latest.receipt && <Button variant="secondary" disabled={busy} onClick={() => resolve(latest)}>Resolve original boarding request</Button>}</div><Disclosure aria-label={`Recent scan attempts · ${scans.length}`} className={styles.result} summary={<>Recent scan attempts · {scans.length}</>}><ol className={styles.history}>{scans.map(record => <li key={record.envelope.operationId}>{scanResult(record, snapshot)}</li>)}</ol></Disclosure></>;
 }

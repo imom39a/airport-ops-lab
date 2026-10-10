@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { canonicalKindSchema } from "@airline/contracts";
-import { Button, Checkbox, FormField, MultiChoice, Notice, Panel, Select, Spinner, StatusBadge, Table } from "@airline/ui";
+import { Disclosure, Button, Checkbox, FormField, MultiChoice, Notice, Panel, Select, Spinner, StatusBadge, Table } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
-import { fieldEntityKey, fieldKindLabels, fieldLiveLabels, fieldRecordTitle, OperationalFieldsController } from "./fields-controller";
+import { fieldEntityKey, fieldKindLabels, fieldLiveLabels, fieldRecordTitle, OperationalFieldsController, type OperationalFieldsModel } from "./fields-controller";
 import { LocalCapture } from "./LocalCapture";
 import { QueryControls } from "./QueryControls";
 import { fieldValueLabel, RecordDetails } from "./RecordDetails";
@@ -16,9 +16,9 @@ export function OperationalFields() {
     const owner = new OperationalFieldsController({ workspace: context.workspace, transport: context.transport, capture: () => context.operations.capture(), runtime: context.runtime });
     setController(owner); void owner.start(); return owner.dispose;
   }, [context.contextKey, context.transport, context.operations, context.runtime]);
-  return controller ? <Records controller={controller} /> : <Spinner label="Opening operational fields" />;
+  return controller ? <OperationalRecords controller={controller} /> : <Spinner label="Opening operational fields" />;
 }
-function Records({ controller }: { controller: OperationalFieldsController }) {
+export function OperationalRecords({ controller }: { controller: OperationalFieldsModel }) {
   const context = useModuleContext();
   const party = usePassengerParty(controller);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot), fields = controller.fields(), rows = controller.visibleRecords(), queryFields = controller.queryFieldIds();
@@ -42,7 +42,7 @@ function Records({ controller }: { controller: OperationalFieldsController }) {
     {state.namespace && state.kind && <div className={styles.actions}><StatusBadge tone={state.live === "current" ? "success" : state.live === "disconnected" || state.live === "unavailable" ? "warning" : "neutral"}>{fieldLiveLabels[state.live]}</StatusBadge>{state.live === "disconnected" && <span className={styles.hint}>Displayed values await a current live update.</span>}</div>}
     {state.kind && state.catalog && <>
       <FormField id="operational-layout" label="Field layout">{props => <Select {...props} value={state.layoutId} options={[{ value: "columns", label: "Selected columns" }, ...state.catalog!.layouts.filter(layout => layout.entityKind === state.kind).map(layout => ({ value: layout.layoutId, label: layout.label }))]} onValueChange={controller.chooseLayout} />}</FormField>
-      <details><summary>Choose columns · {state.columns.length} / 20</summary><MultiChoice label="Operational columns" value={state.columns} onValueChange={controller.chooseColumns} options={fields.map(field => ({ value: field.fieldId, label: field.label, disabled: queryFields.includes(field.fieldId) || state.columns.length >= 20 && !state.columns.includes(field.fieldId) }))} /></details>
+      <Disclosure summary={<>Choose columns · {state.columns.length} / 20</>}><MultiChoice label="Operational columns" value={state.columns} onValueChange={controller.chooseColumns} options={fields.map(field => ({ value: field.fieldId, label: field.label, disabled: queryFields.includes(field.fieldId) || state.columns.length >= 20 && !state.columns.includes(field.fieldId) }))} /></Disclosure>
       <QueryControls controller={controller} state={state} />
     </>}
     {/* Query results grow below the active capture controls. */}

@@ -2,7 +2,7 @@ import { localEditRequestSchema, type CustomerProjection, type FieldDefinition, 
 import { createCustomerSchemaClient, StaleContextError, type ContextLease, type NamingCapture, type OperationalTransport } from "@airline/operational-client";
 import type { OriginalLocalEditOperation, OriginalOperationsController } from "../../runtime";
 import { draftValue, initialFieldDraft, type FieldDraft } from "./field-values";
-import { fieldEntityKey, type OperationalFieldsController } from "./fields-controller";
+import { fieldEntityKey, type OperationalFieldsModel } from "./fields-controller";
 
 export interface LocalCaptureState {
   localScope: "tenant" | "workspace" | ""; formId: string; drafts: Record<string, FieldDraft>; targets: StaffTarget[];
@@ -19,7 +19,7 @@ export class LocalCaptureController {
   private readonly unlisten: () => void;
   private closed = false;
   private base: { tenant: number; workspace: number };
-  constructor(private readonly options: { fields: OperationalFieldsController; row: Row; workspaceId: string; actorId: string; transport: OperationalTransport; originals: OriginalOperationsController; captureNaming: () => Promise<NamingCapture | null> }) {
+  constructor(private readonly options: { fields: OperationalFieldsModel; row: Row; workspaceId: string; actorId: string; transport: OperationalTransport; originals: OriginalOperationsController; captureNaming: () => Promise<NamingCapture | null> }) {
     this.key = fieldEntityKey(options.row.record); this.parent = options.fields.capture();
     if (!options.row.contributionRevisions) throw Error("Separate contribution scope revisions are unavailable. Refresh this record before capture.");
     this.base = { ...options.row.contributionRevisions };

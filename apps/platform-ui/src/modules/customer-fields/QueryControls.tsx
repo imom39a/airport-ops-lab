@@ -1,9 +1,9 @@
 import { Button, FormField, Input, Select } from "@airline/ui";
-import type { OperationalFieldsController, OperationalFieldsState } from "./fields-controller";
+import type { OperationalFieldsModel, OperationalFieldsState } from "./fields-controller";
 import styles from "./Fields.module.css";
 
 /** The page Find is local. Each server search and sort uses separately granted metadata. */
-export function QueryControls({ controller, state }: { controller: OperationalFieldsController; state: OperationalFieldsState }) {
+export function QueryControls({ controller, state }: { controller: OperationalFieldsModel; state: OperationalFieldsState }) {
   const fields = controller.searchFields();
   return <div className={styles.stack}>
     <FormField id="operational-page-find" label="Find record on current page">{props => <Input {...props} value={state.find} placeholder="Record, flight or scope" onChange={event => controller.find(event.target.value)} />}</FormField>

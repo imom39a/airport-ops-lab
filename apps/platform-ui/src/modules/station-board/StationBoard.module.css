@@ -1,14 +1,12 @@
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; }
 .boards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
-.scroll { max-width: 100%; overflow-x: auto; }
 .table { width: 100%; min-width: 30rem; border-collapse: collapse; font-size: 0.75rem; }
 .table th { padding: 0.8rem 0.6rem; color: var(--subtle); font-weight: 500; text-align: left; white-space: nowrap; background: var(--background); }
 .table td { padding: 0.75rem 0.6rem; vertical-align: top; border-top: 1px solid var(--border); }
 .table tbody tr:hover { background: var(--background); }
 .table .group { background: var(--muted); font-size: 0.7rem; font-weight: 500; }
-.flight { padding: 0; border: 0; background: transparent; color: var(--accent); font-size: 0.8rem; font-weight: 600; cursor: pointer; text-align: left; }
+.flight { color: var(--accent); font-size: 0.8rem; font-weight: 600; text-align: left; }
 .flight:hover { text-decoration: underline; }
-.flight:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 0.15rem; }
 .fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 1rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 0.8rem; }
 .fact dt { color: var(--subtle); }
 .fact dd { overflow-wrap: anywhere; }

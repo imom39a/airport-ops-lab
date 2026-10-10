@@ -362,3 +362,6 @@ export class OperationalFieldsController {
   }
   dispose = () => { if (this.closed) return; this.closed = true; ++this.sequence; this.unlistenRun(); this.releaseRun(); clearTimeout(this.timer); this.stopStream(); this.scope.close(); this.parent.signal.removeEventListener("abort", this.dispose); this.state = { ...this.state, context: null, catalog: null, projection: null }; this.listeners.clear(); };
 }
+
+/** Public view contract. Presentation does not depend on the concrete live owner. */
+export type OperationalFieldsModel = Pick<OperationalFieldsController, Exclude<keyof OperationalFieldsController, "start" | "dispose">>;

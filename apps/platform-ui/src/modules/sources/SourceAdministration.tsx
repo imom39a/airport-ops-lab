@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Button, FormField, Input, Notice, Panel, StatusBadge, Table } from "@airline/ui";
+import { Disclosure, Button, FormField, Input, Notice, Panel, StatusBadge, Table } from "@airline/ui";
 import type { SourceOriginalResult, SourceRetentionPolicy } from "@airline/contracts";
 import type { SourceEvidenceController } from "./evidence-controller";
 import { SourceReceiptDetails } from "../../runtime/views";
@@ -38,7 +38,7 @@ export function SourceReconciliation({ controller }: { controller: SourceEvidenc
 }
 
 function OriginalDetails({ original }: { original: SourceOriginalResult }) {
-  return <details className={styles.intent}><summary>Captured original route and attribution</summary>
+  return <Disclosure className={styles.intent} summary={<>Captured original route and attribution</>}>
     <dl className={styles.facts}><div><dt>Original actor</dt><dd>{original.actorId}</dd></div><div><dt>Original realm</dt><dd>{original.realm}</dd></div></dl>
     {original.state === "archived" ? <p>Detailed history is archived. Exact original digest: {original.envelopeDigest}</p> : <>
       <dl className={styles.facts}><div><dt>Provider request identity</dt><dd>{original.target.providerOperationId}</dd></div>
@@ -47,7 +47,7 @@ function OriginalDetails({ original }: { original: SourceOriginalResult }) {
         <div><dt>Captured station</dt><dd>{original.clientAttribution?.clientAttribution?.station ?? original.target.station}</dd></div></dl>
       <pre className={styles.intentBody}>{JSON.stringify({ envelope: original.envelope, target: original.target, attribution: original.clientAttribution }, null, 2)}</pre>
     </>}
-  </details>;
+  </Disclosure>;
 }
 
 const retentionFields: readonly { key: keyof SourceRetentionPolicy; label: string }[] = [

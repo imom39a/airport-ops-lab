@@ -1,6 +1,6 @@
 import type { Flight, Snapshot } from "@airline/contracts";
 import { flightWorkLimit, type RegisteredWorkstation } from "@airline/operational-client";
-import { Button, Notice, Panel, StatusBadge } from "@airline/ui";
+import { Disclosure, Button, Notice, Panel, StatusBadge } from "@airline/ui";
 import { useGateAction } from "./use-gate-action";
 import styles from "./Gate.module.css";
 
@@ -25,8 +25,8 @@ export function Closeout({ snapshot, flight, workstation, canOperate, select }: 
   }
   return <Panel title="Departure reconciliation" actions={<StatusBadge tone={flight.mode === "closed" ? "success" : "neutral"}>{flight.mode === "closed" ? "Completed" : "Review before closeout"}</StatusBadge>}>
     <div className={styles.facts}><span>{pending.length} accepted travellers not boarded</span><span>{bags.length} accepted bags not loaded</span></div>
-    {pending.length > 0 && <details><summary>Review outstanding accepted travellers</summary><div className={styles.blockers}>{pending.map(leg => <Button variant="secondary" key={leg.id} onClick={() => select(leg.id)}>{name(leg.id)} · {leg.seat ?? "Unassigned"}</Button>)}</div></details>}
-    {bags.length > 0 && <details><summary>Review bags awaiting loading observation</summary><div className={styles.blockers}>{bags.map(bag => <Button variant="secondary" key={bag.id} onClick={() => select(bag.passengerLegId)}>Tag {bag.licensePlate} · {name(bag.passengerLegId)}</Button>)}</div></details>}
+    {pending.length > 0 && <Disclosure summary={<>Review outstanding accepted travellers</>}><div className={styles.blockers}>{pending.map(leg => <Button variant="secondary" key={leg.id} onClick={() => select(leg.id)}>{name(leg.id)} · {leg.seat ?? "Unassigned"}</Button>)}</div></Disclosure>}
+    {bags.length > 0 && <Disclosure summary={<>Review bags awaiting loading observation</>}><div className={styles.blockers}>{bags.map(bag => <Button variant="secondary" key={bag.id} onClick={() => select(bag.passengerLegId)}>Tag {bag.licensePlate} · {name(bag.passengerLegId)}</Button>)}</div></Disclosure>}
     {problem && flight.mode !== "closed" && <Notice title="Closeout prerequisite">{problem}</Notice>}
     <div className={styles.actions}><Button disabled={disabled} loading={action.busy} onClick={() => { if (reader) void action.submit("closeoutFlight", { flightLegId: flight.id, readerId: reader.id }, { flightRevision: flight.revision }); }}>Close out flight</Button><p>Stop boarding, wait until closeout time, and reconcile all accepted travellers and bags.</p></div>
     {original && <div role="status" aria-label="Gate closeout result" className={styles.result}><strong>{unresolved ? "Closeout result not confirmed" : (original.receipt?.outcome.status ?? original.outcome?.status) === "committed" ? "Completed" : "Review required"}</strong><p>{unresolved ? "Resolve the exact original request before another Gate action." : original.message}</p>{unresolved && <Button variant="secondary" disabled={action.busy} onClick={() => void action.resolve(original)}>Resolve original closeout request</Button>}<small className={styles.secondary}>Original {original.envelope.operationId}</small></div>}

@@ -23,7 +23,7 @@ export default function Sources() {
   return controller ? <SourcesView controller={controller} /> : <Spinner label="Opening Sources" />;
 }
 
-function SourcesView({ controller }: { controller: SourcesController }) {
+export function SourcesView({ controller }: { controller: SourcesController }) {
   const context = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"] ?? "";
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot), refreshButton = useRef<HTMLButtonElement>(null), [baseTask, setBaseTask] = useState<"observations" | "connections">("observations");
   const [tasks, setTasks] = useState<{ requests: SourceRequestsController; evidence: SourceEvidenceController }>();

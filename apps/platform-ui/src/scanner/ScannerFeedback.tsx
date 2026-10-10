@@ -1,3 +1,4 @@
+import { Disclosure } from "@airline/ui";
 import type { ScannerAttempt } from "@airline/contracts/scanner";
 import type { ScannerPresentation } from "@airline/operational-client";
 import styles from "./Scanner.module.css";
@@ -17,8 +18,8 @@ export function ScannerAttemptDetails({ scan }: { scan: ScannerAttempt }) {
       {naming && <div><dt>Original client attribution</dt><dd>{naming.code}{naming.friendlyLabel ? ` · ${naming.friendlyLabel}` : ""} · {naming.kind} · {naming.station} · association {naming.associationId} revision {naming.associationRevision}</dd></div>}
     </dl>
     {scan.receipt && <p>Own receipt · {scan.receipt.outcome.status} · {scan.receipt.operationId}</p>}
-    <details><summary>Original decoded payload</summary><pre className={styles.exact}>{scan.rawPayload}</pre></details>
-    {scan.receipt && <details><summary>Original boarding receipt</summary><pre className={styles.exact}>{JSON.stringify(scan.receipt, null, 2)}</pre></details>}
+    <Disclosure summary={<>Original decoded payload</>}><pre className={styles.exact}>{scan.rawPayload}</pre></Disclosure>
+    {scan.receipt && <Disclosure summary={<>Original boarding receipt</>}><pre className={styles.exact}>{JSON.stringify(scan.receipt, null, 2)}</pre></Disclosure>}
   </>;
 }
 

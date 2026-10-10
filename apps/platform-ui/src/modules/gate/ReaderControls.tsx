@@ -1,4 +1,4 @@
-import { Button, Notice, Panel, StatusBadge } from "@airline/ui";
+import { Disclosure, Button, Notice, Panel, StatusBadge } from "@airline/ui";
 import { scannerReason } from "@airline/operational-client";
 import type { ScannerAttempt } from "@airline/contracts/scanner";
 import type { GateReaderController, GateReaderFrame } from "./reader-controller";
@@ -9,7 +9,8 @@ function result(scan: ScannerAttempt) {
   const reason = scan.error?.code ?? scan.receipt?.outcome.code;
   return <><strong>{scan.status === "boarded" ? "Boarding completed" : scan.status === "rejected" ? "Review required" : scan.status === "outcome-unknown" ? "Result not confirmed" : scan.status === "validating" ? "Validating" : "Checking boarding pass"}</strong>{scan.issuedPass && <p>{scan.issuedPass.passenger.givenName} {scan.issuedPass.passenger.familyName} · {scan.issuedPass.flight.displayFlight} · seat {scan.issuedPass.seat}</p>}<p>{reason === "DOCUMENT_OUTDATED" ? "Boarding pass outdated" : scan.error?.message ?? scan.receipt?.outcome.message}</p><small className={styles.secondary}>Scan {scan.scanId}{scan.operationId ? ` · Original ${scan.operationId}` : ""}</small></>;
 }
-export function ReaderControls({ reader, frame, flightId, active, readOnly, reconnect }: { reader: GateReaderController | null; frame: GateReaderFrame; flightId: string; active: boolean; readOnly: boolean; reconnect: () => void }) {
+export type GateReaderControlsModel = Pick<GateReaderController, "launch" | "arm" | "pause" | "needsPause" | "recover">;
+export function ReaderControls({ reader, frame, flightId, active, readOnly, reconnect }: { reader: GateReaderControlsModel | null; frame: GateReaderFrame; flightId: string; active: boolean; readOnly: boolean; reconnect: () => void }) {
   const state = frame.state, pairing = state?.pairing ?? frame.retainedPairing, matching = state?.pairing?.flightLegId === flightId && state.pairing.status === "active";
   const manageDisabled = readOnly || !reader || !frame.enrollment || frame.busy || frame.connection !== "Connected";
   const recoverable = (scan: ScannerAttempt) => ["received", "validating", "outcome-unknown"].includes(scan.status);
@@ -20,6 +21,6 @@ export function ReaderControls({ reader, frame, flightId, active, readOnly, reco
     {state?.unresolvedScanId && <Notice tone="warning" title="Original scan unresolved">New input stays paused. Recover the exact original before presenting another pass.</Notice>}
     {frame.error && <Notice tone="warning" title="Reader requires review">{frame.error}</Notice>}
     {frame.result && <div role="status" aria-label="Latest reader result" className={styles.result}>{result(frame.result)}{recoverable(frame.result) && <Button variant="secondary" disabled={frame.busy} onClick={() => void reader?.recover(frame.result!)}>Recover original scan</Button>}</div>}
-    {[{ title: "Current pairing scans", rows: frame.history.current }, { title: "Previous pairing scans", rows: frame.history.previousPairings }].map(group => group.rows.length ? <details key={group.title} aria-label={group.title} className={styles.result}><summary>{group.title} · {group.rows.length}</summary><ol className={styles.history}>{group.rows.map(scan => <li key={scan.scanId}><section aria-label={`Original scan ${scan.scanId}`}>{result(scan)}<ScannerAttemptDetails scan={scan} /><Button variant="secondary" disabled={!reader || frame.busy} onClick={() => void reader?.recover(scan)}>Recover original scan</Button></section></li>)}</ol></details> : null)}
+    {[{ title: "Current pairing scans", rows: frame.history.current }, { title: "Previous pairing scans", rows: frame.history.previousPairings }].map(group => group.rows.length ? <Disclosure key={group.title} aria-label={group.title} className={styles.result} summary={<>{group.title} · {group.rows.length}</>}><ol className={styles.history}>{group.rows.map(scan => <li key={scan.scanId}><section aria-label={`Original scan ${scan.scanId}`}>{result(scan)}<ScannerAttemptDetails scan={scan} /><Button variant="secondary" disabled={!reader || frame.busy} onClick={() => void reader?.recover(scan)}>Recover original scan</Button></section></li>)}</ol></Disclosure> : null)}
   </Panel>;
 }

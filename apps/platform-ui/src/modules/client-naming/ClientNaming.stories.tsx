@@ -1,0 +1,10 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import ClientNaming from "./index";
+import { CatalogEnvironment, catalogCurrentNaming, catalogNamingRegistry } from "../../catalog/runtime";
+const meta = { title: "App/Client Naming/Registry and setup", component: ClientNaming, tags: ["autodocs"], parameters: { layout: "fullscreen", docs: { story: { inline: false, height: "600px" }, description: { component: "Actual association setup, profile registry, position registry and setup dialog. The production naming controller decodes local synthetic reads through its transport. No credential or operational API is used." } } } } satisfies Meta<typeof ClientNaming>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const NamedClient: Story = { render: () => <CatalogEnvironment><ClientNaming /></CatalogEnvironment> };
+export const UnnamedClient: Story = { render: () => <CatalogEnvironment options={{ reads: { "/platform/workspaces/catalog-workspace/client-naming/current": { state: "unnamed", reference: { ...catalogCurrentNaming.reference, associationId: null, revision: null }, association: null } } }}><ClientNaming /></CatalogEnvironment> };
+export const EmptyRegistry: Story = { render: () => <CatalogEnvironment options={{ reads: { "/platform/workspaces/catalog-workspace/client-naming": { ...catalogNamingRegistry, positions: [], profiles: [] } } }}><ClientNaming /></CatalogEnvironment> };
+export const ReadOnly: Story = { render: () => <CatalogEnvironment options={{ reads: { "/platform/workspaces/catalog-workspace/client-naming": { ...catalogNamingRegistry, canAdmin: false, canRegister: false } } }}><ClientNaming /></CatalogEnvironment> };

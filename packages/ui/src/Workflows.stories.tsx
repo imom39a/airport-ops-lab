@@ -78,7 +78,7 @@ function AsyncExample() {
   </main>;
 }
 export const Form: Story = { render: () => <FormExample /> };
-export const DarkForm: Story = { render: () => <FormExample initialTheme="dark" /> };
+export const DarkForm: Story = { globals: { theme: "dark" }, render: () => <FormExample initialTheme="dark" /> };
 export const AsyncFocus: Story = { render: () => <AsyncExample /> };
 
 function ScrollExample() {

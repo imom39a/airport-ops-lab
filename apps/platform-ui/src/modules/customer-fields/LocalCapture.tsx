@@ -5,10 +5,10 @@ import { Button, FormField, Input, Notice, Panel, Select, Spinner } from "@airli
 import { useModuleContext } from "../../platform/module-context";
 import { LocalCaptureController } from "./capture-controller";
 import { instantOccurrences } from "./field-values";
-import { fieldEntityKey, type OperationalFieldsController } from "./fields-controller";
+import { fieldEntityKey, type OperationalFieldsModel } from "./fields-controller";
 import styles from "./Fields.module.css";
 
-export function LocalCapture({ fields, row }: { fields: OperationalFieldsController; row: CustomerProjection["records"][number] }) {
+export function LocalCapture({ fields, row }: { fields: OperationalFieldsModel; row: CustomerProjection["records"][number] }) {
   const context = useModuleContext(), [controller, setController] = useState<LocalCaptureController>(), [problem, setProblem] = useState("");
   const key = fieldEntityKey(row.record);
   useEffect(() => {
@@ -21,7 +21,7 @@ export function LocalCapture({ fields, row }: { fields: OperationalFieldsControl
   }, [fields, key, context.originals, context.naming, context.transport]);
   return problem ? <Notice title="Local capture unavailable" tone="warning">{problem}</Notice> : controller ? <Capture controller={controller} fields={fields} /> : <Spinner label="Opening local capture" />;
 }
-function Capture({ controller, fields }: { controller: LocalCaptureController; fields: OperationalFieldsController }) {
+function Capture({ controller, fields }: { controller: LocalCaptureController; fields: OperationalFieldsModel }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot), options = controller.fields(), forms = controller.forms(), row = controller.row(), original = controller.original();
   const form = forms.find(form => form.formId === state.formId), editable = form ? options.filter(field => form.fieldIds.includes(field.fieldId)) : options;
   const unavailable = fields.snapshot().catalog?.unavailableForms?.filter(form => form.entityKind === row?.record.kind) ?? [];

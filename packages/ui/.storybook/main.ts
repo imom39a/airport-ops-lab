@@ -2,9 +2,9 @@ import type { StorybookConfig } from "@storybook/react-vite";
 import tailwindcss from "@tailwindcss/vite";
 
 const config: StorybookConfig = {
-  stories: ["../src/**/*.stories.tsx"],
+  stories: ["../src/**/*.stories.tsx", "../../../apps/platform-ui/src/**/*.stories.tsx"],
   framework: "@storybook/react-vite",
-  addons: [],
+  addons: ["@storybook/addon-docs"],
   core: { disableTelemetry: true },
   async viteFinal(config) {
     const { mergeConfig } = await import("vite");

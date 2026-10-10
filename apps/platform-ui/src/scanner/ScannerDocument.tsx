@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Button, Notice, Panel, Spinner, StatusBadge, Table } from "@airline/ui";
+import { Disclosure, Button, Notice, Panel, Spinner, StatusBadge, Table } from "@airline/ui";
 import { createOperationalTransport, createScannerClient, OperationalContext, readScannerLaunch, scannerReason } from "@airline/operational-client";
 import { PlatformError, productApi, demoApi } from "../platform/api";
 import { ReaderAccessEndedError, ReaderController } from "./reader-controller";
@@ -9,13 +9,14 @@ import { ScannerHistory } from "./ScannerHistory";
 import { ScannerFaults } from "./ScannerFaults";
 import styles from "./Scanner.module.css";
 
-function Reader({ controller }: { controller: ReaderController }) {
+export type ScannerReaderModel = Pick<ReaderController, "subscribe" | "snapshot" | "launch" | "facilitator" | "load" | "scan" | "recover" | "fault" | "refreshHistory">;
+export function ScannerReaderView({ controller, returnToGate = () => window.opener?.focus() }: { controller: ScannerReaderModel; returnToGate?: () => void }) {
   const view = useSyncExternalStore(controller.subscribe, controller.snapshot), pairing = view.state?.pairing, pass = view.loaded, pending = view.presentation;
   const live = view.roster?.passengers.find(row => row.passengerLegId === pass?.passengerLegId);
   const newer = !!pass && !!live?.currentIssuedReference && live.currentIssuedReference !== pass.issuedReference;
   const revoked = view.phase === "expired" || view.phase === "history-only" || pairing?.status !== "active";
   return <main className={styles.reader}>
-    <header className={styles.heading}><div><p>SYNTHETIC BOARDING DOCUMENTS · {controller.launch.realm === "demo" ? "Demo reader" : "Named reader"}</p><h1>Gate reader emulator</h1></div><Button variant="secondary" onClick={() => window.opener?.focus()}>Return to Gate</Button></header>
+    <header className={styles.heading}><div><p>SYNTHETIC BOARDING DOCUMENTS · {controller.launch.realm === "demo" ? "Demo reader" : "Named reader"}</p><h1>Gate reader emulator</h1></div><Button variant="secondary" onClick={returnToGate}>Return to Gate</Button></header>
     <Panel title="Paired reader context" aria-label="Paired reader context"><div className={styles.facts}>
       <div><strong>{pairing?.flight.displayFlight ?? "Pairing unavailable"}</strong><p>{pairing?.flight.originDate} · {pairing?.flight.departureStation} → {pairing?.flight.arrivalStation} · gate {pairing?.flight.gate}</p></div>
       <div><StatusBadge tone={view.connection === "Connected" ? "success" : "warning"}>{view.connection}</StatusBadge><p>{view.state?.armed ? "Armed" : "Paused"} · {view.state?.gateOnline ? "Gate online" : "Gate offline"}</p></div>
@@ -43,7 +44,7 @@ function Reader({ controller }: { controller: ReaderController }) {
           <p>{pass.profile} · one synthetic passenger and operating leg</p>
           {live && <p>Live status · {live.accepted ? "Accepted" : "Not accepted"} · {live.boarded ? "Boarded" : "Not boarded"} · seat {live.seat ?? "—"}</p>}
           {newer && <Notice title="Newer pass available">The loaded issuance and barcode remain unchanged.<Button variant="secondary" disabled={revoked} onClick={() => void controller.load(pass.passengerLegId)}>Load latest</Button></Notice>}
-          <details><summary>Loaded decoded payload</summary><pre className={styles.exact} aria-label="Loaded decoded payload">{pass.rawPayload}</pre></details>
+          <Disclosure summary={<>Loaded decoded payload</>}><pre className={styles.exact} aria-label="Loaded decoded payload">{pass.rawPayload}</pre></Disclosure>
         </> : view.loadedPayload !== null ? <><Notice title="Decoded input sample">No issued pass or PDF417 image accompanies this controlled payload.</Notice><pre className={styles.exact} aria-label="Loaded decoded payload">{view.loadedPayload}</pre></> : <p>Load an existing pass from the roster. Check-in issues passes in the employee workstation.</p>}
         <Button disabled={revoked || view.connection !== "Connected" || view.loadedPayload === null || !view.state?.canScan || !!view.presentation} onClick={() => controller.scan()}>Scan loaded pass</Button>
         <ScannerFeedback presentation={view.lastPresentation} attempt={view.result} localStatus={view.scanStatus} />
@@ -91,5 +92,5 @@ export function ScannerDocument() {
     window.addEventListener("focus", verify);
     return () => { alive = false; abort.abort(); restoring?.close(); current?.dispose(); window.removeEventListener("focus", verify); };
   }, []);
-  return controller ? <Reader controller={controller} /> : <main className={styles.reader}>{error ? <Notice tone="danger" title={error} /> : <Spinner label="Restoring the exact reader pairing" />}</main>;
+  return controller ? <ScannerReaderView controller={controller} /> : <main className={styles.reader}>{error ? <Notice tone="danger" title={error} /> : <Spinner label="Restoring the exact reader pairing" />}</main>;
 }

@@ -12,6 +12,7 @@ pnpm build
 pnpm start
 pnpm ui:catalog
 pnpm ui:catalog:build
+pnpm ui:catalog:check
 pnpm ui:boundaries
 ```
 
@@ -26,8 +27,85 @@ The catalog runs at `http://127.0.0.1:6006`. Its production output lives in the
 ignored `packages/ui/storybook-static` directory. The root build also builds the
 catalog. Default browser acceptance certifies platform and catalog outputs in
 one receipt. Explicit comparison also certifies the archived workstation assets.
-Catalog stories contain only synthetic component examples. They do not connect
-to login or operational APIs.
+Catalog stories use synthetic fixtures. App entries render the actual feature
+components and their CSS Modules. Actions update local preview state. They do
+not connect to login or operational APIs.
+
+## Storybook workflow
+
+Follow these steps when adding UI, changing a control or composing a new screen.
+
+1. Start the catalog with `scripts/agent-env.sh pnpm ui:catalog`. Open
+   `http://127.0.0.1:6006`. Search its Controls and App entries. Read the matching
+   implementation and current app usage before choosing a component.
+2. Reuse public `@airline/ui` controls for buttons, inputs, choices, dialogs,
+   panels, tables, disclosures and feedback. Compose domain presentation in its
+   feature. Add a shared control before introducing a native duplicate of these
+   controls. Move a pattern into the shared package when multiple features need the
+   same contract. Keep policy, authentication and request controllers in the app.
+3. Add or update stories in the same change. Put shared stories beside their
+   controls in `packages/ui/src`. Give each control a `Controls/ComponentName`
+   title, a public import and `component` metadata. Register compound parts with
+   `subcomponents`. Put app stories beside the feature they render. Import the
+   actual component and its styles; use fixed synthetic fixtures and local
+   callbacks. Document ownership, app usage and any reuse limits.
+4. Cover the states the component supports. Include relevant empty, invalid,
+   pending, unavailable, disabled and read-only states. Check the theme toolbar
+   in light and dark, narrow browser sizes, long content and keyboard interaction.
+   Reuse the workflow stories for form reset, modal focus and retained scroll.
+5. Run the checks below. For behavior changes, also run affected browser tests.
+   Record relevant story links and visual or interaction checks in review
+   evidence. Catalog examples cover presentation; operational browser tests
+   still verify permissions, requests, recovery and provider effects.
+
+```sh
+scripts/agent-env.sh pnpm ui:catalog:check
+scripts/agent-env.sh pnpm typecheck
+scripts/agent-env.sh pnpm ui:boundaries
+scripts/agent-env.sh pnpm ui:catalog:build
+```
+
+The catalog coverage check compares public runtime exports with dedicated
+control story metadata. It also follows real imports and JSX compositions from
+`App/` stories to app presentation files. A new control or app presentation file
+without a discoverable story fails `pnpm check` and the root catalog build.
+Native duplicates of shared buttons, inputs, choices, tables and disclosures
+also fail. Type exports need no entry. Compound parts can share their parent's
+entry. This check proves discoverability, not complete state or visual coverage;
+review the actual rendering and app composition as well.
+
+`apps/platform-ui/src/catalog/coverage.json` records the few live bootstrap and
+admission exclusions. Give each a concrete reason. The check rejects missing or
+stale exclusions. Add view stories when a new presentation seam becomes available.
+
+## Catalog structure and current app coverage
+
+| Entry | What it represents | Source owner |
+| --- | --- | --- |
+| Catalog / Start here | Lookup and maintenance guide | `packages/ui/src/Catalog.stories.tsx` |
+| Controls / named control | Public props, usage and component states | `packages/ui/src/*.stories.tsx` |
+| Controls / Foundation and Workflows | Combined form, keyboard, focus and scroll examples | `packages/ui/src` |
+| App / Platform | Shell, responsive navigation, overview, sign-in, Demo access and original operations | `apps/platform-ui/src/platform` |
+| App / Home | Search, worklists, flight and reservation tasks, invitations and desk overview | `apps/platform-ui/src/modules/home` |
+| App / Passenger Desk | Roster, party check-in, seats, bags, documents, holds and history | `apps/platform-ui/src/modules/passenger-desk` |
+| App / Gate | Boarding, manifest, closeout, traveller facts and paired reader controls | `apps/platform-ui/src/modules/gate` |
+| App / Station Board and Station | Filters, movement tables, exact-flight dialog and source context | `apps/platform-ui/src/modules/station-board` |
+| App / Sources | Observations, connection administration, review, requests and audit | `apps/platform-ui/src/modules/sources` |
+| App / Client Naming | Positions, profiles, association setup and current client | `apps/platform-ui/src/modules/client-naming` |
+| App / Customer fields | Records, query controls, local capture, schema definition and permissions | `apps/platform-ui/src/modules/customer-fields` |
+| App / Lab | Run creation, clock, workstations, flights, invitations, members and training | `apps/platform-ui/src/modules/lab` |
+| App / Administration | Overview, workspace setup, access and invitation redemption | `apps/platform-ui/src/modules/administration` |
+| App / Scanner | Paired reader, issued pass and PDF417, faults, feedback and retained history | `apps/platform-ui/src/scanner` |
+| App / Runtime | Training comparison and protocol-specific original request results | `apps/platform-ui/src/runtime` |
+
+Full task stories compose the real app components. Open their normal tabs,
+dialogs, record rows and disclosures to inspect nested UI. Each preview owns
+its router, in-memory storage, fixtures and local callbacks. A story-only runtime
+uses the production selection owner. Schema, naming and source controllers can
+decode local reads without starting live delivery. Station and scanner views
+accept their existing public view contracts. Route adapters keep authentication,
+polling and operational connections. Browser acceptance still verifies those
+complete flows and authority rules.
 
 ## Public controls
 
@@ -48,13 +126,15 @@ in the application document entry. The UI package exports these controls:
 | `Dialog` | Radix modal with title and description, controlled open state or a trigger, explicit focus callbacks, content ref and a fixed close control above its scrolling body |
 | `FormField` | Label, hint and error wired to the rendered control through stable IDs and ARIA props |
 | `Panel` | Labeled section with contextual heading, description and wrapping actions |
-| `Table` | Native table and caption inside a keyboard reachable region that scrolls locally |
+| `Table` | Native table and caption inside a keyboard reachable region that scrolls locally; `regionLabel` can preserve a distinct region name |
+| `Disclosure` | Native details and summary, open state, toggle events, keyboard behavior and details ref; feature classes remain scoped |
 | `StatusBadge` | Neutral, success, warning and danger text treatments |
 | `Notice` | Common status or alert message with optional explanatory content and action |
 | `Spinner` | Labeled loading state that respects reduced motion |
 
-The Foundation and Workflows catalog stories demonstrate the actual controls.
-They cover required input, native submission and reset, refs, single and multiple
+Dedicated entries document each public control and its supported states.
+Foundation and Workflows compose the same implementations. They cover required
+input, native submission and reset, refs, single and multiple
 choices, mixed and disabled states, task tabs, local worklists and pending saves.
 Light and dark stories use the same implementations. The asynchronous example
 holds a local promise until the user completes it. It makes no operational request.

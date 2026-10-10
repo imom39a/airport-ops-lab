@@ -1,7 +1,7 @@
 import { partyRequestSchema, type CustomerProjection, type PartyActionContext, type PartyRequest } from "@airline/contracts";
 import { createPartyClient, StaleContextError, type ContextLease, type NamingCapture, type OperationalTransport } from "@airline/operational-client";
 import type { OriginalPartyOperation, PartyOriginalOperationsController } from "../../runtime";
-import type { OperationalFieldsController } from "./fields-controller";
+import type { OperationalFieldsModel } from "./fields-controller";
 
 export interface PassengerPartyState { selected: string[]; busy: boolean; problem: string; context: PartyActionContext | null }
 type Row = CustomerProjection["records"][number];
@@ -19,7 +19,7 @@ export class PassengerPartyController {
   private contextKey = "";
   private closed = false;
   private readonly lifetime = new AbortController();
-  constructor(private readonly options: { fields: OperationalFieldsController; workspaceId: string; tenantId: string; actorId: string; transport: OperationalTransport; originals: PartyOriginalOperationsController; captureNaming: () => Promise<NamingCapture | null> }) {
+  constructor(private readonly options: { fields: OperationalFieldsModel; workspaceId: string; tenantId: string; actorId: string; transport: OperationalTransport; originals: PartyOriginalOperationsController; captureNaming: () => Promise<NamingCapture | null> }) {
     this.api = createPartyClient(options.transport, options.workspaceId);
     this.unlistenFields = options.fields.subscribe(this.synchronize);
     this.unlistenOriginals = options.originals.subscribe(() => this.publish({}));
