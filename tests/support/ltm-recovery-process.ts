@@ -40,6 +40,9 @@ export async function retained03Service(directory: string) {
 /** Actual service process; only Date is controlled. Timers and workers remain real. */
 export async function recoveryProcess(directory: string, databasePath: string, wall?: number, serviceUrl?: string, options: {
   stopAfterBeats?: number;
+  stopAfterGeneration?: number;
+  stoppedBeforeReady?: boolean;
+  startupTimeoutMs?: number;
   stopOperationId?: string;
   model?: {
     endpoint: string;
@@ -59,7 +62,7 @@ const controlled = process.env.LTM_CONTROLLED_WALL;
 if (controlled) mock.timers.enable({apis:["Date"],now:Number(controlled)});
 const { createService } = await import(${JSON.stringify(serviceUrl ?? new URL("../../apps/service/src/service.js", import.meta.url).href)});
 const { labRolloutProvider } = await import(${JSON.stringify(new URL("./product-desk-fixture.js", import.meta.url).href)});
-let service,beats=0;const log=entry=>{if(entry.workId&&entry.status&&process.env.LTM_STOP_AFTER_BEATS&&(!process.env.LTM_STOP_OPERATION||service?.store.get("SELECT operation_id FROM intents WHERE operation_id=?",process.env.LTM_STOP_OPERATION))&&++beats===Number(process.env.LTM_STOP_AFTER_BEATS)){process.send({kind:"postcommit-stop",entry,beats});process.kill(process.pid,"SIGSTOP");}};
+let service,beats=0;const log=entry=>{if(entry.generationCursor&&process.env.LTM_STOP_GENERATION&&entry.generationCursor===Number(process.env.LTM_STOP_GENERATION)){process.send({kind:"postcommit-stop",entry});process.kill(process.pid,"SIGSTOP");}if(entry.workId&&entry.status&&process.env.LTM_STOP_AFTER_BEATS&&(!process.env.LTM_STOP_OPERATION||service?.store.get("SELECT operation_id FROM intents WHERE operation_id=?",process.env.LTM_STOP_OPERATION))&&++beats===Number(process.env.LTM_STOP_AFTER_BEATS)){process.send({kind:"postcommit-stop",entry,beats});process.kill(process.pid,"SIGSTOP");}};
 service = await createService({databasePath:process.env.OPS_DATABASE_PATH,origin:process.env.OPS_ORIGIN,productIdentity:{secret:process.env.OPS_AUTH_SECRET},productPlatform:{configurationPath:process.env.LTM_CONFIGURATION,rolloutProvider:{...labRolloutProvider,async resolveBooleanEvaluation(key,value){return{value:key.startsWith("ui.")?true:value,reason:"STATIC"}}}},now:()=>Date.now(),log,...(process.env.LTM_ADMIN_MODEL?{administrationAgentModel:JSON.parse(process.env.LTM_ADMIN_MODEL)}:{}),...(process.env.LTM_GATE_RUNTIME?{agentRuntime:{}}:{})});
 process.on("message", message => {
   if (!controlled || message?.kind!=="set-wall" || !Number.isSafeInteger(message.wall) || message.wall<Date.now()) throw Error("Invalid owned monotonic clock message.");
@@ -81,6 +84,7 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
       ...(wall === undefined ? {} : {
         LTM_CONTROLLED_WALL: String(wall)
       }),
+      ...(options.stopAfterGeneration ? {LTM_STOP_GENERATION:String(options.stopAfterGeneration)} : {}),
       ...(options.stopAfterBeats ? {
         LTM_STOP_AFTER_BEATS: String(options.stopAfterBeats)
       } : {}),
@@ -110,8 +114,8 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
   });
   const messages: any[] = [];
   child.on("message", message => messages.push(message));
-  async function message(predicate: (value: any) => boolean) {
-    const deadline = Date.now() + 20000;
+  async function message(predicate: (value: any) => boolean, timeoutMs = 20000) {
+    const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const index = messages.findIndex(predicate);
       if (index >= 0) return messages.splice(index, 1)[0];
@@ -120,7 +124,8 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
     }
     throw Error("Actual recovery process timed out: " + output);
   }
-  const ready = await message(value => value.kind === "ready");
+  const ready = await message(value => value.kind === "ready" || (!!options.stoppedBeforeReady && value.kind === "postcommit-stop"), options.startupTimeoutMs ?? 20000);
+  if(ready.kind==="postcommit-stop")messages.push(ready);
   return {
     child,
     base: ready.base as string,

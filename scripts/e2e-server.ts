@@ -87,7 +87,7 @@ const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York",
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
 const ltmCohort = process.env.OPS_E2E_LTM_FIXTURE === "1";
-const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin, { secondDesk: process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1" }) : undefined;
+const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin, { secondDesk: process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1", rolling: process.env.OPS_E2E_LTM_GENERATION_FIXTURE === "1" }) : undefined;
 const administrationCohort = process.env.OPS_E2E_ADMIN_AGENT_FIXTURE === "1";
 const administrationFixture = administrationCohort || ltmCohort ? await prepareBrowserAdministration(databasePath, origin, ltmFixture ? {username:"ltm.administrator",tenantId:ltmFixture.resources.tenantId} : {}) : undefined;
 const platformConfigPath = join(directory, "platform.json");

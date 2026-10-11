@@ -975,7 +975,7 @@ export async function createService(config: ServiceConfig = {}) {
           const devices =
             mode === "lobby"
               ? snap.state.devices
-                  .filter((d) => d.type !== "reader")
+                  .filter((d) => d.type !== "reader" && !d.workstationId)
                   .map((d) => d.id)
               : [readerId!];
           const ws = {
@@ -1853,7 +1853,7 @@ export async function createService(config: ServiceConfig = {}) {
           if (canonical(current) !== canonical(result)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment visibility changed. Refresh before selecting an execution.");
           json(res, 200, syntheticEnvironmentsSchema.parse({ environments: result })); return;
         }
-        const environmentHealth = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/health$/);
+        const environmentHealth = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/(health|generation-plan)$/);
         const restoreAction = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/restore\/(verify|resume)$/);
         if (restoreAction && req.method === "POST") {
           const environmentId=restoreAction[1]!,environment=syntheticEnvironments.environment(environmentId);
@@ -1867,10 +1867,12 @@ export async function createService(config: ServiceConfig = {}) {
           const environmentId = environmentHealth[1]!, runId = url.searchParams.get("runId");
           if (!runId) throw new HttpError(422, "RUN_SELECTION_REQUIRED", "Inspect an exact selected execution.");
           const environment = syntheticEnvironments.authority(environmentId, credential.current()).environment;
+          if(environmentHealth[2]==="generation-plan")tenancy.runAccess(runId,credential.current());
           const stamp = operatingApplication.scopeStamp(credential, runId);
           const admission = await productPlatform.admitOperating(credential, environment.workspaceId);
           await productPlatform.revalidateOperating(admission);
           if (stamp !== operatingApplication.scopeStamp(credential, runId)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The environment authority changed. Refresh before continuing.");
+          if(environmentHealth[2]==="generation-plan") { tenancy.runAccess(runId,credential.current()); syntheticEnvironments.health(environmentId,runId,authority,schedulerFailures.has(runId)); json(res,200,syntheticEnvironments.timetable.plan(environmentId,runId)); return; }
           json(res, 200, environmentHealthSchema.parse(syntheticEnvironments.health(environmentId, runId, authority, schedulerFailures.has(runId)))); return;
         }
         const environmentSelect = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/select$/);
@@ -2643,7 +2645,7 @@ export async function createService(config: ServiceConfig = {}) {
               blankChanges(),
             );
             authority.onCommit(r.id);
-          } else await authority.pulse(r.id);
+          } else { await authority.pulse(r.id); syntheticEnvironments.replenish(r.id, authority); }
         })
         .then(() => schedulerFailures.delete(r.id))
         .catch((error) => {

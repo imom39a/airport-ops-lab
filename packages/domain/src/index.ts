@@ -36,6 +36,8 @@ export const FLIGHT_MOVEMENT_SEQUENCE = [
   field: keyof Pick<Flight, "actualDeparture" | "actualTakeoff" | "actualLanding" | "actualArrival">;
 }[];
 export interface TransitionContext {
+  /** Authority-retained allocation; never a command payload. */
+  bagLicensePlate?: string;
   runId: string;
   actorId: string;
   role: Role;
@@ -364,6 +366,8 @@ export function transition(
         ![
           "assignSeat",
           "checkIn",
+          "acceptBag",
+          "printDocument",
           "boardPassenger",
           "changeGate",
           "delayFlight",
@@ -372,6 +376,7 @@ export function transition(
         ].includes(command.command))
     )
       reject("FORBIDDEN", "The generated actor cannot perform this command.");
+    if (ctx.actorKind === "simulator" && ["acceptBag","printDocument"].includes(command.command) && (state.versions.residentPolicy !== "ltm-operations-v1" || !ctx.workstationId.startsWith("synthetic-servicing:"))) reject("FORBIDDEN", "Generated bag acceptance requires the configured Operations servicing policy.");
     const workstation =
       state.workstations.find((w) => w.id === ctx.workstationId) ??
       (ctx.workstationId === "simulator" &&
@@ -705,10 +710,11 @@ export function transition(
             "The demo permits one accepted bag per traveller.",
             { bags: state.bags.filter((b) => b.passengerLegId === p.id) },
           );
+        if (ctx.bagLicensePlate !== undefined && !/^\d{10}$/.test(ctx.bagLicensePlate)) reject("BAG_ALLOCATION_INVALID", "Use the authority-retained tag allocation.");
         const b: Bag = {
           id: `bag-${p.id}`,
           passengerLegId: p.id,
-          licensePlate: String(
+          licensePlate: ctx.bagLicensePlate ?? String(
             9000000000 +
               state.passengerLegs.findIndex((x) => x.id === p.id) +
               1,
@@ -1242,7 +1248,7 @@ export function assertInvariants(s: OperationalState): void {
     if (inventory.has(key)) throw new Error("Duplicate flight seat identity");
     inventory.add(key);
   }
-  if (s.flights.length > (s.versions.fixtureId === STATION_FIXTURE_ID ? STATION_FLIGHT_LIMIT : 3)) throw new Error("Flight limit exceeded");
+  if (s.flights.length > (s.versions.residentPolicy === "ltm-operations-v1" ? 48 : s.versions.fixtureId === STATION_FIXTURE_ID ? STATION_FLIGHT_LIMIT : 3)) throw new Error("Flight limit exceeded");
   for (const f of s.flights) {
     if (!/^[A-Z0-9]{2,3}$/.test(nativeOperatingCarrier(f))) throw new Error("Flight carrier identity invalid");
     const layout = layouts.get(f.layoutId);
@@ -1856,3 +1862,5 @@ export function commitFlightPreview(
     };
   }
 }
+
+export * from "./rolling-generation.js";

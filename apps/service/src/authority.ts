@@ -101,9 +101,9 @@ if (
   throw new Error(
     "The scenario program does not match this operational authority version.",
   );
-interface Work {
+export interface Work {
   id: string;
-  kind: "check-in" | "boarding" | "gate-change" | "flight-movement" | "print" | "bag-load";
+  kind: "check-in" | "pass-output" | "bag-accept" | "boarding" | "gate-change" | "flight-movement" | "print" | "bag-load";
   dueTime: string;
   timeBasis: "simulation" | "wall";
   order: number;
@@ -161,7 +161,7 @@ export class Authority {
     readonly store: Store,
     readonly now: () => number = Date.now,
     readonly log: (entry: Record<string, unknown>) => void = () => {},
-  ) {}
+  ) {store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
   /** Backfill from retained provenance, never from a presentation label. */
   backfillNativeCarriers() {
     this.store.transaction(() => {
@@ -644,6 +644,7 @@ export class Authority {
       workstationId: envelope.workstationId,
       simulationTime: snap.clock.simulationTime,
       wallTime: iso(this.now()),
+      ...(envelope.command === "acceptBag" && snap.state.versions.residentPolicy === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
     });
     this.addIntents(pending, result.workIntents);
     const receipt: Receipt = {
@@ -710,11 +711,13 @@ export class Authority {
       pending = this.pending(id);
     const target = this.currentTarget(id),
       wall = this.now();
+    let generatedState: OperationalState | undefined;
     const due = pending.some(
       (work) =>
         work.status !== "done" &&
         (work.status !== "blocked" ||
-          (work.retryAt && Date.parse(work.retryAt) <= target)) &&
+          (work.retryAt && Date.parse(work.retryAt) <= target) ||
+          ((["check-in","pass-output","bag-accept"].includes(work.kind)||(work.kind==="boarding"&&String(work.payload.flightLegId).startsWith("generated-"))) && (generatedState ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1" && work.blockedContext !== this.workContext(generatedState,clock,work))) &&
         (work.timeBasis === "wall" ? wall : target) >=
           Date.parse(work.retryAt ?? work.dueTime),
     );
@@ -801,10 +804,12 @@ export class Authority {
         : time >= Date.parse(close)
           ? "closed"
           : "open";
-    if (w.kind === "check-in" && passenger && flight) {
+    if ((w.kind === "check-in" || w.kind === "pass-output" || w.kind === "bag-accept") && passenger && flight) {
       const limits = windows(flight);
       return canonical({
         passenger,
+        ...(w.kind === "pass-output" ? {document:state.boardingDocuments.find(d=>d.id===passenger.boardingDocumentId),device:state.devices.find(d=>d.id===w.payload.deviceId)} : {}),
+        ...(w.kind === "bag-accept" ? {bags:state.bags.filter(b=>b.passengerLegId===passenger.id),device:state.devices.find(d=>d.id===w.payload.deviceId)} : {}),
         coupon: state.coupons.find((c) => c.id === passenger.couponId),
         flight: { mode: flight.mode, departure: flight.estimatedDeparture },
         phase: phase(limits.checkInOpen, limits.checkInClose),
@@ -865,7 +870,7 @@ export class Authority {
                 Date.parse(w.retryAt) > tried.get(w.id)!)) &&
             (w.status !== "blocked" ||
               (w.retryAt && Date.parse(w.retryAt) <= target) ||
-              (includeBlocked &&
+              ((includeBlocked || ((w.kind === "bag-accept" || w.kind === "pass-output" || w.kind === "check-in" || (w.kind === "boarding" && String(w.payload.flightLegId).startsWith("generated-"))) && (state ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1")) &&
                 w.blockedContext !==
                   this.workContext(
                     (state ??= this.snapshot(id).state),
@@ -936,7 +941,9 @@ export class Authority {
       });
       this.onCommit(id);
       outcomes.push(beat);
-      if (count % 8 === 7) await yieldToIO();
+      // Rolling graphs can make a single beat expensive. Release IO after each
+      // committed beat so provider deadlines and employee reads remain responsive.
+      if (this.snapshot(id).state.versions.residentPolicy === "ltm-operations-v1" || count % 8 === 7) await yieldToIO();
     }
     if (target > Date.parse(this.clock(id).simulationTime))
       this.checkpoint(id, target);
@@ -998,6 +1005,19 @@ export class Authority {
           ) as Receipt;
           if (r.outcome.status !== "committed") status = "blocked";
         }
+      }
+    } else if(w.kind === "pass-output" && p) {
+      const document=s.state.boardingDocuments.find(d=>d.id===p.boardingDocumentId);
+      if(!p.accepted||!document)status="blocked";
+      else if(document.outputState!=="issued")status="done";
+      else {issued=true;const result=this.internal(id,w,"printDocument",{documentRevision:document.revision},{documentKind:"pass",documentId:document.id,deviceId:w.payload.deviceId}) as Receipt;if(result.outcome.status!=="committed")status="blocked";}
+    } else if (w.kind === "bag-accept" && p) {
+      if (s.state.bags.some(b=>b.passengerLegId===p.id&&b.accepted)) status="done";
+      else if (!p.accepted) status="blocked";
+      else {
+        issued=true;
+        const result=this.internal(id,w,"acceptBag",{passengerLegRevision:p.revision},{passengerLegId:p.id,weightKg:w.payload.weightKg,deviceId:w.payload.deviceId}) as Receipt;
+        if(result.outcome.status!=="committed")status="blocked";
       }
     } else if (w.kind === "boarding") {
       const f = s.state.flights.find((f) => f.id === w.payload.flightLegId);
@@ -1173,6 +1193,7 @@ export class Authority {
       }
     }
     if (next) pending.push(next);
+    if(stored&&this.store.get("SELECT 1 FROM generation_work_execution WHERE run_id=? AND work_id=?",id,stored.id))this.store.run("UPDATE generation_work_execution SET interpretation=? WHERE run_id=? AND work_id=?",JSON.stringify({operationId:stored.operationId,workstationId:stored.workstationId,attempt:stored.attempt}),id,stored.id);
     this.store.transaction(() =>
       this.store.run(
         "UPDATE runs SET pending=? WHERE id=?",

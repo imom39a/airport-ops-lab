@@ -16,3 +16,8 @@ export const Pending:Story={args:{health:null,pending:true}};
 export const Unavailable:Story={args:{health:null,problem:"Current participation is unavailable. Refresh access before reading this execution."}};
 function ScopedHealth() {const {runtime}=useModuleContext();return <EnvironmentHealthHost runtime={runtime} moduleId="home"/>;}
 export const ScopedRead:Story={render:()=> <CatalogEnvironment options={{environments:[sharedEnvironment],reads:{"/environments/catalog-operations/health":catalogHealth}}}><ScopedHealth/></CatalogEnvironment>};
+
+const rollingHealth = {...catalogHealth,generation:{availability:"available" as const,reason:null,lastSuccess:"2026-10-10T17:15:00.000Z",cursor:23,continuousHorizonUntil:"2026-10-06T17:15:00.000Z",status:"ready" as const,policy:{version:1 as const,policy:"ltm-operations-v1" as const,residentLegLimit:48,pendingWorkLimit:12000,snapshotByteLimit:16777216},manifest:{version:1 as const,profile:"ltm-domestic-adults-v1" as const,generator:"ltm-rolling-v1" as const,timeInterpretation:"unambiguous-origin-local-slots" as const,horizonElapsedHours:48 as const,legsPerLocalDay:12 as const}}};
+export const RollingReady:Story={args:{health:rollingHealth}};
+export const RollingInitializing:Story={args:{health:{...rollingHealth,generation:{...rollingHealth.generation,status:"initializing",cursor:0,lastSuccess:null,continuousHorizonUntil:null,manifest:null}}}};
+export const RollingBackpressure:Story={args:{health:{...rollingHealth,generation:{...rollingHealth.generation,status:"degraded",reason:"RESIDENT_LEG_LIMIT",continuousHorizonUntil:"2026-10-06T16:30:00.000Z"}}}};

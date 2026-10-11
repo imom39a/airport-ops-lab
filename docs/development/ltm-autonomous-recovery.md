@@ -50,7 +50,7 @@ report the latest estimated departure and flights beyond committed simulation
 time. They do not establish continuous schedule coverage.
 
 Rolling generation remains unavailable before ticket06. Last success, generator
-cursor and continuous horizon are null with `rolling-generation-not-implemented`.
+cursor and continuous horizon are null with `rolling-generation-not-configured`.
 A process-ready response does not establish a healthy continuing data feed.
 
 ## Supported restore

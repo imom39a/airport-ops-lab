@@ -18,6 +18,7 @@ export class EnvironmentRestore {
     try {
       const snapshot = snapshotSchema.parse(this.authority.snapshot(runId)),
         state = snapshot.state;
+      this.environments.timetable.verify(this.environments.bindingForRun(runId)!.environment,runId,this.authority);
       const collections = [state.flights, state.reservations, state.passengers, state.segments, state.coupons, state.passengerLegs, state.boardingDocuments, state.bags, state.devices, state.seats, state.printJobs, state.readiness, state.workstations];
       for (const rows of collections) if (new Set(rows.map(row => row.id)).size !== rows.length) throw new HttpError(409, "RESTORE_DATA_INVALID", "Retained entity identities must be unique.");
       const flights = new Set(state.flights.map(row => row.id)),
@@ -72,7 +73,7 @@ export class EnvironmentRestore {
       }
       const workSchema = z.strictObject({
         id: z.string().min(1),
-        kind: z.enum(["check-in", "boarding", "gate-change", "flight-movement", "print", "bag-load"]),
+        kind: z.enum(["pass-output", "bag-accept", "check-in", "boarding", "gate-change", "flight-movement", "print", "bag-load"]),
         dueTime: z.iso.datetime(),
         timeBasis: z.enum(["simulation", "wall"]),
         order: z.number().int().nonnegative(),
@@ -127,6 +128,7 @@ export class EnvironmentRestore {
     const originals = runs.map(run => ({
       runId: run.id,
       receipts: this.store.all("SELECT actor_id,operation_id,envelope,receipt FROM receipts WHERE run_id=? ORDER BY actor_id,operation_id", run.id),
+      generation: this.environments.timetable.retained(environmentId,run.id),
       intents: this.store.all("SELECT * FROM intents WHERE run_id=? ORDER BY actor_id,operation_id", run.id)
     }));
     const devices = runs.map(run => ({
@@ -155,6 +157,7 @@ export class EnvironmentRestore {
     const participation = this.store.all("SELECT * FROM environment_participations WHERE environment_id=? ORDER BY actor_id", environmentId);
     return createHash("sha256").update(canonical({
       environment,
+      timetable: this.environments.timetable.configuration(environmentId) ?? null,
       bindings,
       runs,
       originals,
@@ -200,10 +203,7 @@ export class EnvironmentRestore {
           fingerprint: this.fingerprint(environmentId),
           operatorVersion: operator.version,
           accountRevision: account.authorization_revision,
-          generation: {
-            availability: "unavailable",
-            reason: "rolling-generation-not-implemented"
-          },
+          generation: envelope.runId === null ? {availability:this.environments.timetable.configuration(environmentId)?"configured-uninitialized":"unavailable"} : this.environments.timetable.health(environmentId,envelope.runId),
           observedAt: new Date(this.now()).toISOString()
         };
         this.store.run("UPDATE environment_restore_markers SET verified_id=? WHERE environment_id=?", envelope.requestId, environmentId);

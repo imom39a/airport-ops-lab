@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { rollingTimetableSchema } from "@airline/contracts";
 import { grantInputSchema } from "../../../packages/contracts/src/platform.js";
 import { labBcbpInputSchema } from "../../../packages/contracts/src/boarding-pass.js";
 import type { Store } from "./store.js";
@@ -14,6 +15,7 @@ const assignmentSchema = grantInputSchema.omit({ actorId: true }).extend({
 });
 const manifestSchema = z.strictObject({
   version: z.literal(1), key: z.string().regex(/^[a-z0-9][a-z0-9-]{2,79}$/), carrier: z.literal("LTM"), profile: z.literal("ltm-domestic-adults-v1"),
+  rollingTimetable: rollingTimetableSchema.optional(),
   referenceTime: z.iso.datetime(), seed: z.number().int().min(0).max(2147483647),
   employees: z.array(z.strictObject({ username: z.string().regex(/^[a-z0-9_.]{3,30}$/), actorId: z.uuid(), expectedRevision: z.number().int().positive(),
     tenantRole: z.enum(["tenant-admin", "member"]), workspaces: z.array(assignmentSchema).max(2) })).min(1).max(16),
@@ -108,7 +110,7 @@ export class LtmProvisioning {
     }
     if (!original && this.store.get("SELECT 1 FROM tenants WHERE name='LTM Airlines' LIMIT 1")) throw new Error("LTM Airlines already exists outside this provisioning key. Resolve it through explicit administration.");
     return { key: manifest.key, digest: this.digest(manifest), effectsApplied: false, tenant: { name: "LTM Airlines" }, carrier: manifest.carrier, profile: manifest.profile,
-      seed: manifest.seed, referenceTime: manifest.referenceTime,
+      seed: manifest.seed, referenceTime: manifest.referenceTime, ...(manifest.rollingTimetable ? { rollingTimetable: manifest.rollingTimetable } : {}),
       workspaces: [{ name: "LTM Operations", mode: "demo", lifecycle: "autonomous" }, { name: "LTM Scenarios", mode: "demo", lifecycle: "scenario" }], employees: manifest.employees, original: original ?? null };
   }
   apply(input: unknown, approvedDigest: string, maxSteps = Infinity): Provisioned {
@@ -144,6 +146,7 @@ export class LtmProvisioning {
       step(`workspace:${name}`, () => {
         const workspace = this.tenancy.createWorkspaceAuthorized(result.tenantId!, actor, { name: label, mode: "demo", airlines: ["LTM"], stations }, () => actor, "offline-provisioning");
         const environment = this.environments.create({ tenantId: result.tenantId!, workspaceId: workspace.id, name: label, lifecycle, carrier: manifest.carrier, profile: manifest.profile, seed: manifest.seed, referenceTime: manifest.referenceTime, desiredClockState: lifecycle === "autonomous" ? "running" : "paused" }, actor);
+        if (lifecycle === "autonomous" && manifest.rollingTimetable) this.environments.configureTimetable(environment.id, manifest.rollingTimetable);
         result.workspaces[name] = { workspaceId: workspace.id, environmentId: environment.id };
       });
     }

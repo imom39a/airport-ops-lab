@@ -56,13 +56,16 @@ export async function grantStationFixture(base: string, origin: string, fixture:
   fixture.workspaces.connected = { id: connected.body.id, tenantId: fixture.workspaces.north!.tenantId };
   const root = `/platform/workspaces/${connected.body.id}`;
   const connections: Record<string, string> = {};
+  const syncResults: Record<string, {status:number;body:unknown}> = {};
   for (const [key, profileId] of [["active", "browser-connector-controlled"], ["candidate", "browser-connector-flat"]]) {
     const connection = await operator.request(`${root}/connections`, { profileId }); assert.equal(connection.status, 201);
-    assert.equal((await operator.request(`${root}/connections/${connection.body.id}/sync`, {})).status, 200);
+    const synced = await operator.request(`${root}/connections/${connection.body.id}/sync`, {});
+    assert.equal(synced.status, 200, JSON.stringify(synced.body));
+    syncResults[key!] = synced;
     if (key === "active") assert.equal((await operator.request(`${root}/connections/${connection.body.id}/activate`, {})).status, 200);
     connections[key!] = connection.body.id;
   }
-  return { runs, connections };
+  return { runs, connections, syncResults };
 }
 
 /** The service must release its writer lease before this explicit operator phase. */

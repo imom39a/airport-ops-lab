@@ -27,7 +27,8 @@
     "docs/CONTEXT.md",
     "docs/adr",
     "docs/specifications/ltm-airlines-synthetic-operations.md",
-    "docs/specifications/ltm-bcbp-profile-v1.md"
+    "docs/specifications/ltm-bcbp-profile-v1.md",
+    "docs/development/ltm-rolling-timetable.md"
   ],
   "checks": [
     {
@@ -40,6 +41,23 @@
         "--test",
         "tests/api/ltm-generation.test.ts"
       ]
+    },
+    {
+      "id": "types",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "typecheck"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-ltm-generation.spec.ts"
+      ]
     }
   ],
   "criteria": [
@@ -47,10 +65,13 @@
       "id": "ltm.06.profiles",
       "behavior": "Versioned seeded profiles vary adult parties, load, cabins, bags and arrival waves while every operational relationship remains valid.",
       "checkIds": [
-        "generation"
+        "generation",
+        "types",
+        "browser"
       ],
       "proofPaths": [
-        "tests/api/ltm-generation.test.ts"
+        "tests/api/ltm-generation.test.ts",
+        "tests/browser/platform-ltm-generation.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
@@ -58,15 +79,64 @@
       },
       "cases": [
         {
-          "id": "ltm.06.profiles.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
-          "action": "Generate equivalent manifests twice and distinct seeds through the public profile/generation boundary.",
-          "expected": "Same manifests reproduce semantic state; different seeds vary declared choices and all party/seat/entitlement/bag expectations hold.",
+          "id": "ltm.06.profiles.equivalence",
+          "setup": "Three independently provisioned named Operations tenants with seeds42,42,73 and reviewed version1 configuration.",
+          "action": "Read native graph and current strict generation-plan through HTTP; independently reconstruct joins, parties, cabins, seats, per-person entitlement, arrival correlation and designed bag intents.",
+          "expected": "Equivalent seeds reproduce semantic choices despite different dataset IDs; distinct seed varies parties, loads, cabins, baggage and eligibility, with six-character unique locators.",
           "checkIds": [
             "generation"
           ],
           "proofPaths": [
             "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.profiles.servicing",
+          "setup": "One admitted generated leg, current named desk/facilitator, real scheduler timers and external coherent wall time.",
+          "action": "Employee checks in a profile no-bag adult, accepts exactly20.25kg, retries the original, delays the flight, then advances into its current window and establishes explicit Gate readiness/start.",
+          "expected": "Reserved plate and exact employee weight survive; ordinary check-in/output/baggage enforce current facts; holds/unusable coupons stay unaccepted; separate ramp work follows boarding; no automatic readiness/start/closeout.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.profiles.working-restore",
+          "setup": "Ordinary generated servicing has accepted passengers, documents, tag output and current employee Gate work interpretation.",
+          "action": "Take supported backup, restore into maintenance, and invoke public operator verification.",
+          "expected": "Legitimate native effects and current proven boarding-workstation interpretation validate against retained execution evolution and exact frozen intent.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.profiles.codec",
+          "setup": "Shared strict versioned configuration/plan/health codecs and current public profile route.",
+          "action": "Compile runtime/contracts/browser consumers and execute public strict plan responses.",
+          "expected": "The known versioned manifest and response fields have shared types; future passenger intent is explicitly unaccepted, unissued and runtime validated.",
+          "checkIds": [
+            "types",
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.profiles.catalog",
+          "setup": "Prepared single production build with isolated catalog and named pilot Operations cohort; ordinary rolling work runs beside actual approved Station connector sync.",
+          "action": "Mount current Home/Lab against public health; render rolling-ready, initializing, backpressure and legacy-unconfigured stories at320px in light/dark and activate refresh by keyboard.",
+          "expected": "Both actual Station sync replies return200 with retained bodies after per-committed-beat rolling I/O yielding; writer transactions stay synchronous and legacy cadence stays unchanged. Current service budget/horizon/status appears in owned controls; initialized healthy and capped degraded states differ; no catalog operational HTTP or page errors and no horizontal overflow.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ltm-generation.spec.ts"
           ]
         }
       ]
@@ -75,10 +145,12 @@
       "id": "ltm.06.horizon",
       "behavior": "Durable planning replenishes twelve dated legs per simulated day over a 48-hour future horizon without duplicate schedule identities.",
       "checkIds": [
-        "generation"
+        "generation",
+        "browser"
       ],
       "proofPaths": [
-        "tests/api/ltm-generation.test.ts"
+        "tests/api/ltm-generation.test.ts",
+        "tests/browser/platform-ltm-generation.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
@@ -86,10 +158,70 @@
       },
       "cases": [
         {
-          "id": "ltm.06.horizon.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
-          "action": "Cross midnight/DST/delays and restart during replenishment using controlled external time.",
-          "expected": "The horizon recovers within configured bounds, station schedule dates stay correct and existing employee state is retained.",
+          "id": "ltm.06.horizon.complete-grid",
+          "setup": "Canonical dated legs plus a reviewed48h target at a partial origin-local reference date.",
+          "action": "Independently enumerate literal versioned slots through a UTC-minute/IANA oracle, including adopted canonical keys, then compare every public native schedule key.",
+          "expected": "No missing expected key hides behind a later max departure; canonical three count toward twelve for their exact dated local days; the complete next local day has twelve.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.horizon.dst-overnight",
+          "setup": "Literal fall-back and spring-forward reference/arrival instants and lateATL23:30\u2192JFK180min versioned slot.",
+          "action": "Compare elapsed48h target and every independently expected key, then delay the overnight leg through the named employee command.",
+          "expected": "Arrival crosses the local date and correct DST fold/gap; elapsed duration and dated key survive delay.48hours does not assume24legs.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.horizon.actual-process-cut",
+          "setup": "Reviewed normal48leg Operations policy provisioned before actual service process startup; real timers with coherent controlled Date, a probe-only60s startup deadline and an owned postcommit generation checkpoint.",
+          "action": "SIGSTOP at actual initial outer-transaction commit, SIGKILL, restart a day later, and read exact plan/native facts publicly.",
+          "expected": "The cursor1 callback observes the fully committed initial outer transaction: complete healthy48elapsed-hour grid, final cursor and next namespace. Public ready health, exact frozen choices and work identities survive restart without seed rebuilding, duplicate admission or offline wall catch-up.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.horizon.matching-rerun",
+          "setup": "A named employee has committed a canonical seat edit while rolling generation has admitted a future leg.",
+          "action": "Stop the writer, run matching provisioning CLI apply, and compare exact retained state, work, allocation ledgers and original resource IDs.",
+          "expected": "Matching rerun preserves employee state and admitted identities; configuration conflict rejects before effects.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.horizon.mounted",
+          "setup": "Fresh named LTM cohort explicitly enables reviewed pilot config; Scenarios remain separately isolated.",
+          "action": "Read public native12/day grid and health, mount Home/Lab, then create a Scenario through HTTP.",
+          "expected": "Mounted complete horizon matches enabled Operations; Scenario remains paused with three legs and no Operations resident policy.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ltm-generation.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.horizon.later-append",
+          "setup": "Normal reviewed48leg Operations policy with controlled coherent Date and real scheduler timers; named employee commits a canonical seat command.",
+          "action": "Cross the exact retained next-slot admission boundary, then read native snapshot, strict plan and ready health; retry the original employee envelope.",
+          "expected": "New independently expected dated keys extend a complete48elapsed-hour horizon and advance cursor/namespace once; prior linked identity sets, frozen choices/work interpretation, employee seat and original receipt remain exact.",
           "checkIds": [
             "generation"
           ],
@@ -114,10 +246,82 @@
       },
       "cases": [
         {
-          "id": "ltm.06.admission.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
-          "action": "Submit bad scope/dates/collisions/output and exhaust the declared resident/pending/snapshot budgets.",
-          "expected": "No partial graph or duplicate effect appears; health exposes the degraded budget/horizon.",
+          "id": "ltm.06.admission.resident",
+          "setup": "Reviewed version1 manifest independently restricts resident.",
+          "action": "Start real Operations and read native snapshot, plan and health through named observer.",
+          "expected": "Exact RESIDENT_LEG_LIMIT degradation appears; rejected complete candidate leaves canonical graph/work/namespace/cursor unchanged with null completed horizon.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.pending",
+          "setup": "Reviewed version1 manifest independently restricts pending.",
+          "action": "Start real Operations and read native snapshot, plan and health through named observer.",
+          "expected": "Exact PENDING_WORK_LIMIT degradation appears; rejected complete candidate leaves canonical graph/work/namespace/cursor unchanged with null completed horizon.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.snapshot",
+          "setup": "Reviewed version1 manifest independently restricts snapshot.",
+          "action": "Start real Operations and read native snapshot, plan and health through named observer.",
+          "expected": "Exact SNAPSHOT_BYTE_LIMIT degradation appears; rejected complete candidate leaves canonical graph/work/namespace/cursor unchanged with null completed horizon.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.invalid-configuration",
+          "setup": "Current retained reviewed provisioning and committed employee state.",
+          "action": "CLI-plan invalid resident cap, policy, reference date and profile; rerun conflicting valid configuration.",
+          "expected": "Strict input/conflicting manifest rejection leaves all retained records and allocation progress unchanged.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.corrupt-backup",
+          "setup": "Supported backup copied by protected restore into maintenance; no new fault HTTP route.",
+          "action": "Independently corrupt one retained operation identity, canonical adoption, allocation, extra locator, namespace cursor, pass locator, schedule interpretation, completed horizon, next-slot boundary or canonical fixture interpretation, then public operator verify.",
+          "expected": "Verification rejects before effects and preserves corrupted retained input rather than silently rebuilding accepted graph or intent from seed.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.restore-fingerprint",
+          "setup": "Valid normal48leg policy with complete48elapsed-hour generation in supported maintenance restore.",
+          "action": "Public verify succeeds; stop writer and change generation checkpoint; restart and try exact old resume, then fresh verify/resume.",
+          "expected": "Old verification rejects; fresh exact verification resumes the retained configuration/choices, with no generation cursor or identity replay.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.06.admission.current-authority",
+          "setup": "Current named observer plan request is held at real async module admission.",
+          "action": "Withdraw participation, release request; regrant, hold again and narrow grant toBOS; compare current full-native plan/health denial with allowed inbound Station view; replace execution.",
+          "expected": "Held replies disclose no retired intent; narrow full-native health/plan stay denied while permitted inbound movement remains readable; old execution plan rejects, replacement has its distinct binding.",
           "checkIds": [
             "generation"
           ],

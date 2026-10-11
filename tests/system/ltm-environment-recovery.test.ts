@@ -856,7 +856,7 @@ test("authenticated environment health describes the exact retained clock and ad
   assert.equal(result.body.clock.simulationMinusWallMs, Date.parse(result.body.clock.simulationTime) - Date.parse(result.body.clock.observedWallTime));
   assert.deepEqual(result.body.generation, {
     availability: "unavailable",
-    reason: "rolling-generation-not-implemented",
+    reason: "rolling-generation-not-configured",
     lastSuccess: null,
     cursor: null,
     continuousHorizonUntil: null

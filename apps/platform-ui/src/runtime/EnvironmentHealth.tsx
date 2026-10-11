@@ -24,7 +24,20 @@ export function EnvironmentHealth({ health, pending, problem, onRefresh }: {
         <div><dt>Blocked work</dt><dd>{health.work.blocked}</dd></div><div><dt>Rejected generated attempts</dt><dd>{health.work.rejected}</dd></div>
       </dl>
       {health.clock.reason && <Notice title="Clock status">{health.clock.reason}</Notice>}
-      <Notice title="Rolling generation unavailable">Continuous horizon, generation cursor and last generation success are unavailable for this execution. Estimated departures describe its current timetable.</Notice>
+      {health.generation.availability === "unavailable" ? <Notice title="Rolling generation unavailable">This execution has no reviewed rolling timetable configuration. Continuous horizon, generation cursor and last generation success are unavailable. Estimated departures describe its current timetable.</Notice> : <>
+        <dl className={styles.facts}>
+          <div><dt>Rolling generation</dt><dd><StatusBadge tone={health.generation.status === "ready" ? "success" : "warning"}>{health.generation.status === "ready" ? "Ready" : health.generation.status === "initializing" ? "Initializing" : "Degraded"}</StatusBadge></dd></div>
+          <div><dt>Generation cursor</dt><dd>{health.generation.cursor}</dd></div>
+          <div><dt>Complete continuous horizon</dt><dd>{health.generation.continuousHorizonUntil ?? "Unavailable"}</dd></div>
+          <div><dt>Last generation success</dt><dd>{health.generation.lastSuccess ?? "No admitted leg yet"}</dd></div>
+          <div><dt>Resident leg limit</dt><dd>{health.generation.policy.residentLegLimit}</dd></div>
+          <div><dt>Pending work limit</dt><dd>{health.generation.policy.pendingWorkLimit}</dd></div>
+          <div><dt>Snapshot byte limit</dt><dd>{health.generation.policy.snapshotByteLimit}</dd></div>
+        </dl>
+        {health.generation.reason && <Notice tone="warning" title="Generation backpressure">{health.generation.reason}. The retained timetable remains available. Replenishment resumes only when the declared budget permits a complete leg.</Notice>}
+        {health.generation.status === "initializing" && <Notice title="Generation initializing">The reviewed timetable has not admitted its first horizon yet.</Notice>}
+        <p>The timetable plans 12 departures per origin local day over 48 elapsed hours. This installation retains at most {health.generation.policy.residentLegLimit} legs.</p>
+      </>}
       <p>Health describes this synthetic environment. Process readiness is separate.</p>
     </>}
   </Panel>;

@@ -14,7 +14,7 @@ import { gateTaskPermissions, gateTaskConstraints } from "./agent-gate-fixture.j
 import type { ServiceConfig } from "../../apps/service/src/service.js";
 export const operationsPath = "/api/v1/app/operations";
 const stations = ["JFK", "BOS", "ORD", "ATL"];
-export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: false | ((lab: {directory:string;databasePath:string}) => Promise<string>)) {
+export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: false | ((lab: {directory:string;databasePath:string}) => Promise<string>), manifestOptions: Record<string, unknown> = {}) {
   const releases = new Set<() => void>();
   const lab = await productLab(); t.after(async () => { for (const release of releases) release(); await lab.dispose(); });
   const accounts = [
@@ -28,10 +28,10 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
     assert.equal(created.status, 0, created.stderr);
     return { ...input, username, actorId: JSON.parse(created.stdout).actorId as string };
   });
-  const manifest = { version: 1, key: "ltm-environment-fixture", carrier: "LTM", profile: "ltm-domestic-adults-v1", referenceTime: "2026-10-04T12:00:00.000Z", seed: 42,
+  const manifest = { version: 1, key: "ltm-environment-fixture", carrier: "LTM", profile: "ltm-domestic-adults-v1", referenceTime: "2026-10-04T12:00:00.000Z", seed: 42, ...manifestOptions,
     employees: accounts.map(account => ({ username: account.username, actorId: account.actorId, expectedRevision: 1, tenantRole: account.tenantRole,
       workspaces: ["operations", "scenarios"].map(environment => ({ environment, role: account.role, airlines: ["LTM"], stations, ...(account.participation ? { participation: account.participation } : {}) })) })) };
-  function provision(action: string, digest?: string, selectedManifest = manifest) {
+  function provision(action: string, digest?: string, selectedManifest: unknown = manifest) {
     return spawnSync(process.execPath, ["--import", "tsx", "scripts/provision-ltm.ts", action, ...(digest ? ["--digest", digest] : [])], { encoding: "utf8", input: JSON.stringify(selectedManifest),
       env: { ...process.env, OPS_DATABASE_PATH: lab.databasePath, OPS_ORIGIN: testOrigin, OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret } });
   }
@@ -69,7 +69,8 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
     return { value: key.startsWith("ui.") ? true : value, reason: "STATIC" };
   } };
   // false retains the genuinely provisioned inventory before its first service start.
-  const base = externalStart === false ? "" : externalStart ? await externalStart(lab) : await lab.start({ legacyAdministrationTestMode: false, ...(enableGate ? {agentRuntime:{}} : {}), administrationAgentModel: model, productPlatform: { configurationPath, rolloutProvider: provider }, ...options });
+  const serviceOptions = { legacyAdministrationTestMode: false, ...(enableGate ? {agentRuntime:{}} : {}), administrationAgentModel: model, productPlatform: { configurationPath, rolloutProvider: provider }, ...options };
+  const base = externalStart === false ? "" : externalStart ? await externalStart(lab) : await lab.start(serviceOptions);
   const clients = new Map<string, { client: ProductClient; headers: {"X-CSRF-Token": string}; actorId: string }>();
   async function client(name: string) {
     if (clients.has(name)) return clients.get(name)!;
@@ -77,7 +78,7 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
     const client = new ProductClient(base); assert.equal((await client.login(account.username)).status, 200);
     const result = { client, headers: { "X-CSRF-Token": (await client.session()).body.csrfToken }, actorId: account.actorId }; clients.set(name, result); return result;
   }
-  return { lab, resources, accounts, client, manifest, model, hold(actorId: string) {
+  return { lab, resources, accounts, client, manifest, model, serviceOptions, provision, planDigest:JSON.parse(plan.stdout).digest as string, async restart(){await lab.stop();const next=await lab.start(serviceOptions);for(const saved of clients.values())saved.client.base=next;return next;}, hold(actorId: string) {
     let reached!: () => void, release!: () => void;
     const started = new Promise<void>(resolve => { reached = resolve; }), wait = new Promise<void>(resolve => { release = resolve; });
     releases.add(release);

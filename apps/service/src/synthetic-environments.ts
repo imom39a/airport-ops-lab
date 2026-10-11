@@ -1,4 +1,5 @@
-import { commandEnvelopeSchema, receiptSchema, type Role, type Preset } from "@airline/contracts";
+import { commandEnvelopeSchema, receiptSchema, type Role, type Preset, type RollingTimetable } from "@airline/contracts";
+import { RollingTimetablePlanner } from "./rolling-timetable.js";
 import type { Authority } from "./authority.js";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./auth.js";
@@ -15,6 +16,7 @@ export interface SyntheticEnvironment {
 
 /** Durable environment identity and deliberate participation, separate from membership. */
 export class SyntheticEnvironments {
+  readonly timetable: RollingTimetablePlanner;
   constructor(readonly store: Store, private readonly tenancy: Tenancy, private readonly now = Date.now) {
     store.db.exec(`CREATE TABLE IF NOT EXISTS synthetic_environments(
       id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id),workspace_id TEXT UNIQUE NOT NULL REFERENCES operational_workspaces(id),
@@ -30,7 +32,10 @@ export class SyntheticEnvironments {
       environment_id TEXT NOT NULL REFERENCES synthetic_environments(id),run_id TEXT PRIMARY KEY REFERENCES runs(id),binding_generation INTEGER NOT NULL,
       revision INTEGER NOT NULL,source_operation_id TEXT,source_sequence INTEGER,diagnostic TEXT,adopted INTEGER NOT NULL);`);
     store.db.exec(`CREATE TABLE IF NOT EXISTS environment_restore_markers(environment_id TEXT PRIMARY KEY REFERENCES synthetic_environments(id),restore_id TEXT NOT NULL,bindings TEXT NOT NULL,created INTEGER NOT NULL,verified_id TEXT);`);
+    this.timetable = new RollingTimetablePlanner(store, tenancy, now);
   }
+  configureTimetable(environmentId:string,configuration:RollingTimetable) { this.timetable.configure(environmentId,configuration); }
+  replenish(runId:string,authority:Authority) { const binding=this.bindingForRun(runId); if(binding)this.timetable.replenish(binding.environment,runId,authority); }
   environment(id: string): SyntheticEnvironment {
     const row = this.store.get("SELECT * FROM synthetic_environments WHERE id=?", id);
     if (!row) throw new HttpError(404, "ENVIRONMENT_NOT_FOUND", "This synthetic environment was not found.");
@@ -131,7 +136,7 @@ export class SyntheticEnvironments {
     return {environmentId,workspaceId:environment.workspaceId,runId,bindingGeneration:binding.generation,cursor:snapshot.cursor,
       clock:{basis:"committed-simulation",referenceTime:environment.referenceTime,simulationTime:snapshot.clock.simulationTime,observedWallTime:new Date(wall).toISOString(),simulationMinusWallMs:simulation-wall,desiredState:environment.lifecycle === "autonomous" ? environment.desiredClockState : snapshot.clock.state,effectiveState:environment.maintenance ? "paused" : snapshot.clock.state,speed:snapshot.clock.speed,reason:environment.maintenance ? "Restore maintenance" : this.store.get("SELECT diagnostic FROM environment_lifecycle_policy WHERE run_id=?",runId)?.diagnostic ?? snapshot.clock.reason ?? null},
       maintenance:{active:environment.maintenance,restoreId:this.store.get("SELECT restore_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.restore_id??null,verificationId:this.store.get("SELECT verified_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.verified_id??null},
-      generation:{availability:"unavailable",reason:"rolling-generation-not-implemented",lastSuccess:null,cursor:null,continuousHorizonUntil:null},
+      generation:this.timetable.health(environmentId,runId),
       observedFlights:{latestDeparture:departures.length ? new Date(Math.max(...departures)).toISOString() : null,futureLegs:departures.filter(value=>value>simulation).length},
       work:{pending:work.filter(item=>item.status==="pending").length,blocked:work.filter(item=>item.status==="blocked").length,due:work.filter(item=>item.status!=="done"&&Date.parse(item.retryAt??item.dueTime)<=(item.timeBasis==="wall"?wall:simulation)).length,rejected:this.store.get("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id LIKE 'internal:%' AND json_extract(receipt,'$.outcome.status')='rejected'",runId)!.total},scheduler:{faulted:schedulerFaulted}};
   }
@@ -165,7 +170,7 @@ export class SyntheticEnvironments {
     const snapshot = authority.createEnvironment({ environmentId: environment.id, carrier: environment.carrier, seed: environment.seed, referenceTime: environment.referenceTime, preset }, state => this.tenancy.assertRunStateScope({ id: workspace.id, airlines: JSON.parse(workspace.airlines), stations: JSON.parse(workspace.stations) }, state));
     this.tenancy.attachRun(snapshot.runId, environment.workspaceId);
     const binding=this.bind(environment,snapshot.runId);
-    if(environment.lifecycle==="autonomous"){this.adoptLegacyControl(snapshot.runId);authority.activateAutonomous(snapshot.runId);}
+    if(environment.lifecycle==="autonomous"){this.adoptLegacyControl(snapshot.runId);authority.activateAutonomous(snapshot.runId);this.replenish(snapshot.runId,authority);}
     return { snapshot:environment.lifecycle==="autonomous"?authority.snapshot(snapshot.runId):snapshot, ...binding };
   }
   initialiseOperationsEnvironment(environmentId: string, authority: Authority) {

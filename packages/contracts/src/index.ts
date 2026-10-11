@@ -241,6 +241,7 @@ export interface Audit {
   priorHold?: Hold;
 }
 export interface Versions {
+  residentPolicy?: "ltm-operations-v1";
   fixtureId: string;
   policyId: string;
   generatorVersion: string;
@@ -843,6 +844,7 @@ const entitySchemas = {
   audit: auditSchema,
 };
 const versionSchema = z.strictObject({
+  residentPolicy: z.literal("ltm-operations-v1").optional(),
   fixtureId: id,
   policyId: id,
   generatorVersion: id,
@@ -1128,3 +1130,5 @@ export function nativeOperatingCarrier(flight: Pick<Flight, "operatingCarrier">)
 }
 
 export * from "./environment-restore.js";
+
+export * from "./generation.js";
