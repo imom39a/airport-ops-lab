@@ -29,12 +29,24 @@ tenant membership alone does not enroll an employee in passenger operations.
   "seed": 42,
   "referenceTime": "2026-10-04T12:00:00.000Z",
   "employees": [{
-    "username": "ltm.facilitator",
+    "username": "ltm.admin",
     "actorId": "11111111-1111-4111-8111-111111111111",
     "expectedRevision": 1,
     "tenantRole": "tenant-admin",
+    "workspaces": []
+  }, {
+    "username": "ltm.facilitator",
+    "actorId": "22222222-2222-4222-8222-222222222222",
+    "expectedRevision": 1,
+    "tenantRole": "member",
     "workspaces": [{
       "environment": "operations",
+      "role": "facilitator",
+      "airlines": ["LTM"],
+      "stations": ["JFK", "BOS", "ORD", "ATL"],
+      "participation": "facilitator"
+    }, {
+      "environment": "scenarios",
       "role": "facilitator",
       "airlines": ["LTM"],
       "stations": ["JFK", "BOS", "ORD", "ATL"],
@@ -51,6 +63,14 @@ configuration-only access. Optional capabilities must belong to the native
 adapter; observers cannot receive transaction capabilities. The CLI validates
 all declared accounts, revisions, scope, roles, capabilities and supported
 reference/horizon calendar before initial resource effects.
+
+The pilot separates five named accounts: `ltm.admin` has tenant administration
+and no participation; `ltm.facilitator` has explicit facilitator grants and
+participation; `ltm.desk1` and `ltm.desk2` receive `airport-agent` grants and
+participation; `ltm.observer` receives `observer` grants and participation.
+Add the three desk/observer entries explicitly using their reviewed actor UUIDs
+and revisions. None requires deployment operator assignment. Keep actual local
+credentials in a protected ignored file; the manifest carries no passwords.
 
 ```sh
 scripts/agent-env.sh node --import tsx scripts/provision-ltm.ts plan < ltm-manifest.json
