@@ -239,7 +239,7 @@ export class OperatingApplication {
   }
 
   /** Named domain policy subject, separate from the effect's agent actor. */
-  delegatedAccess(ownerActorId: string, workspaceId: string, runId: string, effect = false) {
+  delegatedAccess(ownerActorId: string, workspaceId: string, runId: string, effect = false, originalState?: Pick<OperationalState, "flights">) {
     const run = this.authority.metadata(runId);
     if ((effect || !this.environments.bindingForRun(runId)) && run.status !== "active" || !this.environments.retentionProtectedRun(runId) && run.retained_until <= this.now())
       throw new HttpError(409, "RUN_REPLACED", "The delegated run is no longer active.");
@@ -251,6 +251,7 @@ export class OperatingApplication {
     if (access.id !== workspaceId || access.id === DEMO_WORKSPACE || access.mode === "connected")
       throw new HttpError(403, "AGENT_SCOPE_REQUIRED", "Select the exact named synthetic workspace.");
     this.requireFullRead(access);
+    if (originalState) this.tenancy.assertRunStateScope(access, originalState);
     const role: Role = environmentAccess?.role ?? (access.role === "observer" || access.role === "administrator" ? "observer"
       : access.role === "airport-agent" && member!.role === "facilitator" ? "airport-agent" : member!.role);
     if (effect && (!access.canOperate || !["airport-agent", "facilitator"].includes(role)))

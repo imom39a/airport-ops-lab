@@ -28,7 +28,7 @@ export interface AgentDomainAuthorization {
   mode: AgentTaskMode;
   permissions: readonly AgentExecutionPermission[];
   effect?: string;
-  purpose?: "read";
+  purpose?: "read" | "original";
   nativeAccess?: WorkspaceAccess;
 }
 
@@ -478,7 +478,7 @@ export class AgentAuthorization {
       mode: input.mode, allowedEffects: input.allowedEffects, issuedAt: new Date(issued).toISOString(),
       expiresAt: new Date(issued + input.durationSeconds * 1000).toISOString(), revision, taskGeneration: generation, state: "active" };
   }
-  private domain(actorId: string, installation: AgentInstallation, scope: AgentTaskScope, mode: AgentTaskMode, effect?: string, purpose?: "read") {
+  private domain(actorId: string, installation: AgentInstallation, scope: AgentTaskScope, mode: AgentTaskMode, effect?: string, purpose?: "read" | "original") {
     const admitted = this.execution(actorId, installation);
     this.scope(admitted.profile, agentTaskScopeSchema.parse(scope));
     let decision: unknown;
@@ -528,10 +528,10 @@ export class AgentAuthorization {
     this.native(actorId, authorization.authorityTarget);
     return actorId;
   }
-  authorization(credential: CredentialAuthority, id: string) {
+  authorization(credential: CredentialAuthority, id: string, purpose: "read" | "original" = "read") {
     const saved = this.saved(id), authorization = saved.authorization, actorId = this.owner(credential, authorization);
     const installation = this.installed(authorization.installationId), admitted = this.execution(actorId, installation, "ai.tasks.read");
-    this.domain(actorId, installation, authorization.scope, authorization.mandate.mode, undefined, "read");
+    this.domain(actorId, installation, authorization.scope, authorization.mandate.mode, undefined, purpose);
     if (authorization.authorizationState !== "active") return authorization;
     const expired = Date.parse(authorization.mandate.expiresAt) <= this.now();
     if (expired || saved.digest !== this.currentDigest(actorId, installation, admitted.grant, admitted.profile, authorization.scope, authorization.mandate.mode))

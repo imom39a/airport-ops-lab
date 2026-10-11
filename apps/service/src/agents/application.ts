@@ -327,9 +327,21 @@ export class AgentApplication {
     });
   }
   async activities(credential: CredentialAuthority, taskId: string, after: number) { await this.view(credential, taskId); const activities = this.repository.activities(taskId, after); credential.current(); return { activities }; }
+  private async originalView(credential: CredentialAuthority, taskId: string, actionId: string) {
+    const record = this.owned(credential, taskId), { recipe } = this.registered(record.view);
+    if (!recipe.revalidateOriginal || !recipe.retainOriginalRead || !invokeAgentSync(recipe.retainOriginalRead, record.view.scope))
+      return this.view(credential, taskId);
+    const authorization = this.authorization.authorization(credential, taskId, "original");
+    await recipe.revalidateOriginal({ task: record.view, reference: record.reference, authorization }, actionId);
+    this.authorization.authorization(credential, taskId, "original"); credential.current();
+    const latest = this.repository.get(taskId);
+    if (latest.view.generation !== record.view.generation || latest.view.recipeInputRevision !== record.view.recipeInputRevision)
+      throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Task authority changed during this original read.");
+    return latest.view;
+  }
   async actionOutcome(credential: CredentialAuthority, taskId: string, actionId: string) {
-    const view = await this.view(credential, taskId), { recipe } = this.registered(view);
-    // view() revalidates current identity, native/domain read scope and rollout.
+    const view = await this.originalView(credential, taskId, actionId), { recipe } = this.registered(view);
+    // The read revalidates current identity, native/domain read scope and rollout.
     // A retired mandate hides executable task content. A compiled domain may
     // retain only its exact admitted original, without restoring that mandate.
     const retained = recipe.retainOriginalRead && invokeAgentSync(recipe.retainOriginalRead, view.scope);
@@ -340,7 +352,7 @@ export class AgentApplication {
     const recovered = invokeAgentSync(tool.recover, action, view.scope);
     if (action.state === "committed" && (!action.receipt || !recovered || canonical(recovered) !== canonical(action.receipt))) stale("The exact original receipt cannot be confirmed.");
     if (recovered) invokeAgentSync(tool.validateReceipt, recovered, { action, scope: view.scope });
-    this.authorization.authorization(credential, taskId); credential.current();
+    this.authorization.authorization(credential, taskId, retained && recipe.revalidateOriginal ? "original" : "read"); credential.current();
     return { taskId, actionId, operationId: action.operationId, state: action.state, receipt: recovered ?? null };
   }
   private recoverStartup() {

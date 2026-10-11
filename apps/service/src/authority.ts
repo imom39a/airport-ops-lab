@@ -640,64 +640,66 @@ export class Authority {
     work?: Work[],
     admit?: () => void,
   ): Receipt {
-    this.assertEffect(id);
-    if(envelope.command === "resolveRampWork") return this.archives.resolveRamp(this,id,actorId,role,envelope,actorKind,admit);
-    const snap = this.snapshot(id);
-    const pending = work ?? this.pending(id);
-    const result = transition(snap.state, envelope, {
-      runId: id,
-      actorId,
-      role,
-      actorKind,
-      workstationId: envelope.workstationId,
-      simulationTime: snap.clock.simulationTime,
-      wallTime: iso(this.now()),
-      ...(envelope.command === "acceptBag" && snap.state.versions.residentPolicy === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
-    });
-    this.addIntents(pending, result.workIntents,id,actorId,envelope.operationId);
-    const receipt: Receipt = {
-      schemaVersion: 1,
-      runId: id,
-      operationId: envelope.operationId,
-      command: envelope.command,
-      outcome: result.outcome,
-      changes: result.changes,
-      committedCursor: snap.cursor,
-      simulationTime: snap.clock.simulationTime,
-      wallTime: iso(this.now()),
-    };
-    this.save(
-      id,
-      result.state,
-      snap.clock,
-      pending,
-      result.outcome.status === "committed"
-        ? "operation.committed"
-        : "operation.rejected",
-      envelope.operationId,
-      result.changes,
-      result.outcome,
-      { actorId, envelope, value: receipt, admit },
-    );
-    this.store.afterCommit(() =>
-      this.log({
+    return this.store.transaction(() => {
+      this.assertEffect(id);
+      if(envelope.command === "resolveRampWork") return this.archives.resolveRamp(this,id,actorId,role,envelope,actorKind,admit);
+      const snap = this.snapshot(id);
+      const pending = work ?? this.pending(id);
+      const result = transition(snap.state, envelope, {
+        runId: id,
+        actorId,
+        role,
+        actorKind,
+        workstationId: envelope.workstationId,
+        simulationTime: snap.clock.simulationTime,
+        wallTime: iso(this.now()),
+        ...(envelope.command === "acceptBag" && snap.state.versions.residentPolicy === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
+      });
+      this.addIntents(pending, result.workIntents,id,actorId,envelope.operationId);
+      const receipt: Receipt = {
+        schemaVersion: 1,
         runId: id,
         operationId: envelope.operationId,
         command: envelope.command,
-        actorKind,
-        workId: actorId.startsWith("internal:")
-          ? actorId.split(":")[1]
-          : undefined,
-        attempt: actorId.startsWith("internal:")
-          ? Number(actorId.split(":")[2])
-          : undefined,
-        outcome: result.outcome.code,
-        cursor: receipt.committedCursor.sequence,
+        outcome: result.outcome,
+        changes: result.changes,
+        committedCursor: snap.cursor,
         simulationTime: snap.clock.simulationTime,
-      }),
-    );
-    this.onCommit(id);
-    return receipt;
+        wallTime: iso(this.now()),
+      };
+      this.save(
+        id,
+        result.state,
+        snap.clock,
+        pending,
+        result.outcome.status === "committed"
+          ? "operation.committed"
+          : "operation.rejected",
+        envelope.operationId,
+        result.changes,
+        result.outcome,
+        { actorId, envelope, value: receipt, admit },
+      );
+      this.store.afterCommit(() =>
+        this.log({
+          runId: id,
+          operationId: envelope.operationId,
+          command: envelope.command,
+          actorKind,
+          workId: actorId.startsWith("internal:")
+            ? actorId.split(":")[1]
+            : undefined,
+          attempt: actorId.startsWith("internal:")
+            ? Number(actorId.split(":")[2])
+            : undefined,
+          outcome: result.outcome.code,
+          cursor: receipt.committedCursor.sequence,
+          simulationTime: snap.clock.simulationTime,
+        }),
+      );
+      this.store.afterCommit(() => this.onCommit(id));
+      return receipt;
+    });
   }
   /** Synchronous local agent operation. OperatingApplication supplies the final witness. */
   operationalDelegatedHold(id: string, actorId: string, role: Role, envelope: DelegatedHoldCommandEnvelope, admit: () => void): Receipt {

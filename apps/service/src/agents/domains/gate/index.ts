@@ -262,6 +262,17 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
     async inspect(context) { return payload(inspectSync(context)); },
     mandateForInput(value) { const input = gateRecipeInputSchema.parse(value); return { mode: input.requestedRemedies.length ? "resolve" : "investigate", allowedEffects: input.requestedRemedies.map(remedy => `gate.${remedy}`) }; },
     retainOriginalRead(scope) { return !!operating.environments.bindingForRun(gateScope(scope).synthetic.runId); },
+    async revalidateOriginal(context, actionId) {
+      const scope = gateScope(context.task.scope);
+      await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
+      if (!deps.identity?.namedAccount(context.task.ownerActorId)?.enabled) gateDenied();
+      currentGateScope(operating, authority, context.task.ownerActorId, scope, false, true);
+      const action = context.task.actions.find(item => item.id === actionId);
+      if (action?.toolId === assistanceTool.id) {
+        const original = deps.customerSchemas.delegatedOriginal(deps.schemaContext(context.task.ownerActorId, scope), action.execution.agentActorId, action.operationId);
+        if (action.state === "committed" && !original) originalMismatch("The exact delegated field original is unavailable.");
+      }
+    },
     async revalidate(context) {
       const scope = gateScope(context.task.scope); await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
       // Retained task views use current read authority. Native effect preparation and

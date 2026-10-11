@@ -225,3 +225,18 @@ than 48 all-time admissions while continuing the complete future horizon.
 Controlled-Date probes use actual child processes and real timers. They verify
 these transitions; they do not establish an actual seventy-two-hour deployment
 soak.
+
+Native commands retain accepted output and ramp dependencies in the same
+synchronous transaction as their state, pending work, exact receipt and journal.
+A failed receipt save rolls that whole transition back. Commit notifications run
+only after the enclosing transaction succeeds, including generated work's nested
+command calls.
+
+A committed delegated Gate action has a separate exact outcome endpoint. That
+endpoint may resolve its original dated passenger and flight from the retained
+archive under current named, native and Gate read authority. Local assistance
+originals also require current governed field preview, read and AI permissions.
+Generic task views, scope selection, preparation and new effects still require
+resident subjects. Neither a retired mandate nor expired display history grants
+new execution authority; current authorized exact action receipts remain
+recoverable across restart without another hold or contribution effect.

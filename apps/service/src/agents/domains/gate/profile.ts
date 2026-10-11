@@ -26,9 +26,13 @@ export function gateConstraints(input: AgentDomainConstraints) {
   if (!parsed.success) throw new HttpError(400, "GATE_CONSTRAINT_INVALID", "Use the compiled Gate effect ceiling.");
   return parsed.data;
 }
-export function currentGateScope(operating: OperatingApplication, authority: Authority, actorId: string, scope: GateScopePayload, effect = false) {
-  const current = operating.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId, effect);
-  const snapshot = authority.snapshot(scope.synthetic.runId), passenger = snapshot.state.passengerLegs.find(item => item.id === scope.passengerLegId);
+export function currentGateScope(operating: OperatingApplication, authority: Authority, actorId: string, scope: GateScopePayload, effect = false, original = false) {
+  const live = authority.snapshot(scope.synthetic.runId);
+  const graph = original && !live.state.passengerLegs.some(item => item.id === scope.passengerLegId)
+    ? authority.archives.resolve(scope.synthetic.runId, "passengerLegs", scope.passengerLegId, true) : undefined;
+  const snapshot = graph ? { ...live, state: graph } : live;
+  const current = operating.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId, effect, original ? snapshot.state : undefined);
+  const passenger = snapshot.state.passengerLegs.find(item => item.id === scope.passengerLegId);
   const flight = snapshot.state.flights.find(item => item.id === scope.flightLegId);
   const namespace = `synthetic:${scope.synthetic.runId}`;
   const expectedInstallation = { id: `${current.access.tenantId}:synthetic:simulator`, environment: "synthetic", namespace };
@@ -104,9 +108,10 @@ export function gateProfile(store: Store, operating: OperatingApplication, autho
       const scope = gateScope(context.scope), target = context.authorityTarget;
       if (target.kind !== "workspace" || target.workspaceId !== scope.workspaceId || target.tenantId !== scope.tenantId
         || !context.permissions.includes("ai.core.gate.read")) gateDenied();
-      if (context.purpose !== "read" && authority.metadata(scope.synthetic.runId).status !== "active")
+      const original = context.purpose === "original" && !!operating.environments.bindingForRun(scope.synthetic.runId);
+      if (context.purpose !== "read" && !original && authority.metadata(scope.synthetic.runId).status !== "active")
         throw new HttpError(409, "RUN_REPLACED", "New delegated authority requires an active exact execution.");
-      currentGateScope(operating, authority, context.actorId, scope, context.mode === "resolve" && !(context.purpose === "read" && operating.environments.bindingForRun(scope.synthetic.runId)));
+      currentGateScope(operating, authority, context.actorId, scope, context.mode === "resolve" && !((context.purpose === "read" || original) && operating.environments.bindingForRun(scope.synthetic.runId)), original);
       if (context.effect) {
         if (!gateConstraints(context.domainConstraints).payload.effects.some(effect => effect === context.effect)) gateDenied();
         if (context.effect === "gate.resolveSyntheticHold" && !context.permissions.includes("ai.core.gate.resolveSyntheticHold")) gateDenied();

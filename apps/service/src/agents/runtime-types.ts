@@ -68,6 +68,8 @@ export interface AgentRecipe {
   validateProposal?(context: AgentRecipeContext, proposal: AgentTaskProposal): void;
   /** Current read policy may retain exact originals after their effect mandate retires. */
   retainOriginalRead?(scope: AgentTaskScope): boolean;
+  /** Exact action recovery may resolve retained subjects under current read authority. */
+  revalidateOriginal?(context: Omit<AgentRecipeContext, "observation">, actionId: string): Promise<void>;
   revalidate(context: Omit<AgentRecipeContext, "observation">): Promise<void>;
 }
 export interface AgentRuntimeDomain {

@@ -65,6 +65,19 @@
         "tests/api/product-desk.test.ts",
         "tests/system/ltm-scenario-retention.test.ts"
       ]
+    },
+    {
+      "id": "review-repairs",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-review-repairs.test.ts",
+        "tests/api/product-agent-gate.test.ts",
+        "tests/api/product-agent-tasks.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -151,12 +164,14 @@
       "behavior": "Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope.",
       "checkIds": [
         "archives",
-        "original-compatibility"
+        "original-compatibility",
+        "review-repairs"
       ],
       "proofPaths": [
         "tests/api/ltm-archives.test.ts",
         "tests/api/product-demo-boundaries.test.ts",
-        "tests/api/product-desk.test.ts"
+        "tests/api/product-desk.test.ts",
+        "tests/api/ltm-review-repairs.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
@@ -367,6 +382,54 @@
             "tests/api/product-demo-boundaries.test.ts",
             "tests/api/product-desk.test.ts"
           ]
+        },
+        {
+          "id": "ltm.07.originals.delegated-hold-retired-original",
+          "setup": "A named LTM owner approves the exact held passenger task; the hold commits once and four native movement observations retire its flight.",
+          "action": "Recover the selected committed hold action twice and after actual process restart.",
+          "expected": "Exact task/action/operation/agent receipt survives retirement and restart; archived hold/revision and matching audit remain unchanged, without new acceptance or boarding.",
+          "checkIds": [
+            "review-repairs"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-review-repairs.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.delegated-assistance-retired-original",
+          "setup": "Governed LTM passenger field and current read/AI/preview/staff permissions authorize a separately approved local assistance assignment.",
+          "action": "Retire the actual graph and recover both distinct action originals after process restart.",
+          "expected": "Exact hold and local contribution receipts retain action identities, attribution and contributionRevision1; ordinary live Fields query excludes the archived subject and no effect repeats.",
+          "checkIds": [
+            "review-repairs"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-review-repairs.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.delegated-current-read-revocation",
+          "setup": "Committed archived action originals belong to one named owner with current native/Gate/Fields authority.",
+          "action": "Narrow native full-read, Gate read, and each selected local preview/read/AI permission through public administrative mutations; restore each explicitly. Try foreign/other actor and altered action/typed identity. Retire remaining JFK residents through actual movements and replenish a full non-JFK partition; exclude only the archived JFK origin while current resident snapshot stays200.",
+          "expected": "Every denied response omits protected payload. Explicit restored current authority recovers the exact original; selected Fields denial does not hide the independently authorized hold original. Archived excluded-origin original denies even though every current resident origin remains permitted.",
+          "checkIds": [
+            "review-repairs"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-review-repairs.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.delegated-original-effect-boundary",
+          "setup": "Archived exact original is permanently retained while ordinary resident scope resolution and fresh commands require a live subject.",
+          "action": "Try ordinary task view, forged/fresh task admission and renewal; advance real-process coherent Date31days, reauthenticate current owner and recover exact originals.",
+          "expected": "History display expires410 and the old effect mandate ends, but authorized originals remain exact200. No resident task/effect authority is restored and archive facts remain unchanged.",
+          "checkIds": [
+            "review-repairs"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-review-repairs.test.ts"
+          ]
         }
       ]
     },
@@ -376,12 +439,14 @@
       "checkIds": [
         "archives",
         "generation-regression",
-        "original-compatibility"
+        "original-compatibility",
+        "review-repairs"
       ],
       "proofPaths": [
         "tests/api/ltm-archives.test.ts",
         "tests/api/ltm-generation.test.ts",
-        "tests/system/ltm-scenario-retention.test.ts"
+        "tests/system/ltm-scenario-retention.test.ts",
+        "tests/api/ltm-review-repairs.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
@@ -542,6 +607,18 @@
           ],
           "proofPaths": [
             "tests/system/ltm-scenario-retention.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.native-aborted-save-atomic-restore",
+          "setup": "Genuinely provisioned paused LTM run retains an accepted passenger document; an offline disposable SQLite trigger aborts the exact native reprint receipt write.",
+          "action": "Submit public native reprint, check unchanged passenger/output and missing original, remove the fault offline, then supported backup/restore and public strict verification. Restart the source execution, retry the same exact failed command twice and recover its original.",
+          "expected": "Native request fails500 without visible output or original; dependency/state/pending/receipt/journal remain one atomic graph and supported strict restore verifies200. This proves deterministic save abort, not a newly executed SIGKILL cut. Exact retry creates one accepted output and one native original; duplicate retry returns the same receipt with one completed job and one matching audit.",
+          "checkIds": [
+            "review-repairs"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-review-repairs.test.ts"
           ]
         }
       ]
