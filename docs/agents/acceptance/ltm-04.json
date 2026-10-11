@@ -26,7 +26,8 @@
     "docs/agents/issue-tracker.md",
     "docs/CONTEXT.md",
     "docs/adr",
-    "docs/specifications/ltm-airlines-synthetic-operations.md"
+    "docs/specifications/ltm-airlines-synthetic-operations.md",
+    "docs/specifications/ltm-bcbp-profile-v1.md"
   ],
   "checks": [
     {
@@ -44,7 +45,7 @@
   "criteria": [
     {
       "id": "ltm.04.autonomous",
-      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "behavior": "Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
       "checkIds": [
         "recovery"
       ],
@@ -53,7 +54,7 @@
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
-        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
       },
       "cases": [
         {

@@ -26,7 +26,8 @@
     "docs/agents/issue-tracker.md",
     "docs/CONTEXT.md",
     "docs/adr",
-    "docs/specifications/ltm-airlines-synthetic-operations.md"
+    "docs/specifications/ltm-airlines-synthetic-operations.md",
+    "docs/specifications/ltm-bcbp-profile-v1.md"
   ],
   "checks": [
     {

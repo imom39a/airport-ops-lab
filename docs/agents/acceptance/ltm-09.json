@@ -26,7 +26,8 @@
     "docs/agents/issue-tracker.md",
     "docs/CONTEXT.md",
     "docs/adr",
-    "docs/specifications/ltm-airlines-synthetic-operations.md"
+    "docs/specifications/ltm-airlines-synthetic-operations.md",
+    "docs/specifications/ltm-bcbp-profile-v1.md"
   ],
   "checks": [
     {
@@ -115,7 +116,7 @@
         {
           "id": "ltm.09.soak.public",
           "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
+          "action": "Run the declared 1\u00d7 real-time soak and retain independent metrics/effect counts through recovery.",
           "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
           "checkIds": [
             "checks",
