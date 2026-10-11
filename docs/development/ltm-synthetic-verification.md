@@ -69,7 +69,8 @@ and actual restore failures remain historical evidence. Their repairs passed
 the normal staged-tree check, fresh primary acceptance and both review axes.
 The [recovery guide](ltm-autonomous-recovery.md) describes operator input and
 scope. Controlled Date probes establish lifecycle policies; they do not count
-toward the real elapsed soak. Rolling generation remains explicitly unavailable.
+toward the real elapsed soak. Rolling generation was explicitly unavailable at
+this recovery checkpoint.
 
 ## Complete departure
 
@@ -102,10 +103,41 @@ their exact views; live pagination replacement remains later acceptance.
 Earlier failed cohorts and the reproduced carrier defect remain historical
 evidence.
 
+## Bounded rolling timetable
+
+The [generation plan](../agents/acceptance/ltm-06.json) has accepted
+[evidence](../../.scratch/ltm-airlines-synthetic-operations/acceptance-06-integrated/manifest.json)
+and [independent reviews](../../.scratch/ltm-airlines-synthetic-operations/reviews-06-integrated/reviews.json).
+An explicit reviewed configuration adopts the canonical dated legs and plans
+twelve departures per origin local day over a complete 48-hour elapsed horizon.
+Independent timetable comparisons cover partial dates, overnight travel and
+both DST changes. Adult party, load, cabin, baggage and arrival choices retain
+coherent native relationships and versioned seed interpretation.
+
+A successful later admission boundary adds dated legs without changing prior
+identities, frozen choices, an employee seat or its exact original receipt.
+Matching provisioning rerun is a separate proof. Native servicing retains
+employee bag weight and reserved plates. Pass output, tag output, boarding and
+ramp loading remain distinct effects under current mandatory facts.
+
+Actual process interruption retains the complete committed initial horizon.
+Supported restore verifies frozen interpretation, exact schedule coverage and
+legitimate work evolution before explicit resume. Corrupted retained fields and
+stale verification reject. Each configured budget rejects a complete candidate
+atomically and exposes backpressure. Mounted Home, Lab and owned health states
+pass narrow, theme and keyboard checks. Rolling settlement yields between
+committed beats; actual connected Station responses verify responsiveness.
+
+The normal staged-tree check, fresh primary acceptance, prepared browser receipt
+and both review axes passed. The [guide](ltm-rolling-timetable.md) records the
+designed profile and explicit configuration. Legacy installations remain
+unconfigured. At the resident cap this slice degrades until safe archival exists.
+Controlled time proves these transitions; it does not establish elapsed endurance.
+
 ## Remaining delivery
 
-Replenishment, archival, complete product parity, actual tenant setup and
-packaging remain pending.
+Archival, complete product parity, actual tenant setup and packaging remain
+pending.
 The [full plan](../agents/acceptance/ltm-airlines.json) requires fresh evidence
 after later source changes. Historical slice acceptance does not replace that
 final verification. The elapsed soak requires an actual 72-hour run.
