@@ -1126,3 +1126,5 @@ export * from "./agents/tasks.js";
 export function nativeOperatingCarrier(flight: Pick<Flight, "operatingCarrier">): string {
   return flight.operatingCarrier ?? "LAB";
 }
+
+export * from "./environment-restore.js";

@@ -151,7 +151,7 @@ export class Authority {
     const snapshot = this.snapshot(runId);
     const clock = { ...snapshot.clock, state: this.lifecycle!.desired(runId), speed: 1 as const, reason: undefined };
     this.save(runId, null, clock, null, "clock.changed", randomUUID(), emptyChanges());
-    this.anchors.set(runId, { wall: this.now(), simulation: Date.parse(clock.simulationTime) });
+    this.store.afterCommit(() => this.anchors.set(runId, { wall: this.now(), simulation: Date.parse(clock.simulationTime) }));
   }
   queues = new Map<string, Promise<unknown>>();
   anchors = new Map<string, { wall: number; simulation: number }>();

@@ -71,6 +71,9 @@ Keep the manifest in a private file or protected input. It contains the exact
 named `actorId`, `accountRevision`, `operatorVersion`, and every retained binding
 from the frozen backup. Each binding contains `environmentId`,
 `bindingGeneration` and `runId`, ordered by environment ID and generation. The
+array is empty when the provisioned inventory has no executions. Do not invent
+an execution to restore unopened environments. The command preserves every
+environment and its generation from the frozen backup. The
 account must be enabled and retain its explicit deployment operator grant in the
 backup. Deployment authority grants no passenger or tenant rights. Do not grant
 pilot employees deployment authority merely to run ordinary airline workflows.
@@ -110,10 +113,33 @@ latest verification, current operator authority and the current active shared
 binding. Changed retained state or authority requires fresh verification. An
 old binding cannot resume the current shared environment.
 
+An environment without an active execution uses an explicit `runId: null` and
+its exact environment generation. An unopened environment has generation zero;
+a Scenario environment containing only expired retained executions keeps its
+positive generation. For example:
+
+```json
+{"requestId":"<fresh UUID>","restoreId":"<restore UUID>","runId":null,"bindingGeneration":0}
+```
+
+This witness verifies the retained environment and all historical bindings.
+It cannot substitute for an active execution. Resuming an unopened Scenario
+clears its maintenance marker without creating a run. Resuming unopened
+Operations creates its first real execution inside the same transaction as the
+maintenance decision and resume original. Its receipt retains the null witness
+and reports the new `initializedExecution` separately. Failure after creation
+rolls back the graph, binding, clock and receipt together; maintenance remains.
+Startup preserves that fence and the unchanged action can be retried after the
+failure is repaired. Resuming one environment never initializes another.
+
 Resume clears maintenance atomically with its receipt. Accepted original work
 completes before autonomous clock activation. Operations follows its retained
 desired state at committed simulation time; Scenario clocks remain paused. An
 exact retry returns the original restore action and cannot undo a later pause.
+An exact runless resume retry also retains its original result after a later
+authorized Scenario creation. It cannot alter the newer execution. Ordinary
+Scenario expiry and purge apply after maintenance ends; expired executions are
+never resurrected by verification or resume.
 A second writer fails before recovery or effects. Generation continuity remains
 explicitly unverified until rolling generation is implemented and tested.
 

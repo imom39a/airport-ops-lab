@@ -52,6 +52,7 @@ async function main() {
       const operator = frozen.prepare("SELECT version,revoked FROM deployment_operators WHERE actor_id=?").get(input.actorId);
       const account = frozen.prepare("SELECT authorization_revision AS revision,enabled FROM product_actor_directory WHERE actor_id=?").get(input.actorId);
       if (!operator || operator.revoked || operator.version !== input.operatorVersion || !account || !account.enabled || account.revision !== input.accountRevision) throw Error("The exact current enabled named deployment operator is required.");
+      if (!frozen.prepare("SELECT 1 FROM synthetic_environments LIMIT 1").get()) throw Error("The supported backup must retain a synthetic environment inventory.");
       const bindings = frozen.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
       if (canonical(bindings) !== canonical(input.bindings)) throw Error("Review all exact retained environment bindings in the frozen backup.");
       await backup(frozen, staging);

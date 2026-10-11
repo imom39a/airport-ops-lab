@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { snapshotSchema, receiptSchema, commandEnvelopeSchema, delegatedHoldCommandSchema, originalLocalEditResultSchema } from "@airline/contracts";
+import { snapshotSchema, receiptSchema, commandEnvelopeSchema, delegatedHoldCommandSchema, originalLocalEditResultSchema, environmentRestoreVerifyRequestSchema, environmentRestoreResumeRequestSchema, environmentRestoreResumeReceiptSchema } from "@airline/contracts";
 import { scannerAttemptSchema, issuedPassSchema } from "@airline/contracts/scanner";
 import { canonical, HttpError } from "./auth.js";
 import type { Authority } from "./authority.js";
@@ -9,16 +9,6 @@ import type { DeploymentOperators } from "./deployment-operators.js";
 import type { Store } from "./store.js";
 import type { SyntheticEnvironments } from "./synthetic-environments.js";
 import type { Tenancy } from "./tenancy.js";
-const scope = z.strictObject({
-  requestId: z.uuid(),
-  restoreId: z.uuid(),
-  runId: z.string().min(1),
-  bindingGeneration: z.number().int().positive()
-});
-const resumeInput = scope.extend({
-  verificationId: z.uuid()
-});
-
 /** Narrow exact restore operations; deployment authority never grants passenger work. */
 export class EnvironmentRestore {
   constructor(private readonly store: Store, private readonly environments: SyntheticEnvironments, private readonly authority: Authority, private readonly tenancy: Tenancy, private readonly operators: DeploymentOperators, private readonly now: () => number, private readonly recoveryFailed: (runId: string) => void) {
@@ -176,20 +166,28 @@ export class EnvironmentRestore {
     })).digest("hex");
   }
   execute(environmentId: string, action: "verify" | "resume", credential: CredentialAuthority, input: unknown) {
-    const envelope = action === "verify" ? scope.parse(input) : resumeInput.parse(input);
+    const envelope = action === "verify" ? environmentRestoreVerifyRequestSchema.parse(input) : environmentRestoreResumeRequestSchema.parse(input);
     return this.store.transaction(() => {
       const actor = this.operators.require(credential),
         environment = this.environments.environment(environmentId);
       this.tenancy.access(environment.workspaceId, actor, "admin");
       const operator = this.store.get("SELECT version FROM deployment_operators WHERE actor_id=? AND revoked=0", actor.actor_id)!;
       const account = this.store.get("SELECT authorization_revision FROM product_actor_directory WHERE actor_id=? AND enabled=1", actor.actor_id)!;
-      const binding = this.environments.bindingForRun(envelope.runId),
-        marker = this.store.get("SELECT * FROM environment_restore_markers WHERE environment_id=?", environmentId);
-      if (binding?.environment.id !== environmentId || binding.generation !== envelope.bindingGeneration || marker?.restore_id !== envelope.restoreId || this.authority.metadata(envelope.runId).status !== "active" || environment.lifecycle === "autonomous" && (environment.currentRunId !== envelope.runId || environment.generation !== envelope.bindingGeneration)) throw new HttpError(409, "RESTORE_BINDING_CHANGED", "Use the exact retained restore and current execution binding.");
+      const marker = this.store.get("SELECT * FROM environment_restore_markers WHERE environment_id=?", environmentId);
+      if (marker?.restore_id !== envelope.restoreId) throw new HttpError(409, "RESTORE_BINDING_CHANGED", "Use the exact retained restore identity.");
       const old = this.store.get("SELECT * FROM environment_restore_actions WHERE environment_id=? AND actor_id=? AND request_id=?", environmentId, actor.actor_id, envelope.requestId);
       if (old) {
         if (old.action !== action || old.envelope !== canonical(envelope)) throw new HttpError(409, "RESTORE_REQUEST_REUSED", "Recover the unchanged original restore action.");
         return JSON.parse(old.receipt);
+      }
+      // Originals are immutable decisions. A later execution does not reinterpret
+      // an exact empty-environment resume; it also cannot cross a newer restore.
+      if (envelope.runId === null) {
+        const active = this.store.get("SELECT 1 FROM environment_bindings b JOIN runs r ON r.id=b.run_id WHERE b.environment_id=? AND r.status='active'", environmentId);
+        if (active || environment.generation !== envelope.bindingGeneration || environment.lifecycle === "autonomous" && (environment.currentRunId !== null || environment.generation !== 0)) throw new HttpError(409, "RESTORE_BINDING_CHANGED", "Use an exact environment generation with no active execution.");
+      } else {
+        const binding = this.environments.bindingForRun(envelope.runId);
+        if (binding?.environment.id !== environmentId || binding.generation !== envelope.bindingGeneration || this.authority.metadata(envelope.runId).status !== "active" || environment.lifecycle === "autonomous" && (environment.currentRunId !== envelope.runId || environment.generation !== envelope.bindingGeneration)) throw new HttpError(409, "RESTORE_BINDING_CHANGED", "Use the exact retained restore and current execution binding.");
       }
       if (!environment.maintenance) throw new HttpError(409, "RESTORE_NOT_IN_MAINTENANCE", "This restore already resumed. Recover its original action.");
       let receipt: Record<string, unknown>;
@@ -210,14 +208,33 @@ export class EnvironmentRestore {
         };
         this.store.run("UPDATE environment_restore_markers SET verified_id=? WHERE environment_id=?", envelope.requestId, environmentId);
       } else {
-        const verificationId = (envelope as z.infer<typeof resumeInput>).verificationId;
+        const verificationId = (envelope as z.infer<typeof environmentRestoreResumeRequestSchema>).verificationId;
         const verification = this.store.get("SELECT receipt FROM environment_restore_actions WHERE environment_id=? AND actor_id=? AND request_id=? AND action='verify'", environmentId, actor.actor_id, verificationId);
         const checked = verification ? JSON.parse(verification.receipt) : undefined;
         if (marker.verified_id !== verificationId || checked?.restoreId !== envelope.restoreId || checked?.runId !== envelope.runId || checked?.bindingGeneration !== envelope.bindingGeneration || checked?.fingerprint !== this.fingerprint(environmentId) || checked?.operatorVersion !== operator.version || checked?.accountRevision !== account.authorization_revision) throw new HttpError(409, "RESTORE_VERIFICATION_REQUIRED", "Verify the unchanged retained restore with current operator authority before explicit resume.");
         this.store.run("UPDATE synthetic_environments SET maintenance=0 WHERE id=?", environmentId);
-        if (environment.lifecycle === "autonomous") this.store.afterCommit(() => {
-          void this.authority.queue(envelope.runId, () => this.authority.activateAutonomous(envelope.runId)).catch(() => this.recoveryFailed(envelope.runId));
-        });else {
+        let initialized: {
+          runId: string;
+          bindingGeneration: number;
+          simulationTime: string;
+        } | undefined;
+        if (environment.lifecycle === "autonomous") {
+          if (envelope.runId === null) {
+            // First real execution creation is part of the same transaction. Any
+            // initialization failure retains maintenance and no resume original.
+            const created = this.environments.initialiseOperationsEnvironment(environmentId, this.authority);
+            initialized = {
+              runId: created.runId,
+              bindingGeneration: created.bindingGeneration,
+              simulationTime: created.snapshot.clock.simulationTime
+            };
+          } else {
+            const runId = envelope.runId;
+            this.store.afterCommit(() => {
+              void this.authority.queue(runId, () => this.authority.activateAutonomous(runId)).catch(() => this.recoveryFailed(runId));
+            });
+          }
+        } else {
           for (const row of this.store.all("SELECT b.run_id FROM environment_bindings b JOIN runs r ON r.id=b.run_id WHERE b.environment_id=? AND r.status='active'", environmentId)) {
             const snapshot = this.authority.snapshot(row.run_id);
             this.authority.save(row.run_id, null, {
@@ -230,12 +247,15 @@ export class EnvironmentRestore {
             });
           }
         }
-        receipt = {
+        receipt = environmentRestoreResumeReceiptSchema.parse({
           status: "resumed",
           ...envelope,
-          simulationTime: this.authority.clock(envelope.runId).simulationTime,
-          desiredState: environment.desiredClockState
-        };
+          simulationTime: envelope.runId === null ? initialized?.simulationTime ?? null : this.authority.clock(envelope.runId).simulationTime,
+          desiredState: environment.desiredClockState,
+          ...(initialized ? {
+            initializedExecution: initialized
+          } : {})
+        });
       }
       this.store.run("INSERT INTO environment_restore_actions VALUES(?,?,?,?,?,?)", environmentId, actor.actor_id, envelope.requestId, action, canonical(envelope), JSON.stringify(receipt));
       return receipt;

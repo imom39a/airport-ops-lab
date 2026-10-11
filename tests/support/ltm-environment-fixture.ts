@@ -14,7 +14,7 @@ import { gateTaskPermissions, gateTaskConstraints } from "./agent-gate-fixture.j
 import type { ServiceConfig } from "../../apps/service/src/service.js";
 export const operationsPath = "/api/v1/app/operations";
 const stations = ["JFK", "BOS", "ORD", "ATL"];
-export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: (lab: {directory:string;databasePath:string}) => Promise<string>) {
+export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: false | ((lab: {directory:string;databasePath:string}) => Promise<string>)) {
   const releases = new Set<() => void>();
   const lab = await productLab(); t.after(async () => { for (const release of releases) release(); await lab.dispose(); });
   const accounts = [
@@ -68,7 +68,8 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
     if (barrier && context?.targetingKey === barrier.actorId) { const held = barrier; barrier = undefined; held.reached(); await held.wait; }
     return { value: key.startsWith("ui.") ? true : value, reason: "STATIC" };
   } };
-  const base = externalStart ? await externalStart(lab) : await lab.start({ legacyAdministrationTestMode: false, ...(enableGate ? {agentRuntime:{}} : {}), administrationAgentModel: model, productPlatform: { configurationPath, rolloutProvider: provider }, ...options });
+  // false retains the genuinely provisioned inventory before its first service start.
+  const base = externalStart === false ? "" : externalStart ? await externalStart(lab) : await lab.start({ legacyAdministrationTestMode: false, ...(enableGate ? {agentRuntime:{}} : {}), administrationAgentModel: model, productPlatform: { configurationPath, rolloutProvider: provider }, ...options });
   const clients = new Map<string, { client: ProductClient; headers: {"X-CSRF-Token": string}; actorId: string }>();
   async function client(name: string) {
     if (clients.has(name)) return clients.get(name)!;

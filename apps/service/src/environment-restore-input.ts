@@ -8,5 +8,5 @@ export const restoreManifestSchema = z.strictObject({
   actorId: z.string().min(1),
   accountRevision: z.number().int().positive(),
   operatorVersion: z.number().int().positive(),
-  bindings: z.array(restoreBindingSchema).min(1).max(10000)
+  bindings: z.array(restoreBindingSchema).max(10000)
 });

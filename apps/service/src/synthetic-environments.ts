@@ -168,9 +168,16 @@ export class SyntheticEnvironments {
     if(environment.lifecycle==="autonomous"){this.adoptLegacyControl(snapshot.runId);authority.activateAutonomous(snapshot.runId);}
     return { snapshot:environment.lifecycle==="autonomous"?authority.snapshot(snapshot.runId):snapshot, ...binding };
   }
+  initialiseOperationsEnvironment(environmentId: string, authority: Authority) {
+    return this.store.transaction(() => {
+      const environment = this.environment(environmentId);
+      if (environment.lifecycle !== "autonomous" || environment.currentRunId !== null || environment.generation !== 0) throw new HttpError(409, "ENVIRONMENT_PLAN_CHANGED", "Initialize only the exact unopened Operations environment.");
+      return this.initialise(environment, authority);
+    });
+  }
   initialiseOperations(authority: Authority) {
     for (const row of this.store.all("SELECT id FROM synthetic_environments WHERE lifecycle='autonomous' AND current_run_id IS NULL AND maintenance=0"))
-      this.store.transaction(() => this.initialise(this.environment(row.id), authority));
+      this.initialiseOperationsEnvironment(row.id, authority);
   }
   createScenario(environmentId: string, actor: TenantSession, authority: Authority, preset: Preset) {
     return this.store.transaction(() => {

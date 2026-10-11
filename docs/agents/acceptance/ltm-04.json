@@ -331,6 +331,54 @@
           "proofPaths": [
             "tests/system/ltm-environment-recovery.test.ts"
           ]
+        },
+        {
+          "id": "ltm.04.restore.runless-unopened",
+          "setup": "Provisioned Operations plus unopened generation-zero Scenarios in a supported frozen backup.",
+          "action": "Restore through the public CLI, verify and resume Scenarios with explicit null run witness; create a later authorized Scenario and retry the original.",
+          "expected": "No fabricated run, graph, work or clock effect; Operations remains in maintenance. Original retry remains exact and cannot change the later execution.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-all-unbound",
+          "setup": "Genuine provisioned inventory before first service start with exact empty bindings manifest.",
+          "action": "Restore, resume Scenarios without initialization, verify and resume unopened Operations, then SIGKILL and restart after a controlled day of downtime.",
+          "expected": "Only Operations creates its first real generation-one execution atomically, at running1\u00d7. Restart keeps the exact binding and committed simulation checkpoint; Scenario graph and work stay intact.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-initialization-rollback",
+          "setup": "Supported all-unbound restore with controlled storage fault at resume-original insertion after graph, binding and running1\u00d7 activation writes.",
+          "action": "Issue and repeat the exact public resume, actually restart while fault remains, then remove the fault and retry the unchanged action.",
+          "expected": "Failures roll back every graph/binding/clock/original and retain maintenance; commit callbacks and anchors do not escape rollback. Startup creates no run. Successful retry initializes only the requested environment once.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-all-expired",
+          "setup": "Actual named Scenario creation reaches ordinary seven-day expiry, then supported online backup captures the retained expired binding before ordinary purge.",
+          "action": "Restore, reject generation-zero and expired-run witnesses, verify/resume exact null run with positive generation, create a later Scenario and retry original.",
+          "expected": "Historical data verifies while maintained; no expired execution resurrects, Operations remains fenced, generation increases only for later authorized creation and old resume cannot change it.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
         }
       ]
     }
