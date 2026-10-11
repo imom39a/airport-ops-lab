@@ -1,3 +1,4 @@
+import {catalogHealth} from "../../runtime/catalog-health";
 import { sharedEnvironment } from "../../runtime/catalog-environments";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import Lab from "./index";
@@ -13,4 +14,4 @@ export const EmptyRun: Story = { render: () => render(true) };
 export const ReadOnly: Story = { render: () => render(false, true) };
 export const ImportedTrainingFlight: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/lab?runId=catalog-run" route="/workspaces/:workspaceId/lab/*" options={{ training: catalogTraining }}><Lab /></CatalogEnvironment> };
 
-export const SharedLtmEnvironment: Story = { parameters: { docs: { description: { story: "Owned environment controls use the Lab navigation owner. New explicit run or module navigation retires prior selection. Real held reply and attachment ordering is verified by the operational browser suite; this preview stays local." } } }, render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/lab?runId=catalog-run" route="/workspaces/:workspaceId/lab/*" options={{ environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Lab /></CatalogEnvironment> };
+export const SharedLtmEnvironment: Story = { parameters: { docs: { description: { story: "Owned environment controls use the Lab navigation owner. New explicit run or module navigation retires prior selection. Real held reply and attachment ordering is verified by the operational browser suite; this preview stays local." } } }, render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/lab?runId=catalog-run" route="/workspaces/:workspaceId/lab/*" options={{ reads: {"/environments/catalog-operations/health":catalogHealth}, environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Lab /></CatalogEnvironment> };

@@ -1,3 +1,4 @@
+import {catalogHealth} from "../../runtime/catalog-health";
 import { sharedEnvironment } from "../../runtime/catalog-environments";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import Home from "./index";
@@ -13,4 +14,4 @@ export const ReservationTask: Story = { render: () => render("/reservations/cata
 export const ReadOnly: Story = { render: () => render("", true) };
 export const MissingRecord: Story = { render: () => render("/flights/unavailable/lobby") };
 
-export const SharedLtmEnvironment: Story = { parameters: { docs: { description: { story: "Owned environment controls use the Home navigation owner. New explicit run or module navigation retires prior selection. Real held reply and attachment ordering is verified by the operational browser suite; this preview stays local." } } }, render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/home?runId=catalog-run" route="/workspaces/:workspaceId/home/*" options={{ environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Home /></CatalogEnvironment> };
+export const SharedLtmEnvironment: Story = { parameters: { docs: { description: { story: "Owned environment controls use the Home navigation owner. New explicit run or module navigation retires prior selection. Real held reply and attachment ordering is verified by the operational browser suite; this preview stays local." } } }, render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/home?runId=catalog-run" route="/workspaces/:workspaceId/home/*" options={{ reads: {"/environments/catalog-operations/health":catalogHealth}, environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Home /></CatalogEnvironment> };

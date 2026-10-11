@@ -87,7 +87,7 @@ const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York",
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
 const ltmCohort = process.env.OPS_E2E_LTM_FIXTURE === "1";
-const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin) : undefined;
+const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin, { secondDesk: process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1" }) : undefined;
 const administrationCohort = process.env.OPS_E2E_ADMIN_AGENT_FIXTURE === "1";
 const administrationFixture = administrationCohort || ltmCohort ? await prepareBrowserAdministration(databasePath, origin, ltmFixture ? {username:"ltm.administrator",tenantId:ltmFixture.resources.tenantId} : {}) : undefined;
 const platformConfigPath = join(directory, "platform.json");
@@ -144,7 +144,7 @@ await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoa
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, ltm: ltmFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, clock: process.env.OPS_E2E_CLOCK_DIRECTORY ? { directory: process.env.OPS_E2E_CLOCK_DIRECTORY, initialWallTime: Number(process.env.OPS_E2E_CLOCK_INITIAL_WALL_TIME) } : undefined, ltm: ltmFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
 service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort || ltmCohort) });
@@ -164,6 +164,7 @@ async function stop() {
   await connectorProvider.close();
   await inventoryProvider.close();
   await rm(directory, { recursive: true, force: true });
+  if (process.env.OPS_E2E_CLOCK_DIRECTORY) await rm(process.env.OPS_E2E_CLOCK_DIRECTORY, { recursive: true, force: true });
   process.exit(0);
 }
 for (const signal of ["SIGINT", "SIGTERM"])

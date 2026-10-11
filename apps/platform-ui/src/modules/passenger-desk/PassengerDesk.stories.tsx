@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { OperationalState } from "@airline/contracts";
 import PassengerDesk from "./index";
 import { CatalogEnvironment } from "../../catalog/runtime";
 import { catalogState } from "../../catalog/fixtures";
@@ -13,3 +14,14 @@ export const History: Story = { render: () => render("history") };
 export const ReviewHold: Story = { render: () => render("overview", false, true) };
 export const ReadOnly: Story = { render: () => render("overview", true) };
 export const MissingRecord: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/passenger-desk/reservations/unavailable/overview?runId=catalog-run" route="/workspaces/:workspaceId/passenger-desk/*"><PassengerDesk /></CatalogEnvironment> };
+function virtualPass(carrier: "LAB" | "LTM") {
+  const state: OperationalState = {
+    ...catalogState,
+    flights: catalogState.flights.map(flight => ({...flight, operatingCarrier: carrier, displayFlight: `${carrier}${flight.flightNumber}`})),
+    passengerLegs: catalogState.passengerLegs.map(leg => leg.id === "catalog-leg-1" ? {...leg, boardingDocumentId: "catalog-pass-1"} : leg),
+    boardingDocuments: [{id: "catalog-pass-1", passengerLegId: "catalog-leg-1", revision: 1, seat: "12A", token: `CATALOG-${carrier}-VIRTUAL-PASS`, outputState: "issued", synthetic: true}],
+  };
+  return <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/passenger-desk/reservations/catalog-reservation/overview?runId=catalog-run" route="/workspaces/:workspaceId/passenger-desk/*" options={{state}}><PassengerDesk /></CatalogEnvironment>;
+}
+export const LabVirtualPass: Story = {render: () => virtualPass("LAB")};
+export const LtmVirtualPass: Story = {render: () => virtualPass("LTM")};

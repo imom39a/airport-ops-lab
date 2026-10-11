@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router";
 import { Button, FormField, Notice, Panel, Select, Spinner, StatusBadge } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import { localDate, localTime, presetLabel, roleLabels } from "./presentation";
+import { EnvironmentHealthHost } from "../../runtime/EnvironmentHealthHost";
 import { EnvironmentSelector } from "../../runtime/EnvironmentSelector";
 import { RunControls } from "./RunControls";
 import { AddFlight } from "./AddFlight";
@@ -42,6 +43,7 @@ export default function Lab() {
   return <section className={styles.lab}>
     <div className={styles.heading}><div><h1>Lab</h1><p>Control your synthetic operating run.</p></div><div className={styles.picker}><FormField id="lab-run" label="Operating run">{props => <Select {...props} value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { ++navigation.current; runtime.cancelEnvironmentSelection?.(); navigate(`${labPath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
     <EnvironmentSelector environments={frame.environments ?? []} selectedRunId={snapshot?.runId} pending={frame.phase === "loading"} onSelect={async (environmentId, runId) => { const attempt=++navigation.current; const selected = await runtime.selectEnvironment?.(environmentId, runId); if (selected && attempt===navigation.current) { setProblem(null); navigate(`${labPath}?${new URLSearchParams({ runId:selected })}`); } }} />
+    <EnvironmentHealthHost runtime={runtime} moduleId="lab" />
     {workspace.role === "facilitator" && !frame.environments?.some(environment => environment.lifecycle === "autonomous") && <CreateRun runtime={runtime} workspace={workspace} source={source} destination={JSON.stringify([workspace.id, explicitRunId])} onCreated={runId => navigate(`${labPath}?${new URLSearchParams({ runId })}`)} />}
     {problem && <Notice tone="danger" title="Lab run unavailable">{problem}</Notice>}
     {frame.phase === "blocked" && <Notice tone="danger" title="Lab access unavailable">{frame.message ?? "Refresh current Lab access before continuing."}</Notice>}

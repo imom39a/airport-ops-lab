@@ -12,6 +12,9 @@ export function Documents({ state, leg, name, canOperate }: { state: Operational
   const records = useSyncExternalStore(originals.subscribe, originals.snapshot);
   const action = usePassengerAction(runtime, originals), { busy, resolving, error } = action;
   const document = state.boardingDocuments.find(row => row.id === leg.boardingDocumentId && row.passengerLegId === leg.id);
+  const carrier = state.flights.find(row => row.id === leg.flightLegId)?.operatingCarrier;
+  // Older LAB demo flights omit operatingCarrier. Keep their established label.
+  const carrierLabel = carrier && carrier !== "LAB" ? carrier : "LAB AIR";
   const jobs = state.printJobs.filter(row => row.documentKind === "pass" && row.documentId === document?.id);
   const registered = runtime.snapshot().workstation;
   const workstation = registered?.mode === "lobby" ? state.workstations.find(row => row.id === registered.workstationId) : undefined;
@@ -32,7 +35,7 @@ export function Documents({ state, leg, name, canOperate }: { state: Operational
 
   return <section className={styles.documents} aria-label={`Virtual boarding pass for ${name}`}><h4>Virtual boarding pass</h4>
     {document ? <>
-      <div className={styles.pass}><small>LAB AIR · SYNTHETIC PASS</small><strong>{name}</strong><div>Seat {document.seat} · revision {document.revision}</div><FormField id={`pass-token-${leg.id}`} label="Virtual boarding pass token">{props => <Input {...props} readOnly value={document.token} onFocus={event => event.currentTarget.select()} />}</FormField></div>
+      <div className={styles.pass}><small>{carrierLabel} · SYNTHETIC PASS</small><strong>{name}</strong><div>Seat {document.seat} · revision {document.revision}</div><FormField id={`pass-token-${leg.id}`} label="Virtual boarding pass token">{props => <Input {...props} readOnly value={document.token} onFocus={event => event.currentTarget.select()} />}</FormField></div>
       <div className={styles.actions}><StatusBadge tone={outputPresentation[document.outputState].tone}>{outputPresentation[document.outputState].label}</StatusBadge><Button disabled={!canOperate || !printer || busy || !!resolving || unresolved} loading={busy} onClick={() => void output()}>{jobs.length ? "Reprint pass" : "Output pass"}</Button></div>
       {!printer && <p className={styles.originalId}>Register your own Lobby with a pass printer before output.</p>}
       {jobs.slice(-3).map(job => <div className={styles.outputJob} key={job.id}><StatusBadge tone={outputPresentation[job.state].tone}>{outputPresentation[job.state].label}</StatusBadge><small>{job.failureReason ?? "Virtual pass output"} · {job.deviceId} · document revision {job.documentRevision}</small></div>)}

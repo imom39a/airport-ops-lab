@@ -7,6 +7,7 @@ import { DeskOverview } from "./DeskOverview";
 import { HomeLists } from "./HomeLists";
 import { HomeSearch } from "./HomeSearch";
 import { HomeTask } from "./HomeTask";
+import { EnvironmentHealthHost } from "../../runtime/EnvironmentHealthHost";
 import { EnvironmentSelector } from "../../runtime/EnvironmentSelector";
 import { RunInvitation } from "./RunInvitation";
 import { presetLabel, roleLabels, stationTime } from "./presentation";
@@ -149,6 +150,7 @@ export default function Home() {
     {operatingMessage && <Notice tone={frame.phase === "blocked" ? "danger" : "warning"} title={frame.phase === "blocked" ? "Operating access unavailable" : "Operating update"} action={replacementRunId ? <Button variant="secondary" loading={joiningReplacement} onClick={() => void joinReplacement()}>Join replacement</Button> : <Button variant="secondary" onClick={() => void runtime.refresh()}>Refresh operating context</Button>}>{operatingMessage}</Notice>}
     {frame.phase === "idle" && <Notice title="Choose your operating run">Select your authorized synthetic environment or an exact assigned run above.</Notice>}
     {frame.phase === "loading" && <Spinner label="Opening the current operating context" />}
+    <EnvironmentHealthHost runtime={runtime} moduleId="home" />
     {snapshot && frame.context && <>
       <Panel title="Operating context" aria-label="Operating context"><dl className={styles.contextFacts}><div><dt>Run</dt><dd>{presetLabel(snapshot.run.preset)} · {snapshot.runId.slice(0, 8)}</dd></div>{frame.context.environment && <div><dt>Environment</dt><dd>{frame.context.environment.name} · Generation {frame.context.environment.bindingGeneration} · Participation revision {frame.context.environment.participationVersion}</dd></div>}<div><dt>Role</dt><dd>{roleLabels[frame.context.runRole]}</dd></div><div><dt>Workspace</dt><dd>{workspace.name}</dd></div><div><dt>Clock</dt><dd>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {stationTime(snapshot.clock.simulationTime, snapshot.state.stations.find(station => station.code === selection.draft.station)?.timeZone)} simulation</dd></div><div><dt>Delivery</dt><dd><StatusBadge tone={frame.connection === "Current" ? "success" : "warning"}>{frame.connection}</StatusBadge></dd></div><div><dt>Workstation</dt><dd>{frame.workstation ? `${frame.workstation.station} · ${frame.workstation.mode}` : "Read only"}</dd></div></dl></Panel>
       {frame.context.training && <TrainingComparisonHost runtime={runtime} source={source} moduleId="home" />}
