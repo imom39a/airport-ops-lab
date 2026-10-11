@@ -26,9 +26,26 @@ reruns preserve withdrawn access. Unfinished employee steps reject changed
 native access before further effects. The
 [guide](ltm-provisioning.md) describes protected input and recovery limits.
 
+## Exact environment selection
+
+The [selection plan](../agents/acceptance/ltm-03.json) has accepted
+[evidence](../../.scratch/ltm-airlines-synthetic-operations/acceptance-03-repaired/manifest.json)
+and [independent reviews](../../.scratch/ltm-airlines-synthetic-operations/reviews-03-repaired/reviews.json).
+Named actors select the service-owned shared execution or an exact isolated
+Scenario. Current participation fences native, typed, Station, delegated and
+reader paths. Replacement retains exact original outcomes under current access.
+
+Controlled browser replies prove that newer Home and Lab choices survive an
+older selection or attachment reply. A separate service process proves bounded
+Scenario cleanup without terminating the scheduler or changing active graphs.
+The [earlier reviews](../../.scratch/ltm-airlines-synthetic-operations/reviews-03-integrated/)
+retain both failures. Their repairs passed fresh primary acceptance and both
+review axes. The normal staged-tree check also passed. Browser captures and
+identity attachments are retained beside the accepted manifest.
+
 ## Remaining delivery
 
-Shared selection, autonomous recovery, the complete departure journey,
+Autonomous recovery, the complete departure journey,
 replenishment, archival, product parity and packaging remain pending.
 The [full plan](../agents/acceptance/ltm-airlines.json) requires fresh evidence
 after later source changes. Historical slice acceptance does not replace that
