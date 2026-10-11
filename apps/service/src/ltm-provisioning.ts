@@ -31,7 +31,7 @@ export class LtmProvisioning {
   private readonly environments: SyntheticEnvironments;
   constructor(private readonly store: Store, private readonly tenancy: Tenancy, private readonly identity: ProductIdentity) {
     this.environments = new SyntheticEnvironments(store, tenancy);
-    store.db.exec("CREATE TABLE IF NOT EXISTS ltm_provisioning(key TEXT PRIMARY KEY,digest TEXT NOT NULL,manifest TEXT NOT NULL,result TEXT NOT NULL); CREATE TABLE IF NOT EXISTS ltm_provisioning_steps(key TEXT NOT NULL REFERENCES ltm_provisioning(key),step TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(key,step));");
+    store.db.exec("CREATE TABLE IF NOT EXISTS ltm_provisioning(key TEXT PRIMARY KEY,digest TEXT NOT NULL,manifest TEXT NOT NULL,result TEXT NOT NULL); CREATE TABLE IF NOT EXISTS ltm_provisioning_steps(key TEXT NOT NULL REFERENCES ltm_provisioning(key),step TEXT NOT NULL,receipt TEXT NOT NULL,PRIMARY KEY(key,step)); CREATE TABLE IF NOT EXISTS ltm_provisioning_pending_access(key TEXT NOT NULL REFERENCES ltm_provisioning(key),actor_id TEXT NOT NULL,precondition TEXT NOT NULL,PRIMARY KEY(key,actor_id));");
   }
   private parse(input: unknown): Manifest {
     const manifest = manifestSchema.parse(input);
@@ -73,13 +73,39 @@ export class LtmProvisioning {
     }
     if (original?.tenantId) this.tenancy.requireAdmin(original.tenantId, administrator.actorId);
   }
+  private nativeAccess(result: Provisioned, actorId: string) {
+    return JSON.stringify({
+      membership: result.tenantId ? this.store.get("SELECT role,revoked FROM tenant_memberships WHERE tenant_id=? AND actor_id=?", result.tenantId, actorId) ?? null : null,
+      workspaces: Object.entries(result.workspaces).map(([name, workspace]) => ({ name,
+        grant: this.store.get("SELECT role,airlines,stations,capabilities,version,revoked FROM workspace_grants WHERE workspace_id=? AND actor_id=?", workspace.workspaceId, actorId) ?? null,
+        participation: this.store.get("SELECT role,revoked,version FROM environment_participations WHERE environment_id=? AND actor_id=?", workspace.environmentId, actorId) ?? null,
+      })),
+    });
+  }
+  private validateNativeAccess(manifest: Manifest, result: Provisioned) {
+    for (const employee of manifest.employees) {
+      if (result.steps.includes(`employee:${employee.actorId}`)) continue;
+      const retained = this.store.get("SELECT precondition FROM ltm_provisioning_pending_access WHERE key=? AND actor_id=?", result.key, employee.actorId);
+      if (!retained || retained.precondition !== this.nativeAccess(result, employee.actorId))
+        throw new Error("Pending employee native access changed or has no retained precondition. Review a fresh exact administration plan.");
+    }
+  }
+  private retainNativeAccess(manifest: Manifest, result: Provisioned) {
+    for (const employee of manifest.employees) {
+      if (result.steps.includes(`employee:${employee.actorId}`)) continue;
+      this.store.run("INSERT INTO ltm_provisioning_pending_access VALUES(?,?,?) ON CONFLICT(key,actor_id) DO UPDATE SET precondition=excluded.precondition", result.key, employee.actorId, this.nativeAccess(result, employee.actorId));
+    }
+  }
   private effectsComplete(manifest: Manifest, original?: Provisioned) {
     const steps = ["tenant", "workspace:operations", "workspace:scenarios", ...manifest.employees.map(employee => `employee:${employee.actorId}`)];
     return !!original && original.steps.length === steps.length && steps.every(step => original.steps.includes(step));
   }
   plan(input: unknown) {
     const manifest = this.parse(input), original = this.original(manifest);
-    if (original?.status !== "complete" && !this.effectsComplete(manifest, original)) this.validateAccounts(manifest, original);
+    if (original?.status !== "complete" && !this.effectsComplete(manifest, original)) {
+      this.validateAccounts(manifest, original);
+      if (original) this.validateNativeAccess(manifest, original);
+    }
     if (!original && this.store.get("SELECT 1 FROM tenants WHERE name='LTM Airlines' LIMIT 1")) throw new Error("LTM Airlines already exists outside this provisioning key. Resolve it through explicit administration.");
     return { key: manifest.key, digest: this.digest(manifest), effectsApplied: false, tenant: { name: "LTM Airlines" }, carrier: manifest.carrier, profile: manifest.profile,
       seed: manifest.seed, referenceTime: manifest.referenceTime,
@@ -92,15 +118,20 @@ export class LtmProvisioning {
     if (original?.status === "complete") return original;
     this.plan(manifest);
     const result: Provisioned = original ?? { key: manifest.key, digest, status: "incomplete", tenantId: null, workspaces: {}, employees: manifest.employees.map(e => ({ actorId: e.actorId, username: e.username })), steps: [], receipts: [] };
-    if (!original) this.store.transaction(() => this.store.run("INSERT INTO ltm_provisioning VALUES(?,?,?,?)", manifest.key, digest, JSON.stringify(manifest), JSON.stringify(result)));
+    if (!original) this.store.transaction(() => {
+      this.store.run("INSERT INTO ltm_provisioning VALUES(?,?,?,?)", manifest.key, digest, JSON.stringify(manifest), JSON.stringify(result));
+      this.retainNativeAccess(manifest, result);
+    });
     const administrator = manifest.employees.find(e => e.tenantRole === "tenant-admin")!;
     const actor = { actor_id: administrator.actorId, staff: 0 };
     let applied = 0;
     const step = (id: string, effect: () => void) => {
       if (result.steps.includes(id) || applied >= maxSteps) return;
       this.validateAccounts(manifest, result);
+      this.validateNativeAccess(manifest, result);
       this.store.transaction(() => {
         effect(); result.steps.push(id);
+        this.retainNativeAccess(manifest, result);
         const receipt = { step: id, tenantId: result.tenantId, workspaces: structuredClone(result.workspaces) };
         result.receipts.push(receipt);
         this.store.run("INSERT INTO ltm_provisioning_steps VALUES(?,?,?)", manifest.key, id, JSON.stringify(receipt));

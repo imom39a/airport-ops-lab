@@ -1490,6 +1490,7 @@ function validateGeneratedRecords(initial: OperationalState, records: FlightPrev
   for (const key of Object.keys(records) as (keyof FlightPreview["records"])[]) (candidate[key] as unknown[]).push(...structuredClone(records[key]));
   assertInvariants(candidate);
   validateProspectivePasses(candidate, records, simulationTime);
+  return candidate;
 }
 
 function validateProspectivePasses(candidate: OperationalState, records: FlightPreview["records"], simulationTime: string) {
@@ -1831,13 +1832,7 @@ export function commitFlightPreview(
     )
       throw new Error("PREVIEW_RUN_MISMATCH");
     validatePreviewIdentities(initial, preview.records);
-    validateGeneratedRecords(initial, preview.records, simulationTime);
-    const state = structuredClone(initial);
-    for (const key of Object.keys(
-      preview.records,
-    ) as (keyof FlightPreview["records"])[])
-      (state[key] as unknown[]).push(...structuredClone(preview.records[key]));
-    assertInvariants(state);
+    const state = validateGeneratedRecords(initial, preview.records, simulationTime);
     return {
       state,
       outcome: {

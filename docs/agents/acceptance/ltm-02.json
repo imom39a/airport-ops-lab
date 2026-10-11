@@ -124,6 +124,18 @@
           "proofPaths": [
             "tests/system/ltm-provisioning.test.ts"
           ]
+        },
+        {
+          "id": "ltm.02.revocation.pending",
+          "setup": "An exact CLI apply stops after the first workspace, with unfinished employee steps and original resource receipts.",
+          "action": "Use named Administration HTTP to revoke a pending grant, revoke tenant membership or replace grant scope, then resume the matching offline CLI manifest.",
+          "expected": "Resume rejects before any remaining resource or employee effect; native access, audit, original IDs and checkpoint receipts remain unchanged.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
         }
       ]
     }

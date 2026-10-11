@@ -165,6 +165,17 @@
         "--test-name-pattern=canonical LTM initialization",
         "packages/domain/test/domain.test.ts"
       ]
+    },
+    {
+      "id": "carrierRecovery",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-carrier-recovery.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -173,11 +184,13 @@
       "behavior": "Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable.",
       "checkIds": [
         "identity",
-        "canonical"
+        "canonical",
+        "carrierRecovery"
       ],
       "proofPaths": [
         "tests/api/ltm-carrier-reader.test.ts",
-        "packages/domain/test/domain.test.ts"
+        "packages/domain/test/domain.test.ts",
+        "tests/api/ltm-carrier-recovery.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -206,6 +219,30 @@
           ],
           "proofPaths": [
             "packages/domain/test/domain.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.01.carrier.station",
+          "setup": "A retained three-flight run has explicit LTM, A1 and LAB identities with conflicting display labels; named accounts have distinct current carrier scopes.",
+          "action": "Assign exact run observers through the public CLI, then list eligible runs and read Station boards, details and wildcard coverage through named HTTP.",
+          "expected": "Only each authorized carrier appears; wildcard coverage and movement details preserve explicit identity despite presentation labels.",
+          "checkIds": [
+            "carrierRecovery"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.01.carrier.retained",
+          "setup": "Publicly created LAB and imported A1 training runs retain saved original receipts and independently decoded issuance; offline fixture setup removes carrier fields from current and initial state.",
+          "action": "Restart the actual service and read scoped snapshots, original operations, passes and retained training context.",
+          "expected": "LAB fixture and pinned A1 import provenance restore the correct carriers; saved issuance and receipt bytes remain unchanged.",
+          "checkIds": [
+            "carrierRecovery"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-recovery.test.ts"
           ]
         }
       ]
@@ -369,6 +406,18 @@
           "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
           "action": "Withdraw employee access, rerun bootstrap and call named configuration routes without an approved workflow.",
           "expected": "Access remains withdrawn and live writes still require their approved Administration workflow.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.02.revocation.pending",
+          "setup": "An exact CLI apply stops after the first workspace, with unfinished employee steps and original resource receipts.",
+          "action": "Use named Administration HTTP to revoke a pending grant, revoke tenant membership or replace grant scope, then resume the matching offline CLI manifest.",
+          "expected": "Resume rejects before any remaining resource or employee effect; native access, audit, original IDs and checkpoint receipts remain unchanged.",
           "checkIds": [
             "provisioning"
           ],

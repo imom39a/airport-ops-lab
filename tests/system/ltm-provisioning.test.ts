@@ -5,13 +5,50 @@ import { employee, identityCommand, ProductClient, productLab, productSecret } f
 import { testOrigin } from "../api/helpers.js";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
-function provision(databasePath: string, action: string, input: unknown, digest?: string) {
-  return spawnSync(process.execPath, ["--import", "tsx", "scripts/provision-ltm.ts", action, ...(digest ? ["--digest", digest] : [])], {
+function provision(databasePath: string, action: string, input: unknown, digest?: string, maxSteps?: number) {
+  return spawnSync(process.execPath, ["--import", "tsx", "scripts/provision-ltm.ts", action, ...(digest ? ["--digest", digest] : []), ...(maxSteps ? ["--max-steps", String(maxSteps)] : [])], {
     encoding: "utf8", input: JSON.stringify(input),
     env: { ...process.env, OPS_DATABASE_PATH: databasePath, OPS_ORIGIN: testOrigin, OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret },
   });
 }
+
+test("incomplete provisioning rejects pending native access edits before any remaining effect", async t => {
+  for (const edit of ["grant revocation", "membership revocation", "scope replacement"]) await t.test(edit, async t => {
+    const { lab, manifest } = await setup(); t.after(() => lab.dispose());
+    const username = "ltm.pending", created = identityCommand(lab.databasePath, "create", { ...employee, username, email: "pending@example.invalid" }, username);
+    assert.equal(created.status, 0, created.stderr); const actorId = JSON.parse(created.stdout).actorId as string;
+    const expanded = { ...manifest, employees: [...manifest.employees, { username, actorId, expectedRevision: 1, tenantRole: "member", workspaces: [
+      { environment: "operations", role: "observer", airlines: ["LTM"], stations: ["JFK"], participation: "observer" },
+    ] }] };
+    const plan = JSON.parse(provision(lab.databasePath, "plan", expanded).stdout);
+    // Stop before even the scenario workspace exists. A blocked resume must not create it.
+    const partial = provision(lab.databasePath, "apply", expanded, plan.digest, 2); assert.equal(partial.status, 0, partial.stderr);
+    const checkpoint = JSON.parse(partial.stdout); assert.deepEqual(checkpoint.steps, ["tenant", "workspace:operations"]);
+    const configurationPath = join(lab.directory, "platform.json"); await writeFile(configurationPath, JSON.stringify({ workspaceAdmin: { enabled: true } }));
+    const client = new ProductClient(await lab.start({ productPlatform: { configurationPath } })); assert.equal((await client.login()).status, 200);
+    const headers = { "X-CSRF-Token": (await client.session()).body.csrfToken }, platform = "/api/v1/app/operations/platform";
+    const tenantRoot = `${platform}/tenants/${checkpoint.tenantId}`, grantPath = `${platform}/workspaces/${checkpoint.workspaces.operations.workspaceId}/grants`;
+    assert.equal((await client.request(tenantRoot + "/memberships", { actorId, role: "member" }, { headers })).status, 201);
+    assert.equal((await client.request(grantPath, { actorId, role: "observer", airlines: ["LTM"], stations: ["JFK"] }, { headers })).status, 201);
+    if (edit === "scope replacement") assert.equal((await client.request(grantPath, { actorId, role: "observer", airlines: ["LTM"], stations: ["BOS"] }, { headers })).status, 201);
+    else assert.equal((await client.request((edit === "grant revocation" ? grantPath : tenantRoot + "/memberships") + "/" + actorId, undefined, { method: "DELETE", headers })).status, 200);
+    const before = { grants: (await client.request(grantPath)).body, members: (await client.request(tenantRoot + "/memberships")).body, context: (await client.request(platform + "/context")).body, audit: (await client.request(tenantRoot + "/audit")).body };
+    const target = new ProductClient(lab.base); assert.equal((await target.login(username, employee.password)).status, 200);
+    const targetBefore = (await target.request(platform + "/context")).body;
+    await lab.stop();
+    const rejected = provision(lab.databasePath, "apply", expanded, plan.digest);
+    assert.notEqual(rejected.status, 0, "The original manifest cannot replace a later native access decision.");
+    assert.match(rejected.stderr, /native access.*changed/i);
+    const db = new DatabaseSync(lab.databasePath, { readOnly: true });
+    try { assert.deepEqual(JSON.parse(String(db.prepare("SELECT result FROM ltm_provisioning WHERE key=?").get(expanded.key)!.result)), checkpoint, "Retained original UUIDs, step receipts and completion state stay unchanged."); } finally { db.close(); }
+    client.base = await lab.start({ productPlatform: { configurationPath } }); assert.equal((await client.login()).status, 200);
+    assert.deepEqual({ grants: (await client.request(grantPath)).body, members: (await client.request(tenantRoot + "/memberships")).body, context: (await client.request(platform + "/context")).body, audit: (await client.request(tenantRoot + "/audit")).body }, before);
+    target.base = lab.base; assert.equal((await target.login(username, employee.password)).status, 200);
+    assert.deepEqual((await target.request(platform + "/context")).body, targetBefore);
+  });
+});
 async function setup() {
   const lab = await productLab();
   const account = identityCommand(lab.databasePath, "create", employee);

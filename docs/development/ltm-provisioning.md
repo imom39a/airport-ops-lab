@@ -96,6 +96,15 @@ and current enabled native administrator authority before new effects. A later
 revocation on an already completed employee does not prevent an unrelated
 unfinished employee step from completing.
 
+Each checkpoint also retains the exact native membership, workspace grant and
+environment participation for every unfinished employee. Resume compares these
+preconditions before any remaining resource or access effect. Later revocation,
+scope replacement or participation changes reject the old apply. They do not
+restore access, create another workspace or change original step receipts.
+An old incomplete checkpoint without these retained preconditions rejects new
+effects and requires a reviewed Administration plan. Completed original results
+and completion markers that need no remaining effects remain recoverable.
+
 The step limit also permits stopping after the last effect receipt and before
 the completion marker. When all original effects are already recorded, a
 matching recovery only finalizes that marker. It does not require withdrawn
