@@ -134,9 +134,35 @@ designed profile and explicit configuration. Legacy installations remain
 unconfigured. At the resident cap this slice degrades until safe archival exists.
 Controlled time proves these transitions; it does not establish elapsed endurance.
 
+## Truthful retirement and retained originals
+
+The [archive plan](../agents/acceptance/ltm-07.json) has accepted
+[evidence](../../.scratch/ltm-airlines-synthetic-operations/acceptance-07-repaired-integrated/manifest.json)
+and [independent reviews](../../.scratch/ltm-airlines-synthetic-operations/reviews-07-repaired-integrated/reviews.json).
+Retirement follows actual gate arrival and settlement of declared dependencies.
+It retains incomplete passenger closeout and durably ends unused simulator work.
+Accepted print, ramp and uncertain reader work keep their separate fences.
+Normal replenishment maintains the configured resident bound and restores a
+complete horizon after more than 48 total admissions.
+
+Native accepted dependencies, state, pending work, receipts and journal changes
+commit together. A public receipt-save abort rolls them back. Supported restore
+then verifies the retained graph; exact retry creates one output effect.
+Exact delegated hold and assistance originals remain readable after retirement
+and restart under current owner, native, Gate and selected Fields authority.
+Generic task views, new scope resolution and new effects remain resident-only.
+
+Read-only display history, original retention and live replay keep separate
+outcomes. Narrowed current target access applies to historical native, generation
+and scanner views. All earlier failed probes and interrupted attempts remain
+preserved beside the repaired evidence. The normal staged-tree check, fresh
+primary acceptance and both review axes passed. Controlled time proves these
+transitions; it does not establish mounted product parity or elapsed endurance.
+The storage-abort probe does not claim a new process-kill test at that write gap.
+
 ## Remaining delivery
 
-Archival, complete product parity, actual tenant setup and packaging remain
+Complete product parity, actual tenant setup and packaging remain
 pending.
 The [full plan](../agents/acceptance/ltm-airlines.json) requires fresh evidence
 after later source changes. Historical slice acceptance does not replace that
