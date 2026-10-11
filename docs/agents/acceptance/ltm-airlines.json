@@ -1,0 +1,945 @@
+{
+  "version": 2,
+  "name": "LTM Airlines persistent synthetic operations",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "identity",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-carrier-reader.test.ts"
+      ]
+    },
+    {
+      "id": "provisioning",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-provisioning.test.ts"
+      ]
+    },
+    {
+      "id": "environments",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-environments.test.ts"
+      ]
+    },
+    {
+      "id": "recovery",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-environment-recovery.test.ts"
+      ]
+    },
+    {
+      "id": "generation",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-generation.test.ts"
+      ]
+    },
+    {
+      "id": "archives",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-archives.test.ts"
+      ]
+    },
+    {
+      "id": "transitions",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-transitions.test.ts"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "container",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:ui-platform-container"
+      ]
+    },
+    {
+      "id": "soak",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-ltm-soak.ts",
+        "--hours",
+        "72",
+        "--out",
+        ".scratch/ltm-airlines-synthetic-operations/soak"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ltm-departure.spec.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.01.carrier",
+      "behavior": "Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.carrier] Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.carrier.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Create LTM flights and exercise scoped native/typed reads, including a carrier containing a digit.",
+          "expected": "The exact carrier survives every view; no display parsing establishes scope.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.01.passes",
+      "behavior": "Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.passes] Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.passes.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Issue generated LTM passes and present valid, wrong-flight, superseded and malformed documents.",
+          "expected": "A valid exact pass boards once; invalid presentations retain explicit outcomes and old LAB issuance bytes remain unchanged.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.01.atomic",
+      "behavior": "Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.atomic] Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.atomic.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Submit incompatible profile/output and colliding identities through public generation interfaces.",
+          "expected": "The request rejects before effects and existing snapshots/originals remain readable.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.02.plan",
+      "behavior": "Protected offline provisioning validates an exact plan and creates one named LTM tenant, two demo workspaces and deliberate employee access.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.plan] Protected offline provisioning validates an exact plan and creates one named LTM tenant, two demo workspaces and deliberate employee access."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.plan.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Plan and explicitly apply initial setup through the public CLI, then sign in through the application.",
+          "expected": "Only planned resources and bounded grants exist; secrets never appear in command output.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.02.original",
+      "behavior": "Matching and interrupted provisioning recover original UUIDs/effects while conflicting revisions reject before new effects.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.original] Matching and interrupted provisioning recover original UUIDs/effects while conflicting revisions reject before new effects."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.original.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Repeat identical apply, interrupt a partial apply and submit a conflicting manifest.",
+          "expected": "Identical/recovered setup retains exact resources and effects once; conflict creates no additional resource.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.02.revocation",
+      "behavior": "Reprovisioning preserves later revocations and retains production Administration configuration gates.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.revocation] Reprovisioning preserves later revocations and retains production Administration configuration gates."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.revocation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Withdraw employee access, rerun bootstrap and call named configuration routes without an approved workflow.",
+          "expected": "Access remains withdrawn and live writes still require their approved Administration workflow.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.03.scope",
+      "behavior": "Named environment selection resolves one exact shared execution with explicit current participation and scoped authority.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.scope] Named environment selection resolves one exact shared execution with explicit current participation and scoped authority."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.scope.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Two named desks and an observer select Operations; other-tenant and anonymous actors attempt the same context.",
+          "expected": "Authorized desks share identities; observer cannot mutate; unauthorized reads and effects are denied.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.03.original",
+      "behavior": "Environment replacement fences old admitted commands, receipts, subscriptions and reader contexts without retargeting originals.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.original] Environment replacement fences old admitted commands, receipts, subscriptions and reader contexts without retargeting originals."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.original.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Hold an original request across a replacement and recover it after selecting the new execution.",
+          "expected": "The old original keeps its exact execution and cannot mutate the replacement.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.03.isolation",
+      "behavior": "LTM Scenarios and existing Demo retain isolated reset, deliberate rejoin and their original bounded policies.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.isolation] LTM Scenarios and existing Demo retain isolated reset, deliberate rejoin and their original bounded policies."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.isolation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Create/reset scenarios and public Demo while observing Operations.",
+          "expected": "Reset changes only the selected scenario; Operations and another execution retain their state.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.04.autonomous",
+      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.autonomous.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Disconnect all actors, cross inactivity/expiry boundaries and exercise authorized pause/resume.",
+          "expected": "Eligible Operations work continues, explicit pause stops advancement and Scenarios keep their bounded policy.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.04.restart",
+      "behavior": "Actual restart recovers accepted work once, retains generation progress and restores durable desired clock/maintenance state.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.restart] Actual restart recovers accepted work once, retains generation progress and restores durable desired clock/maintenance state."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.restart.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Interrupt during accepted work and restart running, explicitly paused and maintenance environments.",
+          "expected": "Identities/effects are retained; only a previously running autonomous environment resumes without simulating downtime.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.04.restore",
+      "behavior": "Supported backup restore enters maintenance and retains original outcomes until verified authorized resume; a second writer fails.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.restore] Supported backup restore enters maintenance and retains original outcomes until verified authorized resume; a second writer fails."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.restore.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Back up, restore into a fresh isolated target, attempt a second writer and resume after verification.",
+          "expected": "Restored data and work agree through public reads; no effect occurs during maintenance or from a second writer.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.05.journey",
+      "behavior": "Two named desks complete the canonical LTM journey through search, seats, hold, check-in, output, bags, readiness, scans and closeout.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.journey] Two named desks complete the canonical LTM journey through search, seats, hold, check-in, output, bags, readiness, scans and closeout."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.journey.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Perform the declared browser departure workflow and inspect actual public receipts/snapshots.",
+          "expected": "The main departure has 96 accepted/boarded passengers, 50 accepted/loaded bags and unique seats with the exact declared identities.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.05.recovery",
+      "behavior": "Seat races, wrong/superseded passes, gate changes, lost replies and live refresh preserve correct current effects and immutable originals.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.recovery] Seat races, wrong/superseded passes, gate changes, lost replies and live refresh preserve correct current effects and immutable originals."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.recovery.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Use held requests and actual reader presentations while another desk changes mandatory facts/context.",
+          "expected": "One valid effect wins; invalid/stale work rejects and recovery retrieves originals without another effect.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.05.presentation",
+      "behavior": "Environment selection, clock basis and health reuse owned controls with catalog coverage and preserve inbound/servicing distinctions.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.presentation] Environment selection, clock basis and health reuse owned controls with catalog coverage and preserve inbound/servicing distinctions."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.presentation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Inspect both desk views, Station and affected catalog states with keyboard/narrow/theme coverage.",
+          "expected": "Views expose the exact scope and synthetic basis; inbound visibility grants no departure authority and existing drafts/focus survive updates.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.06.profiles",
+      "behavior": "Versioned seeded profiles vary adult parties, load, cabins, bags and arrival waves while every operational relationship remains valid.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.profiles] Versioned seeded profiles vary adult parties, load, cabins, bags and arrival waves while every operational relationship remains valid."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.profiles.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Generate equivalent manifests twice and distinct seeds through the public profile/generation boundary.",
+          "expected": "Same manifests reproduce semantic state; different seeds vary declared choices and all party/seat/entitlement/bag expectations hold.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.06.horizon",
+      "behavior": "Durable planning replenishes twelve dated legs per simulated day over a 48-hour future horizon without duplicate schedule identities.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.horizon] Durable planning replenishes twelve dated legs per simulated day over a 48-hour future horizon without duplicate schedule identities."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.horizon.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Cross midnight/DST/delays and restart during replenishment using controlled external time.",
+          "expected": "The horizon recovers within configured bounds, station schedule dates stay correct and existing employee state is retained.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.06.admission",
+      "behavior": "Invalid or over-budget generation rejects atomically and reports observable backpressure without corrupting accessible state.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.admission] Invalid or over-budget generation rejects atomically and reports observable backpressure without corrupting accessible state."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.admission.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Submit bad scope/dates/collisions/output and exhaust the declared resident/pending/snapshot budgets.",
+          "expected": "No partial graph or duplicate effect appears; health exposes the degraded budget/horizon.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.07.retirement",
+      "behavior": "Movement authority persists through arrival; retirement ends unused blocked simulator intent durably and retains truthful incomplete passenger closeout.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.retirement] Movement authority persists through arrival; retirement ends unused blocked simulator intent durably and retains truthful incomplete passenger closeout."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.retirement.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Leave a departure unattended through its declared movement program and attempt retirement before/after gate arrival.",
+          "expected": "En-route movement remains writable; completed history is read-only with retained attempts and no invented passenger outcomes.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.07.originals",
+      "behavior": "Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.originals] Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.originals.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Hold accepted command/device work during retirement and later resolve/read the original from its archive.",
+          "expected": "Retirement cannot discard accepted originals or active references; exact outcomes and altered-reuse protection persist.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.07.retention",
+      "behavior": "Active graph, 30-day historical retention, original protection and bounded replay have separate explicit outcomes with safe cap backpressure.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.retention] Active graph, 30-day historical retention, original protection and bounded replay have separate explicit outcomes with safe cap backpressure."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.retention.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Cross retention/replay floors, exhaust the 48-leg resident cap and attempt old subscriber/history recovery.",
+          "expected": "Snapshots repair replay gaps; authorized retained history remains available; unsafe eviction never substitutes for resolution.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.08.authority",
+      "behavior": "All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement.",
+      "checkIds": [
+        "transitions",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.authority] All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.authority.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Run the public transition matrix across employee, simulator, reader and environment lifecycle entry points.",
+          "expected": "No changed, deleted, mismatched or withdrawn fact establishes an invalid effect or protected disclosure.",
+          "checkIds": [
+            "transitions",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.08.delivery",
+      "behavior": "Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent.",
+      "checkIds": [
+        "transitions",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.delivery] Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.delivery.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Exercise real snapshot/live boundaries and browser reconnect/context changes.",
+          "expected": "Current exact identities/counts agree and original recovery stays bound to its submitted execution.",
+          "checkIds": [
+            "transitions",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.08.parity",
+      "behavior": "The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health.",
+      "checkIds": [
+        "transitions",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.parity] The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.parity.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Run the full built browser cohort and inspect application-facing backlog/horizon/clock/recovery states.",
+          "expected": "All implemented stories have public proof and existing synthetic workflows retain their declared behavior.",
+          "checkIds": [
+            "transitions",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.09.portable",
+      "behavior": "One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.portable] One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.portable.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Build/package, start the container, restart/restore and execute the documented synthetic setup.",
+          "expected": "One writer owns durable state, named scope and original recovery; documentation matches executable behavior.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.09.soak",
+      "behavior": "A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.soak] A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.soak.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
+          "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.09.acceptance",
+      "behavior": "Every ticket criterion has fresh checked evidence and separate resolved Standards/Spec review on the integration branch.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.acceptance] Every ticket criterion has fresh checked evidence and separate resolved Standards/Spec review on the integration branch."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.acceptance.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Verify the final version-2 acceptance manifest, public proof files, source fingerprints and ticket inventory.",
+          "expected": "All applicable cases are verified, no review finding remains and tracker closure is evidence-backed.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    }
+  ]
+}

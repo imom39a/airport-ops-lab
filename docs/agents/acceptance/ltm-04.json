@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 04: Keep Operations running through inactivity and interruption",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "recovery",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-environment-recovery.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.04.autonomous",
+      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.autonomous.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Disconnect all actors, cross inactivity/expiry boundaries and exercise authorized pause/resume.",
+          "expected": "Eligible Operations work continues, explicit pause stops advancement and Scenarios keep their bounded policy.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.04.restart",
+      "behavior": "Actual restart recovers accepted work once, retains generation progress and restores durable desired clock/maintenance state.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.restart] Actual restart recovers accepted work once, retains generation progress and restores durable desired clock/maintenance state."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.restart.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Interrupt during accepted work and restart running, explicitly paused and maintenance environments.",
+          "expected": "Identities/effects are retained; only a previously running autonomous environment resumes without simulating downtime.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.04.restore",
+      "behavior": "Supported backup restore enters maintenance and retains original outcomes until verified authorized resume; a second writer fails.",
+      "checkIds": [
+        "recovery"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-environment-recovery.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
+        "checkboxText": "[ltm.04.restore] Supported backup restore enters maintenance and retains original outcomes until verified authorized resume; a second writer fails."
+      },
+      "cases": [
+        {
+          "id": "ltm.04.restore.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
+          "action": "Back up, restore into a fresh isolated target, attempt a second writer and resume after verification.",
+          "expected": "Restored data and work agree through public reads; no effect occurs during maintenance or from a second writer.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 07: Retire completed movement graphs without losing original work",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "archives",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-archives.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.07.retirement",
+      "behavior": "Movement authority persists through arrival; retirement ends unused blocked simulator intent durably and retains truthful incomplete passenger closeout.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.retirement] Movement authority persists through arrival; retirement ends unused blocked simulator intent durably and retains truthful incomplete passenger closeout."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.retirement.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Leave a departure unattended through its declared movement program and attempt retirement before/after gate arrival.",
+          "expected": "En-route movement remains writable; completed history is read-only with retained attempts and no invented passenger outcomes.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.07.originals",
+      "behavior": "Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.originals] Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.originals.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Hold accepted command/device work during retirement and later resolve/read the original from its archive.",
+          "expected": "Retirement cannot discard accepted originals or active references; exact outcomes and altered-reuse protection persist.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.07.retention",
+      "behavior": "Active graph, 30-day historical retention, original protection and bounded replay have separate explicit outcomes with safe cap backpressure.",
+      "checkIds": [
+        "archives"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-archives.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
+        "checkboxText": "[ltm.07.retention] Active graph, 30-day historical retention, original protection and bounded replay have separate explicit outcomes with safe cap backpressure."
+      },
+      "cases": [
+        {
+          "id": "ltm.07.retention.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
+          "action": "Cross retention/replay floors, exhaust the 48-leg resident cap and attempt old subscriber/history recovery.",
+          "expected": "Snapshots repair replay gaps; authorized retained history remains available; unsafe eviction never substitutes for resolution.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

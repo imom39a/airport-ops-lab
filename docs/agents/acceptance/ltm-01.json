@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 01: Service coherent LTM flights and generated reader passes",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "identity",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-carrier-reader.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.01.carrier",
+      "behavior": "Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.carrier] Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.carrier.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Create LTM flights and exercise scoped native/typed reads, including a carrier containing a digit.",
+          "expected": "The exact carrier survives every view; no display parsing establishes scope.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.01.passes",
+      "behavior": "Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.passes] Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.passes.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Issue generated LTM passes and present valid, wrong-flight, superseded and malformed documents.",
+          "expected": "A valid exact pass boards once; invalid presentations retain explicit outcomes and old LAB issuance bytes remain unchanged.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.01.atomic",
+      "behavior": "Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation.",
+      "checkIds": [
+        "identity"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-carrier-reader.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
+        "checkboxText": "[ltm.01.atomic] Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation."
+      },
+      "cases": [
+        {
+          "id": "ltm.01.atomic.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for service coherent ltm flights and generated reader passes.",
+          "action": "Submit incompatible profile/output and colliding identities through public generation interfaces.",
+          "expected": "The request rejects before effects and existing snapshots/originals remain readable.",
+          "checkIds": [
+            "identity"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

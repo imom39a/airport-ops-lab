@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 02: Provision the named LTM tenant and bounded employee access",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "provisioning",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-provisioning.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.02.plan",
+      "behavior": "Protected offline provisioning validates an exact plan and creates one named LTM tenant, two demo workspaces and deliberate employee access.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.plan] Protected offline provisioning validates an exact plan and creates one named LTM tenant, two demo workspaces and deliberate employee access."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.plan.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Plan and explicitly apply initial setup through the public CLI, then sign in through the application.",
+          "expected": "Only planned resources and bounded grants exist; secrets never appear in command output.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.02.original",
+      "behavior": "Matching and interrupted provisioning recover original UUIDs/effects while conflicting revisions reject before new effects.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.original] Matching and interrupted provisioning recover original UUIDs/effects while conflicting revisions reject before new effects."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.original.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Repeat identical apply, interrupt a partial apply and submit a conflicting manifest.",
+          "expected": "Identical/recovered setup retains exact resources and effects once; conflict creates no additional resource.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.02.revocation",
+      "behavior": "Reprovisioning preserves later revocations and retains production Administration configuration gates.",
+      "checkIds": [
+        "provisioning"
+      ],
+      "proofPaths": [
+        "tests/system/ltm-provisioning.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/02-repeatable-provisioning.md",
+        "checkboxText": "[ltm.02.revocation] Reprovisioning preserves later revocations and retains production Administration configuration gates."
+      },
+      "cases": [
+        {
+          "id": "ltm.02.revocation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for provision the named ltm tenant and bounded employee access.",
+          "action": "Withdraw employee access, rerun bootstrap and call named configuration routes without an approved workflow.",
+          "expected": "Access remains withdrawn and live writes still require their approved Administration workflow.",
+          "checkIds": [
+            "provisioning"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-provisioning.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

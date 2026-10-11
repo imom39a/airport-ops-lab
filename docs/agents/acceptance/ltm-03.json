@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 03: Select an authorized persistent LTM execution",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "environments",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-environments.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.03.scope",
+      "behavior": "Named environment selection resolves one exact shared execution with explicit current participation and scoped authority.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.scope] Named environment selection resolves one exact shared execution with explicit current participation and scoped authority."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.scope.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Two named desks and an observer select Operations; other-tenant and anonymous actors attempt the same context.",
+          "expected": "Authorized desks share identities; observer cannot mutate; unauthorized reads and effects are denied.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.03.original",
+      "behavior": "Environment replacement fences old admitted commands, receipts, subscriptions and reader contexts without retargeting originals.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.original] Environment replacement fences old admitted commands, receipts, subscriptions and reader contexts without retargeting originals."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.original.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Hold an original request across a replacement and recover it after selecting the new execution.",
+          "expected": "The old original keeps its exact execution and cannot mutate the replacement.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.03.isolation",
+      "behavior": "LTM Scenarios and existing Demo retain isolated reset, deliberate rejoin and their original bounded policies.",
+      "checkIds": [
+        "environments"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-environments.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
+        "checkboxText": "[ltm.03.isolation] LTM Scenarios and existing Demo retain isolated reset, deliberate rejoin and their original bounded policies."
+      },
+      "cases": [
+        {
+          "id": "ltm.03.isolation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
+          "action": "Create/reset scenarios and public Demo while observing Operations.",
+          "expected": "Reset changes only the selected scenario; Operations and another execution retain their state.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

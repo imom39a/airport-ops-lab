@@ -1,0 +1,151 @@
+{
+  "version": 2,
+  "name": "LTM 08: Verify persistent LTM selection, transitions and complete product parity",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "transitions",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-transitions.test.ts"
+      ]
+    },
+    {
+      "id": "environment-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ltm-environments.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.08.authority",
+      "behavior": "All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement.",
+      "checkIds": [
+        "transitions",
+        "environment-browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.authority] All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.authority.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Run the public transition matrix across employee, simulator, reader and environment lifecycle entry points.",
+          "expected": "No changed, deleted, mismatched or withdrawn fact establishes an invalid effect or protected disclosure.",
+          "checkIds": [
+            "transitions",
+            "environment-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.08.delivery",
+      "behavior": "Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent.",
+      "checkIds": [
+        "transitions",
+        "environment-browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.delivery] Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.delivery.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Exercise real snapshot/live boundaries and browser reconnect/context changes.",
+          "expected": "Current exact identities/counts agree and original recovery stays bound to its submitted execution.",
+          "checkIds": [
+            "transitions",
+            "environment-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.08.parity",
+      "behavior": "The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health.",
+      "checkIds": [
+        "transitions",
+        "environment-browser"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-transitions.test.ts",
+        "tests/browser/ltm-environments.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
+        "checkboxText": "[ltm.08.parity] The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health."
+      },
+      "cases": [
+        {
+          "id": "ltm.08.parity.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
+          "action": "Run the full built browser cohort and inspect application-facing backlog/horizon/clock/recovery states.",
+          "expected": "All implemented stories have public proof and existing synthetic workflows retain their declared behavior.",
+          "checkIds": [
+            "transitions",
+            "environment-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

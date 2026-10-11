@@ -1,0 +1,167 @@
+{
+  "version": 2,
+  "name": "LTM 09: Accept the portable LTM build and real 72-hour pilot soak",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "checks",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "container",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:ui-platform-container"
+      ]
+    },
+    {
+      "id": "soak",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "scripts/verify-ltm-soak.ts",
+        "--hours",
+        "72",
+        "--out",
+        ".scratch/ltm-airlines-synthetic-operations/soak"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.09.portable",
+      "behavior": "One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.portable] One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.portable.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Build/package, start the container, restart/restore and execute the documented synthetic setup.",
+          "expected": "One writer owns durable state, named scope and original recovery; documentation matches executable behavior.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.09.soak",
+      "behavior": "A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.soak] A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.soak.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
+          "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.09.acceptance",
+      "behavior": "Every ticket criterion has fresh checked evidence and separate resolved Standards/Spec review on the integration branch.",
+      "checkIds": [
+        "checks",
+        "container",
+        "soak"
+      ],
+      "proofPaths": [
+        "scripts/verify-ltm-soak.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
+        "checkboxText": "[ltm.09.acceptance] Every ticket criterion has fresh checked evidence and separate resolved Standards/Spec review on the integration branch."
+      },
+      "cases": [
+        {
+          "id": "ltm.09.acceptance.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
+          "action": "Verify the final version-2 acceptance manifest, public proof files, source fingerprints and ticket inventory.",
+          "expected": "All applicable cases are verified, no review finding remains and tracker closure is evidence-backed.",
+          "checkIds": [
+            "checks",
+            "container",
+            "soak"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-soak.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+          ]
+        }
+      ]
+    }
+  ]
+}

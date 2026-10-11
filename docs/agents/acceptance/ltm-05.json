@@ -1,0 +1,128 @@
+{
+  "version": 2,
+  "name": "LTM 05: Complete one LTM departure across two desks and the paired reader",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "departure-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ltm-departure.spec.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.05.journey",
+      "behavior": "Two named desks complete the canonical LTM journey through search, seats, hold, check-in, output, bags, readiness, scans and closeout.",
+      "checkIds": [
+        "departure-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.journey] Two named desks complete the canonical LTM journey through search, seats, hold, check-in, output, bags, readiness, scans and closeout."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.journey.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Perform the declared browser departure workflow and inspect actual public receipts/snapshots.",
+          "expected": "The main departure has 96 accepted/boarded passengers, 50 accepted/loaded bags and unique seats with the exact declared identities.",
+          "checkIds": [
+            "departure-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.05.recovery",
+      "behavior": "Seat races, wrong/superseded passes, gate changes, lost replies and live refresh preserve correct current effects and immutable originals.",
+      "checkIds": [
+        "departure-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.recovery] Seat races, wrong/superseded passes, gate changes, lost replies and live refresh preserve correct current effects and immutable originals."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.recovery.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Use held requests and actual reader presentations while another desk changes mandatory facts/context.",
+          "expected": "One valid effect wins; invalid/stale work rejects and recovery retrieves originals without another effect.",
+          "checkIds": [
+            "departure-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.05.presentation",
+      "behavior": "Environment selection, clock basis and health reuse owned controls with catalog coverage and preserve inbound/servicing distinctions.",
+      "checkIds": [
+        "departure-browser"
+      ],
+      "proofPaths": [
+        "tests/browser/ltm-departure.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
+        "checkboxText": "[ltm.05.presentation] Environment selection, clock basis and health reuse owned controls with catalog coverage and preserve inbound/servicing distinctions."
+      },
+      "cases": [
+        {
+          "id": "ltm.05.presentation.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
+          "action": "Inspect both desk views, Station and affected catalog states with keyboard/narrow/theme coverage.",
+          "expected": "Views expose the exact scope and synthetic basis; inbound visibility grants no departure authority and existing drafts/focus survive updates.",
+          "checkIds": [
+            "departure-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

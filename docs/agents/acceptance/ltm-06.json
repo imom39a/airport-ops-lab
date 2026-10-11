@@ -1,0 +1,130 @@
+{
+  "version": 2,
+  "name": "LTM 06: Replenish a bounded timetable with varied coherent adult PNRs",
+  "sourceInputs": [
+    "apps/service",
+    "apps/platform-ui",
+    "packages/contracts",
+    "packages/domain",
+    "packages/operational-client",
+    "packages/ui",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    ".nvmrc",
+    ".env.example",
+    "Dockerfile"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "README.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/agents/issue-tracker.md",
+    "docs/CONTEXT.md",
+    "docs/adr",
+    "docs/specifications/ltm-airlines-synthetic-operations.md"
+  ],
+  "checks": [
+    {
+      "id": "generation",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-generation.test.ts"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "ltm.06.profiles",
+      "behavior": "Versioned seeded profiles vary adult parties, load, cabins, bags and arrival waves while every operational relationship remains valid.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.profiles] Versioned seeded profiles vary adult parties, load, cabins, bags and arrival waves while every operational relationship remains valid."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.profiles.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Generate equivalent manifests twice and distinct seeds through the public profile/generation boundary.",
+          "expected": "Same manifests reproduce semantic state; different seeds vary declared choices and all party/seat/entitlement/bag expectations hold.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.06.horizon",
+      "behavior": "Durable planning replenishes twelve dated legs per simulated day over a 48-hour future horizon without duplicate schedule identities.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.horizon] Durable planning replenishes twelve dated legs per simulated day over a 48-hour future horizon without duplicate schedule identities."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.horizon.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Cross midnight/DST/delays and restart during replenishment using controlled external time.",
+          "expected": "The horizon recovers within configured bounds, station schedule dates stay correct and existing employee state is retained.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ltm.06.admission",
+      "behavior": "Invalid or over-budget generation rejects atomically and reports observable backpressure without corrupting accessible state.",
+      "checkIds": [
+        "generation"
+      ],
+      "proofPaths": [
+        "tests/api/ltm-generation.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/ltm-airlines-synthetic-operations/issues/06-reproducible-timetable.md",
+        "checkboxText": "[ltm.06.admission] Invalid or over-budget generation rejects atomically and reports observable backpressure without corrupting accessible state."
+      },
+      "cases": [
+        {
+          "id": "ltm.06.admission.public",
+          "setup": "Real scoped LTM service and isolated durable fixtures for replenish a bounded timetable with varied coherent adult pnrs.",
+          "action": "Submit bad scope/dates/collisions/output and exhaust the declared resident/pending/snapshot budgets.",
+          "expected": "No partial graph or duplicate effect appears; health exposes the degraded budget/horizon.",
+          "checkIds": [
+            "generation"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}
