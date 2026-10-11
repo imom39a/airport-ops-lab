@@ -139,8 +139,11 @@ stop using a temporary container and volume. It removes only its own resources.
 Readiness is `/health/ready`; process liveness is `/health/live`. The image runs
 as a non-root user. Named-volume permissions initialize from the image. For a
 host bind mount, grant the container user write access before starting.
-Graceful termination checkpoints and pauses the clock. A forced restart recovers
-accepted work, then pauses without simulating elapsed downtime.
+Graceful termination checkpoints the clock. Ordinary Demo and staff/Scenario
+runs recover paused. LTM Operations recovers accepted work once, then resumes
+at 1× from committed simulation time when its durable desired state is running.
+Explicit pauses survive restart. Downtime does not advance simulation time.
+A restored environment in maintenance dispatches no operational or device work.
 
 ## Backup and restore
 
@@ -153,11 +156,17 @@ preserves existing backups. Set `OPS_DATABASE_PATH` when the source differs
 from the development default. Do not copy only the main SQLite file from an
 active writer: committed work may still reside in its WAL.
 
-To restore, stop the target service, choose a fresh database location, and copy
-the supported backup there. Configure that path and start one service instance.
-Recovery pauses restored active runs. Inspect health, final state, retained
-receipts, and pending work before continuing a presentation. The independent
-restore check is part of baseline acceptance.
+For an ordinary LAB-only baseline, stop the target service and copy the supported
+backup to a fresh location. Its active runs recover paused.
+
+For databases containing LTM environments, use the protected
+[LTM restore workflow](ltm-autonomous-recovery.md#supported-restore). It publishes
+a fresh target only after durable maintenance markers are committed. Supply the
+exact frozen binding and named deployment operator manifest through protected
+standard input. Start one service instance, inspect current authorized health
+and originals, then explicitly verify and resume the exact restore with current
+deployment operator and tenant administrator authority. Copying a backup directly
+to an LTM service path bypasses this supported restore workflow.
 
 Seed and backup commands load `.env`, just like development and startup.
 `pnpm seed normal` creates a CLI-owned fixture run through the real API. The

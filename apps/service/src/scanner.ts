@@ -58,6 +58,7 @@ export class ScannerRuntime {
     execute: (runId: string, credential: CredentialAuthority, command: CommandEnvelope, clientAttribution: ClientAttribution | null, revalidate: () => Promise<unknown>) => Promise<Receipt>;
     admitClient?: (runId: string, credential: CredentialAuthority, context: ScannerNamingContext) => ClientAttribution | null;
     lookup: (runId: string, actorId: string, operationId: string) => Receipt | undefined;
+    effectsAllowed?: (runId: string) => boolean;
     phase: (phase: ScannerPhase, scanId: string) => Promise<void>;
   }) {
     store.db.exec(`
@@ -109,6 +110,7 @@ export class ScannerRuntime {
     store.run('UPDATE scanner_gates SET revoked=1 WHERE revoked=0');
     store.run('UPDATE scanner_pairings SET revoked=1,arm_id=NULL WHERE revoked=0');
     for (const run of store.all('SELECT id FROM runs')) {
+      if (options.effectsAllowed?.(run.id) === false) continue;
       const snapshot = options.snapshot(run.id);
       this.captureIssuances(run.id, snapshot.state, snapshot.clock.simulationTime);
     }
@@ -337,6 +339,11 @@ export class ScannerRuntime {
       if (!row) throw new HttpError(404, 'SCAN_NOT_FOUND', 'This presentation has no admission.');
       const scan = JSON.parse(row.record) as ScannerAttempt;
       if (row.terminal) return scan;
+      if (this.options.effectsAllowed?.(runId) === false) {
+        const envelope = row.operation_envelope ? JSON.parse(row.operation_envelope) as CommandEnvelope : undefined;
+        const receipt = envelope ? this.options.lookup(runId, actorId, envelope.operationId) : undefined;
+        return receipt ? this.finalizeReceipt(scan, receipt) : scan;
+      }
       scan.status = 'validating'; this.saveAttempt(scan);
       let dispatchStarted = false;
       try {

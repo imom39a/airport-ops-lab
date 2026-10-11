@@ -1,0 +1,1495 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { ltmEnvironmentFixture, operationsPath } from "../support/ltm-environment-fixture.js";
+import { recoveryProcess } from "../support/ltm-recovery-process.js";
+import { ProductClient } from "../support/product-identity.js";
+import { DatabaseSync } from "node:sqlite";
+import { spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { identityCommand } from "../support/product-identity.js";
+import { existsSync } from "node:fs";
+import { once } from "node:events";
+import type { AdministrationModelIntent } from "@airline/contracts";
+async function administrationChange(fixture: Awaited<ReturnType<typeof ltmEnvironmentFixture>>, intent: AdministrationModelIntent) {
+  const admin = await fixture.client("administrator"),
+    root = operationsPath + "/platform/agent-tasks";
+  fixture.model.enqueue({
+    intents: [intent]
+  });
+  const planned = await admin.client.request(root, {
+    requestId: randomUUID(),
+    installationId: fixture.installationId,
+    goal: "Apply this exact LTM recovery test configuration change."
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(planned.status, 201, JSON.stringify(planned.body));
+  const approved = await admin.client.request(`${root}/${planned.body.id}/approve`, {
+    requestId: randomUUID(),
+    expectedRevision: planned.body.revision,
+    planDigest: planned.body.planDigest
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  const executed = await admin.client.request(`${root}/${planned.body.id}/execute`, {
+    expectedRevision: approved.body.revision,
+    planDigest: planned.body.planDigest,
+    secrets: []
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(executed.status, 200, JSON.stringify(executed.body));
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const current = await admin.client.request(`${root}/${planned.body.id}`);
+    assert.equal(current.status, 200);
+    if (["completed", "blocked"].includes(current.body.status)) return current.body;
+    await delay(10);
+  }
+  throw Error("Exact approved Administration task did not finish.");
+}
+import { setTimeout as delay } from "node:timers/promises";
+function committed(databasePath: string, runId: string) {
+  const db = new DatabaseSync(databasePath, {
+    readOnly: true
+  });
+  try {
+    const run = db.prepare("SELECT clock,state,pending,status,sequence FROM runs WHERE id=?").get(runId)!;
+    return {
+      status: String(run.status),
+      sequence: Number(run.sequence),
+      clock: JSON.parse(String(run.clock)),
+      state: JSON.parse(String(run.state)),
+      pending: JSON.parse(String(run.pending))
+    };
+  } finally {
+    db.close();
+  }
+}
+async function until(predicate: () => boolean) {
+  const deadline = Date.now() + 15000;
+  while (!predicate()) {
+    assert.ok(Date.now() < deadline, "A real scheduler wake must produce the committed result.");
+    await delay(20);
+  }
+}
+test("LTM Operations starts at one times speed without an employee and rejects accelerated controls", async t => {
+  const fixture = await ltmEnvironmentFixture(t, {
+    schedulerIntervalMs: 250
+  });
+  const actor = await fixture.client("facilitator");
+  const environment = fixture.resources.workspaces.operations;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  assert.equal(selected.status, 200, JSON.stringify(selected.body));
+  const root = `${operationsPath}/lab/runs/${selected.body.runId}`;
+  const snapshot = await actor.client.request(root + "/snapshot");
+  assert.equal(snapshot.status, 200, JSON.stringify(snapshot.body));
+  assert.equal(snapshot.body.clock.state, "running");
+  assert.equal(snapshot.body.clock.speed, 1);
+  const workstation = await actor.client.request(`${operationsPath}/runs/${selected.body.runId}/workstations`, {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(workstation.status, 201, JSON.stringify(workstation.body));
+  for (const [command, payload] of [["setSpeed", {
+    speed: 4
+  }], ["step", {}], ["advance", {
+    flightLegId: "leg-102-20261004",
+    milestone: "boarding-open"
+  }]] as const) {
+    const result = await actor.client.request(root + "/commands", {
+      operationId: randomUUID(),
+      workstationId: workstation.body.workstationId,
+      command,
+      expected: {},
+      payload
+    }, {
+      headers: actor.headers
+    });
+    assert.equal(result.status, 409, JSON.stringify(result.body));
+    assert.equal(result.body.error.code, "AUTONOMOUS_CLOCK_POLICY");
+  }
+});
+test("SIGKILL after backup copy cannot publish an unmarked restore and retry publishes maintenance", {
+  timeout: 45000
+}, async t => {
+  const fixture = await ltmEnvironmentFixture(t);
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const input = JSON.stringify({
+      actorId: fixture.accounts.find(row => row.name === "administrator")!.actorId,
+      accountRevision: 1,
+      operatorVersion: 1,
+      bindings
+    }),
+    target = join(fixture.lab.directory, "interrupted-restore.sqlite"),
+    barrier = join(fixture.lab.directory, "restore-copy-checkpoint.json");
+  const child = spawn(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      OPS_LTM_RESTORE_TEST_BARRIERS: "1",
+      OPS_LTM_RESTORE_TEST_BARRIER_FILE: barrier
+    }
+  });
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  });
+  child.stdin!.end(input);
+  let output = "";
+  child.stderr!.on("data", chunk => {
+    output += String(chunk);
+  });
+  await until(() => {
+    assert.equal(child.exitCode, null, output);
+    return existsSync(barrier);
+  });
+  assert.equal(existsSync(target), false, "A copied unmarked database must remain private and unpublished.");
+  const exit = once(child, "exit");
+  child.kill("SIGKILL");
+  const [code, signal] = await exit;
+  assert.equal(code, null);
+  assert.equal(signal, "SIGKILL");
+  assert.equal(existsSync(target), false);
+  const retried = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+    encoding: "utf8",
+    input
+  });
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.equal(JSON.parse(retried.stdout).maintenance, true);
+  const restored = new DatabaseSync(target, {
+    readOnly: true
+  });
+  try {
+    assert.equal(restored.prepare("SELECT COUNT(*) AS total FROM synthetic_environments WHERE maintenance=0").get()?.total, 0);
+    assert.equal(restored.prepare("SELECT COUNT(*) AS total FROM environment_restore_markers").get()?.total, 2);
+  } finally {
+    restored.close();
+  }
+  t.diagnostic(JSON.stringify({
+    actualSignal: "SIGKILL",
+    phase: "copied-before-marker",
+    targetPublishedBeforeMarker: false,
+    retryPublishedMaintenance: true
+  }));
+});
+test("health rejects retired shared bindings and current authority withdrawal while an old admitted read stays fenced", async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environment = fixture.resources.workspaces.operations;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  const path = `${operationsPath}/environments/${environment.environmentId}/health?runId=${selected.body.runId}`;
+  const held = fixture.hold(actor.actorId),
+    pending = actor.client.request(path);
+  await held.started;
+  assert.equal((await administrationChange(fixture, {
+    kind: "environment-participation",
+    workspace: environment.workspaceId,
+    account: "ltm.facilitator",
+    role: "facilitator",
+    revoked: true
+  })).status, "completed");
+  held.release();
+  const denied = await pending;
+  assert.equal(denied.status, 403);
+  assert.equal("clock" in denied.body, false);
+  assert.equal((await administrationChange(fixture, {
+    kind: "environment-participation",
+    workspace: environment.workspaceId,
+    account: "ltm.facilitator",
+    role: "facilitator",
+    revoked: false
+  })).status, "completed");
+  assert.equal((await actor.client.request(path)).status, 200);
+  assert.equal((await administrationChange(fixture, {
+    kind: "assign-grant",
+    workspace: environment.workspaceId,
+    account: "ltm.facilitator",
+    role: "facilitator",
+    airlines: ["LTM"],
+    stations: ["BOS"]
+  })).status, "completed");
+  const narrowed = await actor.client.request(path);
+  assert.equal(narrowed.status, 403);
+  assert.equal(narrowed.body.error.code, "OPERATIONAL_SCOPE_REQUIRED");
+  assert.equal("observedFlights" in narrowed.body, false);
+  assert.equal((await administrationChange(fixture, {
+    kind: "assign-grant",
+    workspace: environment.workspaceId,
+    account: "ltm.facilitator",
+    role: "facilitator",
+    airlines: ["LTM"],
+    stations: ["JFK", "BOS", "ORD", "ATL"]
+  })).status, "completed");
+  assert.equal((await administrationChange(fixture, {
+    kind: "replace-environment",
+    workspace: environment.workspaceId
+  })).status, "completed");
+  const stale = await actor.client.request(path);
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.equal(stale.body.error.code, "ENVIRONMENT_EXECUTION_REPLACED");
+});
+test("online backup preserves pending device original through actual crash and maintenance until exact resume once", {
+  timeout: 45000
+}, async t => {
+  let source: Awaited<ReturnType<typeof recoveryProcess>> | undefined, restored: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await source?.stop();
+    await restored?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+      headers: actor.headers
+    }),
+    runId = selected.body.runId,
+    root = `${operationsPath}/runs/${runId}`;
+  const workstation = await actor.client.request(root + "/workstations", {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(workstation.status, 201);
+  const pause = {
+    operationId: randomUUID(),
+    workstationId: workstation.body.workstationId,
+    command: "pause",
+    expected: {},
+    payload: {}
+  };
+  assert.equal((await actor.client.request(`${operationsPath}/lab/runs/${runId}/commands`, pause, {
+    headers: actor.headers
+  })).status, 200);
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const wall = Date.now();
+  source = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath, wall);
+  actor.client.base = source.base;
+  const snapshot = await actor.client.request(root + "/snapshot"),
+    document = snapshot.body.state.boardingDocuments.find((row: any) => !snapshot.body.state.passengerLegs.find((leg: any) => leg.id === row.passengerLegId)?.boarded);
+  assert.ok(document, "A real retained issued pass is required for the pending physical job.");
+  const print = {
+    operationId: randomUUID(),
+    workstationId: workstation.body.workstationId,
+    command: "printDocument",
+    expected: {
+      documentRevision: document.revision
+    },
+    payload: {
+      documentId: document.id,
+      documentKind: "pass",
+      deviceId: "lobby-pass-1"
+    }
+  };
+  const accepted = await actor.client.request(root + "/commands", print, {
+    headers: actor.headers
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  const job = accepted.body.changes.updates.find((row: any) => row.collection === "printJobs").entity;
+  assert.equal(job.state, "pending");
+  const backup = join(fixture.lab.directory, "online-backup.sqlite"),
+    backed = spawnSync(process.execPath, ["--import", "tsx", "scripts/backup.ts", backup], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        OPS_DATABASE_PATH: fixture.lab.databasePath
+      }
+    });
+  assert.equal(backed.status, 0, backed.stderr);
+  assert.ok(existsSync(backup));
+  const frozen = committed(backup, runId),
+    db = new DatabaseSync(backup, {
+      readOnly: true
+    });
+  const bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  assert.equal(frozen.state.printJobs.find((row: any) => row.id === job.id).state, "pending");
+  await source.stop("SIGKILL");
+  source = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath, wall);
+  actor.client.base = source.base;
+  const recovered = await actor.client.request(`${operationsPath}/originals/runs/${runId}/operations/${print.operationId}`);
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(recovered.body.envelope, print);
+  assert.deepEqual(recovered.body.receipt, accepted.body);
+  await source.wall(wall + 501);
+  await until(() => committed(fixture.lab.databasePath, runId).state.printJobs.find((row: any) => row.id === job.id)?.state === "succeeded");
+  const sourceFinished = committed(fixture.lab.databasePath, runId);
+  assert.equal(sourceFinished.clock.simulationTime, frozen.clock.simulationTime);
+  assert.equal(sourceFinished.state.boardingDocuments.filter((row: any) => row.id === document.id).length, 1);
+  await source.stop();
+  const target = join(fixture.lab.directory, "restored-device.sqlite"),
+    administrator = fixture.accounts.find(row => row.name === "administrator")!,
+    manifest = {
+      actorId: administrator.actorId,
+      accountRevision: 1,
+      operatorVersion: 1,
+      bindings
+    };
+  const restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", backup, target], {
+    encoding: "utf8",
+    input: JSON.stringify(manifest)
+  });
+  assert.equal(restore.status, 0, restore.stderr);
+  restored = await recoveryProcess(fixture.lab.directory, target, wall + 1000);
+  const current = new ProductClient(restored.base);
+  assert.equal((await current.login("ltm.facilitator")).status, 200);
+  const headers = {
+    "X-CSRF-Token": (await current.session()).body.csrfToken
+  };
+  await delay(500);
+  const maintenance = committed(target, runId);
+  assert.deepEqual(maintenance.pending, frozen.pending);
+  assert.equal(maintenance.state.printJobs.find((row: any) => row.id === job.id).state, "pending");
+  const retained = await current.request(`${operationsPath}/originals/runs/${runId}/operations/${print.operationId}`);
+  assert.equal(retained.status, 200);
+  assert.deepEqual(retained.body.receipt, accepted.body);
+  assert.equal((await current.request(root + "/commands", {
+    ...print,
+    operationId: randomUUID(),
+    command: "reprintDocument"
+  }, {
+    headers
+  })).body.error.code, "ENVIRONMENT_MAINTENANCE");
+  await assert.rejects(recoveryProcess(fixture.lab.directory, target, wall + 1000), /Another authority process owns/);
+  const blocked = identityCommand(target, "revoke-operator", undefined, "ltm.administrator");
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /Another authority process owns/);
+  assert.deepEqual(committed(target, runId).pending, maintenance.pending);
+  assert.equal((await current.login("ltm.administrator")).status, 200);
+  const adminHeaders = {
+      "X-CSRF-Token": (await current.session()).body.csrfToken
+    },
+    scope = {
+      restoreId: JSON.parse(restore.stdout).restoreId,
+      runId,
+      bindingGeneration: selected.body.bindingGeneration
+    };
+  const verified = await current.request(`${operationsPath}/environments/${environmentId}/restore/verify`, {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: adminHeaders
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  const resumed = await current.request(`${operationsPath}/environments/${environmentId}/restore/resume`, {
+    requestId: randomUUID(),
+    ...scope,
+    verificationId: verified.body.verificationId
+  }, {
+    headers: adminHeaders
+  });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  await until(() => committed(target, runId).state.printJobs.find((row: any) => row.id === job.id)?.state === "succeeded");
+  const completed = committed(target, runId);
+  assert.equal(completed.clock.simulationTime, frozen.clock.simulationTime);
+  assert.equal(completed.state.boardingDocuments.filter((row: any) => row.id === document.id).length, 1);
+  assert.equal(completed.state.printJobs.filter((row: any) => row.id === job.id && row.state === "succeeded").length, 1);
+  t.diagnostic(JSON.stringify({
+    mode: "controlled-Date-real-timers",
+    actualCrash: "SIGKILL",
+    runId,
+    documentId: document.id,
+    jobId: job.id,
+    operationId: print.operationId,
+    onlineBackup: true,
+    maintenancePending: true,
+    completedJobs: 1,
+    secondWriterDenied: true
+  }));
+});
+test("supported fresh-volume restore marks maintenance before recovery or due native work can dispatch", {
+  timeout: 45000
+}, async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+      headers: actor.headers
+    }),
+    runId = selected.body.runId;
+  await fixture.lab.stop();
+  const administrator = fixture.accounts.find(account => account.name === "administrator")!;
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const frozen = new DatabaseSync(fixture.lab.databasePath, {
+    readOnly: true
+  });
+  const bindings = frozen.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  frozen.close();
+  const target = join(fixture.lab.directory, "restored.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: administrator.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  const before = committed(target, runId),
+    wall = Date.now(),
+    restored = await recoveryProcess(fixture.lab.directory, target, wall);
+  t.after(() => restored.stop());
+  await restored.wall(wall + 86400000);
+  await delay(750);
+  const after = committed(target, runId);
+  assert.equal(after.clock.simulationTime, before.clock.simulationTime);
+  assert.deepEqual(after.pending, before.pending);
+  assert.deepEqual(after.state, before.state);
+  assert.equal(after.sequence, before.sequence, "Maintenance startup/read/scheduler makes no authoritative clock or work effect.");
+  const client = new ProductClient(restored.base);
+  assert.equal((await client.login("ltm.facilitator")).status, 200);
+  const health = await client.request(`${operationsPath}/environments/${environmentId}/health?runId=${runId}`);
+  assert.equal(health.status, 200, JSON.stringify(health.body));
+  assert.equal(health.body.maintenance.active, true);
+  assert.equal(health.body.maintenance.restoreId, JSON.parse(restore.stdout).restoreId);
+  assert.equal((await client.login("ltm.administrator")).status, 200);
+  const headers = {
+      "X-CSRF-Token": (await client.session()).body.csrfToken
+    },
+    restoreId = JSON.parse(restore.stdout).restoreId;
+  const scope = {
+    restoreId,
+    runId,
+    bindingGeneration: selected.body.bindingGeneration
+  };
+  const premature = await client.request(`${operationsPath}/environments/${environmentId}/restore/resume`, {
+    requestId: randomUUID(),
+    ...scope,
+    verificationId: randomUUID()
+  }, {
+    headers
+  });
+  assert.equal(premature.status, 409);
+  const verification = {
+    requestId: randomUUID(),
+    ...scope
+  };
+  const verified = await client.request(`${operationsPath}/environments/${environmentId}/restore/verify`, verification, {
+    headers
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  assert.equal(verified.body.generation.availability, "unavailable");
+  const resumedEnvelope = {
+    requestId: randomUUID(),
+    ...scope,
+    verificationId: verified.body.verificationId
+  };
+  const resumed = await client.request(`${operationsPath}/environments/${environmentId}/restore/resume`, resumedEnvelope, {
+    headers
+  });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  assert.equal(resumed.body.status, "resumed");
+  const repeat = await client.request(`${operationsPath}/environments/${environmentId}/restore/resume`, resumedEnvelope, {
+    headers
+  });
+  assert.equal(repeat.status, 200);
+  assert.deepEqual(repeat.body, resumed.body);
+  assert.equal((await client.request(`${operationsPath}/environments/${environmentId}/restore/resume`, {
+    ...resumedEnvelope,
+    verificationId: randomUUID()
+  }, {
+    headers
+  })).status, 409);
+  await until(() => committed(target, runId).sequence > after.sequence);
+});
+test("Operations survives unattended inactivity and seven day retention with coherent fresh named login", {
+  timeout: 45000
+}, async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  const runId = selected.body.runId,
+    initial = committed(fixture.lab.databasePath, runId);
+  await fixture.lab.stop();
+  const wall = Date.now(),
+    child = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath, wall);
+  t.after(() => child.stop());
+  await child.wall(wall + 301000);
+  await until(() => Date.parse(committed(fixture.lab.databasePath, runId).clock.simulationTime) >= Date.parse(initial.clock.simulationTime) + 301000);
+  const inactive = committed(fixture.lab.databasePath, runId);
+  assert.equal(inactive.clock.state, "running");
+  assert.equal(inactive.clock.speed, 1);
+  await child.wall(wall + 8 * 86400000);
+  await until(() => Date.parse(committed(fixture.lab.databasePath, runId).clock.simulationTime) >= Date.parse(initial.clock.simulationTime) + 8 * 86400000);
+  const retained = committed(fixture.lab.databasePath, runId);
+  assert.equal(retained.status, "active");
+  assert.equal(retained.state.seed, 42);
+  assert.ok(retained.state.passengerLegs.filter((leg: any) => leg.accepted).length > initial.state.passengerLegs.filter((leg: any) => leg.accepted).length, "Native accepted work advanced without any browser or HTTP request.");
+  actor.client.base = child.base;
+  assert.equal((await actor.client.session()).status, 401);
+  const renewed = new ProductClient(child.base);
+  assert.equal((await renewed.login("ltm.facilitator")).status, 200);
+  const health = await renewed.request(`${operationsPath}/environments/${environmentId}/health?runId=${runId}`);
+  assert.equal(health.status, 200, JSON.stringify(health.body));
+  assert.equal(health.body.runId, runId);
+  assert.equal(health.body.bindingGeneration, selected.body.bindingGeneration);
+  assert.equal(health.body.clock.desiredState, "running");
+  t.diagnostic(JSON.stringify({
+    mode: child.ready.mode,
+    pid: child.ready.pid,
+    unattendedWallDelta: 8 * 86400000,
+    runId,
+    bindingGeneration: selected.body.bindingGeneration,
+    acceptedBefore: initial.state.passengerLegs.filter((leg: any) => leg.accepted).length,
+    acceptedAfter: retained.state.passengerLegs.filter((leg: any) => leg.accepted).length
+  }));
+});
+test("authenticated environment health describes the exact retained clock and admits no undeclared generation success", async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("observer");
+  const environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  const result = await actor.client.request(`${operationsPath}/environments/${environmentId}/health?runId=${selected.body.runId}`);
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.runId, selected.body.runId);
+  assert.equal(result.body.bindingGeneration, selected.body.bindingGeneration);
+  assert.equal(result.body.clock.basis, "committed-simulation");
+  assert.equal(result.body.clock.speed, 1);
+  assert.equal(result.body.clock.desiredState, "running");
+  assert.equal(result.body.clock.simulationMinusWallMs, Date.parse(result.body.clock.simulationTime) - Date.parse(result.body.clock.observedWallTime));
+  assert.deepEqual(result.body.generation, {
+    availability: "unavailable",
+    reason: "rolling-generation-not-implemented",
+    lastSuccess: null,
+    cursor: null,
+    continuousHorizonUntil: null
+  });
+  assert.equal(result.body.observedFlights.futureLegs, 3);
+  const missing = await actor.client.request(`${operationsPath}/environments/${environmentId}/health`);
+  assert.equal(missing.status, 422);
+  const member = await fixture.client("member");
+  assert.equal((await member.client.request(`${operationsPath}/environments/${environmentId}/health?runId=${selected.body.runId}`)).status, 403);
+});
+test("real wall SIGKILL and SIGTERM restart resume committed Operations time without measured downtime", {
+  timeout: 45000
+}, async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+      headers: actor.headers
+    }),
+    runId = selected.body.runId;
+  await fixture.lab.stop();
+  let child = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath);
+  t.after(() => child.stop());
+  for (const signal of ["SIGKILL", "SIGTERM"] as const) {
+    const start = committed(fixture.lab.databasePath, runId);
+    await until(() => Date.parse(committed(fixture.lab.databasePath, runId).clock.simulationTime) > Date.parse(start.clock.simulationTime) + 750);
+    await child.stop(signal);
+    const stopped = committed(fixture.lab.databasePath, runId),
+      downAt = Date.now();
+    await delay(1200);
+    const downtime = Date.now() - downAt;
+    child = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath);
+    const recovered = committed(fixture.lab.databasePath, runId);
+    assert.equal(recovered.clock.simulationTime, stopped.clock.simulationTime, "Startup anchors at durable time; measured downtime contributes no simulation advance.");
+    assert.equal(recovered.clock.state, "running");
+    assert.equal(recovered.clock.speed, 1);
+    await until(() => Date.parse(committed(fixture.lab.databasePath, runId).clock.simulationTime) > Date.parse(recovered.clock.simulationTime) + 750);
+    t.diagnostic(JSON.stringify({
+      mode: "real-wall",
+      signal,
+      actualExit: true,
+      runId,
+      downtimeMs: downtime,
+      stoppedSimulationTime: stopped.clock.simulationTime,
+      restartedSimulationTime: recovered.clock.simulationTime
+    }));
+  }
+});
+test("matching old pause and resume receipts cannot undo a later durable decision across actual restart", {
+  timeout: 45000
+}, async t => {
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {
+      headers: actor.headers
+    }),
+    runId = selected.body.runId;
+  const workstation = await actor.client.request(`${operationsPath}/runs/${runId}/workstations`, {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(workstation.status, 201);
+  const root = `${operationsPath}/lab/runs/${runId}`,
+    pause = {
+      operationId: randomUUID(),
+      workstationId: workstation.body.workstationId,
+      command: "pause",
+      expected: {},
+      payload: {}
+    },
+    resume = {
+      ...pause,
+      operationId: randomUUID(),
+      command: "resume"
+    };
+  const paused = await actor.client.request(root + "/commands", pause, {
+      headers: actor.headers
+    }),
+    resumed = await actor.client.request(root + "/commands", resume, {
+      headers: actor.headers
+    });
+  assert.equal(paused.status, 200);
+  assert.equal(resumed.status, 200);
+  assert.deepEqual((await actor.client.request(root + "/commands", pause, {
+    headers: actor.headers
+  })).body, paused.body);
+  assert.equal((await actor.client.request(`${operationsPath}/environments/${environmentId}/health?runId=${runId}`)).body.clock.desiredState, "running");
+  const last = {
+    ...pause,
+    operationId: randomUUID()
+  };
+  assert.equal((await actor.client.request(root + "/commands", last, {
+    headers: actor.headers
+  })).status, 200);
+  assert.deepEqual((await actor.client.request(root + "/commands", resume, {
+    headers: actor.headers
+  })).body, resumed.body);
+  assert.equal((await actor.client.request(root + "/commands", {
+    ...pause,
+    command: "resume"
+  }, {
+    headers: actor.headers
+  })).status, 409);
+  await fixture.lab.stop();
+  const child = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath, Date.now());
+  t.after(() => child.stop());
+  actor.client.base = child.base;
+  const health = await actor.client.request(`${operationsPath}/environments/${environmentId}/health?runId=${runId}`);
+  assert.equal(health.status, 200);
+  assert.equal(health.body.clock.desiredState, "paused");
+  assert.equal(health.body.clock.effectiveState, "paused");
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+    readOnly: true
+  });
+  try {
+    assert.equal(db.prepare("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id=? AND operation_id IN (?,?,?)").get(runId, actor.actorId, pause.operationId, resume.operationId, last.operationId)?.total, 3);
+  } finally {
+    db.close();
+  }
+});
+test("restored Scenario retains exact originals past seven days, fences creation and returns to bounded expiry after resume", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    administrator = await fixture.client("administrator"),
+    scenario = fixture.resources.workspaces.scenarios;
+  const created = await actor.client.request(`${operationsPath}/lab/runs`, {
+    workspaceId: scenario.workspaceId,
+    kind: "staff",
+    preset: "normal"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const runId = created.body.runId;
+  const selection = await actor.client.request(`${operationsPath}/environments/${scenario.environmentId}/select`, {
+    runId
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(selection.status, 200);
+  const workstation = await actor.client.request(`${operationsPath}/runs/${runId}/workstations`, {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(workstation.status, 201);
+  const envelope = {
+      operationId: randomUUID(),
+      workstationId: workstation.body.workstationId,
+      command: "setSpeed",
+      expected: {},
+      payload: {
+        speed: 8
+      }
+    },
+    receipt = await actor.client.request(`${operationsPath}/lab/runs/${runId}/commands`, envelope, {
+      headers: actor.headers
+    });
+  assert.equal(receipt.status, 200);
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "restored-scenario.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: fixture.accounts.find(row => row.name === "administrator")!.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  const before = committed(target, runId),
+    wall = Date.now() + 8 * 86400000;
+  child = await recoveryProcess(fixture.lab.directory, target, wall, undefined, {
+    model: fixture.model
+  });
+  actor.client.base = child.base;
+  assert.equal((await actor.client.login("ltm.facilitator")).status, 200);
+  actor.headers["X-CSRF-Token"] = (await actor.client.session()).body.csrfToken;
+  await delay(500);
+  const health = await actor.client.request(`${operationsPath}/environments/${scenario.environmentId}/health?runId=${runId}`);
+  assert.equal(health.status, 200, JSON.stringify(health.body));
+  assert.equal(health.body.maintenance.active, true);
+  const snapshot = await actor.client.request(`${operationsPath}/runs/${runId}/snapshot`);
+  assert.equal(snapshot.status, 200, JSON.stringify(snapshot.body));
+  assert.equal(snapshot.body.run.status, "active");
+  assert.equal(snapshot.body.clock.speed, 8);
+  const original = await actor.client.request(`${operationsPath}/originals/runs/${runId}/operations/${envelope.operationId}`);
+  assert.equal(original.status, 200);
+  assert.deepEqual(original.body.envelope, envelope);
+  assert.deepEqual(original.body.receipt, receipt.body);
+  const denied = await actor.client.request(`${operationsPath}/lab/runs`, {
+    workspaceId: scenario.workspaceId,
+    kind: "staff",
+    preset: "normal"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(denied.status, 409, JSON.stringify(denied.body));
+  assert.equal(denied.body.error.code, "ENVIRONMENT_MAINTENANCE");
+  const held = committed(target, runId);
+  assert.equal(held.sequence, before.sequence);
+  assert.deepEqual(held.pending, before.pending);
+  assert.deepEqual(held.state, before.state);
+  administrator.client.base = child.base;
+  assert.equal((await administrator.client.login("ltm.administrator")).status, 200);
+  administrator.headers["X-CSRF-Token"] = (await administrator.client.session()).body.csrfToken;
+  const scope = {
+      restoreId: JSON.parse(restore.stdout).restoreId,
+      runId,
+      bindingGeneration: selection.body.bindingGeneration
+    },
+    base = `${operationsPath}/environments/${scenario.environmentId}/restore`;
+  const verified = await administrator.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: administrator.headers
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  const resumed = await administrator.client.request(base + "/resume", {
+    requestId: randomUUID(),
+    ...scope,
+    verificationId: verified.body.verificationId
+  }, {
+    headers: administrator.headers
+  });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  await until(() => {
+    const db = new DatabaseSync(target, {
+      readOnly: true
+    });
+    try {
+      const row = db.prepare("SELECT status FROM runs WHERE id=?").get(runId);
+      return !row || row.status !== "active";
+    } finally {
+      db.close();
+    }
+  });
+  assert.notEqual((await actor.client.request(`${operationsPath}/runs/${runId}/snapshot`)).status, 200);
+  t.diagnostic(JSON.stringify({
+    mode: "controlled-Date-real-timers",
+    runId,
+    retainedDays: 8,
+    originalOperationId: envelope.operationId,
+    creationDenied: true,
+    boundedExpiryAfterResume: true
+  }));
+});
+for (const corruptKind of ["crossed passenger relationships", "missing frozen issuance"] as const) test(`restore verification rejects ${corruptKind} before any dispatch`, {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    administrator = await fixture.client("administrator"),
+    actor = await fixture.client("facilitator"),
+    environment = fixture.resources.workspaces.operations;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+      headers: actor.headers
+    }),
+    runId = selected.body.runId;
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "invalid-restored-graph.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: administrator.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  // Controlled corruption is fixture setup on an offline, already fenced target.
+  const corrupt = new DatabaseSync(target),
+    row = corrupt.prepare("SELECT state FROM runs WHERE id=?").get(runId)!,
+    state = JSON.parse(String(row.state));
+  if (corruptKind === "crossed passenger relationships") {
+    const leg = state.passengerLegs[0],
+      other = state.segments.find((value: any) => value.passengerId !== leg.passengerId);
+    assert.ok(other);
+    leg.segmentId = other.id;
+    corrupt.prepare("UPDATE runs SET state=? WHERE id=?").run(JSON.stringify(state), runId);
+  } else {
+    const document = state.boardingDocuments[0];
+    assert.ok(document);
+    corrupt.prepare("DELETE FROM scanner_issuances WHERE run_id=? AND document_id=?").run(runId, document.id);
+  }
+  corrupt.close();
+  const before = committed(target, runId);
+  child = await recoveryProcess(fixture.lab.directory, target, Date.now());
+  administrator.client.base = child.base;
+  assert.equal((await administrator.client.login("ltm.administrator")).status, 200);
+  administrator.headers["X-CSRF-Token"] = (await administrator.client.session()).body.csrfToken;
+  const result = await administrator.client.request(`${operationsPath}/environments/${environment.environmentId}/restore/verify`, {
+    requestId: randomUUID(),
+    restoreId: JSON.parse(restore.stdout).restoreId,
+    runId,
+    bindingGeneration: selected.body.bindingGeneration
+  }, {
+    headers: administrator.headers
+  });
+  assert.equal(result.status, 409, JSON.stringify(result.body));
+  assert.equal(result.body.error.code, "RESTORE_DATA_INVALID");
+  assert.deepEqual(committed(target, runId), before);
+  assert.equal((await administrator.client.request(`${operationsPath}/environments/${environment.environmentId}/health?runId=${runId}`)).body.maintenance.active, true);
+});
+test("restore binds the current shared execution and current operator version; old resume retry cannot undo later pause", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    admin = await fixture.client("administrator"),
+    environment = fixture.resources.workspaces.operations;
+  const old = (await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  })).body;
+  assert.equal((await administrationChange(fixture, {
+    kind: "replace-environment",
+    workspace: environment.workspaceId
+  })).status, "completed");
+  const current = (await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  })).body;
+  assert.notEqual(current.runId, old.runId);
+  const station = await actor.client.request(`${operationsPath}/runs/${current.runId}/workstations`, {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(station.status, 201);
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "restore-version.sqlite"),
+    restored = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: admin.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restored.status, 0, restored.stderr);
+  const wall = Date.now(),
+    scope = {
+      restoreId: JSON.parse(restored.stdout).restoreId,
+      runId: current.runId,
+      bindingGeneration: current.bindingGeneration
+    },
+    base = `${operationsPath}/environments/${environment.environmentId}/restore`,
+    before = committed(target, current.runId);
+  child = await recoveryProcess(fixture.lab.directory, target, wall);
+  admin.client.base = child.base;
+  actor.client.base = child.base;
+  const rejected = await admin.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope,
+    runId: old.runId,
+    bindingGeneration: old.bindingGeneration
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(rejected.status, 409, JSON.stringify(rejected.body));
+  assert.equal(rejected.body.error.code, "RESTORE_BINDING_CHANGED");
+  assert.deepEqual(committed(target, current.runId), before);
+  const verified = await admin.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  await child.stop();
+  assert.equal(identityCommand(target, "revoke-operator", undefined, "ltm.administrator").status, 0);
+  child = await recoveryProcess(fixture.lab.directory, target, wall);
+  admin.client.base = child.base;
+  const resume = {
+    requestId: randomUUID(),
+    ...scope,
+    verificationId: verified.body.verificationId
+  };
+  const revoked = await admin.client.request(base + "/resume", resume, {
+    headers: admin.headers
+  });
+  assert.equal(revoked.status, 403);
+  assert.equal(revoked.body.error.code, "OPERATOR_REQUIRED");
+  assert.deepEqual(committed(target, current.runId), before);
+  await child.stop();
+  assert.equal(identityCommand(target, "assign-operator", undefined, "ltm.administrator").status, 0);
+  child = await recoveryProcess(fixture.lab.directory, target, wall);
+  admin.client.base = child.base;
+  actor.client.base = child.base;
+  const stale = await admin.client.request(base + "/resume", resume, {
+    headers: admin.headers
+  });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error.code, "RESTORE_VERIFICATION_REQUIRED");
+  const fresh = await admin.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+  assert.equal(fresh.body.operatorVersion, 3);
+  const envelope = {
+      ...resume,
+      requestId: randomUUID(),
+      verificationId: fresh.body.verificationId
+    },
+    resumed = await admin.client.request(base + "/resume", envelope, {
+      headers: admin.headers
+    });
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  const paused = await actor.client.request(`${operationsPath}/lab/runs/${current.runId}/commands`, {
+    operationId: randomUUID(),
+    workstationId: station.body.workstationId,
+    command: "pause",
+    expected: {},
+    payload: {}
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(paused.status, 200, JSON.stringify(paused.body));
+  assert.deepEqual((await admin.client.request(base + "/resume", envelope, {
+    headers: admin.headers
+  })).body, resumed.body);
+  const health = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/health?runId=${current.runId}`);
+  assert.equal(health.body.clock.desiredState, "paused");
+  assert.equal(health.body.clock.effectiveState, "paused");
+});
+import { maintenanceGateSetup } from "../support/ltm-maintenance-gate.js";
+import { awaitTask, taskMutation } from "../support/agent-task-fixture.js";
+import { gateReviewRequestPayloadSchema, gateReviewPayloadSchema, customerProjectionSchema } from "@airline/contracts";
+test("restore maintenance fences prepared delegated hold and assistance, new local edits and retains exact local original", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t, {}, true),
+    actor = await fixture.client("facilitator"),
+    environment = fixture.resources.workspaces.operations;
+  const selected = (await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+      headers: actor.headers
+    })).body,
+    runId = selected.runId;
+  const station = await actor.client.request(`${operationsPath}/runs/${runId}/workstations`, {
+    mode: "lobby",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(station.status, 201);
+  assert.equal((await actor.client.request(`${operationsPath}/lab/runs/${runId}/commands`, {
+    operationId: randomUUID(),
+    workstationId: station.body.workstationId,
+    command: "pause",
+    expected: {},
+    payload: {}
+  }, {
+    headers: actor.headers
+  })).status, 200);
+  const setup = await maintenanceGateSetup(fixture, runId),
+    assistance = await setup.create("assignAssistanceOwner");
+  const preparedAssistance = await awaitTask(actor.client, assistance.taskId, value => value.status === "waiting_approval");
+  const query = await actor.client.request(setup.selected("query"), {
+    contractVersion: 1,
+    kind: "passengerLeg",
+    fields: {
+      required: [setup.field.fieldId],
+      optional: []
+    },
+    filters: [],
+    sorts: [],
+    limit: 100,
+    reader: {
+      versions: [1],
+      features: []
+    }
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(query.status, 200);
+  const row = customerProjectionSchema.parse(query.body).records.find(row => row.record.id !== assistance.scope.payload.passengerLeg.id)!;
+  assert.ok(row);
+  const edit = {
+    operationId: randomUUID(),
+    entity: {
+      tenantId: row.record.tenantId,
+      namespace: row.record.namespace,
+      kind: row.record.kind,
+      id: row.record.id
+    },
+    scope: {
+      tenantId: fixture.resources.tenantId,
+      installationId: setup.context.installation.id,
+      environment: setup.context.installation.environment,
+      runId,
+      resetGeneration: 0
+    },
+    schemaRevision: 1,
+    expectedContributionRevision: 0,
+    changes: [{
+      fieldId: setup.field.fieldId,
+      definitionRevision: 1,
+      op: "set",
+      value: {
+        state: "known",
+        value: {
+          type: "reference",
+          value: {
+            tenantId: fixture.resources.tenantId,
+            namespace: "tenant-staff",
+            kind: "staffActor",
+            id: actor.actorId
+          }
+        }
+      }
+    }]
+  };
+  const saved = await actor.client.request(setup.selected("edits"), edit, {
+    headers: actor.headers
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const hold = await setup.create("resolveSyntheticHold"),
+    waiting = await awaitTask(actor.client, hold.taskId, value => value.reviewRequests.length === 1),
+    request = waiting.reviewRequests[0]!,
+    metadata = gateReviewRequestPayloadSchema.parse(request.payload);
+  const reviewed = await taskMutation(actor.client, `/agent-tasks/${hold.taskId}/reviews`, {
+    contractVersion: 1,
+    requestId: randomUUID(),
+    expectedRevision: waiting.revision,
+    reviewRequestId: request.id,
+    reviewTypeId: request.reviewTypeId,
+    reviewVersion: request.reviewVersion,
+    payload: gateReviewPayloadSchema.parse({
+      passengerLegRevision: metadata.passengerLegRevision,
+      holdFingerprint: metadata.holdFingerprint,
+      procedureId: metadata.procedureId,
+      procedureVersion: metadata.procedureVersion,
+      decision: "cleared",
+      note: "Staff reviewed this exact synthetic hold.",
+      evidenceReferenceIds: metadata.evidenceReferenceIds
+    })
+  });
+  assert.equal(reviewed.status, 201, JSON.stringify(reviewed.body));
+  const preparedHold = await awaitTask(actor.client, hold.taskId, value => value.status === "waiting_approval");
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "maintenance-effects.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: setup.admin.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  child = await recoveryProcess(fixture.lab.directory, target, Date.now(), undefined, {
+    gate: true,
+    model: fixture.model
+  });
+  actor.client.base = child.base;
+  setup.admin.client.base = child.base;
+  const before = committed(target, runId),
+    count = () => {
+      const db = new DatabaseSync(target, {
+        readOnly: true
+      });
+      try {
+        return {
+          native: db.prepare("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id=?").get(runId, preparedHold.agentActorId)?.total,
+          local: db.prepare("SELECT COUNT(*) AS total FROM customer_edit_receipts").get()?.total
+        };
+      } finally {
+        db.close();
+      }
+    },
+    originalCounts = count();
+  const recovered = await actor.client.request(`${operationsPath}/originals/customer-fields/workspaces/${environment.workspaceId}/operations/${edit.operationId}?runId=${runId}&namespace=${encodeURIComponent(`synthetic:${runId}`)}`);
+  assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+  assert.deepEqual(recovered.body.request, edit);
+  assert.deepEqual(recovered.body.receipt, saved.body);
+  const denied = await actor.client.request(setup.selected("edits"), {
+    ...edit,
+    operationId: randomUUID(),
+    expectedContributionRevision: 1
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(denied.status, 409, JSON.stringify(denied.body));
+  assert.equal(denied.body.error.code, "ENVIRONMENT_MAINTENANCE");
+  for (const retained of [preparedHold, preparedAssistance]) {
+    const task = await awaitTask(actor.client, retained.taskId, value => value.status === "waiting_approval");
+    const proposal = task.proposals.find(value => value.state === "prepared")!;
+    assert.ok(proposal);
+    const result = await taskMutation(actor.client, `/agent-tasks/${task.taskId}/decisions`, {
+      contractVersion: 1,
+      requestId: randomUUID(),
+      expectedRevision: task.revision,
+      proposalId: proposal.id,
+      proposalRevision: proposal.revision,
+      proposalDigest: proposal.digest,
+      mandateId: proposal.mandateId,
+      mandateRevision: proposal.mandateRevision,
+      decision: "approve"
+    });
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    const settled = await awaitTask(actor.client, task.taskId, value => ["failed", "partial", "suspended"].includes(value.status));
+    assert.equal(settled.actions.some(action => action.state === "committed"), false);
+  }
+  assert.deepEqual(count(), originalCounts);
+  const after = committed(target, runId);
+  assert.deepEqual(after.state, before.state);
+  assert.deepEqual(after.pending, before.pending);
+  assert.equal(after.sequence, before.sequence);
+  const actual = await setup.row(assistance.scope.payload.passengerLeg.id);
+  assert.equal(actual.contributionRevision, 0);
+  assert.equal(actual.fields[0]!.value.state, "unset");
+  t.diagnostic(JSON.stringify({
+    mode: "controlled-Date-real-timers",
+    runId,
+    preparedEffects: ["gate.resolveSyntheticHold", "gate.assignAssistanceOwner"],
+    retainedLocalOperation: edit.operationId,
+    originalCounts,
+    newPassengerEffects: 0,
+    newLocalEffects: 0
+  }));
+});
+import { namedReaderPeer } from "../support/ltm-reader-process.js";
+for (const phase of ["before-command-dispatch", "after-command-commit"] as const) test(`restored reader ${phase} retains exact scan and freezes new boarding effects during maintenance`, {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  const peers: Awaited<ReturnType<typeof namedReaderPeer>>[] = [];
+  t.after(async () => {
+    for (const peer of peers) peer.close();
+    await child?.stop("SIGKILL");
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    admin = await fixture.client("administrator"),
+    environment = fixture.resources.workspaces.operations;
+  const selected = (await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+      headers: actor.headers
+    })).body,
+    runId = selected.runId,
+    root = `${operationsPath}/runs/${runId}`;
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const wall = Date.now(),
+    barrier = join(fixture.lab.directory, "reader-checkpoint.json");
+  child = await recoveryProcess(fixture.lab.directory, fixture.lab.databasePath, wall, undefined, {
+    scannerPhase: {
+      phase,
+      path: barrier
+    }
+  });
+  actor.client.base = child.base;
+  await child.wall(wall + 15 * 60000);
+  await until(() => Date.parse(committed(fixture.lab.databasePath, runId).clock.simulationTime) >= Date.parse("2026-10-04T12:15:00.000Z"));
+  const station = await actor.client.request(root + "/workstations", {
+    mode: "gate",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(station.status, 201, JSON.stringify(station.body));
+  const flightLegId = "leg-102-20261004",
+    readerId = station.body.readerId;
+  async function command(command: string, payload: unknown, expected: unknown = {}) {
+    const response = await actor.client.request(root + "/commands", {
+      operationId: randomUUID(),
+      workstationId: station.body.workstationId,
+      command,
+      expected,
+      payload
+    }, {
+      headers: actor.headers
+    });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.outcome.status, "committed", JSON.stringify(response.body));
+    return response.body;
+  }
+  const paused = await actor.client.request(`${operationsPath}/lab/runs/${runId}/commands`, {
+    operationId: randomUUID(),
+    workstationId: station.body.workstationId,
+    command: "pause",
+    expected: {},
+    payload: {}
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(paused.status, 200);
+  let state = committed(fixture.lab.databasePath, runId).state,
+    flight = state.flights.find((row: any) => row.id === flightLegId),
+    device = state.devices.find((row: any) => row.id === readerId);
+  await command("bindReader", {
+    flightLegId,
+    readerId
+  }, {
+    flightRevision: flight.revision,
+    readerBindingRevision: device.bindingRevision ?? 1
+  });
+  for (const task of ["gatePrepared", "aircraftAcknowledged", "readerAcknowledged"]) {
+    state = committed(fixture.lab.databasePath, runId).state;
+    flight = state.flights.find((row: any) => row.id === flightLegId);
+    device = state.devices.find((row: any) => row.id === readerId);
+    await command("acknowledgeReadiness", {
+      flightLegId,
+      readerId,
+      task
+    }, {
+      flightRevision: flight.revision,
+      readerBindingRevision: device.bindingRevision ?? 1
+    });
+  }
+  flight = committed(fixture.lab.databasePath, runId).state.flights.find((row: any) => row.id === flightLegId);
+  await command("startBoarding", {
+    flightLegId,
+    readerId
+  }, {
+    flightRevision: flight.revision
+  });
+  const enrollment = await actor.client.request(root + "/scanner/gates", {
+    workstationId: station.body.workstationId,
+    gateInstanceId: randomUUID()
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(enrollment.status, 201);
+  peers.push(await namedReaderPeer(actor.client, runId, {
+    role: "gate",
+    contextId: enrollment.body.gateContextId,
+    token: enrollment.body.gateToken
+  }));
+  const paired = await actor.client.request(root + "/scanner/pairings", {
+    gateContextId: enrollment.body.gateContextId,
+    flightLegId,
+    replace: false
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(paired.status, 201);
+  const emulator = await namedReaderPeer(actor.client, runId, {
+    role: "emulator",
+    pairingId: paired.body.pairing.id,
+    token: paired.body.emulatorToken
+  });
+  peers.push(emulator);
+  const readerState = await actor.client.request(root + `/scanner/state?gateContextId=${enrollment.body.gateContextId}`),
+    armed = await actor.client.request(root + "/scanner/arm", {
+      gateContextId: enrollment.body.gateContextId,
+      pairingId: paired.body.pairing.id,
+      armVersion: readerState.body.armVersion
+    }, {
+      headers: actor.headers
+    });
+  assert.equal(armed.status, 200, JSON.stringify(armed.body));
+  assert.equal(armed.body.canScan, true);
+  const roster = await actor.client.request(root + `/scanner/pairings/${paired.body.pairing.id}/roster`);
+  assert.equal(roster.status, 200);
+  const traveller = roster.body.passengers.find((row: any) => row.currentIssuedReference && !row.boarded && !row.holdReason);
+  assert.ok(traveller);
+  const issued = await actor.client.request(root + `/scanner/pairings/${paired.body.pairing.id}/passes/${traveller.passengerLegId}`);
+  assert.equal(issued.status, 200);
+  const scanId = randomUUID(),
+    frame = {
+      type: "scan",
+      scanId,
+      armId: armed.body.armId,
+      rawPayload: issued.body.rawPayload
+    };
+  emulator.send(frame);
+  await until(() => existsSync(barrier));
+  const backup = join(fixture.lab.directory, "reader-online-backup.sqlite"),
+    copied = spawnSync(process.execPath, ["--import", "tsx", "scripts/backup.ts", backup], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        OPS_DATABASE_PATH: fixture.lab.databasePath
+      }
+    });
+  assert.equal(copied.status, 0, copied.stderr);
+  const frozen = committed(backup, runId);
+  await child.stop("SIGKILL");
+  for (const peer of peers) peer.close();
+  const db = new DatabaseSync(backup, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all(),
+    attempt = db.prepare("SELECT record,operation_envelope FROM scanner_attempts WHERE run_id=? AND scan_id=?").get(runId, scanId)!;
+  db.close();
+  const scan = JSON.parse(String(attempt.record));
+  assert.equal(scan.scanId, scanId);
+  assert.equal(scan.rawPayload, frame.rawPayload);
+  assert.ok(attempt.operation_envelope);
+  const target = join(fixture.lab.directory, "restored-reader.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", backup, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: admin.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  child = await recoveryProcess(fixture.lab.directory, target, wall + 16 * 60000);
+  actor.client.base = child.base;
+  const recover = {
+      pairingId: paired.body.pairing.id,
+      scanId,
+      armId: frame.armId,
+      rawPayload: frame.rawPayload
+    },
+    reply = await actor.client.request(root + "/scanner/recover", recover, {
+      headers: actor.headers
+    });
+  assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  assert.equal(reply.body.admission, "admitted");
+  assert.equal(reply.body.scan.operationId, scan.operationId);
+  assert.equal(reply.body.scan.rawPayload, frame.rawPayload);
+  if (phase === "after-command-commit") {
+    assert.equal(reply.body.scan.status, "boarded");
+    assert.equal(reply.body.scan.receipt.outcome.status, "committed");
+    const original = await actor.client.request(`${operationsPath}/originals/runs/${runId}/operations/${scan.operationId}`);
+    assert.equal(original.status, 200);
+    assert.deepEqual(reply.body.scan.receipt, original.body.receipt);
+  } else {
+    assert.equal(reply.body.scan.receipt, null);
+    assert.equal(reply.body.scan.status, scan.status);
+  }
+  assert.deepEqual((await actor.client.request(root + "/scanner/recover", recover, {
+    headers: actor.headers
+  })).body, reply.body);
+  assert.equal((await actor.client.request(root + "/scanner/recover", {
+    ...recover,
+    rawPayload: frame.rawPayload + " "
+  }, {
+    headers: actor.headers
+  })).status, 409);
+  const maintenance = committed(target, runId);
+  assert.deepEqual(maintenance.state, frozen.state);
+  assert.deepEqual(maintenance.pending, frozen.pending);
+  assert.equal(maintenance.sequence, frozen.sequence);
+  const originalDb = new DatabaseSync(target, {
+    readOnly: true
+  });
+  try {
+    assert.equal(originalDb.prepare("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND operation_id=?").get(runId, scan.operationId)?.total, phase === "after-command-commit" ? 1 : 0);
+  } finally {
+    originalDb.close();
+  }
+  const denied = await actor.client.request(root + "/commands", {
+    operationId: randomUUID(),
+    workstationId: station.body.workstationId,
+    command: "boardPassenger",
+    expected: JSON.parse(String(attempt.operation_envelope)).expected,
+    payload: JSON.parse(String(attempt.operation_envelope)).payload
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(denied.status, 409);
+  assert.equal(denied.body.error.code, "ENVIRONMENT_MAINTENANCE");
+  t.diagnostic(JSON.stringify({
+    actualSignal: "SIGKILL",
+    phase,
+    runId,
+    scanId,
+    operationId: scan.operationId,
+    originalBoardingEffects: phase === "after-command-commit" ? 1 : 0,
+    newMaintenanceBoardingEffects: 0,
+    rawBytesRetained: true,
+    onlineBackup: true
+  }));
+});

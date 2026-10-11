@@ -13,6 +13,7 @@ export class SchemaApplication {
     private readonly integrations: IntegrationRuntime,
     private readonly schemas: CustomerSchemaRuntime,
     private readonly syntheticRun: (credential: CredentialAuthority, workspaceId: string, runId: string, context: IntegrationContext) => () => boolean,
+    private readonly syntheticEffect?: (runId: string) => void,
   ) {}
 
   context(credential: CredentialAuthority, workspaceId: string, url?: URL): SchemaContext {
@@ -32,6 +33,7 @@ export class SchemaApplication {
     const sourceIdentity = source && this.sourceIdentity(source);
     return {
       readContext, installation, canAdmin: access.canAdmin,
+      ...(runId ? { assertEffect: () => this.syntheticEffect?.(runId) } : {}),
       ...(runId ? { synthetic: { runId, resetGeneration: 0 } } : {}),
       authorize: () => {
         readContext.authorize();

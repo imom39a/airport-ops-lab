@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { serveUi } from "./static-ui.js";
 import { resolve } from "node:path";
 import {
-  nativeOperatingCarrier, environmentSelectionSchema, syntheticEnvironmentsSchema,
+  nativeOperatingCarrier, environmentSelectionSchema, syntheticEnvironmentsSchema, environmentHealthSchema,
   parseCommand,
   presetSchema,
   type CommandEnvelope,
@@ -76,6 +76,7 @@ import { SchemaApplication } from "./schema-application.js";
 import { StationBoardReader, stationFlightDetail, stationReadContext, type StationReadSource } from "./station-board.js";
 import { stationSource } from "./station-source.js";
 import { SyntheticEnvironments } from "./synthetic-environments.js";
+import { EnvironmentRestore } from "./environment-restore.js";
 import { StationRuns } from "./station-runs.js";
 import { workspaceReadContext } from "./workspace-read-context.js";
 import { syntheticSource } from "./synthetic-source.js";
@@ -262,6 +263,7 @@ export async function createService(config: ServiceConfig = {}) {
     authority.backfillFixtureSeeds();
     authority.backfillNativeCarriers();
     syntheticEnvironments = new SyntheticEnvironments(store, tenancy, now);
+    syntheticEnvironments.attachAuthority(authority);
     await authority.recover();
     syntheticEnvironments.initialiseOperations(authority);
     integrations = new IntegrationRuntime(store, {
@@ -333,7 +335,7 @@ export async function createService(config: ServiceConfig = {}) {
       const context = workspaceReadContext(admitted.access, () => operatingApplication.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId).access);
       syntheticReads.set(context, scope.synthetic.runId);
       return { readContext: context, installation: { id: scope.installation.id, environment: scope.installation.environment, namespace: scope.installation.namespace },
-        canAdmin: admitted.access.canAdmin, synthetic: { runId: scope.synthetic.runId, resetGeneration: scope.synthetic.resetGeneration }, authorize: () => context.authorize() };
+        canAdmin: admitted.access.canAdmin, synthetic: { runId: scope.synthetic.runId, resetGeneration: scope.synthetic.resetGeneration }, authorize: () => context.authorize(), assertEffect: () => authority.assertEffect(scope.synthetic.runId) };
     }, ...(config.agentRuntime?.gateBeforeEffect ? { beforeEffect: config.agentRuntime.gateBeforeEffect } : {}),
   }));
   const profiles = [...(config.agentAuthorization?.profiles ?? [])];
@@ -360,8 +362,9 @@ export async function createService(config: ServiceConfig = {}) {
       if (current() !== role) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The run or its access changed. Refresh the current schema context.");
       return true;
     };
-  });
+  }, runId => authority.assertEffect(runId));
   const schedulerFailures = new Set<string>();
+  const environmentRestore = new EnvironmentRestore(store,syntheticEnvironments,authority,tenancy,deploymentOperators,now,runId=>schedulerFailures.add(runId));
   const streams = new Map<
     string,
     Set<{
@@ -447,6 +450,7 @@ export async function createService(config: ServiceConfig = {}) {
     }), credential: credentials.legacy(s) };
   }
   function stationServicing(runId: string, credential: CredentialAuthority): StationReadSource["servicing"] {
+    if(!authority.effectsAllowed(runId))return {gate:false,lobby:false};
     try {
       const role = operatingApplication.membership(credential, runId), access = tenancy.runAccess(runId, credential.current(), true);
       const permits = (capability: string) => !access.capabilities || access.capabilities.includes("*") || access.capabilities.includes(capability);
@@ -678,6 +682,7 @@ export async function createService(config: ServiceConfig = {}) {
       return async () => { await productPlatform!.revalidateOperating(admission); currentScope(); };
     },
     lookup: (runId, actorId, operationId) => authority.lookup(runId, actorId, operationId),
+    effectsAllowed: runId => authority.effectsAllowed(runId),
     phase: scannerPhaseBarrier(),
     authorize: (runId, credential, operate) => {
       const role = operatingApplication.currentAccess(credential, runId, operate);
@@ -877,7 +882,7 @@ export async function createService(config: ServiceConfig = {}) {
           );
         tenancy.runAccess(old.replacement, credential.current());
         const next = authority.metadata(old.replacement);
-        if (next.status !== "active" || next.retained_until <= now())
+        if (next.status !== "active" || !syntheticEnvironments.retentionProtectedRun(next.id) && next.retained_until <= now())
           throw new HttpError(
             409,
             "REPLACEMENT_NOT_AVAILABLE",
@@ -903,7 +908,7 @@ export async function createService(config: ServiceConfig = {}) {
         activity(next.id);
         await revalidate();
         const target = authority.metadata(next.id);
-        if (target.status !== "active" || target.retained_until <= now())
+        if (target.status !== "active" || !syntheticEnvironments.retentionProtectedRun(target.id) && target.retained_until <= now())
           throw new HttpError(409, "REPLACEMENT_NOT_AVAILABLE", "The replacement is no longer active.");
         // The original URL callback fences the old run. Private bytes belong to this target.
         const deliveredRole = operatingApplication.membership(credential, next.id);
@@ -1848,6 +1853,26 @@ export async function createService(config: ServiceConfig = {}) {
           if (canonical(current) !== canonical(result)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment visibility changed. Refresh before selecting an execution.");
           json(res, 200, syntheticEnvironmentsSchema.parse({ environments: result })); return;
         }
+        const environmentHealth = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/health$/);
+        const restoreAction = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/restore\/(verify|resume)$/);
+        if (restoreAction && req.method === "POST") {
+          const environmentId=restoreAction[1]!,environment=syntheticEnvironments.environment(environmentId);
+          deploymentOperators.require(credential);tenancy.access(environment.workspaceId,credential.current(),"admin");
+          const admission=await productPlatform.admitAdministration(credential);
+          const input=await body(req);await productPlatform.revalidateAdministration(admission);credential.assertMutation(req);
+          json(res,200,environmentRestore.execute(environmentId,restoreAction[2] as "verify"|"resume",credential,input));return;
+        }
+        if (environmentHealth && req.method === "GET") {
+          if (credential.reference.realm !== "product") throw new HttpError(403, "NAMED_ENVIRONMENT_REQUIRED", "Named environment health requires a current employee credential.");
+          const environmentId = environmentHealth[1]!, runId = url.searchParams.get("runId");
+          if (!runId) throw new HttpError(422, "RUN_SELECTION_REQUIRED", "Inspect an exact selected execution.");
+          const environment = syntheticEnvironments.authority(environmentId, credential.current()).environment;
+          const stamp = operatingApplication.scopeStamp(credential, runId);
+          const admission = await productPlatform.admitOperating(credential, environment.workspaceId);
+          await productPlatform.revalidateOperating(admission);
+          if (stamp !== operatingApplication.scopeStamp(credential, runId)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The environment authority changed. Refresh before continuing.");
+          json(res, 200, environmentHealthSchema.parse(syntheticEnvironments.health(environmentId, runId, authority, schedulerFailures.has(runId)))); return;
+        }
         const environmentSelect = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/select$/);
         if (environmentSelect && req.method === "POST") {
           if (credential.reference.realm !== "product") throw new HttpError(403, "NAMED_ENVIRONMENT_REQUIRED", "Named environment selection requires a current employee credential.");
@@ -2560,7 +2585,7 @@ export async function createService(config: ServiceConfig = {}) {
     if (closing) return;
     store.transaction(() => {
       const expired = store.all<{ id: string }>(
-        "SELECT id FROM runs WHERE status!=? AND retained_until<=? AND id NOT IN (SELECT b.run_id FROM environment_bindings b JOIN synthetic_environments e ON e.id=b.environment_id WHERE e.lifecycle='autonomous')",
+        "SELECT id FROM runs WHERE status!=? AND retained_until<=? AND id NOT IN (SELECT b.run_id FROM environment_bindings b JOIN synthetic_environments e ON e.id=b.environment_id WHERE e.lifecycle='autonomous' OR e.maintenance=1)",
         "active", now(),
       );
       // Scenario bindings share their execution's bounded retention. Remove
@@ -2585,6 +2610,7 @@ export async function createService(config: ServiceConfig = {}) {
             r.id,
           );
           if (!current || current.status !== "active") return;
+          if(!authority.effectsAllowed(r.id))return;
           const wall = now();
           if (
             !syntheticEnvironments.persistentRun(r.id) && ((current.kind === "visitor" &&
@@ -2597,7 +2623,7 @@ export async function createService(config: ServiceConfig = {}) {
             return;
           }
           const clock = authority.clock(r.id);
-          if (wall - current.activity >= 300000 && clock.state === "running") {
+          if (!syntheticEnvironments.persistentRun(r.id) && wall - current.activity >= 300000 && clock.state === "running") {
             // Settle each beat before advancing beyond its policy window, even
             // if a late timer wake crosses the inactivity threshold.
             const target = authority.currentTarget(r.id);
@@ -2640,6 +2666,7 @@ export async function createService(config: ServiceConfig = {}) {
       "active",
     ))
       await authority.queue(r.id, async () => {
+        if(!authority.effectsAllowed(r.id))return;
         for (const i of store.all("SELECT * FROM intents WHERE run_id=?", r.id))
           await authority.finishIntent(
             r.id,

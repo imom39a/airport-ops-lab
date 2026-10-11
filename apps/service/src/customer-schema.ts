@@ -19,6 +19,7 @@ import {
 } from "../../../packages/contracts/src/customer-schema.ts";
 
 export interface SchemaContext {
+  assertEffect?: () => void;
   readContext: IntegrationContext;
   installation: CustomerInstallation;
   synthetic?: CustomerSyntheticScope;
@@ -658,6 +659,7 @@ export class CustomerSchemaRuntime {
       this.check(ctx);
       const receipt = localEditReceiptSchema.parse({ operationId: request.operationId, entity: request.entity, scope: request.scope, schemaRevision: active.revision, contributionRevision: current.revision + 1, status: "committed", changes: request.changes, createdAt: new Date(this.now()).toISOString(), ...(request.formId ? { capture: { formId: request.formId, status: "complete", schemaRevision: active.revision } } : {}), ...(execution ? { agentExecution: execution } : {}) });
       admit?.(request);
+      ctx.assertEffect?.();
       this.store.run("INSERT INTO customer_contributions VALUES(?,?,?,?,?) ON CONFLICT(tenant_id,scope_key,entity_id) DO UPDATE SET revision=excluded.revision,value=excluded.value", this.tenant(ctx), this.scopeKey(ctx, localScope), current.entity, current.revision + 1, JSON.stringify(values));
       this.store.run("INSERT INTO customer_edit_receipts VALUES(?,?,?,?,?,?,?,?)", this.tenant(ctx), actorId, request.operationId, ctx.installation.id, ctx.installation.environment, JSON.stringify(request), JSON.stringify(receipt), this.now());
       this.audit(ctx, "contribution.edited", actorId);

@@ -139,6 +139,20 @@ const metadataColumns =
 const iso = (ms: number) => new Date(ms).toISOString();
 const emptyChanges = () => ({ updates: [], tombstones: [] });
 export class Authority {
+  lifecycle?: {
+    effectsAllowed(runId: string): boolean;
+    autonomous(runId: string): boolean;
+    desired(runId: string): "running" | "paused";
+    commitControl(runId: string, envelope: CommandEnvelope, receipt: Receipt): void;
+  };
+  effectsAllowed(runId:string) { return this.lifecycle?.effectsAllowed(runId) ?? true; }
+  assertEffect(runId:string) { if(!this.effectsAllowed(runId))throw new HttpError(409,"ENVIRONMENT_MAINTENANCE","This restored environment needs verified explicit resume before operational effects."); }
+  activateAutonomous(runId: string) {
+    const snapshot = this.snapshot(runId);
+    const clock = { ...snapshot.clock, state: this.lifecycle!.desired(runId), speed: 1 as const, reason: undefined };
+    this.save(runId, null, clock, null, "clock.changed", randomUUID(), emptyChanges());
+    this.anchors.set(runId, { wall: this.now(), simulation: Date.parse(clock.simulationTime) });
+  }
   queues = new Map<string, Promise<unknown>>();
   anchors = new Map<string, { wall: number; simulation: number }>();
   onCommit: (runId: string) => void = () => {};
@@ -209,6 +223,7 @@ export class Authority {
     const result = prior
       .catch(() => {})
       .then(async () => {
+        if (this.effectsAllowed(runId))
         for (const accepted of this.store.all(
           "SELECT * FROM intents WHERE run_id=? ORDER BY rowid",
           runId,
@@ -508,6 +523,7 @@ export class Authority {
           JSON.stringify(receipt.value),
           this.now(),
         );
+        if (!("executionContext" in receipt.envelope)) this.lifecycle?.commitControl(id, receipt.envelope, receipt.value);
       }
       this.store.run(
         "INSERT INTO journal VALUES(?,?,?,?)",
@@ -617,6 +633,7 @@ export class Authority {
     work?: Work[],
     admit?: () => void,
   ): Receipt {
+    this.assertEffect(id);
     const snap = this.snapshot(id);
     const pending = work ?? this.pending(id);
     const result = transition(snap.state, envelope, {
@@ -675,6 +692,7 @@ export class Authority {
   }
   /** Synchronous local agent operation. OperatingApplication supplies the final witness. */
   operationalDelegatedHold(id: string, actorId: string, role: Role, envelope: DelegatedHoldCommandEnvelope, admit: () => void): Receipt {
+    this.assertEffect(id);
     const snap = this.snapshot(id);
     const result = transitionDelegatedHold(snap.state, envelope, { runId: id, actorId, role,
       simulationTime: snap.clock.simulationTime, wallTime: iso(this.now()) });
@@ -687,6 +705,7 @@ export class Authority {
     return receipt;
   }
   async pulse(id: string) {
+    if(!this.effectsAllowed(id))return;
     const clock = this.clock(id),
       pending = this.pending(id);
     const target = this.currentTarget(id),
@@ -709,7 +728,7 @@ export class Authority {
   currentTarget(id: string) {
     const clock = this.clock(id),
       a = this.anchors.get(id);
-    return clock.state === "running" && a
+    return this.effectsAllowed(id) && clock.state === "running" && a
       ? Math.max(
           Date.parse(clock.simulationTime),
           a.simulation + (this.now() - a.wall) * clock.speed,
@@ -829,8 +848,10 @@ export class Authority {
     intent?: { actorId: string; operationId: string },
   ): Promise<Record<string, unknown>[]> {
     const outcomes: Record<string, unknown>[] = [];
+    if(!this.effectsAllowed(id))return outcomes;
     const tried = new Map<string, number>();
     for (let count = 0; ; count++) {
+      if(!this.effectsAllowed(id))return outcomes;
       const clock = this.clock(id),
         pending = this.pending(id);
       let state: OperationalState | undefined;
@@ -874,6 +895,7 @@ export class Authority {
       // blocked work cannot repeat at an unchanged simulation instant.
       tried.set(due.id, Date.parse(this.clock(id).simulationTime));
       const beat = this.store.transaction(() => {
+        this.assertEffect(id);
         const status = this.executeWork(id, due);
         const result = {
           workId: due.id,
@@ -1167,11 +1189,14 @@ export class Authority {
     envelope: CommandEnvelope,
     admit?: () => void,
   ): Promise<any> {
+    this.assertEffect(id);
     const s = this.snapshot(id),
       r = this.metadata(id),
       clock = { ...s.clock };
     let target = Date.parse(clock.simulationTime);
     const cmd = envelope.command;
+    if (this.lifecycle?.autonomous(id) && (cmd === "step" || cmd === "advance" || cmd === "setSpeed" && (envelope.payload as any).speed !== 1))
+      throw new HttpError(409, "AUTONOMOUS_CLOCK_POLICY", "Operations runs at 1×. Use an isolated Scenario for accelerated controls.");
     if (cmd === "setSpeed") {
       const speed = (envelope.payload as any).speed;
       if (speed === 16 && role !== "facilitator")
@@ -1280,6 +1305,7 @@ export class Authority {
     target: string,
     clock?: Clock,
   ) {
+    if(!this.effectsAllowed(id))return this.lookup(id,actorId,envelope.operationId);
     const settled = this.store.get(
       "SELECT receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",
       id,
@@ -1412,6 +1438,7 @@ export class Authority {
       "SELECT * FROM runs WHERE status=?",
       "active",
     )) {
+      if(!this.effectsAllowed(r.id))continue;
       // Rebuild derived window metadata before queue() resumes an accepted
       // intent, including work saved by versions without check-in retries.
       this.restoreCheckInRetries(r.id);
@@ -1442,6 +1469,7 @@ export class Authority {
           emptyChanges(),
         );
         await this.settle(r.id, Date.parse(clock.simulationTime));
+        if (this.lifecycle?.autonomous(r.id)) this.activateAutonomous(r.id);
       });
     }
   }

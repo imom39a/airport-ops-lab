@@ -44,13 +44,13 @@ export class OperatingApplication {
   membership(credential: CredentialAuthority, runId: string, movementsOnly = false): Role {
     const actor = credential.current(), run = this.authority.metadata(runId);
     const binding = this.environments.bindingForRun(runId);
-    if (!this.environments.persistentRun(runId) && run.status === "active" &&
+    if (!this.environments.retentionProtectedRun(runId) && run.status === "active" &&
         ((run.kind === "visitor" && (this.now() - run.activity >= 3600000 || this.now() - run.created >= 86400000)) ||
          (run.kind === "staff" && run.retained_until <= this.now()))) {
       this.store.run("UPDATE runs SET status=? WHERE id=?", "expired", runId);
       run.status = "expired";
     }
-    if (run.status === "expired" || !this.environments.persistentRun(runId) && run.retained_until <= this.now())
+    if (run.status === "expired" || !this.environments.retentionProtectedRun(runId) && run.retained_until <= this.now())
       throw new HttpError(403, "RUN_EXPIRED", "This run has expired.");
     const member = this.store.get<{role: Role}>("SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, actor.actor_id);
     const environmentAccess = binding ? this.environments.authority(binding.environment.id, actor) : undefined;
@@ -188,7 +188,7 @@ export class OperatingApplication {
     const access=this.tenancy.runAccess(invitation.run_id,credential.current());
     if(credential.reference.realm==="product") this.requireFullRead(access);
     const run=this.authority.metadata(invitation.run_id);
-    if(run.status!=="active"||run.retained_until<=this.now())throw new HttpError(409,"RUN_REPLACED","Request an invitation for the current run.");
+    if(run.status!=="active"||!this.environments.retentionProtectedRun(run.id)&&run.retained_until<=this.now())throw new HttpError(409,"RUN_REPLACED","Request an invitation for the current run.");
     const binding = this.environments.bindingForRun(run.id);
     if (binding) this.environments.authority(binding.environment.id, credential.current());
     this.store.transaction(()=>{const actor=credential.current();this.store.run("UPDATE invitations SET used=1 WHERE token_hash=?",invitation.token_hash);this.store.run("INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",run.id,actor.actor_id,invitation.role);});
@@ -209,13 +209,14 @@ export class OperatingApplication {
     const role = this.membership(credential, runId);
     if (active && this.authority.metadata(runId).status !== "active")
       throw new HttpError(409, "RUN_REPLACED", "This run was reset. Join its replacement before making changes.");
+    if(active)this.authority.assertEffect(runId);
     return role;
   }
 
   /** Named domain policy subject, separate from the effect's agent actor. */
   delegatedAccess(ownerActorId: string, workspaceId: string, runId: string, effect = false) {
     const run = this.authority.metadata(runId);
-    if ((effect || !this.environments.bindingForRun(runId)) && run.status !== "active" || !this.environments.persistentRun(runId) && run.retained_until <= this.now())
+    if ((effect || !this.environments.bindingForRun(runId)) && run.status !== "active" || !this.environments.retentionProtectedRun(runId) && run.retained_until <= this.now())
       throw new HttpError(409, "RUN_REPLACED", "The delegated run is no longer active.");
     const member = this.store.get<{ role: Role }>("SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, ownerActorId);
     const binding = this.environments.bindingForRun(runId), environmentAccess = binding ? this.environments.authority(binding.environment.id, { actor_id: ownerActorId, staff: 0 }, effect) : undefined;

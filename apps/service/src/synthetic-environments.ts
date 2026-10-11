@@ -1,4 +1,4 @@
-import type { Role, Preset } from "@airline/contracts";
+import { commandEnvelopeSchema, receiptSchema, type Role, type Preset } from "@airline/contracts";
 import type { Authority } from "./authority.js";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./auth.js";
@@ -26,6 +26,10 @@ export class SyntheticEnvironments {
       CREATE TABLE IF NOT EXISTS environment_bindings(
       environment_id TEXT NOT NULL REFERENCES synthetic_environments(id),generation INTEGER NOT NULL,run_id TEXT UNIQUE NOT NULL REFERENCES runs(id),created INTEGER NOT NULL,
       PRIMARY KEY(environment_id,generation));`);
+    store.db.exec(`CREATE TABLE IF NOT EXISTS environment_lifecycle_policy(
+      environment_id TEXT NOT NULL REFERENCES synthetic_environments(id),run_id TEXT PRIMARY KEY REFERENCES runs(id),binding_generation INTEGER NOT NULL,
+      revision INTEGER NOT NULL,source_operation_id TEXT,source_sequence INTEGER,diagnostic TEXT,adopted INTEGER NOT NULL);`);
+    store.db.exec(`CREATE TABLE IF NOT EXISTS environment_restore_markers(environment_id TEXT PRIMARY KEY REFERENCES synthetic_environments(id),restore_id TEXT NOT NULL,bindings TEXT NOT NULL,created INTEGER NOT NULL,verified_id TEXT);`);
   }
   environment(id: string): SyntheticEnvironment {
     const row = this.store.get("SELECT * FROM synthetic_environments WHERE id=?", id);
@@ -75,6 +79,62 @@ export class SyntheticEnvironments {
     return row ? { environment: this.environment(row.environment_id), generation: row.generation as number, runId } : undefined;
   }
   persistentRun(runId: string) { return this.bindingForRun(runId)?.environment.lifecycle === "autonomous"; }
+  retentionProtectedRun(runId:string) { const binding=this.bindingForRun(runId);return binding?.environment.lifecycle==="autonomous"||!!binding?.environment.maintenance; }
+  attachAuthority(authority: Authority) {
+    this.adoptLegacyControls();
+    authority.lifecycle = {
+      effectsAllowed: runId => !this.bindingForRun(runId)?.environment.maintenance,
+      autonomous: runId => this.persistentRun(runId),
+      desired: runId => this.bindingForRun(runId)!.environment.desiredClockState,
+      commitControl: (runId, envelope, receipt) => {
+        const binding = this.bindingForRun(runId);
+        if (binding?.environment.lifecycle === "autonomous" && binding.environment.currentRunId === runId && ["pause", "resume", "step", "advance"].includes(envelope.command)) {
+          this.store.run("UPDATE synthetic_environments SET desired_clock_state=? WHERE id=?", envelope.command === "pause" ? "paused" : "running", binding.environment.id);
+          if (["step","advance"].includes(envelope.command)) this.store.run("UPDATE synthetic_environments SET desired_clock_state='paused' WHERE id=?",binding.environment.id);
+          this.store.run("UPDATE environment_lifecycle_policy SET revision=revision+1,source_operation_id=?,source_sequence=?,diagnostic=NULL WHERE run_id=?",envelope.operationId,receipt.committedCursor.sequence,runId);
+        }
+      },
+    };
+  }
+  private adoptLegacyControls() {
+    for (const row of this.store.all("SELECT b.run_id FROM environment_bindings b JOIN synthetic_environments e ON e.id=b.environment_id WHERE e.lifecycle='autonomous' AND e.current_run_id=b.run_id")) this.adoptLegacyControl(row.run_id);
+  }
+  private adoptLegacyControl(runId:string) {
+    if(this.store.get("SELECT run_id FROM environment_lifecycle_policy WHERE run_id=?",runId))return;
+    const binding=this.bindingForRun(runId)!;
+    let desired=binding.environment.desiredClockState, latest:{operationId:string;sequence:number;command:string}|undefined, diagnostic:string|null=null;
+    try {
+      const sequences=new Set<number>();
+      for(const row of this.store.all("SELECT envelope,receipt FROM receipts WHERE run_id=?",runId)) {
+        const raw=JSON.parse(row.envelope);
+        if(!["pause","resume","step","advance"].includes(raw.command))continue;
+        const envelope=commandEnvelopeSchema.parse(raw), receipt=receiptSchema.parse(JSON.parse(row.receipt));
+        if(receipt.runId!==runId||receipt.operationId!==envelope.operationId||receipt.command!==envelope.command||receipt.committedCursor.runId!==runId||receipt.outcome.status!=="committed"||receipt.committedCursor.sequence<1)throw Error("Invalid retained native clock control.");
+        const candidate={operationId:envelope.operationId,sequence:receipt.committedCursor.sequence,command:envelope.command};
+        if(sequences.has(candidate.sequence))throw Error("Ambiguous retained native control order.");
+        sequences.add(candidate.sequence);
+        if(!latest||candidate.sequence>latest.sequence)latest=candidate;
+      }
+      if(latest)desired=latest.command==="resume"?"running":"paused";
+    } catch {desired="paused";diagnostic="Retained clock intent could not be verified. Operations stays paused.";}
+    this.store.transaction(()=>{
+      this.store.run("UPDATE synthetic_environments SET desired_clock_state=? WHERE id=?",desired,binding.environment.id);
+      this.store.run("INSERT INTO environment_lifecycle_policy VALUES(?,?,?,?,?,?,?,?)",binding.environment.id,runId,binding.generation,1,latest?.operationId??null,latest?.sequence??null,diagnostic,this.now());
+    });
+  }
+  health(environmentId: string, runId: string, authority: Authority, schedulerFaulted: boolean) {
+    const environment = this.environment(environmentId), binding = this.bindingForRun(runId);
+    if (binding?.environment.id !== environmentId) throw new HttpError(409, "ENVIRONMENT_BINDING_REQUIRED", "Inspect the exact selected environment execution.");
+    if(authority.metadata(runId).status!=="active"||environment.lifecycle==="autonomous"&&(environment.currentRunId!==runId||environment.generation!==binding.generation))throw new HttpError(409,"ENVIRONMENT_EXECUTION_REPLACED","Select the current exact environment execution for health.");
+    const snapshot = authority.snapshot(runId), work = authority.pending(runId), wall = this.now(), simulation = Date.parse(snapshot.clock.simulationTime);
+    const departures = snapshot.state.flights.map(flight => Date.parse(flight.estimatedDeparture));
+    return {environmentId,workspaceId:environment.workspaceId,runId,bindingGeneration:binding.generation,cursor:snapshot.cursor,
+      clock:{basis:"committed-simulation",referenceTime:environment.referenceTime,simulationTime:snapshot.clock.simulationTime,observedWallTime:new Date(wall).toISOString(),simulationMinusWallMs:simulation-wall,desiredState:environment.lifecycle === "autonomous" ? environment.desiredClockState : snapshot.clock.state,effectiveState:environment.maintenance ? "paused" : snapshot.clock.state,speed:snapshot.clock.speed,reason:environment.maintenance ? "Restore maintenance" : this.store.get("SELECT diagnostic FROM environment_lifecycle_policy WHERE run_id=?",runId)?.diagnostic ?? snapshot.clock.reason ?? null},
+      maintenance:{active:environment.maintenance,restoreId:this.store.get("SELECT restore_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.restore_id??null,verificationId:this.store.get("SELECT verified_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.verified_id??null},
+      generation:{availability:"unavailable",reason:"rolling-generation-not-implemented",lastSuccess:null,cursor:null,continuousHorizonUntil:null},
+      observedFlights:{latestDeparture:departures.length ? new Date(Math.max(...departures)).toISOString() : null,futureLegs:departures.filter(value=>value>simulation).length},
+      work:{pending:work.filter(item=>item.status==="pending").length,blocked:work.filter(item=>item.status==="blocked").length,due:work.filter(item=>item.status!=="done"&&Date.parse(item.retryAt??item.dueTime)<=(item.timeBasis==="wall"?wall:simulation)).length,rejected:this.store.get("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id LIKE 'internal:%' AND json_extract(receipt,'$.outcome.status')='rejected'",runId)!.total},scheduler:{faulted:schedulerFaulted}};
+  }
   /** Current participation attenuates native authority. Administrator reads do not enroll. */
   authority(environmentId: string, actor: TenantSession, effect = false) {
     const environment = this.environment(environmentId), access = this.tenancy.access(environment.workspaceId, actor);
@@ -100,13 +160,16 @@ export class SyntheticEnvironments {
     return { runId, bindingGeneration: generation };
   }
   private initialise(environment: SyntheticEnvironment, authority: Authority, preset: Preset = "normal") {
+    if(environment.maintenance)throw new HttpError(409,"ENVIRONMENT_MAINTENANCE","Verify this restored environment before creating or replacing its execution.");
     const workspace = this.tenancy.workspace(environment.workspaceId);
     const snapshot = authority.createEnvironment({ environmentId: environment.id, carrier: environment.carrier, seed: environment.seed, referenceTime: environment.referenceTime, preset }, state => this.tenancy.assertRunStateScope({ id: workspace.id, airlines: JSON.parse(workspace.airlines), stations: JSON.parse(workspace.stations) }, state));
     this.tenancy.attachRun(snapshot.runId, environment.workspaceId);
-    return { snapshot, ...this.bind(environment, snapshot.runId) };
+    const binding=this.bind(environment,snapshot.runId);
+    if(environment.lifecycle==="autonomous"){this.adoptLegacyControl(snapshot.runId);authority.activateAutonomous(snapshot.runId);}
+    return { snapshot:environment.lifecycle==="autonomous"?authority.snapshot(snapshot.runId):snapshot, ...binding };
   }
   initialiseOperations(authority: Authority) {
-    for (const row of this.store.all("SELECT id FROM synthetic_environments WHERE lifecycle='autonomous' AND current_run_id IS NULL"))
+    for (const row of this.store.all("SELECT id FROM synthetic_environments WHERE lifecycle='autonomous' AND current_run_id IS NULL AND maintenance=0"))
       this.store.transaction(() => this.initialise(this.environment(row.id), authority));
   }
   createScenario(environmentId: string, actor: TenantSession, authority: Authority, preset: Preset) {
