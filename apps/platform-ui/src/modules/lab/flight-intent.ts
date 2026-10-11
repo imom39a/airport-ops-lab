@@ -16,7 +16,7 @@ export type FlightIntentState = {
 type Resource = ReturnType<OperatingRuntimeController["resource"]>;
 const intents = new WeakMap<OperatingRuntimeController, Map<string, FlightIntent>>();
 const fieldLabels: Record<keyof AddFlightInput, string> = {
-  flightNumber: "flight number", departureStation: "origin station", arrivalStation: "destination station", departureLocalDate: "local departure date", departureLocalTime: "local departure time", durationMinutes: "duration", gate: "gate", layoutId: "aircraft layout", profile: "manifest profile",
+  operatingCarrier: "operating carrier", flightNumber: "flight number", departureStation: "origin station", arrivalStation: "destination station", departureLocalDate: "local departure date", departureLocalTime: "local departure time", durationMinutes: "duration", gate: "gate", layoutId: "aircraft layout", profile: "manifest profile",
 };
 
 /** The draft belongs to the admitted run. A preview belongs to one current read resource. */

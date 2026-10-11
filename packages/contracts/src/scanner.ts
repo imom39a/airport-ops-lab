@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { clientAttributionSchema } from "./operational-attribution.ts";
 import { flightSchema, receiptSchema } from "./index.ts";
-import { LAB_BCBP_PROFILE, parseLabBcbp } from "./boarding-pass.ts";
+import { LAB_BCBP_PROFILE, LTM_BCBP_PROFILE, parseLabBcbp } from "./boarding-pass.ts";
 
 const uuid = z.uuid();
 const id = z.string().min(1).max(200);
@@ -52,7 +52,7 @@ export type ScannerState = z.infer<typeof scannerStateSchema>;
 
 export const scannerBarcodeSchema = z.strictObject({ symbology: z.literal("PDF417"), mediaType: z.literal("image/png"), dataUrl: z.string().max(1_000_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/) });
 export const issuedPassSchema = z.strictObject({
-  issuedReference: opaqueReference, profile: z.literal(LAB_BCBP_PROFILE),
+  issuedReference: opaqueReference, profile: z.enum([LAB_BCBP_PROFILE, LTM_BCBP_PROFILE]),
   runId: id, passengerLegId: id, documentId: id, documentRevision: revision,
   passenger: z.strictObject({ id, givenName: id, familyName: id }),
   reservationLocator: id, flight: z.lazy(() => flightSchema), seat: id,
@@ -60,7 +60,10 @@ export const issuedPassSchema = z.strictObject({
   barcode: scannerBarcodeSchema.optional(),
 }).superRefine((value, ctx) => {
   try {
-    if (parseLabBcbp(value.rawPayload).issuanceReference !== value.issuedReference) ctx.addIssue({ code: "custom", path: ["issuedReference"], message: "Issuance view must retain the reference encoded in its exact payload." });
+    const decoded = parseLabBcbp(value.rawPayload);
+    if (value.profile === LTM_BCBP_PROFILE && (decoded.operatingCarrierDesignator.trimEnd() !== value.flight.operatingCarrier || decoded.reservationLocator.trimEnd() !== value.reservationLocator)) ctx.addIssue({ code: "custom", path: ["flight"], message: "LTM issuance facts must agree with its encoded explicit carrier and PNR." });
+    if (decoded.profile !== value.profile) ctx.addIssue({ code: "custom", path: ["profile"], message: "Issuance must retain the encoded original profile." });
+    if (decoded.issuanceReference !== value.issuedReference) ctx.addIssue({ code: "custom", path: ["issuedReference"], message: "Issuance view must retain the reference encoded in its exact payload." });
   } catch {
     ctx.addIssue({ code: "custom", path: ["rawPayload"], message: "Issued pass must contain the declared lab profile." });
   }

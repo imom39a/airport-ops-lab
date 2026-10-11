@@ -1,5 +1,7 @@
 import {
   parseCommand,
+  nativeOperatingCarrier,
+  encodeLabBcbp, encodeLtmBcbp, LAB_BCBP_PROFILE, LTM_BCBP_PROFILE,
   delegatedHoldCommandSchema,
   type CommandEnvelope,
   type OperationalState,
@@ -50,8 +52,9 @@ export interface TransitionResult {
 }
 export function createInitialState(
   fixture: Fixture,
-  context: { runId: string; preset?: Preset },
+  context: { runId: string; preset?: Preset; operatingCarrier?: string },
 ): OperationalState {
+  if (context.operatingCarrier !== undefined && !/^[A-Z0-9]{2,3}$/.test(context.operatingCarrier)) throw new Error("INVALID_OPERATING_CARRIER");
   const f = structuredClone(fixture);
   if (context.preset === "station-operations") extendStationFixture(f);
   const empty = context.preset === "empty-lab";
@@ -92,6 +95,8 @@ export function createInitialState(
     audit: [],
   };
   for (const flight of state.flights) {
+    flight.operatingCarrier = context.operatingCarrier ?? nativeOperatingCarrier(flight);
+    if (context.operatingCarrier !== undefined) flight.displayFlight = `${context.operatingCarrier}${flight.flightNumber}`;
     flight.departureLocalDate = localDate(
       flight.scheduledDeparture,
       state.stations.find((s) => s.code === flight.departureStation)!.timeZone,
@@ -118,6 +123,7 @@ export function createInitialState(
     if (d) d.failNext = true;
   }
   assertInvariants(state);
+  if (context.operatingCarrier !== undefined) validateProspectivePasses(state, state, fixture.referenceTime);
   return state;
 }
 const localDate = (instant: string, zone: string) =>
@@ -1238,6 +1244,7 @@ export function assertInvariants(s: OperationalState): void {
   }
   if (s.flights.length > (s.versions.fixtureId === STATION_FIXTURE_ID ? STATION_FLIGHT_LIMIT : 3)) throw new Error("Flight limit exceeded");
   for (const f of s.flights) {
+    if (!/^[A-Z0-9]{2,3}$/.test(nativeOperatingCarrier(f))) throw new Error("Flight carrier identity invalid");
     const layout = layouts.get(f.layoutId);
     if (
       !layout ||
@@ -1459,6 +1466,43 @@ function assertDisplayIdentities(
   }
 }
 
+/** Encodes one original native issuance using its retained synthetic carrier profile. */
+export function encodeNativeBoardingDocument(state: OperationalState, document: BoardingDocument, simulationTime: string, issuanceReference: string) {
+  const leg = state.passengerLegs.find(p => p.id === document.passengerLegId);
+  const passenger = state.passengers.find(p => p.id === leg?.passengerId);
+  const flight = state.flights.find(f => f.id === leg?.flightLegId);
+  const reservation = state.reservations.find(r => r.id === passenger?.reservationId);
+  if (!leg || !passenger || !flight || !reservation) throw new Error("PREVIEW_GRAPH_INVALID");
+  const operatingCarrier = nativeOperatingCarrier(flight);
+  const input = { passengerName: `${passenger.familyName}/${passenger.givenName}`.toUpperCase(), reservationLocator: reservation.locator,
+    departureAirport: flight.departureStation, arrivalAirport: flight.arrivalStation, flightNumber: flight.flightNumber,
+    flightDate: flight.originDate, compartmentCode: state.coupons.find(c => c.id === leg.couponId)?.cabin === "Premium" ? "J" : "Y",
+    seatNumber: document.seat, checkInSequenceNumber: String(state.passengerLegs.filter(p => p.flightLegId === flight.id).findIndex(p => p.id === leg.id) + 1),
+    issuanceDate: simulationTime.slice(0, 10), issuanceReference };
+  return operatingCarrier === "LAB"
+    ? { profile: LAB_BCBP_PROFILE, rawPayload: encodeLabBcbp(input) }
+    : { profile: LTM_BCBP_PROFILE, rawPayload: encodeLtmBcbp({ ...input, operatingCarrier }) };
+}
+
+/** Validate the complete generated graph and prospective pass fields before admission. */
+function validateGeneratedRecords(initial: OperationalState, records: FlightPreview["records"], simulationTime: string) {
+  const candidate = structuredClone(initial);
+  for (const key of Object.keys(records) as (keyof FlightPreview["records"])[]) (candidate[key] as unknown[]).push(...structuredClone(records[key]));
+  assertInvariants(candidate);
+  validateProspectivePasses(candidate, records, simulationTime);
+}
+
+function validateProspectivePasses(candidate: OperationalState, records: FlightPreview["records"], simulationTime: string) {
+  if (records.reservations.some(r => !/^[A-Z0-9]{6}$/.test(r.locator))) throw new Error("PREVIEW_LOCATOR_INVALID");
+  for (const leg of records.passengerLegs) {
+    const flight = records.flights.find(f => f.id === leg.flightLegId)!;
+    const cabin = records.coupons.find(c => c.id === leg.couponId)?.cabin;
+    const seat = leg.seat ?? candidate.layouts.find(l => l.id === flight.layoutId)?.seats.find(s => s.cabin === cabin)?.label;
+    if (!seat) throw new Error("PREVIEW_GRAPH_INVALID");
+    encodeNativeBoardingDocument(candidate, { id: "validation", passengerLegId: leg.id, revision: 1, seat, token: "validation", outputState: "issued", synthetic: true }, simulationTime, "00000000000000000000000000000000");
+  }
+}
+
 function validatePreviewIdentities(state: OperationalState, records: FlightPreview["records"]) {
   try {
     assertDisplayIdentities({
@@ -1549,10 +1593,10 @@ function validateFlightAddition(
   if (
     state.flights.some(
       (f) =>
+        nativeOperatingCarrier(f) === (input.operatingCarrier ?? "LAB") &&
         f.flightNumber === input.flightNumber &&
-        f.originDate === departure.slice(0, 10) &&
-        f.departureStation === input.departureStation &&
-        f.arrivalStation === input.arrivalStation,
+        (f.departureLocalDate ?? f.originDate) === input.departureLocalDate &&
+        f.departureStation === input.departureStation,
     )
   )
     throw new Error("DUPLICATE_FLIGHT");
@@ -1584,8 +1628,9 @@ export function createFlightPreview(
   const flight: Flight = {
     id: legId,
     flightNumber: input.flightNumber,
-    displayFlight: `LAB${input.flightNumber}`,
-    originDate: departure.slice(0, 10),
+    operatingCarrier: input.operatingCarrier ?? "LAB",
+    displayFlight: `${input.operatingCarrier ?? "LAB"}${input.flightNumber}`,
+    originDate: input.departureLocalDate,
     departureLocalDate: input.departureLocalDate,
     departureStation: input.departureStation,
     arrivalStation: input.arrivalStation,
@@ -1644,7 +1689,7 @@ export function createFlightPreview(
     if (i % 2 === 0)
       records.reservations.push({
         id: pnrId,
-        locator: `L${identityNamespace.toString(36).toUpperCase().padStart(4, "0")}${party}`,
+        locator: (displayOffset + Math.floor(i / 2) + 1).toString(36).toUpperCase().padStart(6, "0"),
         passengerIds: [],
         synthetic: true,
         revision: 1,
@@ -1736,6 +1781,7 @@ export function createFlightPreview(
       });
   }
   validatePreviewIdentities(state, records);
+  validateGeneratedRecords(state, records, simulationTime);
   return {
     id: context.previewId,
     expiresAt: new Date(
@@ -1744,7 +1790,7 @@ export function createFlightPreview(
     seed,
     versions: {
       ...state.versions,
-      generatorVersion: "curated-lab-add-flight-v2",
+      generatorVersion: "curated-lab-add-flight-v3",
     },
     input,
     records,
@@ -1785,6 +1831,7 @@ export function commitFlightPreview(
     )
       throw new Error("PREVIEW_RUN_MISMATCH");
     validatePreviewIdentities(initial, preview.records);
+    validateGeneratedRecords(initial, preview.records, simulationTime);
     const state = structuredClone(initial);
     for (const key of Object.keys(
       preview.records,

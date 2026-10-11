@@ -424,7 +424,7 @@ test("Native Empty Lab commits its exact nine preview collections once and refus
   assert.equal(reviewed.departureUtc, "2026-10-04T20:00:00.000Z");
   assert.equal(reviewed.arrivalUtc, "2026-10-04T21:15:00.000Z");
   assert.equal(Date.parse(reviewed.expiresAt) - wallTime, 15 * 60000);
-  assert.equal(reviewed.versions.generatorVersion, "curated-lab-add-flight-v2");
+  assert.equal(reviewed.versions.generatorVersion, "curated-lab-add-flight-v3");
   const second = await client.request(root + "/flights/preview", { ...input, flightNumber: "411" }, { headers });
   assert.equal(second.status, 201);
   const outstanding = flightPreviewReplySchema.parse(second.body);

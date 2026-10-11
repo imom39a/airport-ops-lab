@@ -60,6 +60,8 @@ export interface Flight {
   id: string;
   flightNumber: string;
   displayFlight: string;
+  /** Missing only on retained LAB records created before explicit carrier identity. */
+  operatingCarrier?: string;
   originDate: string;
   departureLocalDate?: string;
   departureStation: string;
@@ -636,6 +638,7 @@ export const flightSchema = z.strictObject({
   id,
   flightNumber: str,
   displayFlight: str,
+  operatingCarrier: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),
   originDate: z.iso.date(),
   departureLocalDate: z.iso.date().optional(),
   departureStation: id,
@@ -984,6 +987,7 @@ export const journalEventSchema = z
   }) as z.ZodType<JournalEvent>;
 
 export interface AddFlightInput {
+  operatingCarrier?: string;
   flightNumber: string;
   departureStation: string;
   arrivalStation: string;
@@ -995,7 +999,7 @@ export interface AddFlightInput {
   profile: "small" | "standard";
 }
 export const addFlightInputSchema = z.strictObject({
-  flightNumber: z.string().regex(/^\d{1,4}$/),
+  operatingCarrier: z.string().regex(/^[A-Z0-9]{2,3}$/).optional(),  flightNumber: z.string().regex(/^\d{1,4}$/),
   departureStation: id,
   arrivalStation: id,
   departureLocalDate: z.iso.date(),
@@ -1110,3 +1114,8 @@ export type RetainedRunSummary=z.infer<typeof retainedRunSummarySchema>;
 /** One actor/realm index holds the developed immutable original protocols. */
 export const retainedOriginalIndexSchema=z.array(z.union([retainedRunSummarySchema,retainedNamingSummarySchema,retainedLocalEditSummarySchema,retainedSourceSummarySchema,retainedPartySummarySchema,retainedTrainingApplySummarySchema]));
 export * from "./agents/tasks.js";
+
+/** Retained native records were generated under the declared LAB-only profile. */
+export function nativeOperatingCarrier(flight: Pick<Flight, "operatingCarrier">): string {
+  return flight.operatingCarrier ?? "LAB";
+}

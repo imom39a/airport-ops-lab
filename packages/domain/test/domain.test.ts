@@ -1,9 +1,11 @@
+import { BoardingPassDecoder } from "boarding-pass-kit";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import {
   createInitialState,
+  encodeNativeBoardingDocument,
   transition,
   flightCounts,
   windows,
@@ -931,7 +933,7 @@ test("concurrent Add Flight previews keep distinct public identities and commit 
   for (const key of Object.keys(previews[0]!.records) as (keyof (typeof previews)[number]["records"])[])
     assert.deepEqual(current[key], previews.flatMap(p => p.records[key] as unknown[]), key);
   assert.deepEqual(previews, originals, "Commit must not rewrite immutable previews");
-  assert.equal(previews[0]!.versions.generatorVersion, "curated-lab-add-flight-v2");
+  assert.equal(previews[0]!.versions.generatorVersion, "curated-lab-add-flight-v3");
   assert.deepEqual(current.versions, s.versions, "Fixture metadata retains its original meaning");
 });
 
@@ -1561,7 +1563,7 @@ test("source fixture, policy, and scenario identities agree with observable doma
   );
   const customSeed = createInitialState(
     { ...fixture, seed: sourceFixture.seed + 1 },
-    { runId: "custom-seed" },
+    { runId: "custom-seed", preset: "empty-lab" },
   );
   const preview = createFlightPreview(
     {
@@ -1575,18 +1577,7 @@ test("source fixture, policy, and scenario identities agree with observable doma
       layoutId: "demo-narrowbody-120",
       profile: "small",
     },
-    {
-      ...customSeed,
-      flights: [],
-      reservations: [],
-      passengers: [],
-      segments: [],
-      coupons: [],
-      passengerLegs: [],
-      boardingDocuments: [],
-      bags: [],
-      seats: [],
-    },
+    customSeed,
     fixture.referenceTime,
     { previewId: randomUUID(), wallTime: fixture.referenceTime },
   );
@@ -1595,4 +1586,31 @@ test("source fixture, policy, and scenario identities agree with observable doma
     customSeed.seed,
     "Add Flight retains the run's stored seed by default",
   );
+});
+
+
+test("canonical LTM initialization preserves independent manifest counts and produces coherent synthetic carrier output", () => {
+  const state = createInitialState(fixture, { runId: "canonical-ltm", preset: "normal", operatingCarrier: "LTM" });
+  assert.deepEqual([state.flights.length, state.reservations.length, state.passengers.length, state.segments.length, state.coupons.length, state.passengerLegs.length, state.boardingDocuments.length, state.bags.length], [3, 66, 132, 132, 132, 132, 68, 60]);
+  assert.deepEqual(flightCounts(state, "leg-102-20261004"), { booked: 96, seatsAssigned: 80, accepted: 56, boarded: 0, bagsAccepted: 48, bagsLoaded: 0 });
+  assert.ok(state.flights.every(f => f.operatingCarrier === "LTM"));
+  assert.deepEqual(state.flights.map(f => f.displayFlight), ["LTM102", "LTM204", "LTM308"]);
+  const encoded = encodeNativeBoardingDocument(state, state.boardingDocuments[0]!, fixture.referenceTime, "A00102030405060708090A0B0C0D0E0F");
+  assert.equal(encoded.profile, "ltm-bcbp-v1"); assert.equal(encoded.rawPayload.slice(36, 39), "LTM");
+  const decoder = new BoardingPassDecoder(); decoder.debug = false;
+  const decoded = decoder.decode(encoded.rawPayload);
+  assert.equal(decoded.boardingPassLegs[0]!.operatingCarrier, "LTM");
+  assert.equal(decoded.boardingPassLegs[0]!.conditionalData!.airlineUse, "LTM1:A00102030405060708090A0B0C0D0E0F");
+});
+
+
+test("canonical LTM initialization rejects invalid carrier, locator and unencodable passenger facts before returning a candidate", () => {
+  const valid = createInitialState(fixture, { runId: "retained-canonical", preset: "normal", operatingCarrier: "LTM" });
+  const before = structuredClone(valid);
+  assert.throws(() => createInitialState(fixture, { runId: "invalid-carrier", operatingCarrier: "L-TM" }), /INVALID_OPERATING_CARRIER/);
+  const badLocator = structuredClone(fixture); badLocator.reservations[0]!.locator = "INVALID8";
+  assert.throws(() => createInitialState(badLocator, { runId: "invalid-locator", operatingCarrier: "LTM" }), /PREVIEW_LOCATOR_INVALID/);
+  const badPassenger = structuredClone(fixture); badPassenger.passengers[0]!.familyName = "Unencodable synthetic passenger name";
+  assert.throws(() => createInitialState(badPassenger, { runId: "invalid-output", operatingCarrier: "LTM" }), /BCBP_FIELD_INVALID/);
+  assert.deepEqual(valid, before);
 });

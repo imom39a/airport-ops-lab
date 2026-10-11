@@ -257,6 +257,7 @@ export async function createService(config: ServiceConfig = {}) {
     productPlatform = await ProductPlatform.create(productIdentity, tenancy, config.productPlatform ?? { configurationPath: process.env.OPS_PRODUCT_PLATFORM_CONFIG_PATH }, actorId => deploymentOperators.has(actorId));
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
+    authority.backfillNativeCarriers();
     await authority.recover();
     integrations = new IntegrationRuntime(store, {
       profiles: config.integrationProfiles,
