@@ -1493,3 +1493,166 @@ for (const phase of ["before-command-dispatch", "after-command-commit"] as const
     onlineBackup: true
   }));
 });
+test("field authority revoke and regrant after restore verification requires a fresh unchanged-state verification", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t, {}, true),
+    actor = await fixture.client("facilitator"),
+    environment = fixture.resources.workspaces.operations;
+  const selection = (await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  })).body;
+  const runId = selection.runId,
+    setup = await maintenanceGateSetup(fixture, runId);
+  const query = await actor.client.request(setup.selected("query"), {
+    contractVersion: 1,
+    kind: "passengerLeg",
+    fields: {
+      required: [setup.field.fieldId],
+      optional: []
+    },
+    filters: [],
+    sorts: [],
+    limit: 100,
+    reader: {
+      versions: [1],
+      features: []
+    }
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(query.status, 200, JSON.stringify(query.body));
+  const row = customerProjectionSchema.parse(query.body).records[0]!;
+  const edit = {
+    operationId: randomUUID(),
+    entity: {
+      tenantId: row.record.tenantId,
+      namespace: row.record.namespace,
+      kind: row.record.kind,
+      id: row.record.id
+    },
+    scope: {
+      tenantId: fixture.resources.tenantId,
+      installationId: setup.context.installation.id,
+      environment: setup.context.installation.environment,
+      runId,
+      resetGeneration: 0
+    },
+    schemaRevision: 1,
+    expectedContributionRevision: 0,
+    changes: [{
+      fieldId: setup.field.fieldId,
+      definitionRevision: 1,
+      op: "set",
+      value: {
+        state: "known",
+        value: {
+          type: "reference",
+          value: {
+            tenantId: fixture.resources.tenantId,
+            namespace: "tenant-staff",
+            kind: "staffActor",
+            id: actor.actorId
+          }
+        }
+      }
+    }]
+  };
+  const saved = await actor.client.request(setup.selected("edits"), edit, {
+    headers: actor.headers
+  });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "verified-fields.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: setup.admin.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  child = await recoveryProcess(fixture.lab.directory, target, Date.now());
+  setup.admin.client.base = child.base;
+  actor.client.base = child.base;
+  const scope = {
+      restoreId: JSON.parse(restore.stdout).restoreId,
+      runId,
+      bindingGeneration: selection.bindingGeneration
+    },
+    base = `${operationsPath}/environments/${environment.environmentId}/restore`;
+  const verified = await setup.admin.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: setup.admin.headers
+  });
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  const before = committed(target, runId),
+    grant = {
+      actorId: actor.actorId,
+      airlines: ["LTM"],
+      stations: ["JFK"]
+    };
+  const original = `${operationsPath}/originals/customer-fields/workspaces/${environment.workspaceId}/operations/${edit.operationId}?runId=${runId}&namespace=${encodeURIComponent(`synthetic:${runId}`)}`;
+  const originalBefore = await actor.client.request(original);
+  assert.equal(originalBefore.status, 200, JSON.stringify(originalBefore.body));
+  assert.deepEqual(originalBefore.body.request, edit);
+  assert.deepEqual(originalBefore.body.receipt, saved.body);
+  const removed = await setup.admin.client.request(setup.selected("grants"), {
+    ...grant,
+    permissions: ["schema.preview", "staff.reference.read"]
+  }, {
+    headers: setup.admin.headers
+  });
+  assert.equal(removed.status, 201, JSON.stringify(removed.body));
+  const hidden = await actor.client.request(original);
+  assert.equal(hidden.status, 404, JSON.stringify(hidden.body));
+  assert.equal(hidden.body.error.code, "RECEIPT_UNAVAILABLE");
+  const regranted = await setup.admin.client.request(setup.selected("grants"), {
+    ...grant,
+    permissions: ["schema.preview", "staff.reference.read", "customer.assistance.read", "customer.assistance.write", "customer.assistance.ai"]
+  }, {
+    headers: setup.admin.headers
+  });
+  assert.equal(regranted.status, 201, JSON.stringify(regranted.body));
+  assert.deepEqual((await actor.client.request(original)).body, originalBefore.body);
+  const resume = {
+      requestId: randomUUID(),
+      ...scope,
+      verificationId: verified.body.verificationId
+    },
+    stale = await setup.admin.client.request(base + "/resume", resume, {
+      headers: setup.admin.headers
+    });
+  assert.equal(stale.status, 409, JSON.stringify(stale.body));
+  assert.equal(stale.body.error.code, "RESTORE_VERIFICATION_REQUIRED");
+  assert.deepEqual(committed(target, runId), before);
+  const fresh = await setup.admin.client.request(base + "/verify", {
+    requestId: randomUUID(),
+    ...scope
+  }, {
+    headers: setup.admin.headers
+  });
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+  assert.notEqual(fresh.body.fingerprint, verified.body.fingerprint);
+  assert.equal((await setup.admin.client.request(base + "/resume", {
+    ...resume,
+    requestId: randomUUID(),
+    verificationId: fresh.body.verificationId
+  }, {
+    headers: setup.admin.headers
+  })).status, 200);
+});

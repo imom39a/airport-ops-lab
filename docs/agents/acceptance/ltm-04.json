@@ -73,8 +73,8 @@
         {
           "id": "ltm.04.autonomous.initial-policy",
           "setup": "Fresh protected named LTM fixture and facilitator.",
-          "action": "Select shared Operations and attempt setSpeed4, step and advance.",
-          "expected": "Initial running1\u00d7; accelerated controls reject409 AUTONOMOUS_CLOCK_POLICY.",
+          "action": "Select shared Operations and attempt setSpeed 4, step and advance.",
+          "expected": "Initial running 1\u00d7; accelerated controls reject 409 AUTONOMOUS_CLOCK_POLICY.",
           "checkIds": [
             "recovery"
           ],
@@ -85,8 +85,8 @@
         {
           "id": "ltm.04.autonomous.unattended",
           "setup": "Actual process with Date-only control before imports and real normal scheduler timers.",
-          "action": "Send no HTTP through301seconds and eight days; inspect committed effect counts independently; renew expired named session.",
-          "expected": "Same Operations binding remains active1\u00d7; eligible native acceptance progresses; fresh current login can inspect health.",
+          "action": "Send no HTTP through 301 seconds and eight days; inspect committed effect counts independently; renew expired named session.",
+          "expected": "Same Operations binding remains active 1\u00d7; eligible native acceptance progresses; fresh current login can inspect health.",
           "checkIds": [
             "recovery"
           ],
@@ -108,7 +108,7 @@
         },
         {
           "id": "ltm.04.autonomous.scenario-retention",
-          "setup": "Restored paused8\u00d7 Scenario with exact original and all-environment maintenance markers.",
+          "setup": "Restored paused 8\u00d7 Scenario with exact original and all-environment maintenance markers.",
           "action": "Cross eight days, read health/snapshot/original, attempt create, then verify and resume.",
           "expected": "Maintenance retains state/work/originals and denies creation; ordinary bounded Scenario expiry resumes afterward.",
           "checkIds": [
@@ -151,7 +151,7 @@
         {
           "id": "ltm.04.restart.real-wall",
           "setup": "Actual independent ordinary-wall service process with readonly committed checkpoint counters.",
-          "action": "Measure live1\u00d7 progress, SIGKILL/SIGTERM exits and1.2second downtime, then restart.",
+          "action": "Measure live 1\u00d7 progress, SIGKILL/SIGTERM exits and 1.2 second downtime, then restart.",
           "expected": "Restart simulation equals durable checkpoint exactly, excludes measured downtime and subsequently progresses1\u00d7.",
           "checkIds": [
             "recovery"
@@ -174,8 +174,8 @@
         },
         {
           "id": "ltm.04.restart.historical-control-order",
-          "setup": "Genuine git archive of accepted03 commit7558cbcd929c5f9564e26315136f4606002b2d61/tree822a43db3624be2c69d38ba8415c3c2405a8fc84 with pinned compatible dependencies.",
-          "action": "Run initial paused4, explicit latestpause, resume/inactivity, both control retry orders and completed advance; restart twice.",
+          "setup": "Genuine git archive of accepted03 commit 7558cbcd929c5f9564e26315136f4606002b2d61 / tree 822a43db3624be2c69d38ba8415c3c2405a8fc84 with pinned compatible dependencies.",
+          "action": "Run initial paused 4, explicit latest pause, resume/inactivity, both control retry orders and completed advance; restart twice.",
           "expected": "Committed original cursor order controls one-time adoption; shutdown/inactivity do not replace intent; originals retain exact envelopes/receipts.",
           "checkIds": [
             "legacy-upgrade"
@@ -186,7 +186,7 @@
         },
         {
           "id": "ltm.04.restart.historical-pending-target",
-          "setup": "Genuine accepted03 actual process admitted advance; observe two durable work beats then actualSIGSTOP/SIGKILL.",
+          "setup": "Genuine accepted03 actual process admitted advance; observe two durable work beats then actual SIGSTOP/SIGKILL.",
           "action": "Start current service after a controlled day of downtime; recover exact original.",
           "expected": "Original fixed target and nonempty prefix retained; accepted continuation completes unique work once before desired/effective paused state.",
           "checkIds": [
@@ -287,7 +287,7 @@
         {
           "id": "ltm.04.restore.reader-admitted",
           "setup": "Actual paired reader process held before command dispatch with exact received bytes and operation envelope.",
-          "action": "Take online backup, actualSIGKILL, restore to new marked volume and repeat exact/altered public scan recovery.",
+          "action": "Take online backup, actual SIGKILL, restore to new marked volume and repeat exact/altered public scan recovery.",
           "expected": "Admitted scan stays unresolved with exact identity/raw bytes; altered reuse rejects; no boarding effect or new command dispatch.",
           "checkIds": [
             "recovery"
@@ -299,8 +299,20 @@
         {
           "id": "ltm.04.restore.reader-committed",
           "setup": "Actual paired reader process held after boarding commit before reply finalization.",
-          "action": "Take online backup, actualSIGKILL, restore to new marked volume and recover repeatedly.",
+          "action": "Take online backup, actual SIGKILL, restore to new marked volume and recover repeatedly.",
           "expected": "One retained boarding receipt and effect; exact original finalizes scan without a second boarding effect; new boarding denied.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.field-authority-version",
+          "setup": "Supported restored volume retains a committed typed field original and verified field interpretation.",
+          "action": "Read the original, remove its read grant, regrant access, retry the old verification, then verify unchanged retained data again and resume.",
+          "expected": "Current original read becomes unavailable while access is removed; regrant returns the exact original. Grant version changes invalidate old verification without graph effects; fresh verification permits explicit resume.",
           "checkIds": [
             "recovery"
           ],

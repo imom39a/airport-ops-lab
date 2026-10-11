@@ -121,3 +121,12 @@ Controlled Date tests use real timers and real service processes. Separate
 ordinary wall-clock probes measure actual SIGKILL/SIGTERM downtime and checkpoint
 restart. These checks supplement the future real 72-hour pilot soak; they do not
 claim that elapsed soak has occurred.
+
+Verification includes the environment's workspace grants and participation, its
+synthetic installation's active and retained schema releases, installation grants,
+and contributions and typed originals for its retained run bindings. Releases
+interpret committed typed values. Current grants determine whether those originals
+remain visible. A relevant grant version or release change requires fresh
+verification, including a revoke and regrant that restores the same permissions.
+Unrelated tenant audit activity does not invalidate verification. Current original
+reads always check current field access, including while maintenance is active.

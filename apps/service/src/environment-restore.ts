@@ -114,7 +114,7 @@ export class EnvironmentRestore {
           if (issuance.runId !== runId || issuance.issuedReference !== row.reference || issuance.documentId !== row.document_id || issuance.documentRevision !== row.document_revision || !documents.has(issuance.documentId)) fail();
         }
       }
-      for (const row of this.store.all("SELECT * FROM customer_edit_receipts WHERE tenant_id=?", this.environments.bindingForRun(runId)!.environment.tenantId)) {
+      for (const row of this.store.all("SELECT * FROM customer_edit_receipts WHERE tenant_id=? AND environment='synthetic' AND json_extract(envelope,'$.scope.runId')=?", this.environments.bindingForRun(runId)!.environment.tenantId, runId)) {
         const {
           request,
           receipt
@@ -150,9 +150,19 @@ export class EnvironmentRestore {
       contexts: this.store.all("SELECT c.* FROM scanner_client_contexts c JOIN scanner_pairings p ON p.id=c.pairing_id WHERE p.run_id=? ORDER BY c.arm_id", run.id)
     }));
     const environment = this.environments.environment(environmentId);
-    const localOriginals = this.store.all("SELECT * FROM customer_edit_receipts WHERE tenant_id=? ORDER BY actor_id,operation_id", environment.tenantId);
+    const installationId = `${environment.tenantId}:synthetic:simulator`;
+    const localOriginals = this.store.all("SELECT e.* FROM customer_edit_receipts e WHERE e.tenant_id=? AND e.installation_id=? AND e.environment='synthetic' AND EXISTS (SELECT 1 FROM environment_bindings b WHERE b.environment_id=? AND b.run_id=json_extract(e.envelope,'$.scope.runId')) ORDER BY e.actor_id,e.operation_id", environment.tenantId, installationId, environmentId);
+    // Releases interpret retained typed originals; current grants and contributions
+    // determine their applicable visibility and state. Audit activity elsewhere
+    // does not change this environment's verified interpretation.
+    const fields = {
+      grants: this.store.all("SELECT * FROM customer_schema_installation_grants WHERE tenant_id=? AND workspace_id=? AND installation_id=? AND environment='synthetic' ORDER BY actor_id", environment.tenantId, environment.workspaceId, installationId),
+      releases: this.store.all("SELECT * FROM customer_schema_releases WHERE tenant_id=? AND installation_id=? AND environment='synthetic' ORDER BY revision", environment.tenantId, installationId),
+      active: this.store.all("SELECT * FROM customer_schema_active WHERE tenant_id=? AND installation_id=? AND environment='synthetic'", environment.tenantId, installationId),
+      contributions: this.store.all("SELECT c.* FROM customer_contributions c WHERE c.tenant_id=? AND json_extract(c.scope_key,'$.installationId')=? AND json_extract(c.scope_key,'$.environment')='synthetic' AND (json_extract(c.scope_key,'$.workspaceId') IS NULL OR json_extract(c.scope_key,'$.workspaceId')=?) AND EXISTS (SELECT 1 FROM environment_bindings b WHERE b.environment_id=? AND b.run_id=json_extract(c.scope_key,'$.runId')) ORDER BY c.scope_key,c.entity_id", environment.tenantId, installationId, environment.workspaceId, environmentId)
+    };
     const authority = this.store.all("SELECT * FROM workspace_grants WHERE workspace_id=? ORDER BY actor_id", environment.workspaceId);
-    const audit = this.store.all("SELECT * FROM tenant_audit WHERE tenant_id=? ORDER BY id", environment.tenantId);
+    const participation = this.store.all("SELECT * FROM environment_participations WHERE environment_id=? ORDER BY actor_id", environmentId);
     return createHash("sha256").update(canonical({
       environment,
       bindings,
@@ -160,8 +170,9 @@ export class EnvironmentRestore {
       originals,
       devices,
       localOriginals,
+      fields,
       authority,
-      audit
+      participation
     })).digest("hex");
   }
   execute(environmentId: string, action: "verify" | "resume", credential: CredentialAuthority, input: unknown) {
@@ -206,7 +217,7 @@ export class EnvironmentRestore {
         this.store.run("UPDATE synthetic_environments SET maintenance=0 WHERE id=?", environmentId);
         if (environment.lifecycle === "autonomous") this.store.afterCommit(() => {
           void this.authority.queue(envelope.runId, () => this.authority.activateAutonomous(envelope.runId)).catch(() => this.recoveryFailed(envelope.runId));
-        }); else {
+        });else {
           for (const row of this.store.all("SELECT b.run_id FROM environment_bindings b JOIN runs r ON r.id=b.run_id WHERE b.environment_id=? AND r.status='active'", environmentId)) {
             const snapshot = this.authority.snapshot(row.run_id);
             this.authority.save(row.run_id, null, {
