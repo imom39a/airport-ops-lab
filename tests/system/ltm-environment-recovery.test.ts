@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { identityCommand } from "../support/product-identity.js";
 import { existsSync } from "node:fs";
 import { once } from "node:events";
-import type { AdministrationModelIntent } from "@airline/contracts";
+import { originalRunResultSchema, type AdministrationModelIntent } from "@airline/contracts";
 async function administrationChange(fixture: Awaited<ReturnType<typeof ltmEnvironmentFixture>>, intent: AdministrationModelIntent) {
   const admin = await fixture.client("administrator"),
     root = operationsPath + "/platform/agent-tasks";
@@ -1655,4 +1655,224 @@ test("field authority revoke and regrant after restore verification requires a f
   }, {
     headers: setup.admin.headers
   })).status, 200);
+});
+test("named Administration approved environment replacement stays fenced during protected restore maintenance", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => {
+    await child?.stop();
+  });
+  const fixture = await ltmEnvironmentFixture(t),
+    actor = await fixture.client("facilitator"),
+    admin = await fixture.client("administrator"),
+    environment = fixture.resources.workspaces.operations;
+  const selection = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  assert.equal(selection.status, 200);
+  const runId = selection.body.runId,
+    runPath = `${operationsPath}/runs/${runId}`;
+  const station = await actor.client.request(runPath + "/workstations", {
+    mode: "gate",
+    station: "JFK"
+  }, {
+    headers: actor.headers
+  });
+  assert.equal(station.status, 201);
+  const originalEnvelope = {
+    operationId: randomUUID(),
+    workstationId: station.body.workstationId,
+    command: "pause",
+    expected: {},
+    payload: {}
+  };
+  const originalReceipt = await actor.client.request(runPath + "/commands", originalEnvelope, {
+    headers: actor.headers
+  });
+  assert.equal(originalReceipt.status, 200);
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+  const db = new DatabaseSync(fixture.lab.databasePath, {
+      readOnly: true
+    }),
+    bindings = db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+  db.close();
+  const target = join(fixture.lab.directory, "admin-maintenance.sqlite"),
+    restore = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", fixture.lab.databasePath, target], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        actorId: admin.actorId,
+        accountRevision: 1,
+        operatorVersion: 1,
+        bindings
+      })
+    });
+  assert.equal(restore.status, 0, restore.stderr);
+  child = await recoveryProcess(fixture.lab.directory, target, Date.now(), undefined, {
+    model: fixture.model
+  });
+  actor.client.base = child.base;
+  admin.client.base = child.base;
+  const snapshotBefore = await actor.client.request(runPath + "/snapshot"),
+    environmentBefore = await actor.client.request(`${operationsPath}/environments`);
+  assert.equal(snapshotBefore.status, 200);
+  assert.equal(environmentBefore.status, 200);
+  const retained = () => {
+    const db = new DatabaseSync(target, {
+      readOnly: true
+    });
+    try {
+      return {
+        environments: db.prepare("SELECT * FROM synthetic_environments ORDER BY id").all(),
+        bindings: db.prepare("SELECT * FROM environment_bindings ORDER BY environment_id,generation").all(),
+        runs: db.prepare("SELECT id,status,sequence,clock,state,pending FROM runs ORDER BY id").all(),
+        originals: db.prepare("SELECT * FROM receipts ORDER BY run_id,actor_id,operation_id").all(),
+        intents: db.prepare("SELECT * FROM intents ORDER BY run_id,actor_id,operation_id").all(),
+        localOriginals: db.prepare("SELECT * FROM customer_edit_receipts ORDER BY tenant_id,actor_id,operation_id").all()
+      };
+    } finally {
+      db.close();
+    }
+  };
+  const before = retained();
+  const persistedOriginal = before.originals.find(row => row.operation_id === originalEnvelope.operationId && row.actor_id === actor.actorId);
+  assert.ok(persistedOriginal);
+  assert.equal(persistedOriginal.run_id, runId);
+  assert.deepEqual(JSON.parse(String(persistedOriginal.envelope)), originalEnvelope);
+  assert.deepEqual(JSON.parse(String(persistedOriginal.receipt)), originalReceipt.body);
+  const taskRoot = operationsPath + "/platform/agent-tasks",
+    create = {
+      requestId: randomUUID(),
+      installationId: fixture.installationId,
+      goal: "Replace the exact current LTM Operations environment after explicit staff review."
+    };
+  fixture.model.enqueue({
+    intents: [{
+      kind: "replace-environment",
+      workspace: environment.workspaceId
+    }]
+  });
+  assert.equal((await admin.client.request(taskRoot, create)).status, 403, "Named plan creation requires CSRF.");
+  assert.equal((await actor.client.request(taskRoot, create, {
+    headers: actor.headers
+  })).status, 403, "An ungranted named facilitator cannot plan this Administration action.");
+  const planned = await admin.client.request(taskRoot, create, {
+    headers: admin.headers
+  });
+  assert.equal(planned.status, 201, JSON.stringify(planned.body));
+  assert.equal(planned.body.ownerActorId, admin.actorId);
+  assert.equal(planned.body.status, "awaiting-approval");
+  assert.deepEqual(planned.body.authorityTarget, {
+    kind: "tenant",
+    tenantId: fixture.resources.tenantId
+  });
+  assert.equal(planned.body.steps.length, 1);
+  assert.deepEqual(planned.body.steps[0].operation, {
+    tool: "admin.environment.replace",
+    workspace: {
+      id: environment.workspaceId
+    },
+    environmentId: environment.environmentId,
+    expectedRunId: runId,
+    expectedGeneration: selection.body.bindingGeneration
+  });
+  const exactPlan = await admin.client.request(taskRoot, create, {
+    headers: admin.headers
+  });
+  assert.equal(exactPlan.status, 201);
+  assert.deepEqual(exactPlan.body, planned.body);
+  const alteredPlan = await admin.client.request(taskRoot, {
+    ...create,
+    goal: "A different replacement intent."
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(alteredPlan.status, 409);
+  assert.equal(alteredPlan.body.error.code, "ADMIN_REQUEST_CONFLICT");
+  const taskPath = `${taskRoot}/${planned.body.id}`,
+    approval = {
+      requestId: randomUUID(),
+      expectedRevision: planned.body.revision,
+      planDigest: planned.body.planDigest
+    };
+  assert.equal((await admin.client.request(taskPath + "/approve", approval)).status, 403);
+  assert.equal((await actor.client.request(taskPath + "/approve", approval, {
+    headers: actor.headers
+  })).status, 403);
+  const approved = await admin.client.request(taskPath + "/approve", approval, {
+    headers: admin.headers
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.body));
+  assert.equal(approved.body.status, "ready");
+  const exactApproval = await admin.client.request(taskPath + "/approve", approval, {
+    headers: admin.headers
+  });
+  assert.equal(exactApproval.status, 200, JSON.stringify(exactApproval.body));
+  assert.deepEqual(exactApproval.body, approved.body);
+  const execute = {
+    expectedRevision: approved.body.revision,
+    planDigest: planned.body.planDigest,
+    secrets: []
+  };
+  assert.equal((await admin.client.request(taskPath + "/execute", execute)).status, 403);
+  assert.equal((await actor.client.request(taskPath + "/execute", execute, {
+    headers: actor.headers
+  })).status, 403);
+  const denied = await admin.client.request(taskPath + "/execute", execute, {
+    headers: admin.headers
+  });
+  assert.equal(denied.status, 403, JSON.stringify(denied.body));
+  const blocked = await admin.client.request(taskPath);
+  assert.equal(blocked.status, 200, JSON.stringify(blocked.body));
+  assert.equal(blocked.body.status, "blocked");
+  assert.deepEqual(blocked.body.receipts, []);
+  assert.match(blocked.body.problem, /Verify this restored environment before creating or replacing its execution/);
+  const exactOriginal = await admin.client.request(taskRoot, create, {
+    headers: admin.headers
+  });
+  assert.equal(exactOriginal.status, 201);
+  assert.deepEqual(exactOriginal.body, blocked.body);
+  const repeatExecution = await admin.client.request(taskPath + "/execute", execute, {
+    headers: admin.headers
+  });
+  assert.equal(repeatExecution.status, 409, JSON.stringify(repeatExecution.body));
+  const changedExecution = await admin.client.request(taskPath + "/execute", {
+    ...execute,
+    expectedRevision: blocked.body.revision,
+    planDigest: "0".repeat(64)
+  }, {
+    headers: admin.headers
+  });
+  assert.equal(changedExecution.status, 409);
+  assert.equal(changedExecution.body.error.code, "ADMIN_TASK_NOT_READY");
+  assert.deepEqual(retained(), before);
+  assert.deepEqual((await actor.client.request(runPath + "/snapshot")).body, snapshotBefore.body);
+  assert.deepEqual((await actor.client.request(`${operationsPath}/environments`)).body, environmentBefore.body);
+  const selectedAgain = await actor.client.request(`${operationsPath}/environments/${environment.environmentId}/select`, {}, {
+    headers: actor.headers
+  });
+  assert.equal(selectedAgain.status, 200);
+  assert.equal(selectedAgain.body.runId, runId);
+  assert.equal(selectedAgain.body.bindingGeneration, selection.body.bindingGeneration);
+  const original = await actor.client.request(`${operationsPath}/originals/runs/${runId}/operations/${originalEnvelope.operationId}`);
+  assert.equal(original.status, 200);
+  const recoveredOriginal = originalRunResultSchema.parse(original.body);
+  assert.equal(recoveredOriginal.actorId, actor.actorId);
+  assert.equal(recoveredOriginal.workspaceId, environment.workspaceId);
+  assert.equal(recoveredOriginal.runId, runId);
+  assert.deepEqual(recoveredOriginal.envelope, originalEnvelope);
+  assert.deepEqual(recoveredOriginal.receipt, originalReceipt.body);
+  assert.deepEqual(retained(), before);
+  t.diagnostic(JSON.stringify({
+    environmentId: environment.environmentId,
+    runId,
+    bindingGeneration: selection.body.bindingGeneration,
+    namedAdministrator: admin.actorId,
+    approvedEffect: "admin.environment.replace",
+    blockedByMaintenance: true,
+    operationalEffects: 0,
+    retainedNativeOriginals: before.originals.length,
+    planningAndApprovalOriginalsRecovered: true
+  }));
 });

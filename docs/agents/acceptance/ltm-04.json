@@ -319,6 +319,18 @@
           "proofPaths": [
             "tests/system/ltm-environment-recovery.test.ts"
           ]
+        },
+        {
+          "id": "ltm.04.restore.approved-administration-replacement",
+          "setup": "Supported restored maintenance volume retains exact native pause original and current shared binding. A named tenant administrator has current Administration installation and workspace authority.",
+          "action": "Use named public preview, approve and execute for the exact current replacement. Check CSRF and other actor denial, matching and altered planning request retries, matching approval retry, and blocked execution retries.",
+          "expected": "Approved replacement reaches the maintenance owner fence and retains its blocked Administration task without committed receipts. Current run, generation, binding, native graph, clocks, pending work and operational original sets remain unchanged; public original recovery stays exact.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
         }
       ]
     }
