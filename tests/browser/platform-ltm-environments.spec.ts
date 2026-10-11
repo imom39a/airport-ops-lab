@@ -1,10 +1,11 @@
 import { serveCatalog } from "./support/catalog-server.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { test, expect, type Page } from "@playwright/test";
-import { productBootstrapSchema, environmentSelectionSchema, snapshotSchema } from "@airline/contracts";
+import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import { productBootstrapSchema, environmentSelectionSchema, operatingContextSchema, snapshotSchema } from "@airline/contracts";
 import { employee } from "../support/product-identity.js";
 import { chooseOwned } from "./support/product-home.js";
+import { holdNextRequest } from "./helpers.js";
 const root="/api/v1/app/operations";
 async function fixture() {
   const file=JSON.parse(await readFile(process.env.OPS_E2E_PRODUCT_FIXTURE!,"utf8"));
@@ -16,6 +17,79 @@ async function login(page:Page, username:string) {
   await expect(page.getByRole("textbox",{name:"Username",exact:true})).not.toBeVisible();
   return productBootstrapSchema.parse(await (await page.request.get("/api/v1/app/bootstrap")).json());
 }
+async function lateEnvironmentSelection(page: Page, info: TestInfo, module: "lab" | "home") {
+  const ltm = await fixture(), scenario = ltm.resources.workspaces.scenarios!;
+  const identity = await login(page, "ltm.facilitator"), headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": identity.csrfToken };
+  async function create() { const response = await page.request.post(root + "/runs", { headers, data: { workspaceId: scenario.workspaceId, kind: "staff", preset: "normal" } }); expect(response.status()).toBe(201); return snapshotSchema.parse(await response.json()); }
+  const earlier = await create(), newer = await create();
+  const admitted = environmentSelectionSchema.parse(await (await page.request.post(`${root}/environments/${scenario.environmentId}/select`, { headers, data: { runId: earlier.runId } })).json());
+  await page.goto(`/app/workspaces/${scenario.workspaceId}/${module}?runId=${earlier.runId}`);
+  const context = page.getByRole("region", { name: module === "lab" ? "Lab operating context" : "Operating context", exact: true });
+  await expect(context).toContainText(earlier.runId.slice(0, 8));
+  const selection = await holdNextRequest(page, `**${root}/environments/${scenario.environmentId}/select`, { response: true });
+  let runList: Awaited<ReturnType<typeof holdNextRequest>> | undefined;
+  try {
+    await chooseOwned(page, "Scenario execution", `Generation ${admitted.bindingGeneration} · ${earlier.runId.slice(0, 8)}`);
+    const submitted = page.waitForRequest(request => request.url().endsWith(`/environments/${scenario.environmentId}/select`) && request.method() === "POST");
+    await page.getByRole("button", { name: "Open selected Scenario", exact: true }).click();
+    expect((await submitted).postDataJSON()).toEqual({ runId: earlier.runId });
+    await selection.started;
+    runList = await holdNextRequest(page, `**${root}/${module === "lab" ? "lab/" : ""}runs?workspaceId=*`, { allUntilReleased: true });
+    await chooseOwned(page, "Operating run", `Normal · ${newer.runId.slice(0, 8)} · Active`);
+    await expect(page).toHaveURL(new RegExp(`runId=${newer.runId}`)); await runList.started;
+    selection.release();
+    // The control is enabled only after the earlier callback has finished.
+    await expect(page.getByRole("button", { name: "Open selected Scenario", exact: true })).toBeEnabled();
+    await expect(page).toHaveURL(new RegExp(`runId=${newer.runId}`));
+    runList.release();
+    await expect(context).toContainText(newer.runId.slice(0, 8));
+    const publicSnapshot = snapshotSchema.parse(await (await page.request.get(`${root}/runs/${newer.runId}/snapshot`)).json()); expect(publicSnapshot.runId).toBe(newer.runId);
+    const publicContext = operatingContextSchema.parse(await (await page.request.get(`${root}/runs/${newer.runId}/context`)).json()); expect(publicContext.environment?.id).toBe(scenario.environmentId);
+    await expect(page.getByRole("region", { name: "Synthetic environment", exact: true })).toContainText(`Execution ${newer.runId.slice(0, 8)} · Generation ${publicContext.environment!.bindingGeneration} · Current selection`);
+    await expect(page).toHaveURL(new RegExp(`runId=${newer.runId}`));
+    await page.screenshot({ path: info.outputPath(`late-${module}-newer-context.png`), fullPage: true });
+    await info.attach("exact-selection-and-newer-destination", { body: JSON.stringify({ environmentId: scenario.environmentId, submitted: { runId: earlier.runId }, newerExplicitRun: newer.runId, resultingUrl: page.url(), publicRunId: publicSnapshot.runId, bindingGeneration: publicContext.environment!.bindingGeneration }), contentType: "application/json" });
+  } finally { selection.release(); runList?.release(); await page.unrouteAll({ behavior: "wait" }); }
+}
+test("late lab environment reply preserves a newer explicit run and its mounted context", async ({ page }, info) => lateEnvironmentSelection(page, info, "lab"));
+test("late home environment reply preserves a newer explicit run and its mounted context", async ({ page }, info) => lateEnvironmentSelection(page, info, "home"));
+async function pendingEnvironmentAttachment(page: Page, info: TestInfo, sourceModule: "lab" | "home") {
+  const ltm = await fixture(), scenario = ltm.resources.workspaces.scenarios!;
+  const identity = await login(page, "ltm.facilitator"), headers = { Origin: new URL(page.url()).origin, "X-CSRF-Token": identity.csrfToken };
+  async function create() { const response = await page.request.post(root + "/runs", { headers, data: { workspaceId: scenario.workspaceId, kind: "staff", preset: "normal" } }); expect(response.status()).toBe(201); return snapshotSchema.parse(await response.json()); }
+  const earlier = await create(), remembered = await create(), newer = await create();
+  const admitted = environmentSelectionSchema.parse(await (await page.request.post(`${root}/environments/${scenario.environmentId}/select`, { headers, data: { runId: earlier.runId } })).json());
+  const current = environmentSelectionSchema.parse(await (await page.request.post(`${root}/environments/${scenario.environmentId}/select`, { headers, data: { runId: newer.runId } })).json());
+  await page.goto(`/app/workspaces/${scenario.workspaceId}/${sourceModule}?runId=${remembered.runId}`);
+  await expect(page.getByRole("region", { name: sourceModule === "lab" ? "Lab operating context" : "Operating context", exact: true })).toContainText(remembered.runId.slice(0, 8));
+  const attachment = await holdNextRequest(page, `**${root}/${sourceModule === "lab" ? "lab/" : ""}runs/${earlier.runId}/context`, { response: true });
+  try {
+    await chooseOwned(page, "Scenario execution", `Generation ${admitted.bindingGeneration} · ${earlier.runId.slice(0, 8)}`);
+    const submission = page.waitForRequest(request => request.url().endsWith(`/environments/${scenario.environmentId}/select`) && request.method() === "POST");
+    await page.getByRole("button", { name: "Open selected Scenario", exact: true }).click();
+    expect((await submission).postDataJSON()).toEqual({ runId: earlier.runId }); await attachment.started;
+    const targetModule = sourceModule === "home" ? "lab" : "home";
+    await page.getByRole("link", { name: targetModule === "home" ? "Home" : "Lab", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/${targetModule}$`));
+    const context = page.getByRole("region", { name: targetModule === "lab" ? "Lab operating context" : "Operating context", exact: true });
+    await expect(context).toContainText(remembered.runId.slice(0, 8));
+    await chooseOwned(page, "Operating run", `Normal · ${newer.runId.slice(0, 8)} · Active`);
+    const destination = new URL(`/app/workspaces/${scenario.workspaceId}/${targetModule}?runId=${newer.runId}`, page.url()).href;
+    await expect(page).toHaveURL(destination);
+    await expect(context).toContainText(newer.runId.slice(0, 8));
+    attachment.release();
+    await page.unrouteAll({ behavior: "wait" });
+    await expect(page).toHaveURL(destination);
+    await expect(context).toContainText(newer.runId.slice(0, 8));
+    await expect(page.getByRole("region", { name: "Synthetic environment", exact: true })).toContainText(`Execution ${newer.runId.slice(0, 8)} · Generation ${current.bindingGeneration} · Current selection`);
+    const publicSnapshot = snapshotSchema.parse(await (await page.request.get(`${root}/runs/${newer.runId}/snapshot`)).json()); expect(publicSnapshot.runId).toBe(newer.runId);
+    const publicContext = operatingContextSchema.parse(await (await page.request.get(`${root}/runs/${newer.runId}/context`)).json()); expect(publicContext.environment?.bindingGeneration).toBe(current.bindingGeneration);
+    await page.screenshot({ path: info.outputPath(`pending-${sourceModule}-newer-${targetModule}.png`), fullPage: true });
+    await info.attach("exact-pending-selection-and-current-context", { body: JSON.stringify({ submitted: { runId: earlier.runId }, newerExplicitRun: newer.runId, bindingGeneration: current.bindingGeneration, resultUrl: page.url(), publicRunId: publicSnapshot.runId }), contentType: "application/json" });
+  } finally { attachment.release(); await page.unrouteAll({ behavior: "wait" }); }
+}
+test("pending home environment attachment cannot replace the newer module destination", async ({ page }, info) => pendingEnvironmentAttachment(page, info, "home"));
+test("pending lab environment attachment cannot replace the newer module destination", async ({ page }, info) => pendingEnvironmentAttachment(page, info, "lab"));
 test("distinct named desks use the integrated shared selector, renew the same execution, and keep explicit LTM search and Lab carrier",async({page,browser},info)=>{
   await info.attach("prepared-build-receipt",{path:process.env.OPS_E2E_BUILD_RECEIPT!,contentType:"application/json"});
   const ltm=await fixture(), operations=ltm.resources.workspaces.operations!, scenarios=ltm.resources.workspaces.scenarios!;

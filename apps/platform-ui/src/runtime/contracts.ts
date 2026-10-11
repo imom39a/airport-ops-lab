@@ -67,6 +67,8 @@ export interface OperatingRuntimeController {
   refreshRuns(): Promise<void>;
   refreshEnvironments?(): Promise<void>;
   selectEnvironment?(environmentId: string, runId?: string): Promise<string | null>;
+  /** Retire pending selection before another explicit navigation starts its reads. */
+  cancelEnvironmentSelection?(): void;
   rememberedRun(): string | null;
   attach(runId: string): Promise<void>;
   create(preset: Preset, importRecordId?: string, preparation?: RunCreationPreparation): Promise<string | null>;

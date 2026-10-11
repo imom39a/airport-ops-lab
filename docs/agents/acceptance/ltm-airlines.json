@@ -71,6 +71,17 @@
       ]
     },
     {
+      "id": "scenarioRetention",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-scenario-retention.test.ts"
+      ]
+    },
+    {
       "id": "recovery",
       "argv": [
         "scripts/agent-env.sh",
@@ -532,6 +543,18 @@
             "apps/platform-ui/src/modules/home/Home.stories.tsx",
             "apps/platform-ui/src/modules/lab/Lab.stories.tsx"
           ]
+        },
+        {
+          "id": "ltm.03.scope.late-selection",
+          "setup": "Two independent active Scenario executions, distinct named facilitator, mounted production Home and Lab, and real HTTP replies held by holdNextRequest.",
+          "action": "Hold the exact earlier selection reply; choose a newer Operating run while its run-list refreshes are held. Release the reply, then the newer list. Separately hold an earlier attachment context reply and navigate to the other module before releasing it.",
+          "expected": "Submitted selection remains exactly the earlier run. The obsolete callback cannot attach or navigate over the newer intent. Both modules retain the newer explicit URL, mounted execution, generation and independently read public context/snapshot.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ltm-environments.spec.ts"
+          ]
         }
       ]
     },
@@ -591,10 +614,12 @@
       "id": "ltm.03.isolation",
       "behavior": "LTM Scenarios and existing Demo retain isolated reset, deliberate rejoin and their original bounded policies.",
       "checkIds": [
-        "environments"
+        "environments",
+        "scenarioRetention"
       ],
       "proofPaths": [
-        "tests/api/ltm-environments.test.ts"
+        "tests/api/ltm-environments.test.ts",
+        "tests/system/ltm-scenario-retention.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
@@ -624,12 +649,24 @@
           "proofPaths": [
             "tests/api/ltm-environments.test.ts"
           ]
+        },
+        {
+          "id": "ltm.03.isolation.retention",
+          "setup": "An existing03 provisioned database reopened by a separate Node service; coherent controlled Date is installed before auth imports, while actual scheduler timers and HTTP remain real.",
+          "action": "Create and reset one Scenario, deliberately rejoin its exact replacement and read its original. Create younger independent Scenarios at day6, then advance wall Date to day8. Observe actual timer expiry through public selections, snapshots, original and rejoin requests, plus process readiness. Exercise ordinary staff and visitor Demo retention.",
+          "expected": "Expired Scenario bindings and runs disappear atomically, with no scheduler crash or authority-broadening intermediate state. Expired identities/rejoin/original are unavailable under the unchanged bounded policy. Younger independent Scenario graph/bindings and autonomous shared identity remain exact and active. Ordinary staff/visitor Demo expire; fresh visitor remains LAB.",
+          "checkIds": [
+            "scenarioRetention"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-scenario-retention.test.ts"
+          ]
         }
       ]
     },
     {
       "id": "ltm.04.autonomous",
-      "behavior": "Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
       "checkIds": [
         "recovery"
       ],
@@ -638,7 +675,7 @@
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
-        "checkboxText": "[ltm.04.autonomous] Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
       },
       "cases": [
         {
@@ -1113,7 +1150,7 @@
         {
           "id": "ltm.09.soak.public",
           "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Run the declared 1\u00d7 real-time soak and retain independent metrics/effect counts through recovery.",
+          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
           "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
           "checkIds": [
             "checks",

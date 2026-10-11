@@ -50,6 +50,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     this.purpose=purpose;this.retireReadPurpose();
   }
   private retireReadPurpose(){
+    this.cancelEnvironmentSelection();
     ++this.readEpoch;++this.requestEpoch;this.readController.abort();this.readController=new AbortController();
     this.stopDelivery();this.refreshing=undefined;this.registering.clear();
     // Feature intent belongs to the admitted run. Protected observations belong to the current read purpose.
@@ -60,7 +61,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const enter=()=>this.selectPurpose(purpose);
     this.lab={selection:this.selection,snapshot:this.snapshot,subscribe:this.subscribe,forPurpose:()=>this.forPurpose(purpose),
       capture:()=>this.capture(),isCurrent:lease=>this.isCurrent(lease),
-      refreshEnvironments:()=>{enter();return this.refreshEnvironments();},selectEnvironment:(...args)=>{enter();return this.selectEnvironment(...args);},
+      refreshEnvironments:()=>{enter();return this.refreshEnvironments();},selectEnvironment:(...args)=>{enter();return this.selectEnvironment(...args);},cancelEnvironmentSelection:()=>this.cancelEnvironmentSelection(),
       refreshRuns:()=>{enter();return this.refreshRuns();},rememberedRun:()=>this.rememberedRun(),
       attach:id=>{enter();return this.attach(id);},create:(...args)=>{enter();return this.create(...args);},
       redeemRunInvitation:(token,preparation)=>this.redeemRunInvitation(token,preparation),
@@ -111,6 +112,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   }
   async selectEnvironment(environmentId:string,runId?:string):Promise<string|null> {
     const lease=this.capture(),attempt=++this.environmentIntent;
+    try {
     const selected=await this.post(`/environments/${encodeURIComponent(environmentId)}/select`,runId?{runId}:{},environmentSelectionSchema.parse,lease);
     if(!this.isCurrent(lease)||attempt!==this.environmentIntent)return null;
     if(selected.environmentId!==environmentId||selected.workspaceId!==this.options.scope.workspaceId||runId&&selected.runId!==runId)throw Error("Environment selection returned another exact destination.");
@@ -118,8 +120,14 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const actual=this.state.context?.environment;
     if(attempt!==this.environmentIntent||this.state.phase!=="ready"||this.state.view?.snapshot.runId!==selected.runId)return null;
     if(actual?.id!==environmentId||actual.bindingGeneration!==selected.bindingGeneration||actual.participationVersion!==selected.participationVersion){this.fail(new RequestError("Environment authority changed during selection. Open its current context.",409,{}));return null;}
-    await this.refreshRuns();return selected.runId;
+    await this.refreshRuns();
+    return attempt===this.environmentIntent&&this.state.phase==="ready"&&this.state.view?.snapshot.runId===selected.runId ? selected.runId : null;
+    } catch (failure) {
+      if(attempt!==this.environmentIntent||failure instanceof StaleContextError)return null;
+      throw failure;
+    }
   }
+  cancelEnvironmentSelection(){++this.environmentIntent;}
   async refreshRuns(){
     const workspaceId=this.options.scope.workspaceId;if(!workspaceId)throw Error("Select an explicit workspace.");
     const lease=this.capture();
@@ -127,9 +135,10 @@ export class OperatingRuntime implements OperatingRuntimeController {
   }
   async attach(runId:string,continuing?:()=>boolean){
     if(continuing&&!continuing())return;
+    if(!continuing)this.cancelEnvironmentSelection();
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     const epoch=++this.requestEpoch;this.attachingEpoch=epoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
-    // Only prepared creation supplies this continuation. Other attach callers retain their current behavior.
+    // Prepared creation and environment selection retain their captured intent.
     const currentIntent=()=>{if(!continuing)return true;if(epoch!==this.requestEpoch)return false;if(continuing())return true;this.retireReadPurpose();return false;};
     const previous=this.scope.capture().context,previousEnvironment=this.state.context?.environment,sameRun=previous.runId===runId;
     if(!sameRun)this.scope.replace({...this.options.scope,runId,sourceGeneration:null,moduleId:null});

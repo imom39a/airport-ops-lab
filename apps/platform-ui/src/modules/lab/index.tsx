@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Button, FormField, Notice, Panel, Select, Spinner, StatusBadge } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
@@ -21,7 +21,9 @@ export default function Lab() {
   const frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
   const source = useTrainingSource(workspace.mode === "training" && workspace.modules.some(module => module.id === "sources" && module.status === "ready"));
   const [problem, setProblem] = useState<string | null>(null);
+  const navigation = useRef(0);
   useEffect(() => {
+    ++navigation.current; runtime.cancelEnvironmentSelection?.();
     const resource = runtime.resource("lab"), lease = resource.capture();
     setProblem(null);
     void Promise.all([runtime.refreshEnvironments?.(), runtime.refreshRuns()]).then(async () => {
@@ -32,14 +34,14 @@ export default function Lab() {
       if (!current.runs.some(run => run.runId === id)) { setProblem("This exact run is unavailable to the current Lab member. Choose an assigned run."); return; }
       if (current.phase !== "ready" || current.view?.snapshot.runId !== id) await runtime.attach(id);
     }).catch(failure => { if (lease.isCurrent()) setProblem(failure instanceof Error ? failure.message : "Lab access could not be confirmed."); }).finally(() => resource.dispose());
-    return () => { resource.dispose(); runtime.retireResources("lab"); };
+    return () => { ++navigation.current; runtime.cancelEnvironmentSelection?.(); resource.dispose(); runtime.retireResources("lab"); };
   }, [runtime, explicitRunId]);
   const snapshot = frame.phase === "ready" && !problem && (!explicitRunId || frame.view?.snapshot.runId === explicitRunId) ? frame.view?.snapshot : null;
   const labPath = `/workspaces/${encodeURIComponent(workspace.id)}/lab`;
   const clockZone = snapshot?.state.stations.find(station => station.code === frame.workstation?.station)?.timeZone ?? "UTC";
   return <section className={styles.lab}>
-    <div className={styles.heading}><div><h1>Lab</h1><p>Control your synthetic operating run.</p></div><div className={styles.picker}><FormField id="lab-run" label="Operating run">{props => <Select {...props} value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => navigate(`${labPath}?${new URLSearchParams({ runId })}`)} />}</FormField></div></div>
-    <EnvironmentSelector environments={frame.environments ?? []} selectedRunId={snapshot?.runId} pending={frame.phase === "loading"} onSelect={async (environmentId, runId) => { const selected = await runtime.selectEnvironment?.(environmentId, runId); if (selected) { setProblem(null); navigate(`${labPath}?${new URLSearchParams({ runId:selected })}`); } }} />
+    <div className={styles.heading}><div><h1>Lab</h1><p>Control your synthetic operating run.</p></div><div className={styles.picker}><FormField id="lab-run" label="Operating run">{props => <Select {...props} value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { ++navigation.current; runtime.cancelEnvironmentSelection?.(); navigate(`${labPath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
+    <EnvironmentSelector environments={frame.environments ?? []} selectedRunId={snapshot?.runId} pending={frame.phase === "loading"} onSelect={async (environmentId, runId) => { const attempt=++navigation.current; const selected = await runtime.selectEnvironment?.(environmentId, runId); if (selected && attempt===navigation.current) { setProblem(null); navigate(`${labPath}?${new URLSearchParams({ runId:selected })}`); } }} />
     {workspace.role === "facilitator" && !frame.environments?.some(environment => environment.lifecycle === "autonomous") && <CreateRun runtime={runtime} workspace={workspace} source={source} destination={JSON.stringify([workspace.id, explicitRunId])} onCreated={runId => navigate(`${labPath}?${new URLSearchParams({ runId })}`)} />}
     {problem && <Notice tone="danger" title="Lab run unavailable">{problem}</Notice>}
     {frame.phase === "blocked" && <Notice tone="danger" title="Lab access unavailable">{frame.message ?? "Refresh current Lab access before continuing."}</Notice>}

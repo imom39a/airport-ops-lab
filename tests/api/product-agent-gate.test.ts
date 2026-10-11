@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import {
   gateReviewPayloadSchema, gateReviewRequestPayloadSchema, gateNativeHandoffSchema,
   gateAssistanceProposalInputSchema, gateExceptionFactsSchema, gateScopePayloadSchema,
+  customerProjectionSchema,
   type AgentTaskView, type AgentTaskProposal,
 } from "@airline/contracts";
 import { gateTaskLab } from "../support/agent-gate-fixture.js";
@@ -73,7 +74,28 @@ test("Gate reviewed hold effect uses one agent original and readback while check
 test("selected assistance is a separately approved exact canonical local assignment", async t => {
   const fixture = await gateTaskLab(); t.after(() => fixture.dispose());
   const setup = await fixture.publishAssistance(), before = await fixture.snapshot();
-  const fieldsBefore = await fixture.fieldReadback(setup.field.fieldId), scope = gateScopePayloadSchema.parse(fixture.scope.payload), canonicalRow = fieldsBefore.records.find(row => row.record.id === scope.passengerLeg.id); assert.ok(canonicalRow);
+  const scope = gateScopePayloadSchema.parse(fixture.scope.payload);
+  const exactAssignment = async () => {
+    let cursor: string | undefined, viewId: string | undefined;
+    const seen = new Set<string>();
+    for (let page = 0; page < 16; page++) {
+      const reply = await fixture.manager.request(fixture.selected("query"), {
+        contractVersion: 1, kind: "passengerLeg", fields: { required: [setup.field.fieldId], optional: [] },
+        filters: [], sorts: [], limit: 100, ...(cursor ? { cursor } : {}), reader: { versions: [1], features: [] },
+      }, { headers: await fixture.headers(fixture.manager) });
+      assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      const projection = customerProjectionSchema.parse(reply.body);
+      viewId ??= projection.viewId;
+      assert.equal(projection.viewId, viewId, "Every page must belong to the same public projection view.");
+      const row = projection.records.find(value => value.record.id === scope.passengerLeg.id);
+      if (row) return row;
+      assert.ok(projection.nextCursor, "The exact Gate subject must exist in the bounded public projection.");
+      assert.equal(seen.has(projection.nextCursor), false, "Projection pagination must advance.");
+      seen.add(projection.nextCursor); cursor = projection.nextCursor;
+    }
+    assert.fail("The exact Gate subject was absent after sixteen bounded projection pages.");
+  };
+  const canonicalRow = await exactAssignment();
   assert.notEqual(canonicalRow.record.id, passenger(before).id); assert.equal(canonicalRow.fields[0]!.value.state, "unset");
   const { task } = await fixture.create({ recipeInput: { requestedRemedies: ["resolveSyntheticHold", "assignAssistanceOwner"] }, mandate: { durationSeconds: 1800, allowedEffects: ["gate.resolveSyntheticHold", "gate.assignAssistanceOwner"] } });
   await review(fixture, task.taskId);
@@ -81,9 +103,9 @@ test("selected assistance is a separately approved exact canonical local assignm
   assert.equal((await taskMutation(fixture.owner, `${path(task.taskId)}/decisions`, approve(hold))).status, 201);
   const assistance = await awaitTask(fixture.owner, task.taskId, value => value.status === "waiting_approval" && value.proposals.some(proposal => proposal.toolId === "gate.assignAssistanceOwner" && proposal.state === "prepared")), proposal = assistance.proposals.find(value => value.toolId === "gate.assignAssistanceOwner" && value.state === "prepared")!;
   const parsed = gateAssistanceProposalInputSchema.parse(proposal.input); assert.deepEqual(parsed.request.entity, scope.passengerLeg); assert.equal(parsed.request.scope.installationId, setup.context.installation.id); assert.equal(parsed.request.expectedContributionRevision, 0); assert.equal(parsed.request.changes[0]!.fieldId, setup.field.fieldId);
-  assert.equal((await fixture.fieldReadback(setup.field.fieldId)).records.find(row => row.record.id === canonicalRow.record.id)!.fields[0]!.value.state, "unset", "Hold approval cannot authorize the separate local field effect.");
+  assert.equal((await exactAssignment()).fields[0]!.value.state, "unset", "Hold approval cannot authorize the separate local field effect.");
   assert.equal((await taskMutation(fixture.owner, `${path(task.taskId)}/decisions`, approve(assistance, proposal))).status, 201);
-  const complete = await awaitTask(fixture.owner, task.taskId, value => value.status === "completed"), fieldsAfter = await fixture.fieldReadback(setup.field.fieldId), actual = fieldsAfter.records.find(row => row.record.id === canonicalRow.record.id)!;
+  const complete = await awaitTask(fixture.owner, task.taskId, value => value.status === "completed"), actual = await exactAssignment();
   assert.deepEqual(actual.fields[0]!.value, { state: "known", value: { type: "reference", value: { tenantId: fixture.workspace.target.tenantId, namespace: "tenant-staff", kind: "staffActor", id: fixture.lab.actorIds.owner } } });
   assert.equal(actual.contributionRevision, 1); assert.equal(complete.actions.length, 2); assert.equal(complete.actions.every(value => value.state === "committed"), true); assert.equal(complete.decisions.filter(value => value.state === "consumed").length, 2);
   const after = passenger(await fixture.snapshot()); assert.equal(after.hold, null); assert.equal(after.accepted, false); assert.equal(after.boarded, false);

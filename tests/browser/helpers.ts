@@ -103,15 +103,19 @@ export async function workspaceTask(page: Page, name: string) {
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
-export async function holdNextRequest(page: Page, url: string) {
+export async function holdNextRequest(page: Page, url: string, options: { response?: boolean; allUntilReleased?: boolean } = {}) {
+  let released = false;
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
   let reached!: () => void;
   const started = new Promise<void>(resolve => { reached = resolve; });
   await page.route(url, async route => {
+    if (released) { await route.continue(); return; }
+    const response = options.response ? await route.fetch() : undefined;
     reached();
     await held;
-    await route.continue();
-  }, { times: 1 });
-  return { started, release };
+    if (response) await route.fulfill({ response });
+    else await route.continue();
+  }, options.allUntilReleased ? undefined : { times: 1 });
+  return { started, release: () => { released = true; release(); } };
 }

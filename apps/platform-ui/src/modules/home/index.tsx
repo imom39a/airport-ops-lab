@@ -27,8 +27,8 @@ export default function Home() {
   const navigation = useRef(0), [navigationError, setNavigationError] = useState<string | null>(null);
   const [joiningReplacement, setJoiningReplacement] = useState(false);
   const [runProblem, setRunProblem] = useState<string | null>(null);
-  useEffect(() => () => { ++navigation.current; runtime.retireResources("home"); }, [runtime]);
-  useEffect(() => { ++navigation.current; setNavigationError(null); setJoiningReplacement(false); }, [destination, explicitRunId]);
+  useEffect(() => () => { ++navigation.current; runtime.cancelEnvironmentSelection?.(); runtime.retireResources("home"); }, [runtime]);
+  useEffect(() => { ++navigation.current; runtime.cancelEnvironmentSelection?.(); setNavigationError(null); setJoiningReplacement(false); }, [runtime, destination, explicitRunId]);
   useEffect(() => {
     const resource = runtime.resource("home"), lease = resource.capture();
     setRunProblem(null);
@@ -137,7 +137,7 @@ export default function Home() {
     navigate(`/workspaces/${encodeURIComponent(workspace.id)}/passenger-desk/${kind}/${encodeURIComponent(id)}/overview?${new URLSearchParams({ runId: snapshot.runId })}`);
   }
   return <section className={styles.home}>
-    <div className={styles.heading}><div><h1>Home</h1><p>Find the exact dated flight and reservation in your operating run.</p></div><div className={styles.runPicker}><FormField id="home-run" label="Operating run">{props => <Select {...props} aria-label="Operating run" value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { saveScroll(); ++navigation.current; setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
+    <div className={styles.heading}><div><h1>Home</h1><p>Find the exact dated flight and reservation in your operating run.</p></div><div className={styles.runPicker}><FormField id="home-run" label="Operating run">{props => <Select {...props} aria-label="Operating run" value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { saveScroll(); ++navigation.current; runtime.cancelEnvironmentSelection?.(); setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
     <EnvironmentSelector environments={frame.environments ?? []} selectedRunId={snapshot?.runId} pending={frame.phase === "loading"} onSelect={async (environmentId, runId) => {
       if (!runtime.selectEnvironment) return;
       saveScroll(); const attempt = ++navigation.current;
