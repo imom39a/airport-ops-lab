@@ -98,7 +98,7 @@ export function gateProfile(store: Store, operating: OperatingApplication, autho
           JOIN product_actor_directory d ON d.actor_id=m.actor_id WHERE m.tenant_id=?`, scope.workspaceId, scope.tenantId),
         epochs: store.all("SELECT kind,SUM(epoch) AS total FROM agent_native_authority_epochs WHERE (kind='tenant' AND resource_id=?) OR (kind='workspace' AND resource_id=?) GROUP BY kind ORDER BY kind", scope.tenantId, scope.workspaceId),
       } : null;
-      return digest(canonical({ environment: operating.environments.stamp(scope.synthetic.runId, { actor_id: context.actorId, staff: 0 }), runEpoch: epoch("run", scope.synthetic.runId, context.actorId), fieldEpoch, schema, staff }));
+      return digest(canonical({ environmentStatus: operating.environments.bindingForRun(scope.synthetic.runId) ? authority.metadata(scope.synthetic.runId).status : null, environment: operating.environments.stamp(scope.synthetic.runId, { actor_id: context.actorId, staff: 0 }), runEpoch: epoch("run", scope.synthetic.runId, context.actorId), fieldEpoch, schema, staff }));
     },
     authorize(context: AgentDomainAuthorization) {
       const scope = gateScope(context.scope), target = context.authorityTarget;

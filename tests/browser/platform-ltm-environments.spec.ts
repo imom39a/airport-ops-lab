@@ -41,8 +41,10 @@ test("distinct named desks use the integrated shared selector, renew the same ex
   await page.screenshot({path:info.outputPath("ltm-shared-wide.png"),fullPage:true});
   await page.goto(`/app/workspaces/${scenarios.workspaceId}/lab`);
   const created=await page.request.post(`${root}/runs`,{headers:{Origin:new URL(page.url()).origin,"X-CSRF-Token":first.csrfToken},data:{workspaceId:scenarios.workspaceId,kind:"staff",preset:"normal"}}); expect(created.status()).toBe(201);const run=snapshotSchema.parse(await created.json());
+  const independent=await page.request.post(`${root}/runs`,{headers:{Origin:new URL(page.url()).origin,"X-CSRF-Token":first.csrfToken},data:{workspaceId:scenarios.workspaceId,kind:"staff",preset:"normal"}});expect(independent.status()).toBe(201);
   await page.reload(); await chooseOwned(page,"Scenario execution",`Generation 1 · ${run.runId.slice(0,8)}`); await page.getByRole("button",{name:"Open selected Scenario",exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`runId=${run.runId}`));
+  await expect(page.getByRole("region",{name:"Synthetic environment",exact:true})).toContainText(`Execution ${run.runId.slice(0,8)} · Generation 1 · Current selection`);
   await page.getByRole("button",{name:"Add synthetic flight",exact:true}).click();
   await expect(page.getByRole("combobox",{name:"Operating carrier",exact:true})).toContainText("LTM");
 });

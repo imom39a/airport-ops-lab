@@ -66,6 +66,8 @@ export interface AgentRecipe {
   mandateForInput?(input: TaskPayload, task: AgentTaskView): { mode: AgentTaskCreate["mode"]; allowedEffects: string[] };
   /** Compound steps resolve only exact prior original receipts; never a name lookup. */
   validateProposal?(context: AgentRecipeContext, proposal: AgentTaskProposal): void;
+  /** Current read policy may retain exact originals after their effect mandate retires. */
+  retainOriginalRead?(scope: AgentTaskScope): boolean;
   revalidate(context: Omit<AgentRecipeContext, "observation">): Promise<void>;
 }
 export interface AgentRuntimeDomain {

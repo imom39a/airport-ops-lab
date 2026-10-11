@@ -233,11 +233,17 @@ test("delegated Gate participation revoke and regrant retires a prepared staff r
   const outcomePath=`/api/v1/app/agent-tasks/${freshTask.taskId}/actions/${action.id}/outcome`,outcome=await facilitator.client.request(outcomePath);assert.equal(outcome.status,200,JSON.stringify(outcome.body));
   await administrationChange(fixture,{kind:"replace-environment",workspace:environment.workspaceId});
   const replacement=await facilitator.client.request(`${root}/environments/${environment.environmentId}/select`,{},{headers:facilitator.headers});assert.notEqual(replacement.body.runId,runId);
+  const obsoleteScope=await facilitator.client.request("/api/v1/app/agent-tasks/scopes",{contractVersion:1,profileId:"gate-operations.v1",authorityTarget:target,payload:selection},{headers:facilitator.headers});assert.equal(obsoleteScope.status,409);
   const oldBeforeRecovery=await observer.client.request(`${root}/runs/${runId}/snapshot`),newBeforeRecovery=await observer.client.request(`${root}/runs/${replacement.body.runId}/snapshot`);
+  const replacedHistory=await taskRead(facilitator.client,freshTask.taskId);assert.equal(replacedHistory.mandate.state,"revoked");assert.equal(replacedHistory.actions.length,0);assert.deepEqual(replacedHistory.allowedActions,[]);
   const recovered=await facilitator.client.request(outcomePath);assert.equal(recovered.status,200,JSON.stringify(recovered.body));assert.deepEqual(recovered.body,outcome.body);
   assert.deepEqual((await observer.client.request(`${root}/runs/${runId}/snapshot`)).body,oldBeforeRecovery.body);assert.deepEqual((await observer.client.request(`${root}/runs/${replacement.body.runId}/snapshot`)).body,newBeforeRecovery.body);
   const newSnapshot=await observer.client.request(`${root}/runs/${replacement.body.runId}/snapshot`);assert.deepEqual(newSnapshot.body.state.passengerLegs,original.state.passengerLegs);
   await administrationChange(fixture,{kind:"environment-participation",workspace:environment.workspaceId,account:"ltm.facilitator",role:"facilitator",revoked:true});assert.equal((await facilitator.client.request(outcomePath)).status,403);
+  await administrationChange(fixture,{kind:"environment-participation",workspace:environment.workspaceId,account:"ltm.facilitator",role:"facilitator",revoked:false});
+  const renewedOriginal=await facilitator.client.request(outcomePath);assert.equal(renewedOriginal.status,200,JSON.stringify(renewedOriginal.body));assert.deepEqual(renewedOriginal.body,outcome.body);
+  assert.deepEqual((await observer.client.request(`${root}/runs/${runId}/snapshot`)).body,oldBeforeRecovery.body);assert.deepEqual((await observer.client.request(`${root}/runs/${replacement.body.runId}/snapshot`)).body,newBeforeRecovery.body);
+  const retainedTask=await taskRead(facilitator.client,freshTask.taskId);assert.equal(retainedTask.mandate.state,"revoked");assert.equal(retainedTask.proposals.length,0);assert.deepEqual(retainedTask.allowedActions,[]);
 });
 
 

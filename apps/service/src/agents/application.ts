@@ -328,9 +328,14 @@ export class AgentApplication {
   }
   async activities(credential: CredentialAuthority, taskId: string, after: number) { await this.view(credential, taskId); const activities = this.repository.activities(taskId, after); credential.current(); return { activities }; }
   async actionOutcome(credential: CredentialAuthority, taskId: string, actionId: string) {
-    const view = await this.view(credential, taskId), action = view.actions.find(item => item.id === actionId);
+    const view = await this.view(credential, taskId), { recipe } = this.registered(view);
+    // view() revalidates current identity, native/domain read scope and rollout.
+    // A retired mandate hides executable task content. A compiled domain may
+    // retain only its exact admitted original, without restoring that mandate.
+    const retained = recipe.retainOriginalRead && invokeAgentSync(recipe.retainOriginalRead, view.scope);
+    const action = (retained ? this.owned(credential, taskId).view.actions : view.actions).find(item => item.id === actionId);
     if (!action) throw new HttpError(404, "ACTION_UNAVAILABLE", "This task original is unavailable.");
-    const tool = this.registered(view).recipe.tools.find(item => item.id === action.toolId && item.version === action.toolVersion);
+    const tool = recipe.tools.find(item => item.id === action.toolId && item.version === action.toolVersion);
     if (!tool) stale("The original tool interpretation is unavailable.");
     const recovered = invokeAgentSync(tool.recover, action, view.scope);
     if (action.state === "committed" && (!action.receipt || !recovered || canonical(recovered) !== canonical(action.receipt))) stale("The exact original receipt cannot be confirmed.");

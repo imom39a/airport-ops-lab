@@ -144,8 +144,8 @@
         {
           "id": "ltm.03.scope.presentation",
           "setup": "Built actual EnvironmentSelector, Home and Lab stories plus the production browser entry.",
-          "action": "Use keyboard selection and spaced LTM search; inspect read-only, pending, empty, authority-changed and two-Scenario states in light/dark at 320px.",
-          "expected": "Owned controls remain usable and fit the viewport; stories issue no operational traffic; FlightIntent carries explicit LTM.",
+          "action": "Use keyboard selection of an older active Scenario alongside another independent execution and spaced LTM search; inspect read-only, pending, empty, authority-changed and two-Scenario states in light/dark at 320px.",
+          "expected": "The exact selected execution and generation remain visible; owned controls fit the viewport; stories issue no operational traffic; FlightIntent carries explicit LTM.",
           "checkIds": [
             "browser",
             "catalog",
@@ -201,8 +201,8 @@
         {
           "id": "ltm.03.original.delegated",
           "setup": "A fresh reviewed and approved Gate task commits one exact agent original in shared Operations.",
-          "action": "Approve shared replacement, recover the exact prior delegated outcome under current authority, then withdraw participation and retry.",
-          "expected": "The old destination and receipt remain exact; recovery changes neither old nor replacement graph; withdrawal denies outcome access.",
+          "action": "Approve shared replacement and recover the exact prior delegated outcome; withdraw participation, verify denial, explicitly regrant and recover again.",
+          "expected": "The retired mandate remains non-executable history; the old destination and receipt remain exact under renewed current read authority; recovery changes neither graph; withdrawal denies access.",
           "checkIds": [
             "environments"
           ],

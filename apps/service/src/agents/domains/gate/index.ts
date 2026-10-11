@@ -261,6 +261,7 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
     },
     async inspect(context) { return payload(inspectSync(context)); },
     mandateForInput(value) { const input = gateRecipeInputSchema.parse(value); return { mode: input.requestedRemedies.length ? "resolve" : "investigate", allowedEffects: input.requestedRemedies.map(remedy => `gate.${remedy}`) }; },
+    retainOriginalRead(scope) { return !!operating.environments.bindingForRun(gateScope(scope).synthetic.runId); },
     async revalidate(context) {
       const scope = gateScope(context.task.scope); await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
       // Retained task views use current read authority. Native effect preparation and
