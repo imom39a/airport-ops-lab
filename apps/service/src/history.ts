@@ -19,11 +19,18 @@ export function operationalHistory(
   runId: string,
   scope: { reservationId?: string; flightLegId?: string; before?: number },
   clientEvidence?: (actorId: string, operationId: string) => ClientAttribution | null | undefined,
+  visible?: (receipt: Receipt, payload: Record<string, unknown>, flights: Set<string>) => boolean,
 ): OperationalHistory {
-  const state = authority.snapshot(runId).state;
+  const state = (scope.flightLegId?authority.archives.resolve(runId,"flights",scope.flightLegId,false):scope.reservationId?authority.archives.resolve(runId,"reservations",scope.reservationId,false):undefined)??authority.snapshot(runId).state;
   const initial = JSON.parse(
     authority.record(runId).initial_state,
   ) as OperationalState;
+  const admission=authority.store.get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_legs'")?authority.store.get("SELECT admission FROM generation_legs WHERE run_id=? AND flight_id=?",runId,scope.flightLegId??state.passengerLegs.find(p=>state.reservations.find(r=>r.id===scope.reservationId)?.passengerIds.includes(p.passengerId))?.flightLegId??""):undefined;
+  const baseline=admission?JSON.parse(admission.admission).records:undefined;
+  if(baseline)for(const collection of Object.keys(baseline) as (keyof OperationalState)[]) {
+    const records=baseline[collection] as {id:string}[];
+    (initial[collection] as {id:string}[])=[...(initial[collection] as {id:string}[]),...records];
+  }
   const previousFlights = new Map(
     initial.flights.map((flight) => [flight.id, flight]),
   );
@@ -73,6 +80,8 @@ export function operationalHistory(
       .filter((update) => update.collection === collection)
       .map((update) => update.entity as OperationalState[K][number]);
   const projections: {
+    receipt: Receipt;
+    payload: Record<string, unknown>;
     entry: OperationalHistoryEntry;
     passengerIds: Set<string>;
     flights: Set<string>;
@@ -148,8 +157,7 @@ export function operationalHistory(
         ? associate(payload.passengerLegId)
         : undefined;
     if (
-      typeof payload.flightLegId === "string" &&
-      state.flights.some((f) => f.id === payload.flightLegId)
+      typeof payload.flightLegId === "string"
     )
       flights.add(payload.flightLegId);
     if (envelope.command === "addFlight")
@@ -324,6 +332,7 @@ export function operationalHistory(
       fact("Client association", client.associationId); fact("Client association revision", client.associationRevision);
     }
     const projection = {
+      receipt, payload,
       entry: {
         operationId: receipt.operationId,
         sequence: receipt.committedCursor.sequence,
@@ -376,7 +385,8 @@ export function operationalHistory(
       .map((p) => p.flightLegId),
   );
   const matches = projections
-    .filter(({ entry, passengerIds, flights, flightWide }) => {
+    .filter(({ entry, passengerIds, flights, flightWide, receipt, payload }) => {
+      if (visible && !visible(receipt, payload, flights)) return false;
       if (scope.before !== undefined && entry.sequence >= scope.before)
         return false;
       if (scope.flightLegId && !flights.has(scope.flightLegId)) return false;

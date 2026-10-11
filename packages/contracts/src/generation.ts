@@ -21,12 +21,13 @@ const allocation=z.strictObject({passengerLegId:identity,licensePlate:z.string()
 const admissionBase={scheduleKey:identity,flightLegId:identity};
 export const generationPlanSchema=z.strictObject({
   configuration:rollingTimetableSchema.nullable(),manifest:generationManifestSchema.nullable(),cursor:z.number().int().nonnegative().nullable(),
+  totalAdmissions:z.number().int().nonnegative(),nextAfterNamespace:z.number().int().positive().nullable(),
   admissions:z.array(z.discriminatedUnion("source",[
     z.strictObject({...admissionBase,source:z.literal("canonical"),namespace:z.null(),key:identity}),
     z.strictObject({...admissionBase,source:z.literal("profile"),namespace:z.number().int().positive(),
       choices:z.strictObject({booked:z.number().int().min(18).max(96),partySizes:z.array(z.number().int().min(1).max(4)),premium:z.number().int().nonnegative(),bags:z.number().int().nonnegative(),unusable:z.number().int().nonnegative(),holds:z.number().int().nonnegative()}),
       arrivals:z.array(z.strictObject({passengerLegId:identity,dueTime:instant})),bagAllocations:z.array(allocation),baggage:z.array(allocation.extend({weightKg:z.number().positive().max(23),dueTime:instant})),
     }),
-  ])),
+  ])).max(48),
 });
 export type GenerationPlan=z.infer<typeof generationPlanSchema>;

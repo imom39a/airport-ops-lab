@@ -77,7 +77,9 @@ export class EnvironmentRestore {
         dueTime: z.iso.datetime(),
         timeBasis: z.enum(["simulation", "wall"]),
         order: z.number().int().nonnegative(),
-        status: z.enum(["pending", "blocked", "done"]),
+        status: z.enum(["pending", "blocked", "done", "cancelled", "failed"]),
+        terminalReason:z.enum(["ORIGIN_SERVICING_ENDED","RAMP_LOADING_REJECTED"]).optional(),terminalAt:z.iso.datetime().optional(),
+        resolution:z.strictObject({operationId:z.uuid(),actorId:z.string().min(1),reason:z.string().min(1).max(500),rejectedOperationId:z.uuid(),rejectedAttempt:z.number().int().nonnegative()}).optional(),
         attempt: z.number().int().nonnegative(),
         operationId: z.uuid(),
         payload: z.record(z.string(), z.unknown()),
@@ -85,7 +87,7 @@ export class EnvironmentRestore {
         blockedContext: z.string().optional(),
         retryAt: z.iso.datetime().optional()
       });
-      const work = z.array(workSchema).parse(this.authority.pending(runId));
+      const work = z.array(workSchema).parse(this.authority.archives.allWork(this.authority,runId));
       if (new Set(work.map(item => item.id)).size !== work.length) fail();
       for (const row of this.store.all("SELECT * FROM scanner_attempts WHERE run_id=?", runId)) {
         const attempt = scannerAttemptSchema.parse(JSON.parse(row.record));
@@ -96,6 +98,8 @@ export class EnvironmentRestore {
         }
       }
       for (const document of state.boardingDocuments) if (!this.store.get("SELECT reference FROM scanner_issuances WHERE run_id=? AND document_id=? AND document_revision=? AND token=?", runId, document.id, document.revision, document.token)) fail();
+      for(const row of this.authority.archives.retained(runId).archives){const retained=JSON.parse(row.graph);for(const leg of retained.passengerLegs)legs.add(leg.id);for(const doc of retained.boardingDocuments){documents.add(doc.id);if(!this.store.get("SELECT reference FROM scanner_issuances WHERE run_id=? AND document_id=? AND document_revision=? AND token=?",runId,doc.id,doc.revision,doc.token))fail();}}
+      for(const item of work)if((item.status==="cancelled"||item.status==="failed")&&(!item.terminalAt||!item.terminalReason)||item.status!=="cancelled"&&item.status!=="failed"&&(item.terminalAt||item.terminalReason))fail();
       for (const row of this.store.all("SELECT * FROM scanner_issuances WHERE run_id=?", runId)) {
         const facts = JSON.parse(row.facts);
         if (row.encoding_error) {
@@ -116,7 +120,7 @@ export class EnvironmentRestore {
         });
         if (request.operationId !== row.operation_id || receipt.operationId !== request.operationId || canonical(receipt.entity) !== canonical(request.entity) || canonical(receipt.scope) !== canonical(request.scope) || canonical(receipt.changes) !== canonical(request.changes)) fail();
       }
-      for (const item of work) if (!Number.isFinite(Date.parse(item.dueTime)) || !Number.isInteger(item.attempt) || item.attempt < 0 || !Number.isInteger(item.order) || !["simulation", "wall"].includes(item.timeBasis) || !["pending", "blocked", "done"].includes(item.status)) fail();
+      for (const item of work) if (!Number.isFinite(Date.parse(item.dueTime)) || !Number.isInteger(item.attempt) || item.attempt < 0 || !Number.isInteger(item.order) || !["simulation", "wall"].includes(item.timeBasis) || !["pending", "blocked", "done", "cancelled", "failed"].includes(item.status)) fail();
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(409, "RESTORE_DATA_INVALID", "Retained data could not be verified before resume.");
@@ -129,6 +133,7 @@ export class EnvironmentRestore {
       runId: run.id,
       receipts: this.store.all("SELECT actor_id,operation_id,envelope,receipt FROM receipts WHERE run_id=? ORDER BY actor_id,operation_id", run.id),
       generation: this.environments.timetable.retained(environmentId,run.id),
+      archival:this.authority.archives.retained(run.id),
       intents: this.store.all("SELECT * FROM intents WHERE run_id=? ORDER BY actor_id,operation_id", run.id)
     }));
     const devices = runs.map(run => ({

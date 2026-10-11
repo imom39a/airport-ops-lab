@@ -262,6 +262,7 @@ export async function createService(config: ServiceConfig = {}) {
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     authority.backfillNativeCarriers();
+    authority.archives.backfillAcceptedOrigins(authority);
     syntheticEnvironments = new SyntheticEnvironments(store, tenancy, now);
     syntheticEnvironments.attachAuthority(authority);
     await authority.recover();
@@ -279,6 +280,12 @@ export async function createService(config: ServiceConfig = {}) {
       sourceProjection: (ctx) => {
         const runId = syntheticReads.get(ctx);
         return runId ? syntheticSource(authority.snapshot(runId), ctx) : integrations.snapshot(ctx);
+      },
+      retainedSourceProjection: (ctx, entity) => {
+        const runId = syntheticReads.get(ctx);
+        if (!runId) return undefined;
+        const state = authority.archives.resolveTyped(runId, entity);
+        return state ? syntheticSource({ ...authority.snapshot(runId), state }, ctx) : undefined;
       },
       staffTargets: (ctx, ids) => approvedStaffTargets(ctx, ids),
       providerAttribute: (ctx, record, mapping, definition) => mappedProviderAttribute(ctx, record, mapping, definition),
@@ -556,6 +563,7 @@ export async function createService(config: ServiceConfig = {}) {
   }
   function currentAccess(s: Session, runId: string, active = false): Role { return operatingApplication.currentAccess(credentials.legacy(s), runId, active); }
   function activity(id: string) {
+    if(!authority.effectsAllowed(id))return;
     store.run(
       "UPDATE runs SET activity=? WHERE id=? AND status=?",
       now(),
@@ -617,12 +625,18 @@ export async function createService(config: ServiceConfig = {}) {
       client.noticeHead = run.sequence;
       client.noticeDelay = delay;
     }
-    for (const row of store.all(
-      "SELECT * FROM journal WHERE run_id=? AND sequence>? AND created<=? ORDER BY sequence",
-      runId,
-      client.cursor,
-      now() - delay,
-    )) {
+    const rows = store.all("SELECT * FROM journal WHERE run_id=? AND sequence>? AND created<=? ORDER BY sequence", runId, client.cursor, now() - delay);
+    try {
+      const historicalFlights = new Map<string, OperationalState["flights"][number]>();
+      for (const row of rows) for (const flight of authority.archives.replayFlights(runId, JSON.parse(row.event).changes)) historicalFlights.set(flight.id, flight);
+      tenancy.assertRunStateScope(access, { flights: [...historicalFlights.values()] });
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 403) throw error;
+      client.res.write(`event: resync.required\ndata: ${JSON.stringify({ runId, floor: run.sequence + 1, current: run.sequence })}\n\n`);
+      client.res.end();
+      return;
+    }
+    for (const row of rows) {
       client.res.write(
         `id: ${runId}:${row.sequence}\nevent: transaction\ndata: ${row.event}\n\n`,
       );
@@ -667,6 +681,23 @@ export async function createService(config: ServiceConfig = {}) {
   const scanner = new ScannerRuntime(store, {
     now,
     snapshot: (runId) => authority.snapshot(runId),
+    authorizeFlight: (runId, credential, flightLegId) => {
+      operatingApplication.currentAccess(credential, runId);
+      const snapshot = authority.snapshot(runId),
+        historical = authority.archives.historyFlight(runId, flightLegId),
+        flight = historical?.flight ?? snapshot.state.flights.find(f => f.id === flightLegId);
+      if (!flight) throw new HttpError(404, "FLIGHT_NOT_FOUND", "This exact receiving or issued flight is unavailable.");
+      tenancy.assertRunStateScope(tenancy.runAccess(runId, credential.current()), {
+        flights: [flight]
+      });
+    },
+    retainedSnapshot: (runId, credential, flightLegId) => {
+      operatingApplication.currentAccess(credential, runId);
+      const snapshot = authority.snapshot(runId), state = authority.archives.resolve(runId, "flights", flightLegId, false);
+      if (!state) return snapshot;
+      tenancy.assertRunStateScope(tenancy.runAccess(runId, credential.current()), state);
+      return { ...snapshot, state };
+    },
     execute: (runId, credential, envelope, clientAttribution, revalidate) => operatingApplication.command(runId, credential, envelope, () => clientAttribution, revalidate),
     admitClient: (runId, credential, captured) => admitCurrentNaming(credential, tenancy.runAccess(runId, credential.current(), true).id, captured),
     restore: (reference) => credentials.restore(reference),
@@ -813,8 +844,22 @@ export async function createService(config: ServiceConfig = {}) {
         return;
       }
       if ((route === "snapshot" || route === "") && req.method === "GET") {
-        await revalidate(); credential.current(); json(res, 200, authority.snapshot(runId));
+        await revalidate(); credential.current(); json(res, 200, operatingApplication.snapshot(credential, runId));
         return;
+      }
+      if(route==="ramp-work"&&req.method==="GET") {
+        await revalidate();if(operatingApplication.currentAccess(credential,runId)!=="facilitator")throw new HttpError(403,"FORBIDDEN","Current facilitator authority is required for retained ramp diagnostics.");
+        const flightId=url.searchParams.get("flightLegId"),state=authority.snapshot(runId).state,flight=state.flights.find(f=>f.id===flightId);if(!flight)throw new HttpError(404,"FLIGHT_NOT_FOUND","Choose a resident dated flight.");tenancy.assertRunStateScope(tenancy.runAccess(runId,credential.current()),authority.archives.partition(state,flight.id));const result={flightLegId:flight.id,entries:authority.archives.rampWork(authority,runId,flight.id)};
+        await revalidate();if(operatingApplication.currentAccess(credential,runId)!=="facilitator")throw new HttpError(403,"FORBIDDEN","Current facilitator authority is required for retained ramp diagnostics.");const currentState=authority.snapshot(runId).state;if(!currentState.flights.some(current=>current.id===flight.id))throw new HttpError(404,"FLIGHT_NOT_FOUND","This dependency context has retired.");tenancy.assertRunStateScope(tenancy.runAccess(runId,credential.current()),authority.archives.partition(currentState,flight.id));json(res,200,result);return;
+      }
+      if ((route === "archives" || route.startsWith("archives/")) && req.method === "GET") {
+        await revalidate(); credential.current();
+        const before=url.searchParams.get("before");if(before!==null&&(!/^[0-9]+$/.test(before)||!Number.isSafeInteger(Number(before))))throw new HttpError(400,"INVALID_CURSOR","Use a retained history timestamp.");
+        const beforeFlight=url.searchParams.get("beforeFlight"),limit=url.searchParams.get("limit");
+        if(beforeFlight!==null&&(before===null||!beforeFlight.length||beforeFlight.length>200)||limit!==null&&(!/^[1-9]\d*$/.test(limit)||!Number.isSafeInteger(Number(limit))||Number(limit)>100))throw new HttpError(400,"INVALID_CURSOR","Use the retained page cursor and a limit from 1 to 100.");
+        const result=route==="archives"?authority.archives.list(runId,before===null?undefined:Number(before),tenancy.runAccess(runId,credential.current()),limit===null?100:Number(limit),beforeFlight??undefined):authority.archives.read(runId,decodeURIComponent(route.slice(9)));
+        if("state" in result)result.state=operatingApplication.readState(credential,runId,result.state);
+        await revalidate(); credential.current(); json(res,200,result);return;
       }
       if (route === "history" && req.method === "GET") {
         const before = url.searchParams.get("before");
@@ -827,14 +872,37 @@ export async function createService(config: ServiceConfig = {}) {
             "INVALID_CURSOR",
             "Use the history page's earlier cursor.",
           );
-        await revalidate(); credential.current(); json(res,
-          200,
-          operationalHistory(authority, runId, {
-            reservationId: url.searchParams.get("reservationId") ?? undefined,
-            flightLegId: url.searchParams.get("flightLegId") ?? undefined,
-            before: before === null ? undefined : Number(before),
-          }, (actorId, operationId) => operationalAttribution.read("simulator", runId, actorId, operationId)?.clientAttribution),
-        );
+        await revalidate(); credential.current();
+        const historicalFlight=url.searchParams.get("flightLegId"),historicalReservation=url.searchParams.get("reservationId");
+        const archived=historicalFlight?authority.archives.resolve(runId,"flights",historicalFlight,false):historicalReservation?authority.archives.resolve(runId,"reservations",historicalReservation,false):undefined;
+        if(archived)tenancy.assertRunStateScope(tenancy.runAccess(runId,credential.current()),archived);
+      const historyAccess = tenancy.runAccess(runId, credential.current()),
+        historyTargets = new Map<string, ReturnType<typeof authority.archives.historyFlight>>();
+      const historicalTarget = (id: string) => {
+        if (!historyTargets.has(id)) historyTargets.set(id, authority.archives.historyFlight(runId, id));
+        return historyTargets.get(id);
+      };
+      json(res, 200, operationalHistory(authority, runId, {
+        reservationId: url.searchParams.get("reservationId") ?? undefined,
+        flightLegId: url.searchParams.get("flightLegId") ?? undefined,
+        before: before === null ? undefined : Number(before)
+      }, (actorId, operationId) => operationalAttribution.read("simulator", runId, actorId, operationId)?.clientAttribution, (receipt, payload, flightIds) => {
+        const flights = new Map(authority.archives.replayFlights(runId, receipt.changes, payload).map(flight => [flight.id, flight]));
+        for (const id of flightIds) {
+          const target = historicalTarget(id);
+          if (target) flights.set(id, target.flight);
+        }
+        if ([...flights.keys()].some(id => historicalTarget(id)?.visible === false)) return false;
+        try {
+          tenancy.assertRunStateScope(historyAccess, {
+            flights: [...flights.values()]
+          });
+          return true;
+        } catch (error) {
+          if (error instanceof HttpError && error.status === 403) return false;
+          throw error;
+        }
+      }));
         return;
       }
       if (route === "delivery/restore" && req.method === "POST") {
@@ -915,7 +983,7 @@ export async function createService(config: ServiceConfig = {}) {
         json(res, 200, {
           runId: next.id,
           role: deliveredRole,
-          snapshot: authority.snapshot(next.id),
+          snapshot: operatingApplication.snapshot(credential, next.id),
         });
         return;
       }
@@ -1872,7 +1940,7 @@ export async function createService(config: ServiceConfig = {}) {
           const admission = await productPlatform.admitOperating(credential, environment.workspaceId);
           await productPlatform.revalidateOperating(admission);
           if (stamp !== operatingApplication.scopeStamp(credential, runId)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "The environment authority changed. Refresh before continuing.");
-          if(environmentHealth[2]==="generation-plan") { tenancy.runAccess(runId,credential.current()); syntheticEnvironments.health(environmentId,runId,authority,schedulerFailures.has(runId)); json(res,200,syntheticEnvironments.timetable.plan(environmentId,runId)); return; }
+          if(environmentHealth[2]==="generation-plan") { tenancy.runAccess(runId,credential.current()); syntheticEnvironments.health(environmentId,runId,authority,schedulerFailures.has(runId)); const after=url.searchParams.get("afterNamespace");if(after!==null&&(!/^[1-9][0-9]*$/.test(after)||!Number.isSafeInteger(Number(after))))throw new HttpError(400,"INVALID_CURSOR","Use a positive admission namespace."); json(res,200,syntheticEnvironments.timetable.plan(environmentId,runId,after===null?undefined:Number(after),tenancy.runAccess(runId,credential.current()))); return; }
           json(res, 200, environmentHealthSchema.parse(syntheticEnvironments.health(environmentId, runId, authority, schedulerFailures.has(runId)))); return;
         }
         const environmentSelect = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/select$/);
@@ -1888,7 +1956,10 @@ export async function createService(config: ServiceConfig = {}) {
           operatingApplication.membership(credential, selected.runId); json(res, 200, environmentSelectionSchema.parse(selected)); return;
         }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
-        if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
+        if(originalRoute&&req.method==="GET"){
+          // Exact recovery validates current run authority independently of UI rollout.
+          json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;
+        }
         const nativeScanner = path.match(/^\/api\/v1\/app\/operations\/runs\/([^/]+)\/scanner\/(.+)$/);
         if (nativeScanner) {
           operatingApplication.currentAccess(credential, nativeScanner[1]!);

@@ -1,3 +1,4 @@
+import { FlightArchives } from "./flight-archives.js";
 import { randomUUID } from "node:crypto";
 import { setImmediate as yieldToIO } from "node:timers/promises";
 import { readFileSync } from "node:fs";
@@ -107,7 +108,10 @@ export interface Work {
   dueTime: string;
   timeBasis: "simulation" | "wall";
   order: number;
-  status: "pending" | "blocked" | "done";
+  status: "pending" | "blocked" | "done" | "cancelled" | "failed";
+  terminalReason?: "ORIGIN_SERVICING_ENDED" | "RAMP_LOADING_REJECTED";
+  resolution?: { operationId:string; actorId:string; reason:string; rejectedOperationId:string; rejectedAttempt:number };
+  terminalAt?: string;
   attempt: number;
   operationId: string;
   payload: Record<string, any>;
@@ -139,7 +143,9 @@ const metadataColumns =
 const iso = (ms: number) => new Date(ms).toISOString();
 const emptyChanges = () => ({ updates: [], tombstones: [] });
 export class Authority {
+  readonly archives: FlightArchives;
   lifecycle?: {
+    prepareWork?(runId:string):void;
     effectsAllowed(runId: string): boolean;
     autonomous(runId: string): boolean;
     desired(runId: string): "running" | "paused";
@@ -161,7 +167,7 @@ export class Authority {
     readonly store: Store,
     readonly now: () => number = Date.now,
     readonly log: (entry: Record<string, unknown>) => void = () => {},
-  ) {store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
+  ) {this.archives=new FlightArchives(store,now);store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
   /** Backfill from retained provenance, never from a presentation label. */
   backfillNativeCarriers() {
     this.store.transaction(() => {
@@ -612,17 +618,18 @@ export class Authority {
       return this.lookup(id, actorId, envelope.operationId);
     }
   }
-  addIntents(work: Work[], intents: WorkIntent[]) {
+  addIntents(work: Work[], intents: WorkIntent[],runId:string,actorId:string,originOperationId:string) {
     for (const i of intents)
-      if (!work.some((w) => w.id === i.id))
-        work.push({
+      if (!work.some((w) => w.id === i.id)) {
+        const accepted:Work={
           ...i,
           kind: i.kind === "bag-load" ? "bag-load" : "print",
           order: 10000 + work.length,
           status: "pending",
           attempt: 0,
           operationId: randomUUID(),
-        });
+        };work.push(accepted);this.archives.retainAccepted(runId,accepted,actorId,originOperationId);
+      }
   }
   operational(
     id: string,
@@ -634,6 +641,7 @@ export class Authority {
     admit?: () => void,
   ): Receipt {
     this.assertEffect(id);
+    if(envelope.command === "resolveRampWork") return this.archives.resolveRamp(this,id,actorId,role,envelope,actorKind,admit);
     const snap = this.snapshot(id);
     const pending = work ?? this.pending(id);
     const result = transition(snap.state, envelope, {
@@ -646,7 +654,7 @@ export class Authority {
       wallTime: iso(this.now()),
       ...(envelope.command === "acceptBag" && snap.state.versions.residentPolicy === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
     });
-    this.addIntents(pending, result.workIntents);
+    this.addIntents(pending, result.workIntents,id,actorId,envelope.operationId);
     const receipt: Receipt = {
       schemaVersion: 1,
       runId: id,
@@ -714,10 +722,10 @@ export class Authority {
     let generatedState: OperationalState | undefined;
     const due = pending.some(
       (work) =>
-        work.status !== "done" &&
+        work.status !== "done" && work.status !== "cancelled" && work.status !== "failed" &&
         (work.status !== "blocked" ||
           (work.retryAt && Date.parse(work.retryAt) <= target) ||
-          ((["check-in","pass-output","bag-accept"].includes(work.kind)||(work.kind==="boarding"&&String(work.payload.flightLegId).startsWith("generated-"))) && (generatedState ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1" && work.blockedContext !== this.workContext(generatedState,clock,work))) &&
+          ((["check-in","pass-output","bag-accept","flight-movement"].includes(work.kind)||(work.kind==="boarding"&&String(work.payload.flightLegId).startsWith("generated-"))) && (generatedState ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1" && work.blockedContext !== this.workContext(generatedState,clock,work))) &&
         (work.timeBasis === "wall" ? wall : target) >=
           Date.parse(work.retryAt ?? work.dueTime),
     );
@@ -857,20 +865,21 @@ export class Authority {
     const tried = new Map<string, number>();
     for (let count = 0; ; count++) {
       if(!this.effectsAllowed(id))return outcomes;
+      this.lifecycle?.prepareWork?.(id);
       const clock = this.clock(id),
         pending = this.pending(id);
       let state: OperationalState | undefined;
       const due = pending
         .filter(
           (w) =>
-            w.status !== "done" &&
+            w.status !== "done" && w.status !== "cancelled" && w.status !== "failed" &&
             (!tried.has(w.id) ||
               (w.timeBasis === "simulation" &&
                 w.retryAt &&
                 Date.parse(w.retryAt) > tried.get(w.id)!)) &&
             (w.status !== "blocked" ||
               (w.retryAt && Date.parse(w.retryAt) <= target) ||
-              ((includeBlocked || ((w.kind === "bag-accept" || w.kind === "pass-output" || w.kind === "check-in" || (w.kind === "boarding" && String(w.payload.flightLegId).startsWith("generated-"))) && (state ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1")) &&
+              ((includeBlocked || ((w.kind === "flight-movement" || w.kind === "bag-accept" || w.kind === "pass-output" || w.kind === "check-in" || (w.kind === "boarding" && String(w.payload.flightLegId).startsWith("generated-"))) && (state ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1")) &&
                 w.blockedContext !==
                   this.workContext(
                     (state ??= this.snapshot(id).state),
@@ -1090,10 +1099,14 @@ export class Authority {
       const f = s.state.flights.find((flight) => flight.id === w.payload.flightLegId);
       const field = FLIGHT_MOVEMENT_SEQUENCE.find((movement) => movement.milestone === w.payload.milestone)!.field;
       if (f && !f[field] && f.movementStatus !== "canceled") {
-        if (w.payload.station && w.payload.station !== f.arrivalStation) status = "blocked";
+        const rolling=!!this.store.get("SELECT 1 FROM flight_movement_programs WHERE run_id=? AND flight_id=?",id,f.id);
+        const due=rolling?this.archives.movementTime(f,w.payload.milestone):w.dueTime;
+        if (rolling && Date.parse(s.clock.simulationTime)<Date.parse(due)) {status="blocked";w.retryAt=due;}
+        else if (w.payload.station && w.payload.station !== f.arrivalStation) status = "blocked";
         else {
           issued = true;
-          const receipt = this.internal(id, w, "observeFlightMovement", { flightRevision: f.revision }, w.payload) as Receipt;
+          const payload=rolling?{flightLegId:f.id,milestone:w.payload.milestone,observedAt:due,...(w.payload.milestone==="gate-arrival"?{station:f.arrivalStation}:{} )}:w.payload;
+          const receipt = this.internal(id, w, "observeFlightMovement", { flightRevision: f.revision }, payload) as Receipt;
           if (receipt.outcome.status !== "committed") status = "blocked";
         }
       }
@@ -1179,7 +1192,7 @@ export class Authority {
               ? windows(flight).checkInOpen
               : undefined;
         stored.retryAt =
-          nextWindow &&
+          (stored.kind==="flight-movement" && w.retryAt && Date.parse(w.retryAt)>Date.parse(current.clock.simulationTime))?w.retryAt:nextWindow &&
           Date.parse(nextWindow) > Date.parse(current.clock.simulationTime)
             ? nextWindow
             : undefined;

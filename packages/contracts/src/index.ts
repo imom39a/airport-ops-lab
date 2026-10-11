@@ -537,6 +537,10 @@ const spec = {
       delayMinutes: z.number().int().min(1).max(180),
     }),
   },
+  resolveRampWork: {
+    expected:z.strictObject({flightRevision:rev,bagRevision:rev}),
+    payload:z.strictObject({flightLegId:id,bagId:id,workId:id,attempt:z.number().int().positive(),workOperationId:z.uuid(),rejectedOperationId:z.uuid(),reason:z.string().trim().min(1).max(500)}),
+  },
   failNextOutput: {
     expected: empty,
     payload: z.strictObject({ deviceId: id }),

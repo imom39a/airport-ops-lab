@@ -35,6 +35,7 @@ export interface ProviderAttribute {
 export interface CustomerSchemaHooks {
   now?: () => number;
   sourceProjection: (ctx: IntegrationContext) => ReturnType<IntegrationRuntime["snapshot"]> | { records: CanonicalRecord[]; generation: number; cursor?: unknown };
+  retainedSourceProjection?: (ctx: IntegrationContext, entity: EntityReference) => ReturnType<IntegrationRuntime["snapshot"]> | undefined;
   staffTargets?: (ctx: SchemaContext, ids?: string[]) => StaffTarget[];
   providerAttribute?: (ctx: SchemaContext, record: CanonicalRecord, mapping: FieldMapping, definition: FieldDefinition) => ProviderAttribute;
   connectionInstallation?: (ctx: SchemaContext, connectionId: string) => Pick<CustomerInstallation, "namespace" | "environment"> | undefined;
@@ -539,8 +540,15 @@ export class CustomerSchemaRuntime {
     this.check(ctx);
     return targets;
   }
-  private editTarget(ctx: SchemaContext, entity: EntityReference) {
+  private editTarget(ctx: SchemaContext, entity: EntityReference, retained = false) {
     const records = this.source(ctx).records;
+    if (retained && !records.some(record => record.id === entity.id && record.kind === entity.kind)) {
+      this.check(ctx);
+      const projection = this.hooks.retainedSourceProjection?.(ctx.readContext, entity);
+      const historical = (projection?.records ?? []).map(input => toCanonicalRecord(input, this.tenant(ctx))).filter(record => record.tenantId === this.tenant(ctx) && record.namespace === ctx.installation.namespace && covers(ctx.readContext.airlines, [record.scope.airline]) && covers(ctx.readContext.stations, [record.scope.station]) && this.has(ctx, "schema.preview", record));
+      records.push(...historical);
+      this.check(ctx);
+    }
     const record = records.find((record) => record.id === entity.id && record.kind === entity.kind && record.tenantId === entity.tenantId && record.namespace === entity.namespace);
     if (!record) fail(404, "ENTITY_UNAVAILABLE", "The entity is unavailable in the current authorized installation.");
     return { record, records };
@@ -556,7 +564,7 @@ export class CustomerSchemaRuntime {
   }
   private receiptVisible(ctx: SchemaContext, receipt: LocalEditReceipt) {
     this.checkScope(ctx, receipt.scope);
-    const { record, records } = this.editTarget(ctx, receipt.entity);
+    const { record, records } = this.editTarget(ctx, receipt.entity, true);
     const active = this.active(ctx);
     const release = this.store.get("SELECT value FROM customer_schema_releases WHERE tenant_id=? AND installation_id=? AND environment=? AND revision=?", this.tenant(ctx), ctx.installation.id, ctx.installation.environment, receipt.schemaRevision);
     const original = release ? JSON.parse(release.value) as SchemaBundle : undefined;
@@ -616,7 +624,7 @@ export class CustomerSchemaRuntime {
       if (stable(receipt.agentExecution ?? null) !== stable(execution ?? null)) fail(409, "OPERATION_ID_REUSED", "This operation belongs to different agent execution authority.");
       this.receiptVisible(ctx, receipt);
       if (execution) {
-        const { record } = this.editTarget(ctx, request.entity), active = this.active(ctx);
+        const { record } = this.editTarget(ctx, request.entity, true), active = this.active(ctx);
         for (const change of request.changes) {
           const field = active?.bundle.fields.find(candidate => candidate.fieldId === change.fieldId);
           if (!field || !this.fieldAllowed(ctx, field, "ai", record)) fail(403, "FIELD_UNAVAILABLE", "The original field is unavailable to AI work.");
@@ -676,7 +684,7 @@ export class CustomerSchemaRuntime {
     if (result.receipt.agentExecution?.agentActorId !== agentActorId || result.receipt.agentExecution?.delegatorActorId !== ctx.readContext.actorId)
       fail(403, "AGENT_AUTHORITY_DENIED", "This original belongs to another delegated principal.");
     this.receiptVisible(ctx, result.receipt);
-    const { record } = this.editTarget(ctx, result.request.entity), active = this.active(ctx);
+    const { record } = this.editTarget(ctx, result.request.entity, true), active = this.active(ctx);
     for (const change of result.request.changes) {
       const field = active?.bundle.fields.find(candidate => candidate.fieldId === change.fieldId);
       if (!field || !this.fieldAllowed(ctx, field, "ai", record)) fail(403, "FIELD_UNAVAILABLE", "The original field is unavailable to AI work.");

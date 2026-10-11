@@ -27,7 +27,8 @@
     "docs/CONTEXT.md",
     "docs/adr",
     "docs/specifications/ltm-airlines-synthetic-operations.md",
-    "docs/specifications/ltm-bcbp-profile-v1.md"
+    "docs/specifications/ltm-bcbp-profile-v1.md",
+    "docs/development/ltm-rolling-timetable.md"
   ],
   "checks": [
     {
@@ -40,6 +41,30 @@
         "--test",
         "tests/api/ltm-archives.test.ts"
       ]
+    },
+    {
+      "id": "generation-regression",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/ltm-generation.test.ts"
+      ]
+    },
+    {
+      "id": "original-compatibility",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/api/product-demo-boundaries.test.ts",
+        "tests/api/product-desk.test.ts",
+        "tests/system/ltm-scenario-retention.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -47,10 +72,12 @@
       "id": "ltm.07.retirement",
       "behavior": "Movement authority persists through arrival; retirement ends unused blocked simulator intent durably and retains truthful incomplete passenger closeout.",
       "checkIds": [
-        "archives"
+        "archives",
+        "generation-regression"
       ],
       "proofPaths": [
-        "tests/api/ltm-archives.test.ts"
+        "tests/api/ltm-archives.test.ts",
+        "tests/api/ltm-generation.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
@@ -58,15 +85,63 @@
       },
       "cases": [
         {
-          "id": "ltm.07.retirement.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
-          "action": "Leave a departure unattended through its declared movement program and attempt retirement before/after gate arrival.",
-          "expected": "En-route movement remains writable; completed history is read-only with retained attempts and no invented passenger outcomes.",
+          "id": "ltm.07.retirement.unattended",
+          "setup": "Configured rolling Operations with generated passenger facts and real child scheduler.",
+          "action": "Cross gate departure and actual gate arrival without employee boarding or closeout.",
+          "expected": "Movement continues through arrival; unused servicing cancels with exact attempts and reason; incomplete passenger facts remain truthful.",
           "checkIds": [
             "archives"
           ],
           "proofPaths": [
             "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retirement.current-delay",
+          "setup": "Admitted generated flight and native employee delay original.",
+          "action": "Delay after admission before movement dispatch, then cross the original and delayed departure.",
+          "expected": "Original due time cannot cause early movement; scheduled identity and employee seat remain exact.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retirement.overnight",
+          "setup": "Dated canonical flight with employee delay through UTC midnight.",
+          "action": "Settle the delayed actual arrival and read the archive.",
+          "expected": "Origin local date and scheduled identity remain fixed while actual arrival follows the current estimate.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retirement.known-observations",
+          "setup": "Employee records each actual aircraft milestone before the synthetic due time.",
+          "action": "Settle declared dependencies without redispatching those movement effects.",
+          "expected": "Employee originals remain distinct; completed dependencies permit retirement after other accepted work settles.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retirement.accepted06-partitions",
+          "setup": "Accepted06 later-append regression with an employee seat and retained original envelope.",
+          "action": "Cross the next admission boundary and compare resident plus archived native records against independent expected timetable keys.",
+          "expected": "Prior admitted identities, employee seat, exact original and immutable work interpretation persist across partitions.",
+          "checkIds": [
+            "generation-regression"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
           ]
         }
       ]
@@ -75,10 +150,13 @@
       "id": "ltm.07.originals",
       "behavior": "Accepted uncertain originals and active dependencies fence archival while historical receipts remain recoverable under current scope.",
       "checkIds": [
-        "archives"
+        "archives",
+        "original-compatibility"
       ],
       "proofPaths": [
-        "tests/api/ltm-archives.test.ts"
+        "tests/api/ltm-archives.test.ts",
+        "tests/api/product-demo-boundaries.test.ts",
+        "tests/api/product-desk.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
@@ -86,15 +164,208 @@
       },
       "cases": [
         {
-          "id": "ltm.07.originals.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
-          "action": "Hold accepted command/device work during retirement and later resolve/read the original from its archive.",
-          "expected": "Retirement cannot discard accepted originals or active references; exact outcomes and altered-reuse protection persist.",
+          "id": "ltm.07.originals.native-original",
+          "setup": "Native employee seat original for a later retired generated leg.",
+          "action": "GET original, resubmit exact envelope, alter reused operation identity and attempt a fresh archived write.",
+          "expected": "Exact outcome persists under current scope; altered reuse and fresh archived writes reject.",
           "checkIds": [
             "archives"
           ],
           "proofPaths": [
             "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.typed-local-original",
+          "setup": "Published authorized tenant local field and exact local edit before archival.",
+          "action": "GET and resubmit retained local edit, alter reuse, attempt a fresh edit, withdraw current field grant and use another tenant.",
+          "expected": "Exact original-only historical target resolution works; fresh archived edit, revoked authority and cross-tenant reads reject.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.unknown-reader",
+          "setup": "Actual paired reader held before dispatch with a durable accepted scan.",
+          "action": "Reach actual arrival at a full three-leg cap, restart and resolve the original attempt.",
+          "expected": "Unknown effect fences retirement and admission; exact resolution frees capacity without inventing a passenger outcome.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.known-reader",
+          "setup": "Actual paired reader held after command commit but before feedback.",
+          "action": "Retire, restart, recover and resubmit the same original; decode the retained issued PDF417 independently.",
+          "expected": "Known committed effect settles feedback without redispatch; exact issued bytes, native original and altered reuse protection persist.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.device-ramp",
+          "setup": "Accepted print output and boarding-created ramp work with independent due times.",
+          "action": "Observe early gate arrival, settle output, retain the known rejected ramp intent and resolve its exact no-effect failure through current facilitator authority.",
+          "expected": "Each accepted dependency separately fences; explicit known-failure resolution retains the unloaded bag, exact boarding original, attempts and rejected operation identity.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.current-identity",
+          "setup": "Archived native original and issued pass under a named employee credential.",
+          "action": "Use another tenant, revoke the actual employee credential and restart the process.",
+          "expected": "Current access rejects archived pass, original and scanner recovery despite retained evidence.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.ramp-resolution-context",
+          "setup": "An accepted ramp intent is pending, then actually rejected by the current native movement policy.",
+          "action": "Try pending, wrong attempt/original/current operation, stale bag/flight revision, another tenant and wrong employee role before exact resolution.",
+          "expected": "Only the exact retained known no-effect rejection with current mandatory bag and aircraft facts resolves; restart preserves the fence and exact retry never loads the bag.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.lookup-capability",
+          "setup": "Current facilitator retains every full native read capability but loses operation.lookup through actual Administration proposal, approval and execution.",
+          "action": "Submit a resolution with full reads, then restore the current grant and continue the same accepted work.",
+          "expected": "Current lookup capability is mandatory before effect; read authority alone cannot authorize resolution.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.pass-render-current",
+          "setup": "Known committed scanner feedback and exact retained issued pass have already survived hot graph retirement.",
+          "action": "Hold the actual completed PDF417 render await, sign out through the public boundary, then release rendering.",
+          "expected": "The returned pass rejects the now-revoked credential; independently decoded retained bytes remain exact after current sign-in.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.archive-audit-scope",
+          "setup": "Paused configured Operations with archived flights from an origin absent from current resident flight origins.",
+          "action": "Use actual Administration to narrow current grant to all resident origins, then read an allowed archive and a disallowed archive.",
+          "expected": "Allowed archive retains only exact native originals targeting its graph; unrelated historical audit is absent, excluded target rejects, shared station/workstation metadata remains explicitly shared.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.history-current-targets",
+          "setup": "Paused Operations with independently sequenced native original from an archived origin excluded by a new current grant.",
+          "action": "Read unselected paged history and authorized selected history after actual Administration narrows the grant.",
+          "expected": "Current historical target authority applies before pagination; excluded original is absent and authorized target facts remain available.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.generation-current-targets",
+          "setup": "All-time frozen admissions include archived origins outside current resident scope.",
+          "action": "Read public generation plan after actual grant narrowing.",
+          "expected": "Admission summaries, adopted identities and total count apply current carrier and origin scope before paging; frozen ledgers and global cursor remain intact.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.scanner-current-targets",
+          "setup": "Exact known committed archived scanner original belongs to a receiving origin excluded by current grant.",
+          "action": "Read implicit/selected scanner state, attempt history, roster, pass and resubmit exact recovery.",
+          "expected": "Every route rejects current excluded target authority; an earlier admission cannot authorize original disclosure.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.scanner-issued-targets",
+          "setup": "Allowed predeparture receiving pairing presents a registered pass from a different, later excluded origin.",
+          "action": "Read allowed selected history and exact attempt recovery under narrowed current grant.",
+          "expected": "Current and previous attempts apply both receiving and registered issuance scope; excluded issued facts never accompany an allowed pairing.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.scanner-response-await",
+          "setup": "Known committed archive recovery reaches the actual process response barrier.",
+          "action": "Narrow current grant through Administration while recovery waits, then release it.",
+          "expected": "The pending original response rejects changed current target authority; exact native receipt and scanner original remain intact.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.native-cross-target",
+          "setup": "An exact native wrong-flight rejection contains independently captured resident BOS issuing document facts and a different permitted ORD receiving flight. Both originals remain immutable after actual issuing arrival and receiving archival.",
+          "action": "Recover and retry with full current scope, then narrow through actual Administration to every remaining resident origin except BOS. Read native snapshot, exact original GET/retry and the permitted receiving archive.",
+          "expected": "Full-scope recovery returns the exact original rejection; current excluded issuance denies the full original and retry. Routine snapshot/archive audit withholds only the cross-target row while the exact permitted receiving boarding receipt and passenger facts remain visible. Stored originals and archive interpretation do not change.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.originals.rollout-withdrawal-recovery",
+          "setup": "Modern Demo and named Passenger operations retain exact committed originals while Home, Passenger and submission modules withdraw; native delivery can independently lose a reply.",
+          "action": "Recover only each current-authorized exact native original through direct lookup and persistent original ownership after rollout withdrawal, lookup withdrawal and reload.",
+          "expected": "Recovery remains independent of UI submission rollout, preserves the exact original envelope and receipt, performs no resend or new effect, and denies revoked current authority.",
+          "checkIds": [
+            "original-compatibility"
+          ],
+          "proofPaths": [
+            "tests/api/product-demo-boundaries.test.ts",
+            "tests/api/product-desk.test.ts"
           ]
         }
       ]
@@ -103,10 +374,14 @@
       "id": "ltm.07.retention",
       "behavior": "Active graph, 30-day historical retention, original protection and bounded replay have separate explicit outcomes with safe cap backpressure.",
       "checkIds": [
-        "archives"
+        "archives",
+        "generation-regression",
+        "original-compatibility"
       ],
       "proofPaths": [
-        "tests/api/ltm-archives.test.ts"
+        "tests/api/ltm-archives.test.ts",
+        "tests/api/ltm-generation.test.ts",
+        "tests/system/ltm-scenario-retention.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/07-truthful-archival.md",
@@ -114,15 +389,159 @@
       },
       "cases": [
         {
-          "id": "ltm.07.retention.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for retire completed movement graphs without losing original work.",
-          "action": "Cross retention/replay floors, exhaust the 48-leg resident cap and attempt old subscriber/history recovery.",
-          "expected": "Snapshots repair replay gaps; authorized retained history remains available; unsafe eviction never substitutes for resolution.",
+          "id": "ltm.07.retention.wall-floor-replay",
+          "setup": "Retired graph and native/typed originals with global execution paused.",
+          "action": "Cross replay floor, then the thirty-wall-day history floor; repair native snapshot and retry originals.",
+          "expected": "Replay repair, display expiration and original/reuse protection have distinct outcomes; tombstones remain truthful.",
           "checkIds": [
             "archives"
           ],
           "proofPaths": [
             "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.restore-maintenance",
+          "setup": "Supported backup containing both resident and archived graphs.",
+          "action": "Strict restore into a new target, verify, perform historical reads, resume and kill/restart.",
+          "expected": "Archived and resident identities remain exact; maintenance reads cannot invalidate the verified fingerprint.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.default48",
+          "setup": "Ordinary configured 48 resident policy with real scheduler and independently enumerated IANA timetable keys.",
+          "action": "Continue beyond 48 all-time admissions through safe retirement.",
+          "expected": "Resident graph stays at most 48; complete current 48-hour horizon is healthy and expected keys are complete.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.tight-cap-pages",
+          "setup": "Deliberately tight four-leg resident policy with degraded backpressure.",
+          "action": "Continue to more than 48 all-time admissions and traverse plan pages.",
+          "expected": "Supplemental constrained-cap proof keeps resident records bounded and pages at most 48 without mislabelling degraded health.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.pending-budget",
+          "setup": "Explicit one-work pending budget smaller than the whole supplemental movement program.",
+          "action": "Cross the first departure due checkpoint.",
+          "expected": "Whole program rejection prevents aircraft effects and namespace advance; health reports PENDING_WORK_LIMIT.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.failed-ramp-restore",
+          "setup": "Supported backup contains a failed ramp resolution, archived original identities and resident records.",
+          "action": "Strict restore, verify, resume and kill/restart; independently change immutable historical work interpretation in a second disposable restored target.",
+          "expected": "Exact archived retry survives supported restore and restart; changed interpretation rejects strict verification.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.archive-pages",
+          "setup": "Multiple current scoped retained archives share retirement timestamps.",
+          "action": "Traverse archive display with limit one and the exact timestamp plus flight keyset cursor.",
+          "expected": "Pages remain bounded and every retained scoped dated flight remains discoverable without losing timestamp ties.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.terminal-interpretation",
+          "setup": "A supported restored archive retains accepted ramp work resolved from an actual native no-effect rejection.",
+          "action": "Preserve immutable work payload and order, but relabel terminal failure as unused cancellation or completed loading without its resolution.",
+          "expected": "Strict restore independently rejects both invented cancellation and loaded completion; eligible unused servicing remains bound to its observed departure cause and absence of committed effect.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.current-horizon-health",
+          "setup": "Normal configured48 real scheduler catches up while the last completed admission horizon remains frozen.",
+          "action": "Read bounded health before and after the first independently expected missing slot enters the current48-hour target, then finish ordinary replenishment.",
+          "expected": "Covered current slots remain ready despite older last-success metadata; a required unadmitted slot reports computed degraded HORIZON_REPLENISHING with conservative coverage. Reads do not rewrite admissions, stored error or lastSuccess, and final complete expected horizon returns ready.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.scoped-replay-repair",
+          "setup": "Current narrowed grant covers every resident origin but excludes an independently identified historical movement original.",
+          "action": "Reconnect from retained earlier cursor, repair from current snapshot, then submit and replay a new safe current clock command.",
+          "expected": "Unsafe replay batch requests resync before any transaction or excluded update; current scoped snapshot omits retired audit; safe fresh cursor replay preserves exact new command event.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.audit-interpretation-restore",
+          "setup": "Supported restore copy contains original receipts, resident and archived graphs, and exact resolved ramp evidence.",
+          "action": "Inject audit from an exact native original targeting another flight and recompute the archive graph digest, then invoke public strict verification.",
+          "expected": "Strict verification rejects unrelated audit despite recomputed digest; positive supported restore and original recovery still pass.",
+          "checkIds": [
+            "archives"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.resident-cold-work-restore",
+          "setup": "Valid complete48h generated resident graph retains completed work in the cold partition, exact native output jobs and separately sampled real-wall receipt timestamps.",
+          "action": "Kill and restart the actual service, preserve each original work identity across resident and cold partitions, then perform supported backup, strict restore verification and explicit resume. Reverify after a changed checkpoint and reject stale verification.",
+          "expected": "Completed cold work and active work keep exact immutable identities and interpretation; output due time matches the exact accepted native job requestedAt plus500ms. Valid restored resident generation verifies and resumes with healthy complete horizon, while changed checkpoints require fresh verification.",
+          "checkIds": [
+            "generation-regression"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.07.retention.expired-scenario-original",
+          "setup": "The actual scheduler expires an older Scenario and its replaced run while a newer Scenario, independent execution, shared Operations and Demo follow their own retention policies.",
+          "action": "Request the expired Scenario exact reset original after its retained run and bindings are purged.",
+          "expected": "Expired-run existence is checked before tenancy access, returning404 without exposing an original; newer independent and shared executions retain their expected identities and policies.",
+          "checkIds": [
+            "original-compatibility"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-scenario-retention.test.ts"
           ]
         }
       ]

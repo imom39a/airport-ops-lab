@@ -55,6 +55,8 @@ export class ScannerRuntime {
     admit: (runId: string, credential: CredentialAuthority) => Promise<() => Promise<unknown>>;
     restore: (reference: CredentialReference) => CredentialAuthority;
     snapshot: (runId: string) => Snapshot;
+    authorizeFlight?: (runId: string, credential: CredentialAuthority, flightLegId: string) => void;
+    retainedSnapshot?: (runId: string, credential: CredentialAuthority, flightLegId: string) => Snapshot;
     execute: (runId: string, credential: CredentialAuthority, command: CommandEnvelope, clientAttribution: ClientAttribution | null, revalidate: () => Promise<unknown>) => Promise<Receipt>;
     admitClient?: (runId: string, credential: CredentialAuthority, context: ScannerNamingContext) => ClientAttribution | null;
     lookup: (runId: string, actorId: string, operationId: string) => Receipt | undefined;
@@ -166,8 +168,7 @@ export class ScannerRuntime {
     }
     return JSON.parse(row.facts) as IssuedPass;
   }
-  private currentPass(runId: string, passengerLegId: string) {
-    const snapshot = this.options.snapshot(runId);
+  private currentPass(runId: string, passengerLegId: string, snapshot = this.options.snapshot(runId)) {
     const document = snapshot.state.boardingDocuments.find(d => d.passengerLegId === passengerLegId);
     if (!document) throw new HttpError(422, 'PASS_NOT_ISSUED', 'No pass has been issued for this passenger.');
     return this.store.get<IssuanceRow>('SELECT * FROM scanner_issuances WHERE run_id=? AND document_id=? AND document_revision=?', runId, document.id, document.revision)!;
@@ -200,6 +201,7 @@ export class ScannerRuntime {
     const row = this.store.get<PairingRow>('SELECT * FROM scanner_pairings WHERE id=? AND run_id=? AND actor_id=?', id, runId, credential.reference.actorId);
     if (!row) throw new HttpError(404, 'PAIRING_NOT_FOUND', 'This reader pairing is not available.');
     this.gate(runId, credential, row.gate_context_id);
+    this.options.authorizeFlight?.(runId,credential,row.flight_leg_id);
     return row;
   }
   private publicPairing(row: PairingRow): ScannerPairing {
@@ -210,8 +212,9 @@ export class ScannerRuntime {
       flight: JSON.parse(row.flight) as Flight, status: row.revoked ? 'revoked' : 'active',
       createdAt: new Date(row.created).toISOString() };
   }
-  private state(row: GateRow, selected?: PairingRow): ScannerState {
+  private state(row: GateRow, selected?: PairingRow, credential?: CredentialAuthority): ScannerState {
     const pairing = selected ?? this.store.get<PairingRow>('SELECT * FROM scanner_pairings WHERE gate_context_id=? ORDER BY revoked ASC,created DESC,id DESC LIMIT 1', row.id);
+    if(pairing)this.options.authorizeFlight?.(row.run_id,credential??this.options.restore(this.savedCredential(row)),pairing.flight_leg_id);
     const gateOnline = this.gates.has(row.id), emulatorOnline = !!pairing && this.emulators.has(pairing.id);
     const slot = this.store.get('SELECT scan_id FROM scanner_slots WHERE run_id=? AND reader_id=?', row.run_id, row.reader_id);
     let reason = row.revoked ? 'GATE_CONTEXT_REVOKED' : pairing?.revoked ? 'PAIRING_REVOKED' : !gateOnline ? 'GATE_DISCONNECTED' : !pairing ? 'PAIRING_REQUIRED' : !emulatorOnline ? 'EMULATOR_DISCONNECTED' : !pairing.arm_id ? 'ARM_REQUIRED' : slot ? 'READER_SCAN_UNRESOLVED' : null;
@@ -307,12 +310,26 @@ export class ScannerRuntime {
       this.store.run('UPDATE scanner_pairings SET arm_id=NULL WHERE gate_context_id=?', id);
     });
   }
+  private authorizeAttempt(credential: CredentialAuthority, scan: ScannerAttempt) {
+    this.options.authorizeFlight?.(scan.runId, credential, scan.flightLegId);
+    let issued = scan.issuedPass;
+    if (!issued) {
+      try {
+        const reference = parseLabBcbp(scan.rawPayload).issuanceReference;
+        const row = reference ? this.store.get<IssuanceRow>('SELECT * FROM scanner_issuances WHERE run_id=? AND reference=?', scan.runId, reference) : undefined;
+        if (row) issued = this.issued(row);
+      } catch (error) {
+        if (!(error instanceof LabBcbpError)) throw error;
+      }
+    }
+    if (issued) this.options.authorizeFlight?.(scan.runId, credential, issued.flight.id);
+  }
   private notifyAttempt(scan: ScannerAttempt) {
     const pairing = this.store.get<PairingRow>('SELECT * FROM scanner_pairings WHERE id=?', scan.pairingId);
     if (!pairing) return;
     const sockets = [this.gates.get(pairing.gate_context_id), this.emulators.get(pairing.id)];
     const message = { type: 'scan', scan: structuredClone(scan) };
-    for (const peer of sockets) if (peer) this.publishTo(peer, scan.runId, () => message);
+    for (const peer of sockets) if (peer) this.publishTo(peer, scan.runId, () => {this.authorizeAttempt(peer.credential,scan);return message;});
   }
   private saveAttempt(scan: ScannerAttempt, terminal = false, notify = true) {
     this.store.transaction(() => {
@@ -436,7 +453,7 @@ export class ScannerRuntime {
       this.options.authorize(runId, credential, true);
       const pairing = this.pairing(runId, credential, pairingId), gate = this.gate(runId, credential, pairing.gate_context_id);
       this.currentDevice(gate, credential);
-      const state = this.state(gate, pairing);
+      const state = this.state(gate, pairing, credential);
       if (!state.canScan || pairing.arm_id !== frame.armId)
         throw new HttpError(409, state.reason ?? 'ARM_CONTEXT_REVOKED', 'Keep the original paired Gate context armed before scanning.');
       const captured = this.store.get('SELECT value FROM scanner_client_contexts WHERE arm_id=? AND pairing_id=?', frame.armId, pairing.id);
@@ -576,18 +593,18 @@ export class ScannerRuntime {
     if (route === 'state' && method === 'GET') {
       const selected = url.searchParams.has('pairingId') ? this.pairing(runId, credential, url.searchParams.get('pairingId')!) : undefined;
       const row = this.gate(runId, credential, selected?.gate_context_id ?? url.searchParams.get('gateContextId') ?? '');
-      return { status: 200, body: this.state(row, selected) };
+      return { status: 200, body: this.state(row, selected, credential) };
     }
     const history = route.match(/^pairings\/([^/]+)\/history$/);
     if (history && method === 'GET') {
       const pairing = this.pairing(runId, credential, history[1]!);
-      const attempts = this.store.all<AttemptRow>('SELECT * FROM scanner_attempts WHERE run_id=? AND actor_id=? AND credential_realm=? ORDER BY created DESC,scan_id', runId, credential.reference.actorId, credential.reference.realm).map(row => JSON.parse(row.record));
+      const attempts = this.store.all<AttemptRow>('SELECT * FROM scanner_attempts WHERE run_id=? AND actor_id=? AND credential_realm=? ORDER BY created DESC,scan_id', runId, credential.reference.actorId, credential.reference.realm).map(row => JSON.parse(row.record) as ScannerAttempt).filter(scan=>{try{this.authorizeAttempt(credential,scan);return true;}catch(error){if(error instanceof HttpError&&[403,404].includes(error.status))return false;throw error;}});
       return { status: 200, body: { current: attempts.filter(scan => scan.pairingId === pairing.id), previousPairings: attempts.filter(scan => scan.pairingId !== pairing.id) } };
     }
     const roster = route.match(/^pairings\/([^/]+)\/roster$/);
     if (roster && method === 'GET') {
       const pairing = this.pairing(runId, credential, roster[1]!);
-      const { state } = this.options.snapshot(runId);
+      const { state } = this.options.retainedSnapshot?.(runId, credential, pairing.flight_leg_id) ?? this.options.snapshot(runId);
       const passengers = state.passengerLegs.filter(p => p.flightLegId === pairing.flight_leg_id).map(leg => {
         const person = state.passengers.find(p => p.id === leg.passengerId)!;
         const document = state.boardingDocuments.find(d => d.passengerLegId === leg.id);
@@ -601,10 +618,13 @@ export class ScannerRuntime {
     const pass = route.match(/^pairings\/([^/]+)\/passes\/([^/]+)$/);
     if (pass && method === 'GET') {
       const pairing = this.pairing(runId, credential, pass[1]!);
-      const leg = this.options.snapshot(runId).state.passengerLegs.find(p => p.id === pass[2]);
+      const snapshot = this.options.retainedSnapshot?.(runId, credential, pairing.flight_leg_id) ?? this.options.snapshot(runId);
+      const leg = snapshot.state.passengerLegs.find(p => p.id === pass[2]);
       if (leg?.flightLegId !== pairing.flight_leg_id) throw new HttpError(404, 'PASSENGER_LEG_NOT_FOUND', 'Choose a passenger on the paired dated flight.');
-      const rendered = await this.renderedPass(this.issued(this.currentPass(runId, leg.id)));
+      const rendered = await this.renderedPass(this.issued(this.currentPass(runId, leg.id, snapshot)));
+      await this.options.phase('after-pass-render', pairing.id);
       this.pairing(runId, credential, pairing.id);
+      this.options.retainedSnapshot?.(runId, credential, pairing.flight_leg_id);
       return { status: 200, body: rendered };
     }
     if (route === 'recover' && method === 'POST') {
@@ -625,11 +645,13 @@ export class ScannerRuntime {
       });
       if (!row) return { status: 200, body: { admission: 'not-received', scanId: b.scanId, fenced: true } };
       const scan = JSON.parse(row.record) as ScannerAttempt;
+      this.authorizeAttempt(credential,scan);
       if (!matchesPresentation(scan, b.pairingId, b)) throw new HttpError(409, 'SCAN_ID_REUSED', 'Recover the unchanged original presentation.');
       let resolved = await this.process(runId, credential.reference.actorId, b.scanId, true);
       if (resolved.status === 'outcome-unknown') resolved = await this.process(runId, credential.reference.actorId, b.scanId, true);
       this.notifyAttempt(resolved);
       await this.options.phase('before-http-response', b.scanId);
+      this.pairing(runId,credential,b.pairingId);this.authorizeAttempt(credential,resolved);
       return { status: 200, body: { admission: 'admitted', scan: resolved } };
     }
     const fault = route.match(/^pairings\/([^/]+)\/faults$/);
@@ -658,6 +680,7 @@ export class ScannerRuntime {
       if (!selected) throw new HttpError(422, 'FAULT_PASS_UNAVAILABLE', 'This fault needs an existing issued pass.');
       const issuedPass = await this.renderedPass(this.issued(selected));
       this.options.authorize(runId, credential, true);
+      this.pairing(runId,credential,pairing.id);this.options.authorizeFlight?.(runId,credential,issuedPass.flight.id);
       return { status: 200, body: { fault: b.fault, issuedPass, rawPayload: issuedPass.rawPayload } };
     }
     if (route === 'pairings' && method === 'POST') {
@@ -703,7 +726,7 @@ export class ScannerRuntime {
         this.store.run('INSERT INTO scanner_client_contexts VALUES(?,?,?)', pairing.arm_id, pairing.id, JSON.stringify(namingContext));
         this.store.run('UPDATE scanner_pairings SET arm_id=? WHERE id=?', pairing.arm_id, pairing.id);
         this.store.afterCommit(() => this.broadcast(gate.id));
-        return this.state(gate, pairing);
+        return this.state(gate, pairing, credential);
       });
       return { status: 200, body: result };
     }
@@ -717,7 +740,7 @@ export class ScannerRuntime {
           this.store.afterCommit(() => this.broadcast(gate.id));
         }
       });
-      return { status: 200, body: route === 'close' ? { status: 'closed' } : this.state(this.gate(runId, credential, gate.id)) };
+      return { status: 200, body: route === 'close' ? { status: 'closed' } : this.state(this.gate(runId, credential, gate.id),undefined,credential) };
     }
     throw new HttpError(404, 'SCANNER_ROUTE_NOT_FOUND', 'This scanner route is not available.');
   }

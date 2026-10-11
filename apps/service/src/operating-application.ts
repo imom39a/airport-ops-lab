@@ -193,7 +193,7 @@ export class OperatingApplication {
     if (binding) this.environments.authority(binding.environment.id, credential.current());
     this.store.transaction(()=>{const actor=credential.current();this.store.run("UPDATE invitations SET used=1 WHERE token_hash=?",invitation.token_hash);this.store.run("INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",run.id,actor.actor_id,invitation.role);});
     const role=this.membership(credential,run.id);
-    return {runId:run.id,role,snapshot:this.authority.snapshot(run.id)};
+    return {runId:run.id,role,snapshot:this.snapshot(credential,run.id)};
   }
 
   original(credential: CredentialAuthority, runId: string, operationId: string) {
@@ -202,9 +202,34 @@ export class OperatingApplication {
     const receipt=this.authority.lookup(runId,actor.actor_id,operationId);
     const original=this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?",runId,actor.actor_id,operationId)??this.store.get("SELECT envelope FROM intents WHERE run_id=? AND actor_id=? AND operation_id=?",runId,actor.actor_id,operationId);
     if(!receipt||!original)throw new HttpError(404,"OPERATION_NOT_FOUND","This original has no recorded outcome. Its absence does not prove no effect.");
+    const archived=this.authority.archives.target(runId,JSON.parse(original.envelope));if(archived)this.tenancy.assertRunStateScope(access,archived);
+    this.tenancy.assertRunStateScope(access, { flights: this.authority.archives.receiptFlights(runId, JSON.parse(original.envelope), receipt) });
     credential.current();return {actorId:actor.actor_id,workspaceId:access.id,runId,envelope:JSON.parse(original.envelope),receipt,clientAttribution:this.attribution.read("simulator",runId,actor.actor_id,operationId)?.clientAttribution??null};
   }
 
+  /** Routine history projection never changes the retained original receipt. */
+  readState(credential: CredentialAuthority, runId: string, state: OperationalState) {
+    const access = this.tenancy.runAccess(runId, credential.current());
+    this.tenancy.assertRunStateScope(access, state);
+    return { ...state, audit: state.audit.filter(audit => {
+      const row = this.store.get("SELECT envelope,receipt FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, audit.actorId, audit.operationId);
+      if (!row) return true;
+      const flights = this.authority.archives.receiptFlights(runId, JSON.parse(row.envelope), JSON.parse(row.receipt));
+      if (flights.some(flight => this.authority.archives.historyFlight(runId, flight.id)?.visible === false)) return false;
+      try {
+        this.tenancy.assertRunStateScope(access, { flights });
+        return true;
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 403) return false;
+        throw error;
+      }
+    }) };
+  }
+  snapshot(credential: CredentialAuthority, runId: string) {
+    this.membership(credential, runId);
+    const snapshot = this.authority.snapshot(runId);
+    return { ...snapshot, state: this.readState(credential, runId, snapshot.state) };
+  }
   currentAccess(credential: CredentialAuthority, runId: string, active = false) {
     const role = this.membership(credential, runId);
     if (active && this.authority.metadata(runId).status !== "active")
@@ -278,8 +303,14 @@ export class OperatingApplication {
     return this.authority.queue(runId, async () => {
       await revalidate();
       role = this.currentAccess(credential, runId);
+      const archived=this.authority.archives.target(runId,e);
+      if(archived)this.tenancy.assertRunStateScope(this.tenancy.runAccess(runId,credential.current()),archived);
       const old = this.authority.existing(runId, s.actor_id, e);
-      if (old) return old;
+      if (old) {
+        this.tenancy.assertRunStateScope(this.tenancy.runAccess(runId, credential.current()), { flights: this.authority.archives.receiptFlights(runId, e, old) });
+        return old;
+      }
+      if(archived)throw new HttpError(409,"ARCHIVED_FLIGHT_READ_ONLY","This dated flight was retired; recover an unchanged original or service a resident flight.");
       const r = this.authority.metadata(runId);
       if (r.status === "replaced")
         throw new HttpError(
@@ -314,6 +345,7 @@ export class OperatingApplication {
         "delayFlight",
         "changeGateAndDelay",
         "observeFlightMovement",
+        "resolveRampWork",
         "failNextOutput",
         "delayLiveDelivery",
         "loseNextReply",
@@ -321,7 +353,12 @@ export class OperatingApplication {
       ];
       const authorize = (effectiveRole: Role) => {
         const access=this.tenancy.runAccess(runId, credential.current(), true);
-        const capabilities:Record<string,string>={checkIn:"acceptance.checkIn",boardPassenger:"boarding.board",changeGate:"flight.setGate",changeGateAndDelay:"flight.setGate"};
+        const capabilities:Record<string,string>={checkIn:"acceptance.checkIn",boardPassenger:"boarding.board",changeGate:"flight.setGate",changeGateAndDelay:"flight.setGate",resolveRampWork:"operation.lookup"};
+        if(e.command==="resolveRampWork") {
+          const state=this.authority.snapshot(runId).state,flight=state.flights.find(f=>f.id===e.payload.flightLegId);if(!flight)throw new HttpError(404,"FLIGHT_NOT_FOUND","Choose a resident dated flight.");
+          this.tenancy.assertRunStateScope(access,this.authority.archives.partition(state,flight.id));
+          if(!access.stations.includes("*")&&!access.stations.includes(flight.arrivalStation))throw new HttpError(403,"STATION_SCOPE_REQUIRED","Current arrival station authority is required for ramp resolution.");
+        }
         const capability=capabilities[e.command];
         if(capability&&access.capabilities){const action=manifestFor().actions[capability];if(!access.capabilities.includes(capability)||action?.requires.some(required=>!access.capabilities!.includes(required))) throw new HttpError(403,"ACTION_CAPABILITY_REQUIRED","Your current grant does not include this action and its mandatory reads.",{effectStage:"pre-effect"});}
         if (effectiveRole === "observer")

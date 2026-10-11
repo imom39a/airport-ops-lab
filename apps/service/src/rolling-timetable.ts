@@ -31,14 +31,46 @@ export class RollingTimetablePlanner {
     if(!this.configuration(environmentId)) return {availability:"unavailable" as const,reason:"rolling-generation-not-configured" as const,lastSuccess:null,cursor:null,continuousHorizonUntil:null};
     const row=this.store.get<Progress>("SELECT * FROM generation_progress WHERE run_id=?",runId);
     const clock=JSON.parse(this.store.get("SELECT clock FROM runs WHERE id=?",runId)!.clock), simulation=Date.parse(clock.simulationTime);
-    const horizon=row&&!row.error&&row.next_due&&simulation<Date.parse(row.next_due)?new Date(simulation+48*hour).toISOString():row?.horizon??null;
-    return {availability:"available" as const,reason:row?.error ?? null,lastSuccess:row?.last_success??null,cursor:row?.cursor??0,continuousHorizonUntil:horizon,
-      status:!row ? "initializing" as const : row.error ? "degraded" as const : "ready" as const, policy:this.configuration(environmentId)!, manifest:row ? (({version,profile,generator,timeInterpretation,horizonElapsedHours,legsPerLocalDay})=>({version,profile,generator,timeInterpretation,horizonElapsedHours,legsPerLocalDay}))(JSON.parse(row.manifest)) : null};
+    const missingBoundary=row?.next_due?Date.parse(row.next_due):undefined;
+    const backlog=!!row&&!row.error&&missingBoundary!==undefined&&simulation>=missingBoundary;
+    const reason=row?.error??(backlog?"HORIZON_REPLENISHING":null);
+    const horizon=row&&!row.error&&missingBoundary!==undefined?new Date(Math.min(simulation+48*hour,missingBoundary+48*hour-1)).toISOString():row?.horizon??null;
+    return {availability:"available" as const,reason,lastSuccess:row?.last_success??null,cursor:row?.cursor??0,continuousHorizonUntil:horizon,
+      status:!row ? "initializing" as const : reason ? "degraded" as const : "ready" as const, policy:this.configuration(environmentId)!, manifest:row ? (({version,profile,generator,timeInterpretation,horizonElapsedHours,legsPerLocalDay})=>({version,profile,generator,timeInterpretation,horizonElapsedHours,legsPerLocalDay}))(JSON.parse(row.manifest)) : null};
   }
-  plan(environmentId:string,runId:string) {
-    const progress=this.store.get<Progress>("SELECT * FROM generation_progress WHERE run_id=?",runId);
-    return generationPlanSchema.parse({configuration:this.configuration(environmentId)??null,manifest:progress?JSON.parse(progress.manifest):null,
-      cursor:progress?.cursor??null,admissions:this.store.all("SELECT schedule_key,flight_id,namespace,admission FROM generation_legs WHERE run_id=? ORDER BY rowid",runId).map(row=>({scheduleKey:row.schedule_key,flightLegId:row.flight_id,namespace:row.namespace,...((({records,work,...value})=>value)(JSON.parse(row.admission)))}))});
+  plan(environmentId: string, runId: string, afterNamespace?: number, access?: {
+    airlines: string[];
+    stations: string[];
+  }) {
+    const progress = this.store.get<Progress>("SELECT * FROM generation_progress WHERE run_id=?", runId);
+    const scope = " AND (? OR json_extract(schedule_key,'$[0]') IN (SELECT value FROM json_each(?))) AND (? OR json_extract(schedule_key,'$[3]') IN (SELECT value FROM json_each(?)))";
+    const parameters = [!access || access.airlines.includes("*") ? 1 : 0, JSON.stringify(access?.airlines ?? []), !access || access.stations.includes("*") ? 1 : 0, JSON.stringify(access?.stations ?? [])];
+    const rows = this.store.all("SELECT schedule_key,flight_id,namespace,admission FROM generation_legs WHERE run_id=? AND (? IS NULL OR namespace>?)" + scope + " ORDER BY namespace,flight_id LIMIT 49", runId, afterNamespace ?? null, afterNamespace ?? null, ...parameters);
+    const manifest = progress ? JSON.parse(progress.manifest) : null;
+    if (manifest && access) manifest.adopted = manifest.adopted.filter((leg: {
+      key: string;
+    }) => {
+      const key = JSON.parse(leg.key);
+      return (access.airlines.includes("*") || access.airlines.includes(key[0])) && (access.stations.includes("*") || access.stations.includes(key[3]));
+    });
+    const page = rows.slice(0, 48);
+    return generationPlanSchema.parse({
+      configuration: this.configuration(environmentId) ?? null,
+      manifest,
+      cursor: progress?.cursor ?? null,
+      totalAdmissions: this.store.get("SELECT COUNT(*) AS count FROM generation_legs WHERE run_id=?" + scope, runId, ...parameters)!.count,
+      nextAfterNamespace: rows.length > 48 ? page.at(-1)!.namespace : null,
+      admissions: page.map(row => ({
+        scheduleKey: row.schedule_key,
+        flightLegId: row.flight_id,
+        namespace: row.namespace,
+        ...(({
+          records,
+          work,
+          ...value
+        }) => value)(JSON.parse(row.admission))
+      }))
+    });
   }
   replenish(environment:Environment,runId:string,authority:Authority) {
     const configuration=this.configuration(environment.id);
@@ -107,7 +139,7 @@ export class RollingTimetablePlanner {
           for(const choice of generated.baggage)additions.push({id:randomUUID(),operationId:randomUUID(),kind:"bag-accept",dueTime:choice.dueTime,timeBasis:"simulation",order:order+additions.length,status:"pending",attempt:0,payload:{passengerLegId:choice.passengerLegId,weightKg:choice.weightKg,deviceId:`synthetic-servicing:${environment.id}:${flight.departureStation}:bag-printer`},workstationId:`synthetic-servicing:${environment.id}:${flight.departureStation}`});
           additions.push({id:randomUUID(),operationId:randomUUID(),kind:"boarding",dueTime:new Date(Date.parse(flight.estimatedDeparture)-25*60000).toISOString(),timeBasis:"simulation",order:order+additions.length,status:"pending",attempt:0,payload:{flightLegId:flight.id},workstationId:"simulator"});
           const work=[...pending,...additions];
-          if(work.filter(w=>w.status!=="done").length>configuration.pendingWorkLimit)throw Error("PENDING_WORK_LIMIT");
+          if(work.filter(w=>w.status!=="done"&&w.status!=="cancelled"&&w.status!=="failed").length+4>configuration.pendingWorkLimit)throw Error("PENDING_WORK_LIMIT");
           if(Buffer.byteLength(JSON.stringify({...current,cursor:{...current.cursor,sequence:current.cursor.sequence+1},state}))>configuration.snapshotByteLimit)throw Error("SNAPSHOT_BYTE_LIMIT");
           const changes:JournalEvent["changes"]={updates:[],tombstones:[]};
           for(const collection of Object.keys(generated.records) as (keyof typeof generated.records)[])for(const entity of generated.records[collection])changes.updates.push({collection,entity} as JournalEvent["changes"]["updates"][number]);
@@ -140,6 +172,8 @@ export class RollingTimetablePlanner {
       if(!Number.isSafeInteger(progress.cursor)||!Number.isSafeInteger(progress.next_namespace)||(progress.horizon!==null&&(!Number.isFinite(Date.parse(progress.horizon))||Date.parse(progress.horizon)>Date.parse(authority.clock(runId).simulationTime)+48*hour))||(progress.next_due!==null&&!Number.isFinite(Date.parse(progress.next_due)))||(progress.last_success!==null&&!Number.isFinite(Date.parse(progress.last_success))))throw Error("Generation checkpoint changed");
       if(progress.cursor!==admitted.length||progress.next_namespace!==admitted.length+1||admitted.some((row,index)=>row.namespace!==index+1))throw Error("Generation cursor changed");
       let reconstructed=JSON.parse(authority.record(runId).initial_state);
+      const expectedReservations=[...reconstructed.reservations];
+      const baseline=structuredClone(reconstructed);for(const collection of ["flights","reservations","passengers","segments","coupons","passengerLegs","boardingDocuments","bags","seats","printJobs","readiness"])baseline[collection]=[];for(const device of baseline.devices)delete device.flightLegId;
       if(manifest.fixture!==reconstructed.versions.fixtureId)throw Error("Generation canonical fixture changed");
       const canonicalFlights=reconstructed.flights.map((f: Parameters<typeof scheduleKey>[0] & {id:string;scheduledDeparture:string})=>({key:scheduleKey(f),id:f.id,scheduledDeparture:f.scheduledDeparture,departureLocalDate:f.departureLocalDate}));
       if(JSON.stringify(manifest.adopted)!==JSON.stringify(canonicalFlights)||JSON.stringify(manifest.timeZones)!==JSON.stringify(reconstructed.stations.map((s: {code:string;timeZone:string})=>({station:s.code,timeZone:s.timeZone}))))throw Error("Canonical interpretation changed");
@@ -167,16 +201,17 @@ export class RollingTimetablePlanner {
         if(!Number.isFinite(next)||progress.next_due!==new Date(next).toISOString())throw Error("Generation next-slot boundary changed");
       }
       const expectedBagAllocations: {passengerLegId:string;licensePlate:string;choice:string}[]=reconstructed.passengerLegs.map((p:{id:string},index:number)=>{const plate=reconstructed.bags.find((b:{passengerLegId:string})=>b.passengerLegId===p.id)?.licensePlate??String(9000000000+index+1);return {passengerLegId:p.id,licensePlate:plate,choice:JSON.stringify({source:"canonical",licensePlate:plate})};});
-      const frozenWorkIds:string[]=[];
+      const frozenWorkIds:string[]=[],retainedWork=authority.archives.allWork(authority,runId);
       for(const row of admitted) {
         const admission=JSON.parse(row.admission);
         if(admission.source!=="profile"||admission.records.flights.length!==1||admission.records.flights[0].id!==row.flight_id||scheduleKey(admission.records.flights[0])!==row.schedule_key)throw Error("Generation identity changed");
         const flight=admission.records.flights[0],slot=manifest.timetable.find(s=>s.flightNumber===flight.flightNumber&&s.departureStation===flight.departureStation),zone=manifest.timeZones.find(s=>s.station===flight.departureStation)?.timeZone;
         if(!slot||!zone||Date.parse(flight.scheduledDeparture)<Date.parse(manifest.referenceTime)||manifest.timetable.indexOf(slot)<manifest.adopted.filter(f=>f.departureLocalDate===flight.departureLocalDate).length||flight.scheduledDeparture!==localTimeToInstant(flight.departureLocalDate,slot.departureLocalTime,zone)||flight.scheduledArrival!==new Date(Date.parse(flight.scheduledDeparture)+slot.durationMinutes*60000).toISOString()||flight.arrivalStation!==slot.arrivalStation)throw Error("Generation schedule interpretation changed");
-        reconstructed=admitGeneratedLeg(reconstructed,admission,manifest.referenceTime);
+        admitGeneratedLeg(baseline,admission,manifest.referenceTime);
+        expectedReservations.push(...admission.records.reservations);
         if(admission.choices.booked!==admission.records.passengerLegs.length||admission.choices.bags!==admission.baggage.length||admission.arrivals.length!==admission.records.passengerLegs.length||admission.bagAllocations.length!==admission.records.passengerLegs.length||admission.choices.premium!==admission.records.coupons.filter((c:{cabin:string})=>c.cabin==="Premium").length||admission.choices.unusable!==admission.records.coupons.filter((c:{status:string})=>c.status!=="usable").length||admission.choices.holds!==admission.records.passengerLegs.filter((p:{hold:unknown})=>p.hold).length||JSON.stringify(admission.choices.partySizes)!==JSON.stringify(admission.records.reservations.map((r:{passengerIds:string[]})=>r.passengerIds.length)))throw Error("Generation choices changed");
         for(const passenger of admission.records.passengerLegs){if(passenger.accepted||passenger.boarded||admission.arrivals.filter((a:{passengerLegId:string})=>a.passengerLegId===passenger.id).length!==1||admission.bagAllocations.filter((a:{passengerLegId:string})=>a.passengerLegId===passenger.id).length!==1)throw Error("Generation passenger intent changed");}
-        const work=authority.pending(runId);
+        const work=retainedWork;
         for(const intent of admission.work) {
           const current=work.find(w=>w.id===intent.id);
           frozenWorkIds.push(intent.id);
@@ -194,10 +229,12 @@ export class RollingTimetablePlanner {
       }
       if(retained.workExecution.length!==frozenWorkIds.length||retained.workExecution.some(row=>!frozenWorkIds.includes(row.work_id)))throw Error("Generation execution ledger changed");
       if(retained.baggage.length!==expectedBagAllocations.length||retained.baggage.some(row=>!expectedBagAllocations.some(b=>b.passengerLegId===row.passenger_leg_id&&b.licensePlate===row.license_plate&&b.choice===row.choice)))throw Error("Generation baggage ledger changed");
-      if(retained.locators.length!==reconstructed.reservations.length)throw Error("Generation locator count changed");
+      if(retained.locators.length!==expectedReservations.length)throw Error("Generation locator count changed");
       const current=authority.snapshot(runId).state;
-      if(retained.legs.length!==current.flights.length||retained.legs.some(row=>!current.flights.some(f=>f.id===row.flight_id&&scheduleKey(f)===row.schedule_key)))throw Error("Generation dated ledger changed");
-      for(const reservation of reconstructed.reservations)if(!retained.locators.some(row=>row.locator===reservation.locator&&row.reservation_id===reservation.id))throw Error("Generation locator ledger changed");
+      authority.archives.verify(authority,runId);
+      const archived=authority.archives.retained(runId).archives;
+      if(retained.legs.length!==current.flights.length+archived.length||retained.legs.some(row=>{const flight=current.flights.find(f=>f.id===row.flight_id)??JSON.parse(archived.find(a=>a.flight_id===row.flight_id)?.graph??"null")?.flights[0];return !flight||scheduleKey(flight)!==row.schedule_key;}))throw Error("Generation dated ledger changed");
+      for(const reservation of expectedReservations)if(!retained.locators.some(row=>row.locator===reservation.locator&&row.reservation_id===reservation.id))throw Error("Generation locator ledger changed");
       if(new Set(retained.locators.map(row=>row.reservation_id)).size!==retained.locators.length)throw Error("Duplicate generation reservation");
     }catch {throw new HttpError(409,"RESTORE_DATA_INVALID","Retained generation manifest, identities, choices and progress must agree before resume.");}
   }

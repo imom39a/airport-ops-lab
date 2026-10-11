@@ -35,7 +35,7 @@ export class SyntheticEnvironments {
     this.timetable = new RollingTimetablePlanner(store, tenancy, now);
   }
   configureTimetable(environmentId:string,configuration:RollingTimetable) { this.timetable.configure(environmentId,configuration); }
-  replenish(runId:string,authority:Authority) { const binding=this.bindingForRun(runId); if(binding)this.timetable.replenish(binding.environment,runId,authority); }
+  replenish(runId:string,authority:Authority) { const binding=this.bindingForRun(runId); if(binding){const rolling=this.timetable.configuration(binding.environment.id);if(rolling&&binding.environment.currentRunId===runId&&!binding.environment.maintenance){authority.archives.declare(authority,runId,rolling.pendingWorkLimit);authority.archives.maintain(authority,runId);}this.timetable.replenish(binding.environment,runId,authority);if(rolling&&binding.environment.currentRunId===runId&&!binding.environment.maintenance)authority.archives.declare(authority,runId,rolling.pendingWorkLimit);} }
   environment(id: string): SyntheticEnvironment {
     const row = this.store.get("SELECT * FROM synthetic_environments WHERE id=?", id);
     if (!row) throw new HttpError(404, "ENVIRONMENT_NOT_FOUND", "This synthetic environment was not found.");
@@ -88,6 +88,7 @@ export class SyntheticEnvironments {
   attachAuthority(authority: Authority) {
     this.adoptLegacyControls();
     authority.lifecycle = {
+      prepareWork: runId => {const binding=this.bindingForRun(runId);if(binding&&this.timetable.configuration(binding.environment.id)&&binding.environment.currentRunId===runId&&!binding.environment.maintenance)authority.archives.maintain(authority,runId);},
       effectsAllowed: runId => !this.bindingForRun(runId)?.environment.maintenance,
       autonomous: runId => this.persistentRun(runId),
       desired: runId => this.bindingForRun(runId)!.environment.desiredClockState,
@@ -138,7 +139,7 @@ export class SyntheticEnvironments {
       maintenance:{active:environment.maintenance,restoreId:this.store.get("SELECT restore_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.restore_id??null,verificationId:this.store.get("SELECT verified_id FROM environment_restore_markers WHERE environment_id=?",environmentId)?.verified_id??null},
       generation:this.timetable.health(environmentId,runId),
       observedFlights:{latestDeparture:departures.length ? new Date(Math.max(...departures)).toISOString() : null,futureLegs:departures.filter(value=>value>simulation).length},
-      work:{pending:work.filter(item=>item.status==="pending").length,blocked:work.filter(item=>item.status==="blocked").length,due:work.filter(item=>item.status!=="done"&&Date.parse(item.retryAt??item.dueTime)<=(item.timeBasis==="wall"?wall:simulation)).length,rejected:this.store.get("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id LIKE 'internal:%' AND json_extract(receipt,'$.outcome.status')='rejected'",runId)!.total},scheduler:{faulted:schedulerFaulted}};
+      work:{pending:work.filter(item=>item.status==="pending").length,blocked:work.filter(item=>item.status==="blocked").length,due:work.filter(item=>item.status!=="done"&&item.status!=="cancelled"&&item.status!=="failed"&&Date.parse(item.retryAt??item.dueTime)<=(item.timeBasis==="wall"?wall:simulation)).length,rejected:this.store.get("SELECT COUNT(*) AS total FROM receipts WHERE run_id=? AND actor_id LIKE 'internal:%' AND json_extract(receipt,'$.outcome.status')='rejected'",runId)!.total},scheduler:{faulted:schedulerFaulted}};
   }
   /** Current participation attenuates native authority. Administrator reads do not enroll. */
   authority(environmentId: string, actor: TenantSession, effect = false) {

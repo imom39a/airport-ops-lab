@@ -48,7 +48,11 @@ estimated departure and arrival.
 
 Health reports a complete horizon only after every expected key below the target
 has been adopted or admitted. A retained next-slot boundary permits the target to
-move between admissions without claiming that a missing slot exists.
+move between admissions without claiming that a missing slot exists. When the
+committed clock makes that first unadmitted slot required, health reports computed
+`HORIZON_REPLENISHING` and degraded coverage until replenishment completes.
+Older success metadata alone does not degrade a range whose expected slots are
+all admitted. Reads preserve stored admission state, errors and last success.
 
 ## Passenger and servicing assumptions
 
@@ -111,10 +115,113 @@ noncompleted pending work and prospective native snapshot JSON bytes. It reports
 candidate or cursor/namespace advance. Operations alone supports the explicit
 48-leg policy; LAB/Scenarios remain at three and Station remains at sixteen.
 
-This ticket does not implement archival. Eventually the 48 retained legs prevent
-further replenishment. Health then reports degraded backpressure and the last
-complete horizon. It does not claim indefinite health or a continuing complete
-48-hour horizon at that cap. Ticket 07 must adapt ledger/resident restore checks
-and typed original resolution before removing records. Health presents strict
-aggregate version and budget facts. The full generation plan requires current
-full native read authority and is rechecked after asynchronous module admission.
+Configured rolling Operations retires a dated graph only after actual gate arrival
+and settled movement, output, ramp and accepted reader dependencies. A separate
+versioned supplemental movement program also covers adopted canonical flights.
+The accepted generation admission remains frozen; it does not imply that this
+later program existed at admission. Unconfigured Operations, LAB and Scenarios
+keep their existing behavior.
+
+Health presents strict aggregate version and budget facts. The generation plan
+requires current full native read authority and is rechecked after asynchronous
+access validation. Its page contains at most 48 admission summaries. Follow
+`nextAfterNamespace` with `afterNamespace` until null. `totalAdmissions` counts
+canonical and generated history independently of the resident cap. Public pages,
+counts and adopted identities apply current carrier and departure-origin scope
+before pagination. The cursor remains the run-wide admission checkpoint. Shared
+timetable and station policy metadata remains shared; frozen ledgers stay intact.
+
+## Movement and retirement assumptions
+
+`ltm-movement-v1` is an explicit synthetic timing policy. Gate departure follows
+current estimated departure. Takeoff follows ten minutes later. Landing follows
+current estimated arrival minus ten minutes, after takeoff. Gate arrival follows
+current estimated arrival at the current destination. Current employee delays are
+rechecked before dispatch. Scheduled carrier, flight number, origin local date
+and origin station retain their admitted identity through delays and midnight.
+Employee aircraft observations remain original native facts. A supplemental
+movement dependency that is already observed needs no simulator redispatch.
+
+Movement does not accept, board, review or close passengers. It does not fabricate
+bag loading, pass issuance or device completion. At observed gate departure,
+unused pending or blocked simulator servicing ends with `ORIGIN_SERVICING_ENDED`.
+Its exact attempts, operation identities and payloads remain retained. Accepted
+print output and accepted boarding's ramp intent must settle independently.
+A retained native `MOVEMENT_COMPLETE` rejection of accepted ramp loading remains a
+fence. A current scoped facilitator can explicitly resolve that known no-effect
+failure with `resolveRampWork`. Current full native reads, `operation.lookup` and
+arrival station authority are required. Read `/runs/:runId/ramp-work` for the exact
+work, attempt, current operation and rejected original. Submit those identities,
+current bag and flight revisions, and a mandatory reason through ordinary native
+commands. Pending or unknown effects, stale context and changed interpretation
+reject. Resolution retains terminal `RAMP_LOADING_REJECTED`, every attempt and
+original operation, and the original boarding receipt. The bag remains unloaded.
+Exact retries recover the same resolution. Altered operation-ID reuse rejects.
+An accepted reader attempt whose effect is still unknown prevents retirement.
+A known committed original can settle lost feedback from its retained receipt.
+It needs no new boarding effect.
+
+One writer transaction stores the exact frozen graph and terminal work, removes
+live occupancy and records tombstones. Shared stations, layout, printers,
+workstations and device identities remain. The live reader binding clears only
+its retired flight reference. The archive retains exact PNR, passenger, coupon,
+seat, bag, pass and device provenance. Archived records are read-only. Exact
+native and typed local originals still resolve under current identity, scope,
+participation and binding. New archived writes reject. Altered operation identity
+reuse remains rejected.
+
+The archive captures only audit entries whose exact native original targets its
+flight graph. The same retirement transaction moves those audit entries out of
+the resident graph and emits their tombstones. Run-wide audit stays separate;
+shared station, layout, printer, workstation and device metadata remains shared.
+Native original receipt ledgers remain intact. A narrowed current grant can read
+an allowed archive without receiving another flight's operational audit. Paged
+native history applies each original target's current scope and display interval
+before selecting a page, including requests without a selected flight. Exact
+original lookup remains separate from the history display interval. Retained
+scanner state, histories and recovery check the saved receiving flight. Attempt
+views also check the registered issued flight, including previous pairings and
+wrong-flight presentations. Recovery repeats both checks after its response
+await; current access cannot be borrowed from an earlier admission.
+Native exact originals and retries check every flight disclosed by the retained
+result, including wrong-flight issuing documents. Current snapshot and archive
+audit views omit inaccessible cross-flight rows and keep permitted receipts.
+This projection never changes stored original bytes or the archive digest.
+
+## Separate retention policies
+
+Archived display history remains available for at least thirty wall days after
+retirement. Its floor uses wall time, independently of accelerated simulation.
+Archive display pages contain at most 100 current scoped entries. Follow the
+`nextBefore` timestamp and flight ID with `before` and `beforeFlight`; timestamp
+ties remain discoverable. A smaller `limit` is supported from 1 to 100.
+After that interval history reads report expiration. Current authorized original
+recovery and reuse protection persist while the execution remains writable.
+The immutable allocation namespace, PNR locator and plate ledgers remain; a
+display expiration cannot permit identity reuse. This implementation retains
+original evidence after final retirement rather than shortening the required
+interval.
+
+The live replay journal retains at most 10,000 events and twenty-four wall hours.
+An older subscriber receives `resync.required` and repairs from a current native
+snapshot. Replay trimming does not remove archived history or originals.
+A retained replay batch containing archived targets outside current scope also
+requires snapshot repair before sending any transaction. Safe events after the
+repaired snapshot cursor still replay normally. Strict restore checks each
+archived audit entry against its exact native original and target; recomputing a
+graph digest cannot authorize unrelated audit.
+Maintenance fences generation and retirement. Supported backup and strict restore
+verify resident and archived partitions, exact historical target indexes,
+terminal work, supplemental dependency programs and current original
+interpretation before resume. Eligible cancellation remains bound to observed
+origin servicing end and no committed effect. Accepted terminal completion must
+match actual output or loaded facts; a known failure cannot be relabelled as
+unused cancellation or invented completion. Reads during maintenance do not mutate that
+verified interpretation.
+
+The configured 48 resident cap never grows. An unresolved dependency keeps its
+resident graph and produces honest backpressure. Safe retirement permits more
+than 48 all-time admissions while continuing the complete future horizon.
+Controlled-Date probes use actual child processes and real timers. They verify
+these transitions; they do not establish an actual seventy-two-hour deployment
+soak.
