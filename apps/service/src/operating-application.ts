@@ -10,6 +10,7 @@ import { IntegrationRuntime } from "./integrations/runtime.js";
 import { Store } from "./store.js";
 import { Tenancy, DEMO_WORKSPACE, type WorkspaceAccess } from "./tenancy.js";
 import { seedTraining, trainingComparison, type TrainingImport } from "./training.js";
+import { SyntheticEnvironments } from "./synthetic-environments.js";
 import { workspaceReadContext } from "./workspace-read-context.js";
 
 const blankChanges = () => ({ updates: [], tombstones: [] });
@@ -23,6 +24,7 @@ export class OperatingApplication {
     private readonly integrations: IntegrationRuntime,
     private readonly now: () => number,
     private readonly attribution: OperationalAttribution,
+    readonly environments: SyntheticEnvironments,
     private readonly initialisePublicNormal?: (state: OperationalState) => OperationalState,
   ) {}
 
@@ -41,23 +43,30 @@ export class OperatingApplication {
 
   membership(credential: CredentialAuthority, runId: string, movementsOnly = false): Role {
     const actor = credential.current(), run = this.authority.metadata(runId);
-    if (run.status === "active" &&
+    const binding = this.environments.bindingForRun(runId);
+    if (!this.environments.persistentRun(runId) && run.status === "active" &&
         ((run.kind === "visitor" && (this.now() - run.activity >= 3600000 || this.now() - run.created >= 86400000)) ||
          (run.kind === "staff" && run.retained_until <= this.now()))) {
       this.store.run("UPDATE runs SET status=? WHERE id=?", "expired", runId);
       run.status = "expired";
     }
-    if (run.status === "expired" || run.retained_until <= this.now())
+    if (run.status === "expired" || !this.environments.persistentRun(runId) && run.retained_until <= this.now())
       throw new HttpError(403, "RUN_EXPIRED", "This run has expired.");
     const member = this.store.get<{role: Role}>("SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, actor.actor_id);
-    if (!member) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Join this run before opening it.");
+    const environmentAccess = binding ? this.environments.authority(binding.environment.id, actor) : undefined;
+    if (!member && !(environmentAccess && (binding!.environment.lifecycle === "autonomous" || environmentAccess.participation === null)))
+      throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Join this run before opening it.");
     const access = movementsOnly ? this.tenancy.runMovementAccess(runId, actor) : this.tenancy.runAccess(runId, actor);
     if (credential.reference.realm === "product" && !movementsOnly) this.requireFullRead(access);
+    if (environmentAccess) {
+      if (member?.role === "observer") return "observer";
+      return environmentAccess.role;
+    }
     if (access.id !== DEMO_WORKSPACE) {
       if (access.role === "observer" || access.role === "administrator") return "observer";
-      if (access.role === "airport-agent" && member.role === "facilitator") return "airport-agent";
+      if (access.role === "airport-agent" && member!.role === "facilitator") return "airport-agent";
     }
-    return member.role;
+    return member!.role;
   }
 
   integrationContext(credential: CredentialAuthority, workspaceId: string) {
@@ -108,6 +117,11 @@ export class OperatingApplication {
           throw new HttpError(429, "RUN_LIMIT_REACHED", "The visitor run limit has been reached.", { retryAfterSeconds: 3600 });
         this.store.run("INSERT INTO admissions VALUES(?,?)", digest(actor.actor_id), this.now());
       }
+      const environment = this.environments.forWorkspace(workspaceId);
+      if (environment) {
+        if (!named || environment.lifecycle !== "scenario") throw new HttpError(409, "ENVIRONMENT_SELECTION_REQUIRED", "Open the shared environment instead of creating an independent run.");
+        return this.environments.createScenario(environment.id, actor, this.authority, preset);
+      }
       return this.createScoped(preset, kind, credential, workspaceId, imported);
     });
   }
@@ -130,7 +144,7 @@ export class OperatingApplication {
   scopeStamp(credential: CredentialAuthority, runId: string) {
     const role=this.membership(credential,runId),access=this.tenancy.runAccess(runId,credential.current());
     const generation=access.mode==="demo"?0:this.integrations.getSourceContext(access.id).generation;
-    return JSON.stringify([credential.reference.realm,credential.reference.actorId,credential.reference.id,access.id,access.visibilityVersion,access.role,access.airlines,access.stations,access.capabilities,generation,role]);
+    return JSON.stringify([credential.reference.realm,credential.reference.actorId,credential.reference.id,access.id,access.visibilityVersion,access.role,access.airlines,access.stations,access.capabilities,generation,role,this.environments.stamp(runId,credential.current())]);
   }
 
   context(credential: CredentialAuthority, runId: string) {
@@ -147,13 +161,13 @@ export class OperatingApplication {
     }
     credential.current();
     return { ...access, workspaceId: access.id, sourceGeneration: access.mode === "demo" ? 0 : this.integrations.getSourceContext(access.id).generation,
-      runRole, ...(training ? { training } : {}) };
+      runRole, ...(this.environments.stamp(runId, credential.current()) ? { environment: this.environments.stamp(runId, credential.current()) } : {}), ...(training ? { training } : {}) };
   }
 
   list(credential: CredentialAuthority, workspaceId: string) {
     this.workspace(credential,workspaceId);
     const actor=credential.current();
-    return {runs:this.store.all("SELECT r.id AS runId,r.preset,r.status,r.created FROM runs r JOIN run_scopes w ON w.run_id=r.id JOIN memberships m ON m.run_id=r.id WHERE w.workspace_id=? AND m.actor_id=? AND m.revoked=0 AND r.status IN ('active','replaced') ORDER BY r.created DESC,r.id",workspaceId,actor.actor_id).flatMap(row=>{
+    return {runs:this.store.all("SELECT DISTINCT r.id AS runId,r.preset,r.status,r.created FROM runs r JOIN run_scopes w ON w.run_id=r.id LEFT JOIN memberships m ON m.run_id=r.id AND m.actor_id=? LEFT JOIN environment_bindings b ON b.run_id=r.id WHERE w.workspace_id=? AND (m.revoked=0 OR b.run_id IS NOT NULL) AND r.status IN ('active','replaced') ORDER BY r.created DESC,r.id",actor.actor_id,workspaceId).flatMap(row=>{
       try {const role=this.membership(credential,row.runId);return [{runId:row.runId,preset:row.preset,status:row.status,role,createdAt:new Date(row.created).toISOString()}];}
       catch(error){if(error instanceof HttpError&&error.status===403)return [];throw error;}
     })};
@@ -175,6 +189,8 @@ export class OperatingApplication {
     if(credential.reference.realm==="product") this.requireFullRead(access);
     const run=this.authority.metadata(invitation.run_id);
     if(run.status!=="active"||run.retained_until<=this.now())throw new HttpError(409,"RUN_REPLACED","Request an invitation for the current run.");
+    const binding = this.environments.bindingForRun(run.id);
+    if (binding) this.environments.authority(binding.environment.id, credential.current());
     this.store.transaction(()=>{const actor=credential.current();this.store.run("UPDATE invitations SET used=1 WHERE token_hash=?",invitation.token_hash);this.store.run("INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO UPDATE SET role=excluded.role,revoked=0",run.id,actor.actor_id,invitation.role);});
     const role=this.membership(credential,run.id);
     return {runId:run.id,role,snapshot:this.authority.snapshot(run.id)};
@@ -199,20 +215,21 @@ export class OperatingApplication {
   /** Named domain policy subject, separate from the effect's agent actor. */
   delegatedAccess(ownerActorId: string, workspaceId: string, runId: string, effect = false) {
     const run = this.authority.metadata(runId);
-    if (run.status !== "active" || run.retained_until <= this.now())
+    if ((effect || !this.environments.bindingForRun(runId)) && run.status !== "active" || !this.environments.persistentRun(runId) && run.retained_until <= this.now())
       throw new HttpError(409, "RUN_REPLACED", "The delegated run is no longer active.");
     const member = this.store.get<{ role: Role }>("SELECT role FROM memberships WHERE run_id=? AND actor_id=? AND revoked=0", runId, ownerActorId);
-    if (!member) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Current human run membership is required.");
+    const binding = this.environments.bindingForRun(runId), environmentAccess = binding ? this.environments.authority(binding.environment.id, { actor_id: ownerActorId, staff: 0 }, effect) : undefined;
+    if (!member && !(environmentAccess && binding!.environment.lifecycle === "autonomous")) throw new HttpError(403, "RUN_SCOPE_REQUIRED", "Current human run membership is required.");
     // Tenancy's principal fields are policy inputs, not a session or agent identity.
     const access = this.tenancy.runAccess(runId, { actor_id: ownerActorId, staff: 0 }, effect);
     if (access.id !== workspaceId || access.id === DEMO_WORKSPACE || access.mode === "connected")
       throw new HttpError(403, "AGENT_SCOPE_REQUIRED", "Select the exact named synthetic workspace.");
     this.requireFullRead(access);
-    const role: Role = access.role === "observer" || access.role === "administrator" ? "observer"
-      : access.role === "airport-agent" && member.role === "facilitator" ? "airport-agent" : member.role;
+    const role: Role = environmentAccess?.role ?? (access.role === "observer" || access.role === "administrator" ? "observer"
+      : access.role === "airport-agent" && member!.role === "facilitator" ? "airport-agent" : member!.role);
     if (effect && (!access.canOperate || !["airport-agent", "facilitator"].includes(role)))
       throw new HttpError(403, "AGENT_AUTHORITY_DENIED", "Current airport operating authority is required.");
-    return { access, role, sourceGeneration: access.mode === "demo" ? 0 : this.integrations.getSourceContext(access.id).generation };
+    return { access, role, sourceGeneration: access.mode === "demo" ? 0 : this.integrations.getSourceContext(access.id).generation, environment: this.environments.stamp(runId, { actor_id: ownerActorId, staff: 0 }) };
   }
 
   /** Serialize with ordinary operations. No protected effect occurs during preparation. */
@@ -334,6 +351,7 @@ export class OperatingApplication {
       const admit = () => this.saveNaming(runId, credential, e, naming());
       if (controls.includes(e.command) && e.command !== "reset")
         return this.authority.clockControl(runId, s.actor_id, role, e, admit);
+      if (e.command === "reset" && this.environments.persistentRun(runId)) throw new HttpError(409, "ENVIRONMENT_RESET_DENIED", "Shared Operations replacement requires an exact controlled environment plan.");
       if (e.command === "reset") {
         const preset = (e.payload as any).preset ?? r.preset;
         if (preset === "empty-lab" && role !== "facilitator")
@@ -364,13 +382,9 @@ export class OperatingApplication {
             "SELECT value FROM training_imports WHERE run_id=?",
             runId,
           );
-          const next = this.createScoped(
-            preset,
-            r.kind,
-            credential,
-            scope.id,
-            importedRow ? JSON.parse(importedRow.value) : undefined,
-          );
+          const environment = this.environments.bindingForRun(runId)?.environment;
+          const next = environment ? this.environments.createScenario(environment.id, credential.current(), this.authority, preset)
+            : this.createScoped(preset, r.kind, credential, scope.id, importedRow ? JSON.parse(importedRow.value) : undefined);
           this.store.run(
             "UPDATE runs SET status=?,replacement=?,retained_until=? WHERE id=?",
             "replaced",

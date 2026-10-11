@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { serveUi } from "./static-ui.js";
 import { resolve } from "node:path";
 import {
+  nativeOperatingCarrier, environmentSelectionSchema, syntheticEnvironmentsSchema,
   parseCommand,
   presetSchema,
   type CommandEnvelope,
@@ -74,6 +75,7 @@ import { CustomerSchemaRuntime, type SchemaContext, type ProviderAttribute } fro
 import { SchemaApplication } from "./schema-application.js";
 import { StationBoardReader, stationFlightDetail, stationReadContext, type StationReadSource } from "./station-board.js";
 import { stationSource } from "./station-source.js";
+import { SyntheticEnvironments } from "./synthetic-environments.js";
 import { StationRuns } from "./station-runs.js";
 import { workspaceReadContext } from "./workspace-read-context.js";
 import { syntheticSource } from "./synthetic-source.js";
@@ -241,6 +243,7 @@ export async function createService(config: ServiceConfig = {}) {
   let clientNaming: ClientNamingRuntime;
   let stationBoards: StationBoardReader;
   let stationRuns: StationRuns;
+  let syntheticEnvironments: SyntheticEnvironments;
   let productIdentity: ProductIdentity | undefined;
   let productPlatform: ProductPlatform | undefined;
   let deploymentOperators: DeploymentOperators;
@@ -258,7 +261,9 @@ export async function createService(config: ServiceConfig = {}) {
     clientNaming = new ClientNamingRuntime(store, config.clientCodeCandidate);
     authority.backfillFixtureSeeds();
     authority.backfillNativeCarriers();
+    syntheticEnvironments = new SyntheticEnvironments(store, tenancy, now);
     await authority.recover();
+    syntheticEnvironments.initialiseOperations(authority);
     integrations = new IntegrationRuntime(store, {
       profiles: config.integrationProfiles,
       now,
@@ -266,7 +271,7 @@ export async function createService(config: ServiceConfig = {}) {
       restorePartyContext,
     });
     stationBoards = new StationBoardReader(store, now);
-    stationRuns = new StationRuns(store, tenancy, now);
+    stationRuns = new StationRuns(store, tenancy, now, syntheticEnvironments);
     customerSchemas = new CustomerSchemaRuntime(store, {
       now,
       sourceProjection: (ctx) => {
@@ -312,14 +317,14 @@ export async function createService(config: ServiceConfig = {}) {
     } };
   }
   const platformApplication = new PlatformApplication(tenancy, deploymentOperators, workspaceId => integrations.getSourceContext(workspaceId).generation);
-  const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
+  const operatingApplication = new OperatingApplication(store, authority, tenancy, integrations, now, operationalAttribution, syntheticEnvironments, scannerFixture.enabled ? state => scannerFixture.prepare(state) : undefined);
   let agentApplication: AgentApplication | undefined;
   let administrationAgent: AdministrationAgent | undefined;
   try {
   const gateRuntimeEnabled = !!config.agentRuntime || process.env.OPS_AGENT_RUNTIME_MODE === "scripted";
   const runtimeDomains = [...(config.agentRuntime?.domains ?? [])];
   if (productIdentity && productPlatform && !runtimeDomains.some(domain => domain.profile.descriptor.profileId === "administration.v1"))
-    runtimeDomains.push(administrationDomain({ store, identity: productIdentity, tenancy, operators: deploymentOperators, platform: productPlatform, now }));
+    runtimeDomains.push(administrationDomain({ store, identity: productIdentity, tenancy, operators: deploymentOperators, platform: productPlatform, now, environments: syntheticEnvironments, authority }));
   if (gateRuntimeEnabled && !runtimeDomains.some(domain => domain.profile.descriptor.profileId === "gate-operations.v1")) runtimeDomains.push(gateDomain({
     store, identity: productIdentity, authority, operatingApplication, customerSchemas, now,
     revalidate: async (actorId, workspaceId) => { await productPlatform!.moduleForActor(actorId, workspaceId, "gate"); },
@@ -1047,7 +1052,7 @@ export async function createService(config: ServiceConfig = {}) {
           (f) =>
             (!q ||
               f.displayFlight.toUpperCase().includes(q) ||
-              f.flightNumber === q.replace(/^LAB\s*/, "")) &&
+              f.flightNumber === q.replace(new RegExp(`^${nativeOperatingCarrier(f)}\\s*`), "")) &&
             (!station || f.departureStation === station) &&
             (!date || (f.departureLocalDate ?? f.originDate) === date),
         );
@@ -1634,7 +1639,9 @@ export async function createService(config: ServiceConfig = {}) {
         const nativeSchema = path.match(/^\/api\/v1\/app\/operations\/platform\/workspaces\/([^/]+)\/customer-schema\/(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish|field-catalog|staff-targets|snapshot|query|export|tool|edits|receipts\/[^/]+(?:\/client-attribution)?|events)$/);
         if (nativeSchema) {
           const workspaceId = decodeURIComponent(nativeSchema[1]!), route = nativeSchema[2]!;
-          const admission = await productPlatform.admitFields(credential, workspaceId);
+          const syntheticRunId = url.searchParams.get("runId"), environmentStamp = syntheticRunId ? canonical(syntheticEnvironments.stamp(syntheticRunId, credential.current())) : null;
+          const currentEnvironment = () => { if (syntheticRunId && canonical(syntheticEnvironments.stamp(syntheticRunId, credential.current())) !== environmentStamp) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment participation changed. Refresh the exact context."); };
+          const admission = await productPlatform.admitFields(credential, workspaceId); currentEnvironment();
           const consumer = !/^(context|registry|grants(?:\/[^/]+)?|drafts|preview|publish)$/.test(route);
           const context = consumer ? schemaApplication.consumerContext(credential, workspaceId, url) : schemaApplication.context(credential, workspaceId, url);
           const captured = consumer ? schemaApplication.view(context) : undefined;
@@ -1644,7 +1651,7 @@ export async function createService(config: ServiceConfig = {}) {
             await productPlatform!.revalidateFields(admission);
             if (req.method !== "GET") credential.assertMutation(req);
             context.authorize();
-            if (captured) schemaApplication.revalidate(context, captured);
+            currentEnvironment(); if (captured) schemaApplication.revalidate(context, captured);
           };
           const deliver = async (status: number, value: unknown) => { await revalidate(); json(res, status, value); };
           const readInput = () => {
@@ -1832,6 +1839,27 @@ export async function createService(config: ServiceConfig = {}) {
           }
           throw new HttpError(404, "NOT_FOUND", "This naming route was not found.");
         }
+        if (path === "/api/v1/app/operations/environments" && req.method === "GET") {
+          if (credential.reference.realm !== "product") throw new HttpError(403, "NAMED_ENVIRONMENT_REQUIRED", "Named environment selection requires a current employee credential.");
+          const workspaceId = url.searchParams.get("workspaceId");
+          const result = syntheticEnvironments.listForActor(credential.current()).filter(environment => !workspaceId || environment.workspaceId === workspaceId);
+          for (const environment of result) { const admission = await productPlatform.admitOperating(credential, environment.workspaceId); await productPlatform.revalidateOperating(admission); }
+          const current = syntheticEnvironments.listForActor(credential.current()).filter(environment => !workspaceId || environment.workspaceId === workspaceId);
+          if (canonical(current) !== canonical(result)) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment visibility changed. Refresh before selecting an execution.");
+          json(res, 200, syntheticEnvironmentsSchema.parse({ environments: result })); return;
+        }
+        const environmentSelect = path.match(/^\/api\/v1\/app\/operations\/environments\/([^/]+)\/select$/);
+        if (environmentSelect && req.method === "POST") {
+          if (credential.reference.realm !== "product") throw new HttpError(403, "NAMED_ENVIRONMENT_REQUIRED", "Named environment selection requires a current employee credential.");
+          const environmentId = environmentSelect[1]!, environment = syntheticEnvironments.environment(environmentId);
+          const witness = () => { const current = syntheticEnvironments.authority(environmentId, credential.current()); return canonical({ participationVersion: current.participationVersion, participation: current.participation, role: current.role, runId: current.environment.lifecycle === "autonomous" ? current.environment.currentRunId : null, generation: current.environment.lifecycle === "autonomous" ? current.environment.generation : null }); };
+          const captured = witness();
+          const admission = await productPlatform.admitOperating(credential, environment.workspaceId), input = await body(req);
+          await productPlatform.revalidateOperating(admission); credential.assertMutation(req);
+          if (witness() !== captured) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment participation or binding changed. Refresh the exact selection.");
+          const selected = syntheticEnvironments.select(environmentId, credential.current(), typeof input.runId === "string" ? input.runId : undefined);
+          operatingApplication.membership(credential, selected.runId); json(res, 200, environmentSelectionSchema.parse(selected)); return;
+        }
         const originalRoute=path.match(/^\/api\/v1\/app\/operations\/originals\/runs\/([^/]+)\/operations\/([^/]+)$/);
         if(originalRoute&&req.method==="GET"){json(res,200,operatingApplication.original(credential,originalRoute[1]!,originalRoute[2]!));return;}
         const nativeScanner = path.match(/^\/api\/v1\/app\/operations\/runs\/([^/]+)\/scanner\/(.+)$/);
@@ -1864,8 +1892,8 @@ export async function createService(config: ServiceConfig = {}) {
           const runId = labRoute[1]!, route = labRoute[2]!;
           if (!labRunRoute(req.method ?? "GET", route)) throw new HttpError(404, "NOT_FOUND", "This Lab endpoint is unavailable.");
           const context = operatingApplication.context(credential, runId);
-          const admission = await productPlatform.admitLab(credential, context.workspaceId);
           const stamp = operatingApplication.scopeStamp(credential, runId);
+          const admission = await productPlatform.admitLab(credential, context.workspaceId);
           const currentScope = () => {
             const role = operatingApplication.membership(credential, runId);
             if (role !== "facilitator" && !(demoOperations && role === "visitor-agent" && !labResourceRoute(req.method ?? "GET", route))) throw new HttpError(403, "FACILITATOR_REQUIRED", "Your current run membership cannot control this Lab.");
@@ -1911,7 +1939,7 @@ export async function createService(config: ServiceConfig = {}) {
             const admission=await productPlatform.admitHome(credential,workspaceId);credential.assertMutation(req);
             const joined=operatingApplication.redeem(credential,String(input.token));await productPlatform.revalidateHome(admission);json(res,200,joined);return;
           }
-          const admission=await productPlatform.admitOperating(credential,workspaceId),stamp=operatingApplication.scopeStamp(credential,runId!);
+          const stamp=operatingApplication.scopeStamp(credential,runId!),admission=await productPlatform.admitOperating(credential,workspaceId);
           const route = path.slice(("/api/v1/app/operations/runs/" + runId + "/").length);
           const resourceLabAdmission = labResourceRoute(req.method ?? "GET", route) ? await productPlatform.admitLab(credential, workspaceId) : null;
           const currentScope=()=>{if(operatingApplication.scopeStamp(credential,runId!)!==stamp)throw new HttpError(409,"VIEW_REPLACEMENT_REQUIRED","The original run scope changed. Refresh before continuing.");};
@@ -2074,11 +2102,13 @@ export async function createService(config: ServiceConfig = {}) {
       const productStation = path.match(/^\/api\/v1\/(app|demo)\/workspaces\/([^/]+)\/(station-board(?:\/context|\/runs|\/flights\/[^/]+)?)$/);
       if (productStation && req.method === "GET") {
         const credential = productStation[1] === "demo" ? credentials.legacy(auth(req)) : await credentials.product(req);
+        const exactRunId = url.searchParams.get("runId"), environmentStamp = exactRunId ? canonical(syntheticEnvironments.stamp(exactRunId, credential.current())) : null;
         const admission = await productPlatform.admitStation(credential, productStation[2]!);
+        if (exactRunId && canonical(syntheticEnvironments.stamp(exactRunId, credential.current())) !== environmentStamp) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Environment participation changed. Refresh the exact Station context.");
         // Finish all awaited policy work before capturing current source/run facts.
         // Station projection is synchronous; no stale capture crosses a flag await.
         const current = () => tenancy.access(admission.access.id, credential.current(), "read");
-        const ctx = workspaceReadContext(admission.access, current), route = productStation[3]!, url = new URL(req.url!, "http://localhost");
+        const ctx = workspaceReadContext(admission.access, current), route = productStation[3]!;
         if (route === "station-board/runs") {
           const result = stationRuns.list(credential, admission.access.id);
           ctx.authorize(); json(res, 200, result); return;
@@ -2529,7 +2559,7 @@ export async function createService(config: ServiceConfig = {}) {
   const timer = setInterval(() => {
     if (closing) return;
     store.run(
-      "DELETE FROM runs WHERE status!=? AND retained_until<=?",
+      "DELETE FROM runs WHERE status!=? AND retained_until<=? AND id NOT IN (SELECT b.run_id FROM environment_bindings b JOIN synthetic_environments e ON e.id=b.environment_id WHERE e.lifecycle='autonomous')",
       "active",
       now(),
     );
@@ -2549,10 +2579,10 @@ export async function createService(config: ServiceConfig = {}) {
           if (!current || current.status !== "active") return;
           const wall = now();
           if (
-            (current.kind === "visitor" &&
+            !syntheticEnvironments.persistentRun(r.id) && ((current.kind === "visitor" &&
               (wall - current.activity >= 3600000 ||
                 wall - current.created >= 86400000)) ||
-            (current.kind === "staff" && wall >= current.retained_until)
+            (current.kind === "staff" && wall >= current.retained_until))
           ) {
             store.run("UPDATE runs SET status=? WHERE id=?", "expired", r.id);
             for (const c of streams.get(r.id) ?? []) c.res.end();

@@ -1,4 +1,4 @@
-import { snapshotSchema, operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, workstationReplySchema, runJoinSchema, runInvitationReplySchema, operatingMembersSchema, runMembershipRevokedSchema, receiptSchema, journalEventSchema, type Snapshot, type Preset, type CommandName, type EntityCollection, type Receipt, type Role, type RunInvitationRole, type RunInvitationReply, type OperatingMembers } from "@airline/contracts";
+import { syntheticEnvironmentsSchema, environmentSelectionSchema, snapshotSchema, operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, workstationReplySchema, runJoinSchema, runInvitationReplySchema, operatingMembersSchema, runMembershipRevokedSchema, receiptSchema, journalEventSchema, type Snapshot, type Preset, type CommandName, type EntityCollection, type Receipt, type Role, type RunInvitationRole, type RunInvitationReply, type OperatingMembers } from "@airline/contracts";
 import { OperationalContext, StaleContextError, RequestError, installSnapshot, mergeReceipt, applyTransaction, operationEnvelope, connectionFreshness, type ClientContext, type CommandFeedback, type ContextLease, type OperationalTransport, type NamingCapture, type RegisteredWorkstation } from "@airline/operational-client";
 import type { HomeSearchDraft, HomeSearchResult, OperatingFrame, OperatingRuntimeController, OriginalRunOperation, RunCreationPreparation } from "./contracts";
 import { OperatingSelection } from "./selection";
@@ -12,7 +12,7 @@ type FacilitatorLabScope={lease:ContextLease;runId:string;workspaceId:string;isC
 /** One run projection/subscription owner. Feature resources derive leases from this owner. */
 export class OperatingRuntime implements OperatingRuntimeController {
   readonly selection=new OperatingSelection();
-  private state:OperatingFrame={phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
+  private state:OperatingFrame={phase:"idle",runs:[],environments:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
   private readonly scope:OperationalContext;
   private listeners=new Set<()=>void>();
   private source:EventSource|null=null;
@@ -33,6 +33,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
   private readController=new AbortController();
   private readEpoch=0;
   private lab:OperatingRuntimeController|undefined;
+  private environmentIntent = 0;
   private admittedRole:Role|null=null;
   constructor(private readonly options:RuntimeOptions){this.scope=new OperationalContext({...options.scope,moduleId:null});}
   snapshot=()=>this.state;
@@ -52,13 +53,14 @@ export class OperatingRuntime implements OperatingRuntimeController {
     ++this.readEpoch;++this.requestEpoch;this.readController.abort();this.readController=new AbortController();
     this.stopDelivery();this.refreshing=undefined;this.registering.clear();
     // Feature intent belongs to the admitted run. Protected observations belong to the current read purpose.
-    this.publish({phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
+    this.publish({phase:"idle",runs:[],environments:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
   }
   forPurpose(purpose:"lab"):OperatingRuntimeController{
     if(this.lab)return this.lab;
     const enter=()=>this.selectPurpose(purpose);
     this.lab={selection:this.selection,snapshot:this.snapshot,subscribe:this.subscribe,forPurpose:()=>this.forPurpose(purpose),
       capture:()=>this.capture(),isCurrent:lease=>this.isCurrent(lease),
+      refreshEnvironments:()=>{enter();return this.refreshEnvironments();},selectEnvironment:(...args)=>{enter();return this.selectEnvironment(...args);},
       refreshRuns:()=>{enter();return this.refreshRuns();},rememberedRun:()=>this.rememberedRun(),
       attach:id=>{enter();return this.attach(id);},create:(...args)=>{enter();return this.create(...args);},
       redeemRunInvitation:(token,preparation)=>this.redeemRunInvitation(token,preparation),
@@ -87,7 +89,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
       this.scope.replace({...this.scope.capture().context,runId:null,sourceGeneration:null,visibilityVersion:null});
       this.registrations.clear();this.registering.clear();this.selection.clearContext();
     }
-    this.publish({phase:"blocked",connection:"Reconnecting",...(withdrawn?{view:null,context:null,workstation:null,runs:[],headSequence:0}:{}),message:error instanceof Error?error.message:"The current operating scope could not be confirmed."});
+    this.publish({phase:"blocked",connection:"Reconnecting",...(withdrawn?{view:null,context:null,workstation:null,runs:[],environments:[],headSequence:0}:{}),message:error instanceof Error?error.message:"The current operating scope could not be confirmed."});
     // Retry only retained, same-lease reads after transient service loss. The
     // current context is revalidated before install; no reader or write starts.
     if(!withdrawn&&!this.paused&&this.state.view&&this.state.context&&(error instanceof TypeError||error instanceof RequestError&&error.status>=500)){
@@ -98,6 +100,25 @@ export class OperatingRuntime implements OperatingRuntimeController {
         void this.refresh().then(confirmed=>{if(confirmed&&this.isCurrent(lease)&&!this.paused){this.connect();this.startPresence();}});
       },500);
     }
+  }
+  async refreshEnvironments() {
+    if(this.options.scope.realm!=="named")return;
+    const lease=this.capture(),workspaceId=this.options.scope.workspaceId;
+    try {
+      const result=await this.get(`/environments?workspaceId=${encodeURIComponent(workspaceId??"")}`,syntheticEnvironmentsSchema.parse,lease);
+      if(this.isCurrent(lease))this.publish({environments:result.environments});
+    } catch(failure) { if(this.isCurrent(lease)) {this.publish({environments:[]});this.fail(failure);} throw failure; }
+  }
+  async selectEnvironment(environmentId:string,runId?:string):Promise<string|null> {
+    const lease=this.capture(),attempt=++this.environmentIntent;
+    const selected=await this.post(`/environments/${encodeURIComponent(environmentId)}/select`,runId?{runId}:{},environmentSelectionSchema.parse,lease);
+    if(!this.isCurrent(lease)||attempt!==this.environmentIntent)return null;
+    if(selected.environmentId!==environmentId||selected.workspaceId!==this.options.scope.workspaceId||runId&&selected.runId!==runId)throw Error("Environment selection returned another exact destination.");
+    await this.attach(selected.runId,()=>attempt===this.environmentIntent);
+    const actual=this.state.context?.environment;
+    if(attempt!==this.environmentIntent||this.state.phase!=="ready"||this.state.view?.snapshot.runId!==selected.runId)return null;
+    if(actual?.id!==environmentId||actual.bindingGeneration!==selected.bindingGeneration||actual.participationVersion!==selected.participationVersion){this.fail(new RequestError("Environment authority changed during selection. Open its current context.",409,{}));return null;}
+    await this.refreshRuns();return selected.runId;
   }
   async refreshRuns(){
     const workspaceId=this.options.scope.workspaceId;if(!workspaceId)throw Error("Select an explicit workspace.");
@@ -110,15 +131,15 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const epoch=++this.requestEpoch;this.attachingEpoch=epoch;this.stopDelivery();this.refreshing=undefined;this.registrations.clear();this.registering.clear();
     // Only prepared creation supplies this continuation. Other attach callers retain their current behavior.
     const currentIntent=()=>{if(!continuing)return true;if(epoch!==this.requestEpoch)return false;if(continuing())return true;this.retireReadPurpose();return false;};
-    const previous=this.scope.capture().context,sameRun=previous.runId===runId;
+    const previous=this.scope.capture().context,previousEnvironment=this.state.context?.environment,sameRun=previous.runId===runId;
     if(!sameRun)this.scope.replace({...this.options.scope,runId,sourceGeneration:null,moduleId:null});
     const admission=this.capture();this.publish({phase:"loading",view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null});
     try{
       const context=await this.get(this.path("/context",runId),operatingContextSchema.parse,admission);
       if(!this.isCurrent(admission)||epoch!==this.requestEpoch||!currentIntent())return;
       if(context.workspaceId!==this.options.scope.workspaceId||context.tenantId!==this.options.scope.tenantId)throw Error("This run belongs to another workspace. Select your current scope.");
-      if(sameRun&&this.admittedRole!==null&&context.runRole!==this.admittedRole){this.scope.replace({...previous,runId:null});this.selection.clearContext();}
-      this.scope.replace({...this.options.scope,runId,sourceGeneration:context.sourceGeneration,visibilityVersion:context.visibilityVersion,moduleId:null});
+      if(sameRun&&this.admittedRole!==null&&(context.runRole!==this.admittedRole||JSON.stringify(context.environment)!==JSON.stringify(previousEnvironment))){this.scope.replace({...previous,runId:null});this.selection.clearContext();}
+      this.scope.replace({...this.options.scope,runId,sourceGeneration:context.sourceGeneration,visibilityVersion:context.visibilityVersion,environmentId:context.environment?.id??null,environmentBindingGeneration:context.environment?.bindingGeneration??null,environmentParticipationVersion:context.environment?.participationVersion??null,moduleId:null});
       this.admittedRole=context.runRole;this.publish({context});const lease=this.capture();
       const snapshot=await this.get(this.path("/snapshot"),snapshotSchema.parse,lease);
       if(!this.isCurrent(lease)||epoch!==this.requestEpoch||!currentIntent())return;
@@ -240,7 +261,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     const request:Promise<boolean>=Promise.resolve().then(async()=>{try{
       const context=await this.get(this.path("/context"),operatingContextSchema.parse,lease);
       if(!this.isCurrent(lease))return false;
-      if(context.sourceGeneration!==lease.context.sourceGeneration||context.visibilityVersion!==lease.context.visibilityVersion||context.workspaceId!==lease.context.workspaceId||context.runRole!==this.state.context?.runRole){this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);this.scope.replace({...lease.context,runId:null,sourceGeneration:null,visibilityVersion:null});this.registrations.clear();this.registering.clear();this.selection.clearContext();this.publish({phase:"blocked",view:null,context:null,workstation:null,runs:[],headSequence:0,connection:"Reconnecting",message:"The original run scope changed. Select and reload its current context."});this.stopDelivery();return false;}
+      if(context.sourceGeneration!==lease.context.sourceGeneration||context.visibilityVersion!==lease.context.visibilityVersion||context.workspaceId!==lease.context.workspaceId||context.runRole!==this.state.context?.runRole||JSON.stringify(context.environment)!==JSON.stringify(this.state.context?.environment)){this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);this.scope.replace({...lease.context,runId:null,sourceGeneration:null,visibilityVersion:null});this.registrations.clear();this.registering.clear();this.selection.clearContext();this.publish({phase:"blocked",view:null,context:null,workstation:null,runs:[],environments:[],headSequence:0,connection:"Reconnecting",message:"The original run scope changed. Select and reload its current context."});this.stopDelivery();return false;}
       const snapshot=await this.get(this.path("/snapshot"),snapshotSchema.parse,lease);if(!this.isCurrent(lease))return false;
       this.publish({context});return this.install(snapshot);
     }catch(failure){if(this.isCurrent(lease))this.fail(failure);return false;}finally{if(this.refreshing===request)this.refreshing=undefined;}});this.refreshing=request;return request;
@@ -420,7 +441,7 @@ export class OperatingRuntime implements OperatingRuntimeController {
     this.closed=true;++this.requestEpoch;this.readController.abort();this.stopDelivery();this.scope.close();
     this.options.originals.forgetReceipts(this.options.scope.workspaceId ?? undefined);
     this.refreshing=undefined;this.registrations.clear();this.registering.clear();this.resources.clear();this.moduleStates.clear();this.selection.clearContext();
-    this.state={phase:"idle",runs:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
+    this.state={phase:"idle",runs:[],environments:[],view:null,context:null,workstation:null,connection:"Reconnecting",headSequence:0,message:null};
     for(const listener of this.listeners)listener();this.listeners.clear();
   }
 }

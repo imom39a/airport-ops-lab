@@ -14,7 +14,7 @@ export const ADMINISTRATION_PERMISSIONS: AgentExecutionPermission[] = ["ai.conte
 export const ADMINISTRATION_TOOL_PERMISSIONS: Record<AdministrationOperation["tool"], AgentExecutionPermission> = {
   "admin.account.create": "ai.admin.accounts.write", "admin.account.lifecycle": "ai.admin.accounts.write", "admin.tenant.create": "ai.admin.tenants.write",
   "admin.workspace.create": "ai.admin.workspaces.write", "admin.membership.assign": "ai.admin.memberships.write", "admin.membership.withdraw": "ai.admin.memberships.write",
-  "admin.grant.assign": "ai.admin.grants.write", "admin.grant.withdraw": "ai.admin.grants.write",
+  "admin.grant.assign": "ai.admin.grants.write", "admin.grant.withdraw": "ai.admin.grants.write", "admin.environment.participation": "ai.admin.grants.write", "admin.environment.replace": "ai.admin.workspaces.write",
 };
 export function adminDenied(message = "Current native and AI authority do not permit this Administration action."): never { throw new HttpError(403, "AGENT_AUTHORITY_DENIED", message); }
 export function adminConstraints(input: AgentDomainConstraints) {
@@ -76,7 +76,7 @@ export function administrationProfile(store: Store, identity: ProductIdentity | 
         continue;
       }
       const tenantId = "tenant" in operation ? adminResource(task, operation.tenant, "tenant", true) : undefined;
-      const workspaceId = "workspace" in operation && (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw") ? adminResource(task, operation.workspace, "workspace", true) : undefined;
+      const workspaceId = "workspace" in operation && (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" || operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace") ? adminResource(task, operation.workspace, "workspace", true) : undefined;
       if (tenantId) {
         if (target.kind === "workspace" || target.kind === "tenant" && target.tenantId !== tenantId) adminDenied("This installation cannot cross its exact target.");
         tenancy.requireAdmin(tenantId, context.actorId);
@@ -86,6 +86,16 @@ export function administrationProfile(store: Store, identity: ProductIdentity | 
         if (target.kind === "tenant" && access.tenantId !== target.tenantId || target.kind === "workspace" && workspaceId !== target.workspaceId) adminDenied();
         if (operation.tool === "admin.grant.assign") tenancy.assertDelegatedScope(access, operation.grant);
       } else if ("workspace" in operation && operation.tool !== "admin.workspace.create" && target.kind !== "platform") adminDenied();
+      if (operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace") {
+        const environment = store.get("SELECT workspace_id,current_run_id,generation,lifecycle FROM synthetic_environments WHERE id=?", operation.environmentId);
+        if (!environment || environment.workspace_id !== workspaceId) adminDenied("The exact environment workspace changed.");
+        if (operation.tool === "admin.environment.participation") {
+          const actorId = adminResource(task, operation.subject, "actor", true);
+          const version = store.get("SELECT version FROM environment_participations WHERE environment_id=? AND actor_id=?", operation.environmentId, actorId)?.version ?? 0;
+          if (version !== operation.expectedVersion) adminDenied("Environment participation changed after planning.");
+        } else if (environment.lifecycle !== "autonomous" || environment.current_run_id !== operation.expectedRunId || environment.generation !== operation.expectedGeneration)
+          adminDenied("The exact shared execution changed after planning.");
+      }
       if ("subject" in operation) adminResource(task, operation.subject, "actor", true);
     }
     if (context.effect && !pending.some(step => step.operation.tool === context.effect)) adminDenied("This effect is outside the remaining approved steps.");

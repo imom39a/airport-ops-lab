@@ -40,6 +40,31 @@
         "--test",
         "tests/api/ltm-environments.test.ts"
       ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-ltm-environments.spec.ts"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:catalog:check"
+      ]
+    },
+    {
+      "id": "boundaries",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "ui:boundaries"
+      ]
     }
   ],
   "criteria": [
@@ -47,10 +72,17 @@
       "id": "ltm.03.scope",
       "behavior": "Named environment selection resolves one exact shared execution with explicit current participation and scoped authority.",
       "checkIds": [
-        "environments"
+        "environments",
+        "browser",
+        "catalog",
+        "boundaries"
       ],
       "proofPaths": [
-        "tests/api/ltm-environments.test.ts"
+        "tests/api/ltm-environments.test.ts",
+        "tests/browser/platform-ltm-environments.spec.ts",
+        "apps/platform-ui/src/runtime/EnvironmentSelector.stories.tsx",
+        "apps/platform-ui/src/modules/home/Home.stories.tsx",
+        "apps/platform-ui/src/modules/lab/Lab.stories.tsx"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/03-shared-environment.md",
@@ -58,15 +90,72 @@
       },
       "cases": [
         {
-          "id": "ltm.03.scope.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
-          "action": "Two named desks and an observer select Operations; other-tenant and anonymous actors attempt the same context.",
-          "expected": "Authorized desks share identities; observer cannot mutate; unauthorized reads and effects are denied.",
+          "id": "ltm.03.scope.selection",
+          "setup": "A real durable provisioned store starts with a service-owned canonical shared binding and five distinct named actors.",
+          "action": "An observer selects first; two independent employee accounts select, renew a credential and reselect. A tenant administrator reads without participation; an ordinary member attempts native and Station reads/effects.",
+          "expected": "Shared exact identities and binding survive credential renewal; canonical carrier/manifest reference/seed are preserved; observer and administrative fallback cannot operate; ordinary membership does not enroll.",
+          "checkIds": [
+            "environments",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.scope.current-authority",
+          "setup": "Current named participation and real reviewed Administration tasks; controlled public module admission barriers.",
+          "action": "Revoke/regrant while selection, list, native disclosure/effect, typed customer and Station requests are pending; revoke an active Home view.",
+          "expected": "Retired requests fail with an exact authority witness; current participation advances; active Home clears unauthorized environment names and execution metadata.",
+          "checkIds": [
+            "environments",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.scope.denied-identities",
+          "setup": "A separate durable named foreign tenant account and an anonymous caller know an actual shared execution, native original and issued pass.",
+          "action": "Read known context/snapshot/SSE/issued-pass/original/typed/Station URLs and select the environment.",
+          "expected": "No passenger disclosure or operation occurs; anonymous requests return 401 and foreign tenant requests return 403.",
           "checkIds": [
             "environments"
           ],
           "proofPaths": [
             "tests/api/ltm-environments.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.scope.delegated",
+          "setup": "An installed bounded Gate profile, exact passenger scope and real prepared staff review.",
+          "action": "Withdraw and regrant the human delegator participation before approving the prepared proposal.",
+          "expected": "Current access is denied during withdrawal; the old review/approval cannot operate after regrant; no passenger effect occurs.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.scope.presentation",
+          "setup": "Built actual EnvironmentSelector, Home and Lab stories plus the production browser entry.",
+          "action": "Use keyboard selection and spaced LTM search; inspect read-only, pending, empty, authority-changed and two-Scenario states in light/dark at 320px.",
+          "expected": "Owned controls remain usable and fit the viewport; stories issue no operational traffic; FlightIntent carries explicit LTM.",
+          "checkIds": [
+            "browser",
+            "catalog",
+            "boundaries"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "apps/platform-ui/src/runtime/EnvironmentSelector.stories.tsx",
+            "apps/platform-ui/src/modules/home/Home.stories.tsx",
+            "apps/platform-ui/src/modules/lab/Lab.stories.tsx"
           ]
         }
       ]
@@ -86,10 +175,34 @@
       },
       "cases": [
         {
-          "id": "ltm.03.original.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
-          "action": "Hold an original request across a replacement and recover it after selecting the new execution.",
-          "expected": "The old original keeps its exact execution and cannot mutate the replacement.",
+          "id": "ltm.03.original.employee",
+          "setup": "A committed exact employee command and another public command held at real admission.",
+          "action": "Approve and execute bounded Administration replacement, then recover/repeat/alter the old exact original.",
+          "expected": "The pending old command cannot affect replacement; the original envelope and receipt remain exact; altered operation ID reuse fails.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.original.delivery",
+          "setup": "An open native SSE subscription and real paired Gate/emulator sockets bound to the old execution.",
+          "action": "Approve and execute replacement and inspect old and new reader contexts.",
+          "expected": "Old stream delivers replacement then closes; old pairing is revoked/offline and cannot scan; old context cannot open in the new execution.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.original.delegated",
+          "setup": "A fresh reviewed and approved Gate task commits one exact agent original in shared Operations.",
+          "action": "Approve shared replacement, recover the exact prior delegated outcome under current authority, then withdraw participation and retry.",
+          "expected": "The old destination and receipt remain exact; recovery changes neither old nor replacement graph; withdrawal denies outcome access.",
           "checkIds": [
             "environments"
           ],
@@ -114,10 +227,22 @@
       },
       "cases": [
         {
-          "id": "ltm.03.isolation.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for select an authorized persistent ltm execution.",
-          "action": "Create/reset scenarios and public Demo while observing Operations.",
-          "expected": "Reset changes only the selected scenario; Operations and another execution retain their state.",
+          "id": "ltm.03.isolation.independent",
+          "setup": "Two canonical LTM Scenarios, shared Operations and an anonymous public Demo in the same real durable service.",
+          "action": "Reset one Scenario, deliberately rejoin its exact replacement and create a third.",
+          "expected": "The other Scenario retains its exact binding witness and graph; Operations retains its exact identity; public Demo retains its LAB visitor graph and bounded policies.",
+          "checkIds": [
+            "environments"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.03.isolation.join-authority",
+          "setup": "A Scenario invitation and exact reset replacement; an ordinary member and an enrolled desk.",
+          "action": "Redeem the invitation without participation; withdraw participation before replacement rejoin, then explicitly regrant and rejoin.",
+          "expected": "Invitation possession and replacement knowledge cannot bypass explicit participation; the authorized deliberate rejoin selects only its exact replacement.",
           "checkIds": [
             "environments"
           ],

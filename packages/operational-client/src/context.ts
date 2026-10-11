@@ -12,6 +12,9 @@ export type ClientContext = {
   sourceGeneration: number | null;
   visibilityVersion: string | number | null;
   moduleId: string | null;
+  environmentId?: string | null;
+  environmentBindingGeneration?: number | null;
+  environmentParticipationVersion?: number | null;
 };
 export type ContextLease = {
   readonly context: Readonly<ClientContext>;
@@ -27,7 +30,7 @@ export class StaleContextError extends Error {
 const key = (context: ClientContext) => JSON.stringify([
   context.realm, context.actorId, context.credentialReference, context.tenantId,
   context.workspaceId, context.runId, context.installationId,
-  context.sourceGeneration, context.visibilityVersion, context.moduleId,
+  context.sourceGeneration, context.visibilityVersion, context.moduleId, context.environmentId, context.environmentBindingGeneration, context.environmentParticipationVersion,
 ]);
 
 /** Projection lifetime only. Original operation recovery is retained separately. */

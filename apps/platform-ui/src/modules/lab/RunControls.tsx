@@ -95,9 +95,9 @@ export function RunControls({ runtime, snapshot }: { runtime: OperatingRuntimeCo
       <Panel title="Experiment evidence" description="Download the initial and final synthetic state, exact original commands, outcomes, versions and retained client attribution.">
         <Button variant="secondary" disabled={!enabled || busy} onClick={() => void downloadExperiment()}>Download experiment</Button>
       </Panel></>}
-      <Panel title="Reset this demo" description="Replace this run with a fresh paused run. Join its replacement explicitly; existing registrations stay with this run.">
+      {frame.context?.environment?.lifecycle !== "autonomous" && <Panel title="Reset this demo" description="Replace this run with a fresh paused run. Join its replacement explicitly; existing registrations stay with this run.">
         {confirmReset ? <div className={styles.actions}><Button disabled={!enabled || busy} onClick={() => { setConfirmReset(false); void control("reset"); }}>Confirm reset</Button><Button variant="secondary" disabled={busy} onClick={() => setConfirmReset(false)}>Cancel reset</Button></div> : <Button variant="secondary" disabled={!enabled || busy} onClick={() => setConfirmReset(true)}>Reset this demo</Button>}
-      </Panel>
+      </Panel>}
       {message && <div role="region" aria-label="Run control feedback"><Notice title="Run control result">{message}</Notice></div>}
       {!frame.workstation && <Notice title="Workstation required">Choose an explicit station before running a control.</Notice>}
     </div>

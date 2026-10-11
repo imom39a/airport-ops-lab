@@ -98,13 +98,15 @@ export function gateProfile(store: Store, operating: OperatingApplication, autho
           JOIN product_actor_directory d ON d.actor_id=m.actor_id WHERE m.tenant_id=?`, scope.workspaceId, scope.tenantId),
         epochs: store.all("SELECT kind,SUM(epoch) AS total FROM agent_native_authority_epochs WHERE (kind='tenant' AND resource_id=?) OR (kind='workspace' AND resource_id=?) GROUP BY kind ORDER BY kind", scope.tenantId, scope.workspaceId),
       } : null;
-      return digest(canonical({ runEpoch: epoch("run", scope.synthetic.runId, context.actorId), fieldEpoch, schema, staff }));
+      return digest(canonical({ environment: operating.environments.stamp(scope.synthetic.runId, { actor_id: context.actorId, staff: 0 }), runEpoch: epoch("run", scope.synthetic.runId, context.actorId), fieldEpoch, schema, staff }));
     },
     authorize(context: AgentDomainAuthorization) {
       const scope = gateScope(context.scope), target = context.authorityTarget;
       if (target.kind !== "workspace" || target.workspaceId !== scope.workspaceId || target.tenantId !== scope.tenantId
         || !context.permissions.includes("ai.core.gate.read")) gateDenied();
-      currentGateScope(operating, authority, context.actorId, scope, context.mode === "resolve");
+      if (context.purpose !== "read" && authority.metadata(scope.synthetic.runId).status !== "active")
+        throw new HttpError(409, "RUN_REPLACED", "New delegated authority requires an active exact execution.");
+      currentGateScope(operating, authority, context.actorId, scope, context.mode === "resolve" && !(context.purpose === "read" && operating.environments.bindingForRun(scope.synthetic.runId)));
       if (context.effect) {
         if (!gateConstraints(context.domainConstraints).payload.effects.some(effect => effect === context.effect)) gateDenied();
         if (context.effect === "gate.resolveSyntheticHold" && !context.permissions.includes("ai.core.gate.resolveSyntheticHold")) gateDenied();

@@ -9,15 +9,16 @@ import { administrationEmployee } from "./product-platform-fixture.js";
 import { productSecret } from "./product-identity.js";
 
 /** Explicit offline authority and an independent model process for this cohort. */
-export async function prepareBrowserAdministration(databasePath: string, origin: string) {
+export async function prepareBrowserAdministration(databasePath: string, origin: string, options: { username?: string; tenantId?: string } = {}) {
+  const authorityTarget = options.tenantId ? { kind: "tenant", tenantId: options.tenantId } : { kind: "platform" };
   const invoke = (action: string, input: unknown) => spawnSync(process.execPath,
-    ["--import", "tsx", "scripts/agent-authorization.ts", action, "--username", administrationEmployee.username],
+    ["--import", "tsx", "scripts/agent-authorization.ts", action, "--username", options.username ?? administrationEmployee.username],
     { encoding: "utf8", input: JSON.stringify(input), env: { ...process.env, OPS_DATABASE_PATH: databasePath,
       OPS_ORIGIN: origin, OPS_PRODUCT_AUTH_ENABLED: "true", OPS_AUTH_SECRET: productSecret } });
-  const grant = invoke("grant", { authorityTarget: { kind: "platform" }, profileIds: ["administration.v1"],
+  const grant = invoke("grant", { authorityTarget, profileIds: ["administration.v1"],
     delegablePermissions: ADMINISTRATION_PERMISSIONS, domainConstraints: adminConstraints, expectedRevision: 0 });
   assert.equal(grant.status, 0, grant.stderr);
-  const install = invoke("install", { authorityTarget: { kind: "platform" }, profileId: "administration.v1", enabled: true,
+  const install = invoke("install", { authorityTarget, profileId: "administration.v1", enabled: true,
     permissions: ADMINISTRATION_PERMISSIONS, domainConstraints: adminConstraints, expectedInstallationRevision: 0, expectedGrantRevision: 0 });
   assert.equal(install.status, 0, install.stderr);
   const installationId: string = JSON.parse(install.stdout).installationId;

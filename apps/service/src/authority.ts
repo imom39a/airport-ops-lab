@@ -325,6 +325,31 @@ export class Authority {
     });
     return this.snapshot(id);
   }
+  /** Initial canonical graph is policy-owned, never owned by the first browser. */
+  createEnvironment(input: { environmentId: string; carrier: string; seed: number; referenceTime: string; preset: Preset }, validate: (state: OperationalState) => void): Snapshot {
+    const shifted = structuredClone(fixture);
+    const offset = Date.parse(input.referenceTime) - Date.parse(fixture.referenceTime);
+    const shift = (value: unknown): unknown => {
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:/.test(value)) return new Date(Date.parse(value) + offset).toISOString();
+      if (Array.isArray(value)) return value.map(shift);
+      if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shift(item)]));
+      return value;
+    };
+    const source = shift(shifted) as Fixture;
+    source.seed = input.seed; source.referenceTime = input.referenceTime;
+    return this.store.transaction(() => {
+      const owner = `synthetic-environment:${input.environmentId}`;
+      const snapshot = this.create(input.preset, "staff", owner, original => {
+        const state = createInitialState(source, { runId: original.runId, preset: input.preset, operatingCarrier: input.carrier });
+        for (const flight of state.flights) flight.originDate = flight.departureLocalDate!;
+        validate(state);
+        return { state, simulationTime: input.referenceTime };
+      });
+      // Simulator policy needs no human membership. Named participation is separate.
+      this.store.run("DELETE FROM memberships WHERE run_id=? AND actor_id=?", snapshot.runId, owner);
+      return snapshot;
+    });
+  }
   seedWork(state: OperationalState, preset: Preset): Work[] {
     const work: Work[] = [];
     let order = 0;

@@ -1,0 +1,14 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { syntheticEnvironmentSchema } from "@airline/contracts";
+import { EnvironmentSelector } from "./EnvironmentSelector";
+import { sharedEnvironment, scenarioEnvironment } from "./catalog-environments";
+const meta = { title: "App/Home/Environment selection", component: EnvironmentSelector, tags: ["autodocs"], args: { environments: [sharedEnvironment], selectedRunId: "catalog-run", onSelect: async () => {} } } satisfies Meta<typeof EnvironmentSelector>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Operations: Story = {};
+export const Observer: Story = { args: {environments:[{...sharedEnvironment,participation:"observer"}]} };
+export const AdministrationRead: Story = { args: {environments:[{...sharedEnvironment,participation:null,participationVersion:0}]} };
+export const TwoScenarios: Story = { args: {environments:[scenarioEnvironment]} };
+export const EmptyScenarios: Story = { args: {environments:[{...scenarioEnvironment,executions:[]}]} };
+export const Pending: Story = { args: {pending:true} };
+export const AuthorityChanged: Story = { args: {onSelect:async () => {throw Error("Current participation changed. Refresh your authorized environment.");}} };

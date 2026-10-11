@@ -1,3 +1,4 @@
+import { sharedEnvironment } from "../../runtime/catalog-environments";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import Home from "./index";
 import { CatalogEnvironment } from "../../catalog/runtime";
@@ -11,3 +12,5 @@ export const FlightTask: Story = { render: () => render("/flights/catalog-flight
 export const ReservationTask: Story = { render: () => render("/reservations/catalog-reservation/lobby") };
 export const ReadOnly: Story = { render: () => render("", true) };
 export const MissingRecord: Story = { render: () => render("/flights/unavailable/lobby") };
+
+export const SharedLtmEnvironment: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/home?runId=catalog-run" route="/workspaces/:workspaceId/home/*" options={{ environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Home /></CatalogEnvironment> };

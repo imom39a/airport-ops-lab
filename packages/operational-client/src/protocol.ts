@@ -1,4 +1,4 @@
-import type { ConnectedRecord, Receipt, Role, Snapshot, Workstation, WorkspaceContext } from "@airline/contracts";
+import type { OperatingContext, ConnectedRecord, Receipt, Role, Snapshot, Workstation, WorkspaceContext } from "@airline/contracts";
 import type { Envelope } from "./client-state";
 
 /** Compatibility participant identity. Named identity is supplied by its own admission. */
@@ -18,6 +18,7 @@ export type TrainingFacts = {
 };
 export type RunContext = WorkspaceContext & {
   workspaceId: string;
+  environment?: OperatingContext["environment"];
   training?: {
     importedFlight: ConnectedRecord;
     syntheticFlightId: string;

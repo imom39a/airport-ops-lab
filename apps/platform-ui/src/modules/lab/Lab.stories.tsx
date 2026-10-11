@@ -1,3 +1,4 @@
+import { sharedEnvironment } from "../../runtime/catalog-environments";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import Lab from "./index";
 import { CatalogEnvironment } from "../../catalog/runtime";
@@ -11,3 +12,5 @@ export const Facilitator: Story = { render: () => render() };
 export const EmptyRun: Story = { render: () => render(true) };
 export const ReadOnly: Story = { render: () => render(false, true) };
 export const ImportedTrainingFlight: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/lab?runId=catalog-run" route="/workspaces/:workspaceId/lab/*" options={{ training: catalogTraining }}><Lab /></CatalogEnvironment> };
+
+export const SharedLtmEnvironment: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/lab?runId=catalog-run" route="/workspaces/:workspaceId/lab/*" options={{ environments: [{...sharedEnvironment,participation:"facilitator"}] }}><Lab /></CatalogEnvironment> };

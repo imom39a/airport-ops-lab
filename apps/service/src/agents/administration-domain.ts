@@ -5,6 +5,8 @@ import {
   type AgentTaskAction, type AgentTaskProposal, type AgentTaskScope, type AgentTypedValue,
 } from "@airline/contracts";
 import { canonical, digest, HttpError } from "../auth.js";
+import type { SyntheticEnvironments } from "../synthetic-environments.js";
+import type { Authority } from "../authority.js";
 import type { Store } from "../store.js";
 import type { ProductIdentity } from "../product-identity.js";
 import type { ProductPlatform } from "../product-platform.js";
@@ -25,6 +27,8 @@ export interface AdministrationDomainDependencies {
   tenancy: Tenancy;
   operators: DeploymentOperators;
   platform: ProductPlatform;
+  environments?: SyntheticEnvironments;
+  authority?: Authority;
   now(): number;
 }
 export const ADMINISTRATION_RECIPE_ID = "administration.approved-plan";
@@ -78,7 +82,7 @@ export function administrationDomain(deps: AdministrationDomainDependencies): Ag
     const operation = step.operation;
     if ("subject" in operation) adminResource(task, operation.subject, "actor");
     if ("tenant" in operation) adminResource(task, operation.tenant, "tenant");
-    if (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw") adminResource(task, operation.workspace, "workspace");
+    if (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" || operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace") adminResource(task, operation.workspace, "workspace");
     return { task, step };
   }
   function commitNative(task: AdministrationRecord, step: AdministrationStep, hash?: string) {
@@ -92,6 +96,16 @@ export function administrationDomain(deps: AdministrationDomainDependencies): Ag
       case "admin.membership.assign": { const actorId = adminResource(task, operation.subject, "actor")!; tenancy.setMembership(adminResource(task, operation.tenant, "tenant")!, native, { actorId, role: operation.role }, current, agent); return actorId; }
       case "admin.membership.withdraw": { const actorId = adminResource(task, operation.subject, "actor")!; tenancy.revokeMembership(adminResource(task, operation.tenant, "tenant")!, actorId, native, current, agent); return actorId; }
       case "admin.grant.assign": { const workspaceId = adminResource(task, operation.workspace, "workspace")!; tenancy.setGrant(workspaceId, native, { actorId: adminResource(task, operation.subject, "actor")!, ...operation.grant }, current, agent); return workspaceId; }
+      case "admin.environment.participation": {
+        if (!deps.environments) adminDenied("Synthetic environment administration is unavailable.");
+        deps.environments.setParticipation(operation.environmentId, adminResource(task, operation.subject, "actor")!, operation.role, current(), operation.revoked);
+        return adminResource(task, operation.workspace, "workspace")!;
+      }
+      case "admin.environment.replace": {
+        if (!deps.environments || !deps.authority) adminDenied("Synthetic environment replacement is unavailable.");
+        deps.environments.replaceOperations(operation.environmentId, operation.expectedRunId, operation.expectedGeneration, current(), deps.authority);
+        return adminResource(task, operation.workspace, "workspace")!;
+      }
       case "admin.grant.withdraw": { const workspaceId = adminResource(task, operation.workspace, "workspace")!; tenancy.revokeWorkspace(workspaceId, adminResource(task, operation.subject, "actor")!, native, current, agent); return workspaceId; }
     }
   }
@@ -108,7 +122,7 @@ export function administrationDomain(deps: AdministrationDomainDependencies): Ag
       throw new HttpError(409, "ADMIN_ORIGINAL_MISMATCH", "The original Administration receipt differs.");
     const operation = original.operation;
     const existing = operation.tool === "admin.account.lifecycle" ? operation.actorId
-      : operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" ? "id" in operation.workspace ? operation.workspace.id : undefined
+      : operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" || operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace" ? "id" in operation.workspace ? operation.workspace.id : undefined
         : "subject" in operation && "id" in operation.subject ? operation.subject.id : undefined;
     if (existing && saved.resourceId !== existing) throw new HttpError(409, "ADMIN_ORIGINAL_MISMATCH", "The original target differs.");
     const fenceKind = operation.tool === "admin.tenant.create" ? "tenant" : operation.tool === "admin.workspace.create" ? "workspace" : undefined;

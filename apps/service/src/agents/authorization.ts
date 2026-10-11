@@ -28,6 +28,7 @@ export interface AgentDomainAuthorization {
   mode: AgentTaskMode;
   permissions: readonly AgentExecutionPermission[];
   effect?: string;
+  purpose?: "read";
   nativeAccess?: WorkspaceAccess;
 }
 
@@ -477,14 +478,14 @@ export class AgentAuthorization {
       mode: input.mode, allowedEffects: input.allowedEffects, issuedAt: new Date(issued).toISOString(),
       expiresAt: new Date(issued + input.durationSeconds * 1000).toISOString(), revision, taskGeneration: generation, state: "active" };
   }
-  private domain(actorId: string, installation: AgentInstallation, scope: AgentTaskScope, mode: AgentTaskMode, effect?: string) {
+  private domain(actorId: string, installation: AgentInstallation, scope: AgentTaskScope, mode: AgentTaskMode, effect?: string, purpose?: "read") {
     const admitted = this.execution(actorId, installation);
     this.scope(admitted.profile, agentTaskScopeSchema.parse(scope));
     let decision: unknown;
     try {
       decision = admitted.profile.authorize(frozen(structuredClone({ actorId, authorityTarget: installation.authorityTarget, scope, mode,
         domainConstraints: admitted.grant.domainConstraints, permissions: admitted.grant.permissions,
-        nativeAccess: admitted.nativeAccess, ...(effect === undefined ? {} : { effect }) })));
+        nativeAccess: admitted.nativeAccess, ...(effect === undefined ? {} : { effect }), ...(purpose === undefined ? {} : { purpose }) })));
     } catch (error) {
       if (error instanceof HttpError) throw error;
       denied("The compiled domain policy could not authorize this action.");
@@ -530,7 +531,7 @@ export class AgentAuthorization {
   authorization(credential: CredentialAuthority, id: string) {
     const saved = this.saved(id), authorization = saved.authorization, actorId = this.owner(credential, authorization);
     const installation = this.installed(authorization.installationId), admitted = this.execution(actorId, installation, "ai.tasks.read");
-    this.domain(actorId, installation, authorization.scope, authorization.mandate.mode);
+    this.domain(actorId, installation, authorization.scope, authorization.mandate.mode, undefined, "read");
     if (authorization.authorizationState !== "active") return authorization;
     const expired = Date.parse(authorization.mandate.expiresAt) <= this.now();
     if (expired || saved.digest !== this.currentDigest(actorId, installation, admitted.grant, admitted.profile, authorization.scope, authorization.mandate.mode))

@@ -5,12 +5,12 @@ import { productAccountActionSchema, productAccountInputSchema, productAccountSc
 
 const id = z.string().min(1).max(160);
 const text = z.string().trim().min(1).max(120);
-export const ADMINISTRATION_EFFECTS = ["admin.account.create", "admin.account.lifecycle", "admin.tenant.create", "admin.workspace.create", "admin.membership.assign", "admin.membership.withdraw", "admin.grant.assign", "admin.grant.withdraw"] as const;
+export const ADMINISTRATION_EFFECTS = ["admin.account.create", "admin.account.lifecycle", "admin.tenant.create", "admin.workspace.create", "admin.membership.assign", "admin.membership.withdraw", "admin.grant.assign", "admin.grant.withdraw", "admin.environment.participation", "admin.environment.replace"] as const;
 export const administrationEffectSchema = z.enum(ADMINISTRATION_EFFECTS);
 export type AdministrationEffect = z.infer<typeof administrationEffectSchema>;
 export const administrationConstraintsSchema = z.strictObject({
   constraintTypeId: z.literal("administration.tools"), constraintVersion: z.literal(1),
-  payload: z.strictObject({ tools: z.array(administrationEffectSchema).max(8).refine(values => new Set(values).size === values.length) }),
+  payload: z.strictObject({ tools: z.array(administrationEffectSchema).max(10).refine(values => new Set(values).size === values.length) }),
 });
 const reference = z.union([z.strictObject({ id }), z.strictObject({ fromStep: z.uuid() })]);
 export const administrationOperationSchema = z.discriminatedUnion("tool", [
@@ -22,6 +22,8 @@ export const administrationOperationSchema = z.discriminatedUnion("tool", [
   z.strictObject({ tool: z.literal("admin.membership.withdraw"), tenant: reference, subject: reference }),
   z.strictObject({ tool: z.literal("admin.grant.assign"), workspace: reference, subject: reference, grant: grantInputSchema.omit({ actorId: true }) }),
   z.strictObject({ tool: z.literal("admin.grant.withdraw"), workspace: reference, subject: reference }),
+  z.strictObject({ tool: z.literal("admin.environment.participation"), workspace: reference, subject: reference, environmentId: id, role: z.enum(["observer", "airport-agent", "facilitator"]), revoked: z.boolean(), expectedVersion: z.number().int().nonnegative() }),
+  z.strictObject({ tool: z.literal("admin.environment.replace"), workspace: reference, environmentId: id, expectedRunId: id, expectedGeneration: z.number().int().positive() }),
 ]);
 export type AdministrationOperation = z.infer<typeof administrationOperationSchema>;
 export const administrationStepSchema = z.strictObject({ id: z.uuid(), label: z.string().min(1).max(300), needsSecret: z.boolean(), operation: administrationOperationSchema });
@@ -66,6 +68,8 @@ export const administrationModelIntentSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("create-workspace"), tenant: selector, name: selector, mode: workspaceInputSchema.shape.mode.optional(), airlines: workspaceInputSchema.shape.airlines.optional(), stations: workspaceInputSchema.shape.stations.optional() }),
   z.strictObject({ kind: z.enum(["assign-membership", "withdraw-membership"]), tenant: selector, account: accountSelector, role: z.enum(["member", "tenant-admin"]).optional() }),
   z.strictObject({ kind: z.enum(["assign-grant", "withdraw-grant"]), workspace: selector, account: accountSelector, role: workspaceRoleSchema.optional(), airlines: grantInputSchema.shape.airlines.optional(), stations: grantInputSchema.shape.stations.optional(), capabilities: grantInputSchema.shape.capabilities }),
+  z.strictObject({ kind: z.literal("environment-participation"), workspace: selector, account: accountSelector, role: z.enum(["observer", "airport-agent", "facilitator"]).optional(), revoked: z.boolean() }),
+  z.strictObject({ kind: z.literal("replace-environment"), workspace: selector }),
   z.strictObject({ kind: z.literal("account-lifecycle"), account: accountSelector, action: productAccountActionSchema.optional() }),
   z.strictObject({ kind: z.literal("discover"), query: z.string().max(100).optional() }),
 ]);

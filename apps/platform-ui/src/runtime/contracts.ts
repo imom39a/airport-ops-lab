@@ -1,4 +1,4 @@
-import type { Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers, LocalEditReceipt } from "@airline/contracts";
+import type { SyntheticEnvironmentSummary, Flight, Passenger, Reservation, Role, Snapshot, Preset, CommandName, Receipt, RetainedRunSummary, ProductWorkspaceModuleId, RunInvitationRole, RunInvitationReply, OperatingMembers, LocalEditReceipt } from "@airline/contracts";
 import type { ClientView, CommandFeedback, ContextLease, Envelope, NamingCapture, RegisteredWorkstation, RunContext } from "@airline/operational-client";
 import type { OriginalLocalEditOperation, RetainedLocalEditInput } from "./local-original";
 import type { OriginalTrainingApply } from "./training-original";
@@ -39,6 +39,7 @@ export type OperatingRun = { runId: string; preset: Preset; status: "active" | "
 export interface OperatingFrame {
   phase: "idle" | "loading" | "ready" | "blocked";
   runs: OperatingRun[];
+  environments?: SyntheticEnvironmentSummary[];
   view: ClientView | null;
   context: (RunContext & { runRole: Role; visibilityVersion: number }) | null;
   workstation: RegisteredWorkstation | null;
@@ -64,6 +65,8 @@ export interface OperatingRuntimeController {
   /** Pure owner-lease check. It never changes read purpose or creates a resource. */
   isCurrent(lease: ContextLease): boolean;
   refreshRuns(): Promise<void>;
+  refreshEnvironments?(): Promise<void>;
+  selectEnvironment?(environmentId: string, runId?: string): Promise<string | null>;
   rememberedRun(): string | null;
   attach(runId: string): Promise<void>;
   create(preset: Preset, importRecordId?: string, preparation?: RunCreationPreparation): Promise<string | null>;

@@ -263,7 +263,9 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
     mandateForInput(value) { const input = gateRecipeInputSchema.parse(value); return { mode: input.requestedRemedies.length ? "resolve" : "investigate", allowedEffects: input.requestedRemedies.map(remedy => `gate.${remedy}`) }; },
     async revalidate(context) {
       const scope = gateScope(context.task.scope); await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
-      current(context.task.ownerActorId, scope, context.task.mode === "resolve");
+      // Retained task views use current read authority. Native effect preparation and
+      // delegated commit admission separately require an active exact execution.
+      current(context.task.ownerActorId, scope, context.task.mode === "resolve" && !operating.environments.bindingForRun(scope.synthetic.runId));
     },
     next(context) {
       const observed = facts(context), scope = gateScope(context.task.scope), input = gateRecipeInputSchema.parse(context.task.recipeInput);
@@ -341,6 +343,7 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
       const selection = gateScopeSelectionSchema.parse(input), actorId = credential.current().actor_id;
       await deps.revalidate(actorId, selection.workspaceId);
       operating.membership(credential, selection.runId);
+      if (authority.metadata(selection.runId).status !== "active") throw new HttpError(409, "RUN_REPLACED", "Select a current execution before delegating a new task.");
       const admitted = operating.delegatedAccess(actorId, selection.workspaceId, selection.runId);
       const snapshot = authority.snapshot(selection.runId), flight = snapshot.state.flights.find(item => item.id === selection.flightLegId);
       const passenger = snapshot.state.passengerLegs.find(item => item.id === selection.passengerLegId && item.flightLegId === selection.flightLegId);

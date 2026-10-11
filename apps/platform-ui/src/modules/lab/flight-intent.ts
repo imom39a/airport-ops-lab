@@ -31,7 +31,7 @@ export class FlightIntent {
   constructor(private readonly runtime: OperatingRuntimeController, private readonly runId: string, snapshot: Snapshot, station: string | undefined) {
     const origin = snapshot.state.stations.find(row => row.code === station) ?? snapshot.state.stations[0];
     this.state = {
-      draft: { flightNumber: "410", departureStation: origin?.code ?? "", arrivalStation: snapshot.state.stations.find(row => row.code !== origin?.code)?.code ?? "", departureLocalDate: localDate(snapshot.clock.simulationTime, origin?.timeZone ?? "UTC"), departureLocalTime: "15:00", durationMinutes: "75", gate: "B20", layoutId: snapshot.state.layouts[0]?.id ?? "", profile: "small" },
+      draft: { operatingCarrier: runtime.snapshot().context?.airlines.find(carrier => carrier !== "*") ?? snapshot.state.flights[0]?.operatingCarrier ?? "LAB", flightNumber: "410", departureStation: origin?.code ?? "", arrivalStation: snapshot.state.stations.find(row => row.code !== origin?.code)?.code ?? "", departureLocalDate: localDate(snapshot.clock.simulationTime, origin?.timeZone ?? "UTC"), departureLocalTime: "15:00", durationMinutes: "75", gate: "B20", layoutId: snapshot.state.layouts[0]?.id ?? "", profile: "small" },
       revision: 0, pending: false, committing: false, preview: null, problem: null, message: null,
     };
   }

@@ -705,7 +705,7 @@ export class Tenancy {
     return access;
   }
   /** The same whole-flight check also admits a generated run before its first insert. */
-  assertRunStateScope(access: WorkspaceAccess, state: Pick<OperationalState, "flights"> | undefined) {
+  assertRunStateScope(access: Pick<WorkspaceAccess, "id" | "airlines" | "stations">, state: Pick<OperationalState, "flights"> | undefined) {
     if (access.id !== DEMO_WORKSPACE) {
       for (const flight of state?.flights ?? []) {
         const airline = nativeOperatingCarrier(flight);

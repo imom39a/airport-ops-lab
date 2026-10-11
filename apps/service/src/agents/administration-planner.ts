@@ -126,6 +126,22 @@ export function resolveAdministrationPlan(task: AdministrationRecord, inventory:
         }
         return;
       }
+      if (intent.kind === "environment-participation" || intent.kind === "replace-environment") {
+        const selected = workspace(index, intent.workspace);
+        const environment = inventory.environments?.find(environment => "id" in selected.reference && environment.workspaceId === selected.reference.id);
+        if (!environment) throw new HttpError(400, "ENVIRONMENT_PLAN_INVALID", "Choose an existing synthetic environment workspace.");
+        if (intent.kind === "environment-participation") {
+          const actor = subject(index, intent.account);
+          if (!("id" in actor)) throw new HttpError(400, "ENVIRONMENT_PLAN_INVALID", "Environment participation requires an existing named actor.");
+          const role = required(index, "role", intent.role, "Which environment participation should this employee receive?", ["observer", "airport-agent", "facilitator"].map(value => ({value, label:value})));
+          add(index, { tool: "admin.environment.participation", workspace: selected.reference, subject: actor, environmentId: environment.id, role, revoked: intent.revoked,
+            expectedVersion: environment.participations.find(row => row.actorId === actor.id)?.version ?? 0 }, `${intent.revoked ? "Withdraw" : "Assign"} ${role} participation for ${resourceLabel(actor, "account")} in ${resourceLabel(selected.reference, "workspace")}`);
+        } else {
+          if (!environment.currentRunId) throw new HttpError(400, "ENVIRONMENT_PLAN_INVALID", "Only shared Operations has one replaceable current execution.");
+          add(index, { tool: "admin.environment.replace", workspace: selected.reference, environmentId: environment.id, expectedRunId: environment.currentRunId, expectedGeneration: environment.generation }, `Replace shared execution ${environment.currentRunId} (generation ${environment.generation}) in ${resourceLabel(selected.reference, "workspace")}`);
+        }
+        return;
+      }
       if (intent.kind !== "assign-grant" && intent.kind !== "withdraw-grant") throw new HttpError(400, "ADMIN_PLAN_INVALID", "Use a supported Administration intent.");
       const selected = workspace(index, intent.workspace), actor = subject(index, intent.account);
       if (intent.kind === "withdraw-grant") add(index, { tool: "admin.grant.withdraw", workspace: selected.reference, subject: actor }, `Withdraw ${resourceLabel(actor, "account")}'s grant for ${resourceLabel(selected.reference, "workspace")}`);

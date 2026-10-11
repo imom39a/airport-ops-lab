@@ -1,3 +1,5 @@
+import type { Role, Preset } from "@airline/contracts";
+import type { Authority } from "./authority.js";
 import { randomUUID } from "node:crypto";
 import { HttpError } from "./auth.js";
 import type { Store } from "./store.js";
@@ -64,11 +66,94 @@ export class SyntheticEnvironments {
     this.tenancy.access(environment.workspaceId, actor);
     return this.store.get("SELECT role FROM environment_participations WHERE environment_id=? AND actor_id=? AND revoked=0", environmentId, actor.actor_id)?.role;
   }
+  forWorkspace(workspaceId: string): SyntheticEnvironment | undefined {
+    const row = this.store.get("SELECT id FROM synthetic_environments WHERE workspace_id=?", workspaceId);
+    return row ? this.environment(row.id) : undefined;
+  }
+  bindingForRun(runId: string) {
+    const row = this.store.get("SELECT environment_id,generation FROM environment_bindings WHERE run_id=?", runId);
+    return row ? { environment: this.environment(row.environment_id), generation: row.generation as number, runId } : undefined;
+  }
+  persistentRun(runId: string) { return this.bindingForRun(runId)?.environment.lifecycle === "autonomous"; }
+  /** Current participation attenuates native authority. Administrator reads do not enroll. */
+  authority(environmentId: string, actor: TenantSession, effect = false) {
+    const environment = this.environment(environmentId), access = this.tenancy.access(environment.workspaceId, actor);
+    const row = this.store.get<{role: EnvironmentParticipation; version: number}>("SELECT role,version FROM environment_participations WHERE environment_id=? AND actor_id=? AND revoked=0", environmentId, actor.actor_id);
+    if (!row && !access.canAdmin) throw new HttpError(403, "ENVIRONMENT_PARTICIPATION_REQUIRED", "Current explicit environment participation is required.");
+    const role: Role = !row || row.role === "observer" || access.role === "observer" || access.role === "administrator" ? "observer"
+      : row.role === "facilitator" && access.role === "facilitator" ? "facilitator" : "airport-agent";
+    if (effect && (role === "observer" || !access.canOperate)) throw new HttpError(403, "ENVIRONMENT_OPERATION_DENIED", "Current environment and workspace operating authority is required.");
+    return { environment, role, participation: row?.role ?? null, participationVersion: row?.version ?? 0 };
+  }
+  stamp(runId: string, actor: TenantSession) {
+    const binding = this.bindingForRun(runId);
+    if (!binding) return null;
+    const admission = this.authority(binding.environment.id, actor);
+    return { id: binding.environment.id, name: binding.environment.name, lifecycle: binding.environment.lifecycle, bindingGeneration: binding.generation,
+      participationVersion: admission.participationVersion, participation: admission.participation, role: admission.role };
+  }
+  private bind(environment: SyntheticEnvironment, runId: string) {
+    const generation = environment.generation + 1;
+    this.store.run("INSERT INTO environment_bindings VALUES(?,?,?,?)", environment.id, generation, runId, this.now());
+    this.store.run("UPDATE synthetic_environments SET generation=?,current_run_id=CASE WHEN lifecycle='autonomous' THEN ? ELSE current_run_id END WHERE id=?", generation, runId, environment.id);
+    this.tenancy.audit(environment.tenantId, environment.workspaceId, "synthetic-policy", "environment.execution-bound", JSON.stringify({ environmentId: environment.id, generation, runId }));
+    return { runId, bindingGeneration: generation };
+  }
+  private initialise(environment: SyntheticEnvironment, authority: Authority, preset: Preset = "normal") {
+    const workspace = this.tenancy.workspace(environment.workspaceId);
+    const snapshot = authority.createEnvironment({ environmentId: environment.id, carrier: environment.carrier, seed: environment.seed, referenceTime: environment.referenceTime, preset }, state => this.tenancy.assertRunStateScope({ id: workspace.id, airlines: JSON.parse(workspace.airlines), stations: JSON.parse(workspace.stations) }, state));
+    this.tenancy.attachRun(snapshot.runId, environment.workspaceId);
+    return { snapshot, ...this.bind(environment, snapshot.runId) };
+  }
+  initialiseOperations(authority: Authority) {
+    for (const row of this.store.all("SELECT id FROM synthetic_environments WHERE lifecycle='autonomous' AND current_run_id IS NULL"))
+      this.store.transaction(() => this.initialise(this.environment(row.id), authority));
+  }
+  createScenario(environmentId: string, actor: TenantSession, authority: Authority, preset: Preset) {
+    return this.store.transaction(() => {
+      const current = this.authority(environmentId, actor, true);
+      if (current.environment.lifecycle !== "scenario" || current.role !== "facilitator") throw new HttpError(403, "SCENARIO_FACILITATOR_REQUIRED", "An explicit Scenario facilitator can create an isolated execution.");
+      const result = this.initialise(current.environment, authority, preset);
+      this.store.run("INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?)", result.runId, actor.actor_id, current.role);
+      return result.snapshot;
+    });
+  }
+  replaceOperations(environmentId: string, expectedRunId: string, expectedGeneration: number, actor: TenantSession, authority: Authority) {
+    const result = this.store.transaction(() => {
+      const environment = this.environment(environmentId);
+      this.tenancy.access(environment.workspaceId, actor, "admin");
+      if (environment.lifecycle !== "autonomous" || environment.currentRunId !== expectedRunId || environment.generation !== expectedGeneration)
+        throw new HttpError(409, "ENVIRONMENT_PLAN_CHANGED", "The planned exact shared execution changed.");
+      const next = this.initialise(environment, authority);
+      this.store.run("UPDATE runs SET status='replaced',replacement=? WHERE id=? AND status='active'", next.runId, expectedRunId);
+      const previous = authority.snapshot(expectedRunId);
+      authority.save(expectedRunId, previous.state, { ...previous.clock, state: "paused" }, authority.pending(expectedRunId), "run.replaced", randomUUID(),
+        { updates: [], tombstones: [] }, { status: "committed", code: "RUN_REPLACED", message: "Select the shared environment's exact replacement.", details: { replacementRunId: next.runId } });
+      return next;
+    });
+    authority.onCommit(expectedRunId);
+    return result;
+  }
+  select(environmentId: string, actor: TenantSession, runId?: string) {
+    return this.store.transaction(() => {
+      const admission = this.authority(environmentId, actor), environment = admission.environment;
+      const selected = environment.lifecycle === "autonomous" ? environment.currentRunId : runId;
+      if (!selected) throw new HttpError(422, "RUN_SELECTION_REQUIRED", "Select an exact isolated Scenario execution.");
+      const binding = this.bindingForRun(selected), run = this.store.get("SELECT status FROM runs WHERE id=?", selected);
+      if (binding?.environment.id !== environment.id || run?.status !== "active") throw new HttpError(409, "ENVIRONMENT_EXECUTION_REPLACED", "Select the current exact environment execution.");
+      if (environment.lifecycle === "scenario" && admission.participation) {
+        const existing = this.store.get("SELECT revoked FROM memberships WHERE run_id=? AND actor_id=?", selected, actor.actor_id);
+        if (existing?.revoked) throw new HttpError(403, "MEMBERSHIP_REVOKED", "This exact execution assignment was revoked.");
+        this.store.run("INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?) ON CONFLICT(run_id,actor_id) DO NOTHING", selected, actor.actor_id, admission.role);
+      }
+      return { environmentId, workspaceId: environment.workspaceId, runId: selected, bindingGeneration: binding.generation, participationVersion: admission.participationVersion, role: admission.role };
+    });
+  }
   listForActor(actor: TenantSession) {
     return this.store.all("SELECT id FROM synthetic_environments ORDER BY created,rowid").flatMap(row => {
       try { const environment = this.environment(row.id), access = this.tenancy.access(environment.workspaceId, actor);
         const participation = this.participation(environment.id, actor);
-        return participation || access.canAdmin ? [{ ...environment, participation: participation ?? null }] : [];
+        return participation || access.canAdmin ? [{ ...environment, participation: participation ?? null, participationVersion: this.authority(environment.id, actor).participationVersion, executions: this.store.all("SELECT b.run_id AS runId,b.generation AS bindingGeneration,r.status FROM environment_bindings b JOIN runs r ON r.id=b.run_id WHERE b.environment_id=? ORDER BY b.generation DESC", environment.id) }] : [];
       } catch (error) { if (error instanceof HttpError && error.status === 403) return []; throw error; }
     });
   }

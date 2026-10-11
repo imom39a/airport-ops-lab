@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
+import { prepareLtmBrowser } from "../tests/support/ltm-browser-fixture.js";
 import { prepareBrowserAdministration } from "../tests/support/administration-browser-fixture.js";
 import { createService, type ServiceConfig } from "../apps/service/src/server.ts";
 import { hashStaffPassword } from "../apps/service/src/auth.ts";
@@ -85,11 +86,13 @@ await inventoryProvider.control({ publication: { publicationId: "station-flat-A"
 const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York", departures: "complete" as const, arrivals: "complete" as const } } };
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
+const ltmCohort = process.env.OPS_E2E_LTM_FIXTURE === "1";
+const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin) : undefined;
 const administrationCohort = process.env.OPS_E2E_ADMIN_AGENT_FIXTURE === "1";
-const administrationFixture = administrationCohort ? await prepareBrowserAdministration(databasePath, origin) : undefined;
+const administrationFixture = administrationCohort || ltmCohort ? await prepareBrowserAdministration(databasePath, origin, ltmFixture ? {username:"ltm.administrator",tenantId:ltmFixture.resources.tenantId} : {}) : undefined;
 const platformConfigPath = join(directory, "platform.json");
 const agentCohort = process.env.OPS_E2E_AGENT_FIXTURE === "1";
-const agentModules = agentCohort || administrationCohort ? Object.fromEntries(["workspaceAdmin", "home", "passengerDesk", "gate", "lab", "customerFields", "agentWork"].map(key => [key, { available: true, enabled: true }])) : {};
+const agentModules = agentCohort || administrationCohort || ltmCohort ? Object.fromEntries(["workspaceAdmin", "home", "passengerDesk", "gate", "lab", "customerFields", "agentWork"].map(key => [key, { available: true, enabled: true }])) : {};
 await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoard: { enabled: true } }));
 const serviceConfig: ServiceConfig = {
   databasePath,
@@ -141,10 +144,10 @@ await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoa
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, ltm: ltmFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
-service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort) });
+service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort || ltmCohort) });
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );

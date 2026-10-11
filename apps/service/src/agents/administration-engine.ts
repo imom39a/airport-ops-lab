@@ -52,6 +52,8 @@ export class AdministrationAgent {
     const discovery = proposal?.intents.find(intent => intent.kind === "discover");
     const discoveryAccounts = discovery ? this.identity.accounts({ q: discovery.query ?? "", offset: 0 }, tenantId, workspaceId).accounts : undefined;
     return { accounts, discoveryAccounts, tenants: tenants.map(({ id, name }) => ({ id, name })), workspaces: workspaces.map(workspace => ({ id: workspace.id, tenantId: workspace.tenantId, name: workspace.name, mode: workspace.mode, airlines: workspace.airlines, stations: workspace.stations, ...(workspace.capabilities === undefined ? {} : { capabilities: workspace.capabilities }) })),
+      environments: this.store.all("SELECT id,workspace_id AS workspaceId,current_run_id AS currentRunId,generation FROM synthetic_environments").filter(environment => workspaces.some(workspace => workspace.id === environment.workspaceId)).map(environment => ({ id: environment.id as string, workspaceId: environment.workspaceId as string, currentRunId: environment.currentRunId as string | null, generation: environment.generation as number,
+        participations: this.store.all("SELECT actor_id AS actorId,version FROM environment_participations WHERE environment_id=?", environment.id).map(row => ({actorId:row.actorId as string,version:row.version as number})) })),
       permittedTools: adminConstraints(current.grant.domainConstraints).payload.tools.filter(tool => current.grant.permissions.includes(ADMINISTRATION_TOOL_PERMISSIONS[tool])),
     };
   }
@@ -61,7 +63,7 @@ export class AdministrationAgent {
     for (const step of task.steps) {
       const operation = step.operation;
       if ("tenant" in operation && "id" in operation.tenant) add("tenant", operation.tenant.id);
-      if ((operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw") && "id" in operation.workspace) {
+      if ((operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" || operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace") && "id" in operation.workspace) {
         add("workspace", operation.workspace.id);
         add("tenant", this.tenancy.access(operation.workspace.id, { actor_id: task.ownerActorId, staff: 0 }, "admin").tenantId);
       }
@@ -79,7 +81,7 @@ export class AdministrationAgent {
     for (const step of task.steps) {
       const operation = step.operation;
       if ("tenant" in operation) { const id = adminResource(task, operation.tenant, "tenant", true); if (id) this.tenancy.requireAdmin(id, task.ownerActorId); }
-      if (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw") { const id = adminResource(task, operation.workspace, "workspace", true); if (id) this.tenancy.access(id, native, "admin"); }
+      if (operation.tool === "admin.grant.assign" || operation.tool === "admin.grant.withdraw" || operation.tool === "admin.environment.participation" || operation.tool === "admin.environment.replace") { const id = adminResource(task, operation.workspace, "workspace", true); if (id) this.tenancy.access(id, native, "admin"); }
     }
   }
   async catalog(credential: CredentialAuthority, target: AgentAuthorityTarget) {

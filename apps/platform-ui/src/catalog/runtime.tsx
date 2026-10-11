@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { createMemoryRouter, RouterProvider, useLocation, useNavigate } from "react-router";
-import { currentNamingSchema, namingRegistrySchema, operatingContextSchema, productBootstrapSchema, retainedOriginalIndexSchema, snapshotSchema, type CommandName, type OperatingContext, type ProductWorkspace, type Role } from "@airline/contracts";
+import { currentNamingSchema, namingRegistrySchema, operatingContextSchema, productBootstrapSchema, retainedOriginalIndexSchema, snapshotSchema, type CommandName, type OperatingContext, type ProductWorkspace, type SyntheticEnvironmentSummary, type Role } from "@airline/contracts";
 import { installSnapshot, OperationalContext, RequestError, type CommandFeedback, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import { Button, Notice } from "@airline/ui";
 import { ShellView } from "../platform/Shell";
@@ -66,9 +66,10 @@ export class CatalogRuntime implements OperatingRuntimeController {
   private resources = new Map<string, Set<() => void>>();
   private moduleStates = new Set<() => void>();
   private frame: OperatingFrame;
-  constructor(role: Role = "facilitator", state = catalogState, training?: OperatingContext["training"]) {
-    const snapshot = snapshotSchema.parse({ ...catalogSnapshot, state });
-    this.frame = { phase: "ready", runs: [{ runId: snapshot.runId, preset: "normal", status: "active", role, createdAt: "2026-10-10T15:00:00.000Z" }], view: installSnapshot(snapshot), context: operatingContextSchema.parse({ ...catalogWorkspace, workspaceId: catalogWorkspace.id, runRole: role, canOperate: role !== "observer", ...(training ? { mode: "training", training } : {}) }), workstation: role === "observer" ? null : { workstationId: "catalog-desk", mode: "lobby", station: "JFK" }, connection: "Current", headSequence: 1, message: null };
+  constructor(role: Role = "facilitator", state = catalogState, training?: OperatingContext["training"], environments?: SyntheticEnvironmentSummary[]) {
+    const environment = environments?.find(environment => environment.currentRunId === catalogState.runId);
+    const snapshot = snapshotSchema.parse({ ...catalogSnapshot, state: environment ? {...state, flights:state.flights.map(flight => ({...flight,operatingCarrier:environment.carrier,displayFlight:environment.carrier+flight.flightNumber}))} : state });
+    this.frame = { phase: "ready", environments, runs: [{ runId: snapshot.runId, preset: "normal", status: "active", role, createdAt: "2026-10-10T15:00:00.000Z" }], view: installSnapshot(snapshot), context: operatingContextSchema.parse({ ...catalogWorkspace, workspaceId: catalogWorkspace.id, runRole: role, canOperate: role !== "observer", ...(environment ? {airlines:[environment.carrier],environment:{id:environment.id,name:environment.name,lifecycle:environment.lifecycle,bindingGeneration:environment.generation,participationVersion:environment.participationVersion,participation:environment.participation,role}} : {}), ...(training ? { mode: "training", training } : {}) }), workstation: role === "observer" ? null : { workstationId: "catalog-desk", mode: "lobby", station: "JFK" }, connection: "Current", headSequence: 1, message: null };
     this.selection.reconcile(snapshot);
   }
   snapshot = () => this.frame;
@@ -78,6 +79,8 @@ export class CatalogRuntime implements OperatingRuntimeController {
   capture = () => this.scope.capture();
   isCurrent = (lease: ContextLease) => lease.isCurrent();
   refreshRuns = async () => {};
+  refreshEnvironments = async () => {};
+  selectEnvironment = async (_environmentId: string, _runId?: string) => { this.publish({ message: catalogActionMessage }); return null; };
   rememberedRun = () => this.frame.view!.snapshot.runId;
   attach = async () => {};
   refresh = async () => true;
@@ -115,8 +118,8 @@ export class CatalogRuntime implements OperatingRuntimeController {
   dispose = () => { for (const moduleId of this.resources.keys()) this.retireResources(moduleId); for (const close of this.moduleStates) close(); this.scope.close(); this.listeners.clear(); };
 }
 
-export function createCatalogContext(options: { role?: Role; state?: typeof catalogState; reads?: Record<string, unknown>; connected?: boolean; training?: OperatingContext["training"]; retained?: ReturnType<typeof retainedOriginalIndexSchema.parse> } = {}) {
-  const runtime = new CatalogRuntime(options.role, options.state, options.training), operations = new OperationalContext(catalogScope), storage = memoryStorage(), transport = catalogTransport(options.reads);
+export function createCatalogContext(options: { role?: Role; state?: typeof catalogState; reads?: Record<string, unknown>; connected?: boolean; training?: OperatingContext["training"]; environments?: SyntheticEnvironmentSummary[]; retained?: ReturnType<typeof retainedOriginalIndexSchema.parse> } = {}) {
+  const runtime = new CatalogRuntime(options.role, options.state, options.training, options.environments), operations = new OperationalContext(catalogScope), storage = memoryStorage(), transport = catalogTransport(options.reads);
   if (options.retained) storage.setItem("airline-original-runs-v1:named:catalog-actor", JSON.stringify(retainedOriginalIndexSchema.parse(options.retained)));
   const originals = new OriginalOperations({ realm: "named", actorId: "catalog-actor", transport, capture: () => operations.capture(), storage });
   const naming = new NamingController({ realm: "named", actorId: "catalog-actor", tenantId: catalogWorkspace.tenantId, workspaceId: catalogWorkspace.id, transport, capture: () => operations.capture(), originals });
