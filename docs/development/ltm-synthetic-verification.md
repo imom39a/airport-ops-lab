@@ -71,9 +71,40 @@ The [recovery guide](ltm-autonomous-recovery.md) describes operator input and
 scope. Controlled Date probes establish lifecycle policies; they do not count
 toward the real elapsed soak. Rolling generation remains explicitly unavailable.
 
+## Complete departure
+
+The [departure plan](../agents/acceptance/ltm-05.json) has accepted
+[evidence](../../.scratch/ltm-airlines-synthetic-operations/acceptance-05-integrated/manifest.json)
+and [independent reviews](../../.scratch/ltm-airlines-synthetic-operations/reviews-05-integrated/reviews.json).
+Two distinct named desks complete the same LTM departure. Public browser
+actions cover search, contested seats, mixed check-in, reasoned hold review,
+individual bags, failed output and reprint, dated Gate readiness, paired scans
+and passenger closeout. Independent native and typed graph comparisons retain
+the canonical identities and final traveller, seat and bag counts.
+
+Frozen PDF417 issuance, actual physical reader bytes and software presentation
+originals retain their separate identities. Lost reader and closeout replies
+recover exact originals. Altered reuse rejects without another effect.
+Closeout does not imply aircraft movement. BOS inbound observation grants no
+JFK passenger servicing authority.
+
+Owned controls distinguish deliberate Operations pause/resume from Scenario
+acceleration. Current scoped health exposes its committed clock basis and
+wall offset. Held old replies cannot overwrite a newer draft or reveal
+withdrawn participation. LTM virtual passes display their operating carrier;
+retained LAB presentation keeps its existing label. Catalog and native
+captures cover narrow layouts, both themes and keyboard focus.
+
+The staged check, fresh primary acceptance and both review axes passed. The
+service Date fixture retains real timers and proves controlled journey
+behavior. Initial and final Fields comparisons deliberately pause and settle
+their exact views; live pagination replacement remains later acceptance.
+Earlier failed cohorts and the reproduced carrier defect remain historical
+evidence.
+
 ## Remaining delivery
 
-The complete departure journey, replenishment, archival, product parity and
+Replenishment, archival, complete product parity, actual tenant setup and
 packaging remain pending.
 The [full plan](../agents/acceptance/ltm-airlines.json) requires fresh evidence
 after later source changes. Historical slice acceptance does not replace that

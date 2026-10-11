@@ -216,6 +216,16 @@
         "--test",
         "tests/system/ltm-03-upgrade.probe.ts"
       ]
+    },
+    {
+      "id": "departure-discovery",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e",
+        "tests/browser/ltm-departure.spec.ts",
+        "--list"
+      ]
     }
   ],
   "criteria": [
@@ -1018,10 +1028,46 @@
       },
       "cases": [
         {
-          "id": "ltm.05.journey.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
-          "action": "Perform the declared browser departure workflow and inspect actual public receipts/snapshots.",
-          "expected": "The main departure has 96 accepted/boarded passengers, 50 accepted/loaded bags and unique seats with the exact declared identities.",
+          "id": "ltm.05.journey.identities",
+          "setup": "Disposable offline LTM tenant has independent named desk and desk2 accounts and one exact shared Operations run.",
+          "action": "Log in independently, search the actual six-character PNR and race the two actual seat assignments.",
+          "expected": "Native employee UUIDs and registered workstations differ; one 20A occupant wins and the losing desk explicitly assigns20B.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.journey.desk",
+          "setup": "Operations is deliberately paused through facilitator Lab; device wall timers remain real.",
+          "action": "Each desk checks in its own traveller and accepts one 18 kg bag. Reprint the actual bag tag. Perform mixed party check-in, reasoned hold resolution, a separate held check-in, virtual pass print fault and reprint.",
+          "expected": "Individual receipts preserve mixed outcomes; hold resolution alone does not accept; exactly two new bags supplement 48; bag reprint preserves its license plate; failed/succeeded pass jobs retain one frozen encoded issuance. The actual native LTM virtual pass displays its operating carrier rather than LAB AIR.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.journey.departure",
+          "setup": "Current gate and delay require new explicit readiness; facilitator resumes autonomous1× with a coherent service-only Date offset and real timers.",
+          "action": "SetB18/+15minutes, rebind and acknowledge, allow96check-ins before cutoff, startboarding deliberately, present real passes and allow remaining scheduled boarding/ramp observations to settle.",
+          "expected": "Final main graph independently has96 accepted/boarded travellers,50 accepted/loaded bags,96 distinct bidirectional seat assignments and unchanged passenger/reservation/segment/coupon identity sets.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.journey.typed",
+          "setup": "Named desk first lacks separate Fields schema.preview. The named administrator uses the public runless synthetic:catalog grant boundary.",
+          "action": "Retain403 denial; grant only LTM/JFK,BOS schema.preview; read back grant; deliberately pause through actual facilitator controls after closeout; settle all wall-time output; paginate all14 public canonical kinds with equal before/after native cursors; revoke and query again. Separately read the initial bounded graph. Initial graph also uses an independent named facilitator committed pause and settled output, with equal before/after native cursors and print jobs.",
+          "expected": "Typed exact tenant/namespace relationships agree with native96/50/closed facts. Grant revocation returns denial; closeout leaves all four aircraft movement observations absent. Final bounded comparison records a committed pause receipt, no pending print jobs and unchanged public cursor/print jobs. It does not claim live pagination recovery.",
           "checkIds": [
             "browser"
           ],
@@ -1046,10 +1092,58 @@
       },
       "cases": [
         {
-          "id": "ltm.05.recovery.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
-          "action": "Use held requests and actual reader presentations while another desk changes mandatory facts/context.",
-          "expected": "One valid effect wins; invalid/stale work rejects and recovery retrieves originals without another effect.",
+          "id": "ltm.05.recovery.seat-draft",
+          "setup": "Both actual desks submit20A while second chooses newer20B before the held loser arrives.",
+          "action": "Release winner then stale loser; inspect rendered status and newer draft; retrieve each exact original through its own actor.",
+          "expected": "One winner and409STALE_CONTEXT preserve second newer20B selection; each original retains exact envelope and receipt.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.recovery.output-reader",
+          "setup": "A real independently decoded LTM PDF417 issuance remains loaded through a printer fault/reprint and seatA→C→A revision.",
+          "action": "Scan the old exact bytes, deliberately Loadlatest, scan current pass and Noahpass; use facilitator-owned wrong-flight and malformed samples plus an unsupported physical version at the real wire ingress.",
+          "expected": "Frozen original issuance survives reprint; old revision rejects DOCUMENT_OUTDATED; wrong-flight and malformed scans reject without boarding; unsupported physical bytes retain exact scan/arm/pairing BCBP_UNSUPPORTED_VERSION rejection and remain recoverable after pairing replacement. The emulator original with different bytes stays unconfirmed; altered recovery rejects. Current passes board exactly once.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.recovery.lost",
+          "setup": "Facilitator-owned reader hides Lina terminal reply after durable boarding; named Gate closeout response is lost after actualcommit.",
+          "action": "Recover the exact scan presentation and exact closeout request through public originals. Repeat exact recovery and attempt altered reuse of the same scan and operation identities.",
+          "expected": "Original identities, bytes and receipts remain immutable; exact recovery repeats the original outcome without a new scan; altered reuse rejects SCAN_ID_REUSED and OPERATION_ID_REUSED; one durable boarding effect and closeout audit remain.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.recovery.new-health",
+          "setup": "A real old Scenario health200 reply is held while a newer exact emptyScenario is selected.",
+          "action": "Release old health after editing and focusing a newer unsubmitted search draft.",
+          "expected": "Newer run/generation/futureestimateddepartures stay current; oldhealth does not overwrite draft orfocus.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.recovery.withdraw-health",
+          "setup": "A real selected Operations health200 reply is held during a deliberate refresh.",
+          "action": "Named administrator executes the real approved participation withdrawal plan; release oldhealth after context invalidation.",
+          "expected": "Operating selector and health hide; admitted old reply cannot disclose withdrawn facts; current health denies403.",
           "checkIds": [
             "browser"
           ],
@@ -1063,10 +1157,19 @@
       "id": "ltm.05.presentation",
       "behavior": "Environment selection, clock basis and health reuse owned controls with catalog coverage and preserve inbound/servicing distinctions.",
       "checkIds": [
-        "browser"
+        "browser",
+        "catalog",
+        "boundaries",
+        "checks",
+        "departure-discovery"
       ],
       "proofPaths": [
-        "tests/browser/ltm-departure.spec.ts"
+        "tests/browser/ltm-departure.spec.ts",
+        "apps/platform-ui/src/runtime/EnvironmentHealth.stories.tsx",
+        "apps/platform-ui/src/modules/home/Home.stories.tsx",
+        "apps/platform-ui/src/modules/lab/Lab.stories.tsx",
+        "apps/platform-ui/src/modules/passenger-desk/PassengerDesk.stories.tsx",
+        "apps/platform-ui/src/modules/passenger-desk/Documents.tsx"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/05-complete-departure.md",
@@ -1074,11 +1177,56 @@
       },
       "cases": [
         {
-          "id": "ltm.05.presentation.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for complete one ltm departure across two desks and the paired reader.",
-          "action": "Inspect both desk views, Station and affected catalog states with keyboard/narrow/theme coverage.",
-          "expected": "Views expose the exact scope and synthetic basis; inbound visibility grants no departure authority and existing drafts/focus survive updates.",
+          "id": "ltm.05.presentation.operations",
+          "setup": "Actual named facilitator selects shared Operations in mounted Lab.",
+          "action": "Inspect the actual owned Runcontrols dialog and the actual health view.",
+          "expected": "Pause/resume are deliberate; Operations hides step/speed/advance while Scenario keeps them. Committed simulation basis, reference, wall offset and unavailable rollinggeneration are explicit.",
           "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.presentation.catalog",
+          "setup": "Production build includes affected owned Home/Lab/health stories with fixed synthetic states.",
+          "action": "Inspect actual mounted catalog light/dark at320px; keyboardopen/close Runcontrols and focus/activate healthrefresh; inspect running/paused/maintenance/fault/pending/unavailable/scoped states. Inspect owned Passenger Desk LTM/LAB virtual-pass stories in both themes at320px and focus their read-only pass token.",
+          "expected": "No horizontal overflow, operational API traffic or page errors; keyboard focus is retained; screenshots depict actual owned controls and distinguish pending/due/blocked work items from rejected generated attempts. Exact flight carrier labels remain LTM and legacy LAB AIR respectively.",
+          "checkIds": [
+            "browser",
+            "catalog",
+            "boundaries",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "apps/platform-ui/src/runtime/EnvironmentHealth.stories.tsx",
+            "apps/platform-ui/src/modules/home/Home.stories.tsx",
+            "apps/platform-ui/src/modules/lab/Lab.stories.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/PassengerDesk.stories.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/Documents.tsx"
+          ]
+        },
+        {
+          "id": "ltm.05.presentation.inbound",
+          "setup": "Disposable named observer deliberately has only BOS native station scope.",
+          "action": "Read the exact LTM102 arrival via named StationAPI and mounted Stationdialog; attempt JFK departure read and nativeboarding.",
+          "expected": "Arrival displays read-only gate movement with no Lobby/Gatehandoff; viewingBOS grants no JFK origin scope or passenger effect.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.05.presentation.discovery",
+          "setup": "Default browser runner and departure-only named disposable fixture.",
+          "action": "List ltm-departure.spec.ts and execute each unique discovered source line in the single prepared-build departure cohort.",
+          "expected": "All eight mounted stories execute once against isolated stores; build receipts bind actual source and artifacts.",
+          "checkIds": [
+            "departure-discovery",
             "browser"
           ],
           "proofPaths": [
