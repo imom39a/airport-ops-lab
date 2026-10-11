@@ -108,6 +108,7 @@ export function seedTraining(state: OperationalState, record: ConnectedRecord) {
     {
       ...flight,
       ...data,
+      operatingCarrier: record.airline,
       displayFlight: `${record.airline}${data.flightNumber}`,
       originDate: data.scheduledDeparture.slice(0, 10),
       departureLocalDate: new Intl.DateTimeFormat("en-CA", {

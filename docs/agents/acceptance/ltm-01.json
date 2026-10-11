@@ -39,6 +39,18 @@
         "--test",
         "tests/api/ltm-carrier-reader.test.ts"
       ]
+    },
+    {
+      "id": "canonical",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "--test-name-pattern=canonical LTM initialization",
+        "packages/domain/test/domain.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -46,10 +58,12 @@
       "id": "ltm.01.carrier",
       "behavior": "Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -67,6 +81,18 @@
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
           ]
+        },
+        {
+          "id": "ltm.01.carrier.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Initialize the canonical LTM pack and read its literal counts and native carrier labels.",
+          "expected": "The three-flight132-adult66-PNR graph preserves baseline counts and explicit LTM carrier.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
+          ]
         }
       ]
     },
@@ -74,10 +100,12 @@
       "id": "ltm.01.passes",
       "behavior": "Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -95,6 +123,18 @@
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
           ]
+        },
+        {
+          "id": "ltm.01.passes.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Encode a canonical LTM document and decode it with the independent boarding-pass-kit parser.",
+          "expected": "The payload and issuance profile preserve LTM carrier, issuer and the fixed original reference.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
+          ]
         }
       ]
     },
@@ -102,10 +142,12 @@
       "id": "ltm.01.atomic",
       "behavior": "Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -122,6 +164,18 @@
           ],
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.01.atomic.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Initialize candidates with invalid carrier, overlong locator or unencodable passenger facts.",
+          "expected": "Every candidate rejects before return; the previously created canonical graph remains unchanged.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
           ]
         }
       ]

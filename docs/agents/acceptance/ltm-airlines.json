@@ -152,6 +152,18 @@
         "tests/browser/ltm-departure.spec.ts",
         "tests/browser/ltm-environments.spec.ts"
       ]
+    },
+    {
+      "id": "canonical",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "--test-name-pattern=canonical LTM initialization",
+        "packages/domain/test/domain.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -159,10 +171,12 @@
       "id": "ltm.01.carrier",
       "behavior": "Native flights, scoped reads and typed records use explicit LTM carrier identity while retained LAB data stays interpretable.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -180,6 +194,18 @@
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
           ]
+        },
+        {
+          "id": "ltm.01.carrier.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Initialize the canonical LTM pack and read its literal counts and native carrier labels.",
+          "expected": "The three-flight132-adult66-PNR graph preserves baseline counts and explicit LTM carrier.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
+          ]
         }
       ]
     },
@@ -187,10 +213,12 @@
       "id": "ltm.01.passes",
       "behavior": "Generated six-character locators and the declared LTM profile encode/decode through the paired reader with original issuance recovery.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -208,6 +236,18 @@
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
           ]
+        },
+        {
+          "id": "ltm.01.passes.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Encode a canonical LTM document and decode it with the independent boarding-pass-kit parser.",
+          "expected": "The payload and issuance profile preserve LTM carrier, issuer and the fixed original reference.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
+          ]
         }
       ]
     },
@@ -215,10 +255,12 @@
       "id": "ltm.01.atomic",
       "behavior": "Invalid carrier, locator, scope or generated graph admission preserves the previously accessible operation.",
       "checkIds": [
-        "identity"
+        "identity",
+        "canonical"
       ],
       "proofPaths": [
-        "tests/api/ltm-carrier-reader.test.ts"
+        "tests/api/ltm-carrier-reader.test.ts",
+        "packages/domain/test/domain.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/01-ltm-carrier-and-reader.md",
@@ -235,6 +277,18 @@
           ],
           "proofPaths": [
             "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.01.atomic.canonical",
+          "setup": "The owned public canonical initializer receives the retained domestic fixture with LTM carrier context.",
+          "action": "Initialize candidates with invalid carrier, overlong locator or unencodable passenger facts.",
+          "expected": "Every candidate rejects before return; the previously created canonical graph remains unchanged.",
+          "checkIds": [
+            "canonical"
+          ],
+          "proofPaths": [
+            "packages/domain/test/domain.test.ts"
           ]
         }
       ]
@@ -409,7 +463,7 @@
     },
     {
       "id": "ltm.04.autonomous",
-      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "behavior": "Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
       "checkIds": [
         "recovery"
       ],
@@ -418,7 +472,7 @@
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
-        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
       },
       "cases": [
         {
@@ -893,7 +947,7 @@
         {
           "id": "ltm.09.soak.public",
           "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
+          "action": "Run the declared 1\u00d7 real-time soak and retain independent metrics/effect counts through recovery.",
           "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
           "checkIds": [
             "checks",

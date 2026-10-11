@@ -1,3 +1,4 @@
+import { nativeOperatingCarrier } from "@airline/contracts";
 import type { OperationalState } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
 import type {
@@ -707,9 +708,7 @@ export class Tenancy {
   assertRunStateScope(access: WorkspaceAccess, state: Pick<OperationalState, "flights"> | undefined) {
     if (access.id !== DEMO_WORKSPACE) {
       for (const flight of state?.flights ?? []) {
-        const airline = String(flight.displayFlight)
-          .replace(/[0-9].*$/, "")
-          .trim();
+        const airline = nativeOperatingCarrier(flight);
         if (
           (!access.airlines.includes("*") &&
             !access.airlines.includes(airline)) ||

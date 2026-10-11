@@ -148,6 +148,25 @@ export class Authority {
     readonly now: () => number = Date.now,
     readonly log: (entry: Record<string, unknown>) => void = () => {},
   ) {}
+  /** Backfill from retained provenance, never from a presentation label. */
+  backfillNativeCarriers() {
+    this.store.transaction(() => {
+      for (const row of this.store.all<RunRecord>("SELECT * FROM runs")) {
+        const importedRow = this.store.get("SELECT value FROM training_imports WHERE run_id=?", row.id);
+        const imported = importedRow ? JSON.parse(importedRow.value) : undefined;
+        const current = JSON.parse(row.state) as OperationalState;
+        const initial = JSON.parse(row.initial_state) as OperationalState;
+        let changed = false;
+        for (const state of [current, initial]) for (const flight of state.flights) {
+          if (flight.operatingCarrier !== undefined) continue;
+          const carrier = imported?.syntheticFlightId === flight.id ? imported.importedFlight?.airline : "LAB";
+          if (typeof carrier !== "string" || !/^[A-Z0-9]{2,3}$/.test(carrier)) throw new Error(`Run ${row.id} has invalid retained carrier provenance.`);
+          flight.operatingCarrier = carrier; changed = true;
+        }
+        if (changed) this.store.run("UPDATE runs SET state=?,initial_state=? WHERE id=?", JSON.stringify(current), JSON.stringify(initial), row.id);
+      }
+    });
+  }
   backfillFixtureSeeds() {
     this.store.transaction(() => {
       for (const row of this.store.all<RunRecord>("SELECT * FROM runs")) {

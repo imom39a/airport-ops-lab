@@ -1,6 +1,7 @@
+import { encodeNativeBoardingDocument } from "@airline/domain";
 import { randomUUID } from 'node:crypto';
 import type { ClientAttribution } from '../../../packages/contracts/src/operational-attribution.js';
-import { encodeLabBcbp, parseLabBcbp, resolveLabBcbpFlightDate, resolveLabBcbpIssuanceDate, LabBcbpError, type Role, type Flight, type Snapshot, type OperationalState, type Receipt, type CommandEnvelope } from '@airline/contracts';
+import { nativeOperatingCarrier, LAB_BCBP_PROFILE, LTM_BCBP_PROFILE, parseLabBcbp, resolveLabBcbpFlightDate, resolveLabBcbpIssuanceDate, LabBcbpError, type Role, type Flight, type Snapshot, type OperationalState, type Receipt, type CommandEnvelope } from '@airline/contracts';
 import { scannerGateEnrollmentSchema as gateInput, scannerPairingInputSchema as pairingInput,
   scannerArmSchema as armInput, scannerPauseSchema as contextInput,
   scannerScanFrameSchema as scanFrame, scannerRecoverySchema,
@@ -139,19 +140,16 @@ export class ScannerRuntime {
         reservation = state.reservations.find(r => r.id === passenger?.reservationId);
       if (!leg || !passenger || !flight || !reservation) continue;
       const issuedReference = randomUUID().replaceAll('-', '').toUpperCase();
-      const facts = { issuedReference, profile: 'lab-bcbp-v1' as const, runId,
+      const operatingCarrier = nativeOperatingCarrier(flight);
+      const profile = operatingCarrier === "LAB" ? LAB_BCBP_PROFILE : LTM_BCBP_PROFILE;
+      const facts = { issuedReference, profile, runId,
         passengerLegId: leg.id, documentId: document.id, documentRevision: document.revision,
         passenger: { id: passenger.id, givenName: passenger.givenName, familyName: passenger.familyName },
         reservationLocator: reservation.locator, flight, seat: document.seat,
         issuedAt: simulationTime, rawPayload: '' };
       let encodingError: string | null = null;
       try {
-        facts.rawPayload = encodeLabBcbp({ passengerName: `${passenger.familyName}/${passenger.givenName}`.toUpperCase(),
-          reservationLocator: reservation.locator, departureAirport: flight.departureStation,
-          arrivalAirport: flight.arrivalStation, flightNumber: flight.flightNumber,
-          flightDate: flight.originDate, compartmentCode: state.coupons.find(c => c.id === leg.couponId)?.cabin === 'Premium' ? 'J' : 'Y',
-          seatNumber: document.seat, checkInSequenceNumber: String(state.passengerLegs.filter(p => p.flightLegId === flight.id).findIndex(p => p.id === leg.id) + 1),
-          issuanceDate: simulationTime.slice(0, 10), issuanceReference: issuedReference });
+        facts.rawPayload = encodeNativeBoardingDocument(state, document, simulationTime, issuedReference).rawPayload;
       } catch (error) {
         if (!(error instanceof LabBcbpError)) throw error;
         encodingError = JSON.stringify({ code: error.code, message: error.message });

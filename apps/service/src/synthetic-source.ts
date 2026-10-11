@@ -1,3 +1,4 @@
+import { nativeOperatingCarrier } from "@airline/contracts";
 import type { Snapshot } from "@airline/contracts";
 import type { ConnectedRecord, SourceRecord } from "../../../packages/contracts/src/integrations.js";
 import { manifestFor, operatingSubjectIdentity, relationshipIdentities, sourceIdentity } from "./integrations/adapters/index.js";
@@ -16,7 +17,7 @@ export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext, mov
   const add = (kind: SourceRecord["kind"], externalId: string, data: Record<string, unknown>, flightId?: string, revision = 1) => {
     const flight = flightId ? flightFor(flightId) : first;
     if (!flight) return;
-    const airline = flight.displayFlight.replace(/[0-9].*$/, "").trim();
+    const airline = nativeOperatingCarrier(flight);
     if (movementOnly && kind !== "flightLeg") return;
     const visibleStation = ctx.stations.includes("*") || ctx.stations.includes(flight.departureStation) || movementOnly && ctx.stations.includes(flight.arrivalStation);
     if ((!ctx.airlines.includes("*") && !ctx.airlines.includes(airline)) || !visibleStation) return;
@@ -31,7 +32,7 @@ export function syntheticSource(snapshot: Snapshot, ctx: IntegrationContext, mov
   };
   for (const f of state.flights) {
     const data: Record<string, unknown> = {
-    operatingCarrier: f.displayFlight.replace(/[0-9].*$/, "").trim(), operatingFlightNumber: f.flightNumber,
+    operatingCarrier: nativeOperatingCarrier(f), operatingFlightNumber: f.flightNumber,
     displayFlight: f.displayFlight, originDate: f.originDate, departureLocalDate: f.departureLocalDate,
     departureStation: f.departureStation, arrivalStation: f.arrivalStation, scheduledDeparture: f.scheduledDeparture,
     scheduledArrival: f.scheduledArrival, estimatedDeparture: f.estimatedDeparture, estimatedArrival: f.estimatedArrival,

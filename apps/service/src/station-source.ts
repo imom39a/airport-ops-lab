@@ -1,3 +1,4 @@
+import { nativeOperatingCarrier } from "@airline/contracts";
 import type { Snapshot } from "@airline/contracts";
 import type { IntegrationContext, IntegrationRuntime } from "./integrations/runtime.js";
 import { syntheticSource } from "./synthetic-source.js";
@@ -7,7 +8,7 @@ import type { StationReadSource } from "./station-board.js";
 export function stationSource(ctx: IntegrationContext, run: Snapshot | undefined, connected: ReturnType<IntegrationRuntime["stationSource"]> | undefined, time: number, servicing: StationReadSource["servicing"] = { gate: false, lobby: false }): StationReadSource {
   const projection = run ? syntheticSource(run, ctx, true) : connected!;
   const stations = run ? run.state.stations.filter(station => ctx.stations.includes("*") || ctx.stations.includes(station.code)).map(({ code, timeZone }) => ({ code, timeZone })) : connected!.stations;
-  const airlines = run ? ctx.airlines.includes("*") ? [...new Set(run.state.flights.map(flight => flight.displayFlight.replace(/[0-9].*$/, "").trim()))] : ctx.airlines : [];
+  const airlines = run ? ctx.airlines.includes("*") ? [...new Set(run.state.flights.map(flight => nativeOperatingCarrier(flight)))] : ctx.airlines : [];
   if (run && !airlines.length && ctx.airlines.includes("*")) airlines.push("LAB");
   const bindings = connected?.bindings ?? (run ? stations.flatMap(station => airlines.map(airline => ({
     capability: "flight.read", airline, station: station.code, connectionId: `synthetic:${run.runId}`, namespace: `synthetic:${run.runId}`,

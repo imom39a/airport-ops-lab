@@ -1,3 +1,4 @@
+import { nativeOperatingCarrier } from "@airline/contracts";
 import type { OperationalState, Clock } from "@airline/contracts";
 import { productStationRunsSchema } from "@airline/contracts";
 import { HttpError } from "./auth.js";
@@ -21,7 +22,7 @@ export class StationRuns {
     if (access.capabilities && !access.capabilities.includes("*") && !access.capabilities.includes("flight.read"))
       throw new HttpError(403, "FLIGHT_READ_REQUIRED", "Station movement reads require flight.read permission.");
     const state: OperationalState = JSON.parse(run.state);
-    if (!state.flights.some(flight => (access.airlines.includes("*") || access.airlines.includes(flight.displayFlight.replace(/[0-9].*$/, "").trim())) && (access.stations.includes("*") || access.stations.includes(flight.departureStation) || access.stations.includes(flight.arrivalStation))))
+    if (!state.flights.some(flight => (access.airlines.includes("*") || access.airlines.includes(nativeOperatingCarrier(flight))) && (access.stations.includes("*") || access.stations.includes(flight.departureStation) || access.stations.includes(flight.arrivalStation))))
       throw new HttpError(403, "OPERATIONAL_SCOPE_REQUIRED", "This run has no movements in your current airline and station scope.");
     return { run, access };
   }

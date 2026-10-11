@@ -2,6 +2,7 @@ import { z } from "zod";
 
 /** Measured synthetic profile, never a real-carrier authenticity claim. */
 export const LAB_BCBP_PROFILE = "lab-bcbp-v1" as const;
+export const LTM_BCBP_PROFILE = "ltm-bcbp-v1" as const;
 
 export class LabBcbpError extends Error {
   constructor(public readonly code: string, detail: string) {
@@ -51,11 +52,28 @@ const dayOfYear = (date: string) => {
 export function encodeLabBcbp(input: LabBcbpInput): string {
   const parsed = labBcbpInputSchema.safeParse(input);
   if (!parsed.success) throw new LabBcbpError("BCBP_FIELD_INVALID", parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("; "));
-  const conditional = `>60B   ${input.issuanceDate[3]}${dayOfYear(input.issuanceDate)}BLAB2A${" ".repeat(41)}NLAB1:${input.issuanceReference}`;
+  return encodeProfile(input, "LAB", "LAB");
+}
+
+export const ltmBcbpInputSchema = labBcbpInputSchema.extend({
+  reservationLocator: z.string().regex(/^[A-Z0-9]{6}$/),
+  operatingCarrier: z.string().regex(/^[A-Z0-9]{2,3}$/),
+});
+export type LtmBcbpInput = z.infer<typeof ltmBcbpInputSchema>;
+
+/** Synthetic LTM issuance retains an explicit operating carrier and six-byte PNR. */
+export function encodeLtmBcbp(input: LtmBcbpInput): string {
+  const parsed = ltmBcbpInputSchema.safeParse(input);
+  if (!parsed.success) throw new LabBcbpError("BCBP_FIELD_INVALID", parsed.error.issues.map(issue => `${issue.path.join(".")}: ${issue.message}`).join("; "));
+  return encodeProfile(parsed.data, parsed.data.operatingCarrier, "LTM");
+}
+
+function encodeProfile(input: LabBcbpInput, carrier: string, issuer: "LAB" | "LTM"): string {
+  const conditional = `>60B   ${input.issuanceDate[3]}${dayOfYear(input.issuanceDate)}B${issuer}2A${" ".repeat(41)}N${issuer}1:${input.issuanceReference}`;
   return [
     "M1", input.passengerName.padEnd(20, " "), "E",
     input.reservationLocator.padEnd(7, " "), input.departureAirport,
-    input.arrivalAirport, "LAB", input.flightNumber.padStart(4, "0").padEnd(5, " "),
+    input.arrivalAirport, carrier.padEnd(3, " "), input.flightNumber.padStart(4, "0").padEnd(5, " "),
     dayOfYear(input.flightDate), input.compartmentCode,
     input.seatNumber.padStart(4, "0"), input.checkInSequenceNumber.padStart(4, "0").padEnd(5, " "),
     "1", conditional.length.toString(16).toUpperCase().padStart(2, "0"), conditional,
@@ -63,7 +81,7 @@ export function encodeLabBcbp(input: LabBcbpInput): string {
 }
 
 export interface LabBcbpPass {
-  profile: typeof LAB_BCBP_PROFILE;
+  profile: typeof LAB_BCBP_PROFILE | typeof LTM_BCBP_PROFILE;
   rawPayload: string;
   version: 6;
   passengerName: string;
@@ -115,8 +133,8 @@ export function parseLabBcbp(rawPayload: string): LabBcbpPass {
   const airlineUse = rawPayload.slice(repeatedPosition + 2 + repeatedLength, end);
   if (!((uniqueLength === 0 && repeatedLength === 0 && airlineUse.length === 0) || (uniqueLength === 11 && repeatedLength === 42))) throw new LabBcbpError("BCBP_UNSUPPORTED_CONDITIONAL", "Only the measured minimal or full 11/42 conditional forms are supported.");
   let issuanceReference: string | null = null;
-  if (airlineUse.startsWith("LAB1:")) {
-    if (!/^LAB1:[A-F0-9]{32}$/.test(airlineUse)) malformed("The lab issuance reference must retain all 32 uppercase hexadecimal bytes.");
+  if (airlineUse.startsWith("LAB1:") || airlineUse.startsWith("LTM1:")) {
+    if (!/^(LAB|LTM)1:[A-F0-9]{32}$/.test(airlineUse)) malformed("The synthetic issuance reference must retain all 32 uppercase hexadecimal bytes.");
     issuanceReference = airlineUse.slice(5);
   }
   const field = (start: number, length: number, pattern: RegExp, label: string) => {
@@ -135,9 +153,10 @@ export function parseLabBcbp(rawPayload: string): LabBcbpPass {
     issuanceDayOfYear = Number(value.slice(1));
     if (issuanceDayOfYear < 1 || issuanceDayOfYear > 366) malformed("Issuance day must be 001–366.");
   }
+  if (airlineUse.startsWith("LTM1:") && (!/^[A-Z0-9]{6} $/.test(rawPayload.slice(23, 30)) || uniqueConditional.slice(8, 11) !== "LTM")) malformed("LTM issuance must retain its six-character locator and declared issuing carrier.");
   if (rawPayload[22] !== "E") throw new LabBcbpError("BCBP_UNSUPPORTED_TICKET", "Only electronic-ticket indicator E is supported.");
   return {
-    profile: LAB_BCBP_PROFILE, rawPayload, version: 6,
+    profile: airlineUse.startsWith("LTM1:") ? LTM_BCBP_PROFILE : LAB_BCBP_PROFILE, rawPayload, version: 6,
     passengerName: field(2, 20, /^[A-Z0-9 /'-]+$/, "Passenger name"),
     reservationLocator: field(23, 7, /^[A-Z0-9]+ *$/, "Reservation locator"),
     departureAirport: field(30, 3, /^[A-Z]{3}$/, "Departure airport"),
