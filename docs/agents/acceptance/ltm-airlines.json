@@ -16,7 +16,9 @@
     "tsconfig.json",
     ".nvmrc",
     ".env.example",
-    "Dockerfile"
+    "Dockerfile",
+    "docs/development/ltm-autonomous-recovery.md",
+    "docs/development/running-the-lab.md"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -202,6 +204,17 @@
         "scripts/agent-env.sh",
         "pnpm",
         "ui:boundaries"
+      ]
+    },
+    {
+      "id": "legacy-upgrade",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-03-upgrade.probe.ts"
       ]
     }
   ],
@@ -679,10 +692,58 @@
       },
       "cases": [
         {
-          "id": "ltm.04.autonomous.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
-          "action": "Disconnect all actors, cross inactivity/expiry boundaries and exercise authorized pause/resume.",
-          "expected": "Eligible Operations work continues, explicit pause stops advancement and Scenarios keep their bounded policy.",
+          "id": "ltm.04.autonomous.initial-policy",
+          "setup": "Fresh protected named LTM fixture and facilitator.",
+          "action": "Select shared Operations and attempt setSpeed 4, step and advance.",
+          "expected": "Initial running 1×; accelerated controls reject 409 AUTONOMOUS_CLOCK_POLICY.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.autonomous.unattended",
+          "setup": "Actual process with Date-only control before imports and real normal scheduler timers.",
+          "action": "Send no HTTP through 301 seconds and eight days; inspect committed effect counts independently; renew expired named session.",
+          "expected": "Same Operations binding remains active 1×; eligible native acceptance progresses; fresh current login can inspect health.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.autonomous.desired-retry",
+          "setup": "Named pauseA/resumeB/pauseC originals in durable store.",
+          "action": "Retry old pause/resume, alter reused identity, and actually restart.",
+          "expected": "Exact original receipts do not undo newer decisions; altered reuse rejects; durable pause survives restart.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.autonomous.scenario-retention",
+          "setup": "Restored paused 8× Scenario with exact original and all-environment maintenance markers.",
+          "action": "Cross eight days, read health/snapshot/original, attempt create, then verify and resume.",
+          "expected": "Maintenance retains state/work/originals and denies creation; ordinary bounded Scenario expiry resumes afterward.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.autonomous.health-authority",
+          "setup": "Whole-run observer/current facilitator scope with an admitted read barrier.",
+          "action": "Read exact health; withdraw/regrant participation, narrow station grant, replace shared binding and release old read.",
+          "expected": "No unauthorized aggregates are disclosed; stale shared health rejects; exact cursor/basis/offset and unavailable generation are truthful.",
           "checkIds": [
             "recovery"
           ],
@@ -696,10 +757,12 @@
       "id": "ltm.04.restart",
       "behavior": "Actual restart recovers accepted work once, retains generation progress and restores durable desired clock/maintenance state.",
       "checkIds": [
-        "recovery"
+        "recovery",
+        "legacy-upgrade"
       ],
       "proofPaths": [
-        "tests/system/ltm-environment-recovery.test.ts"
+        "tests/system/ltm-environment-recovery.test.ts",
+        "tests/system/ltm-03-upgrade.probe.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
@@ -707,15 +770,51 @@
       },
       "cases": [
         {
-          "id": "ltm.04.restart.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
-          "action": "Interrupt during accepted work and restart running, explicitly paused and maintenance environments.",
-          "expected": "Identities/effects are retained; only a previously running autonomous environment resumes without simulating downtime.",
+          "id": "ltm.04.restart.real-wall",
+          "setup": "Actual independent ordinary-wall service process with readonly committed checkpoint counters.",
+          "action": "Measure live 1× progress, SIGKILL/SIGTERM exits and 1.2 second downtime, then restart.",
+          "expected": "Restart simulation equals durable checkpoint exactly, excludes measured downtime and subsequently progresses1×.",
           "checkIds": [
             "recovery"
           ],
           "proofPaths": [
             "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restart.pending-device",
+          "setup": "Issued document with accepted print original and online backup made while writer is alive.",
+          "action": "SIGKILL and restart same volume; advance wall past device due time.",
+          "expected": "Original envelope/receipt/job/document IDs remain exact; pending device succeeds once while simulation remains deliberately paused.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restart.historical-control-order",
+          "setup": "Genuine git archive of accepted03 commit 7558cbcd929c5f9564e26315136f4606002b2d61 / tree 822a43db3624be2c69d38ba8415c3c2405a8fc84 with pinned compatible dependencies.",
+          "action": "Run initial paused 4, explicit latest pause, resume/inactivity, both control retry orders and completed advance; restart twice.",
+          "expected": "Committed original cursor order controls one-time adoption; shutdown/inactivity do not replace intent; originals retain exact envelopes/receipts.",
+          "checkIds": [
+            "legacy-upgrade"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-03-upgrade.probe.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restart.historical-pending-target",
+          "setup": "Genuine accepted03 actual process admitted advance; observe two durable work beats then actual SIGSTOP/SIGKILL.",
+          "action": "Start current service after a controlled day of downtime; recover exact original.",
+          "expected": "Original fixed target and nonempty prefix retained; accepted continuation completes unique work once before desired/effective paused state.",
+          "checkIds": [
+            "legacy-upgrade"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-03-upgrade.probe.ts"
           ]
         }
       ]
@@ -735,10 +834,166 @@
       },
       "cases": [
         {
-          "id": "ltm.04.restore.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for keep operations running through inactivity and interruption.",
-          "action": "Back up, restore into a fresh isolated target, attempt a second writer and resume after verification.",
-          "expected": "Restored data and work agree through public reads; no effect occurs during maintenance or from a second writer.",
+          "id": "ltm.04.restore.publication-crash",
+          "setup": "Protected frozen backup and fresh destination with destination writer lease; actual copy-before-marker fixture barrier.",
+          "action": "SIGKILL restore CLI after copying private stage but before marker, then retry into same still-fresh destination.",
+          "expected": "No unmarked runnable target is published; retry publishes only fully marked maintenance database.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.all-native-device-fence",
+          "setup": "Supported fresh distinct restored volume with pending native/device work and exact originals.",
+          "action": "Start maintenance service, cross due time, read originals, attempt new reprint, second service and operator CLI writer.",
+          "expected": "No authoritative simulation/work/device effect; exact originals retained; second writer fails before effects; verified resume completes pending output once.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.binding-operator-retry",
+          "setup": "Backup contains replaced shared binding plus current active binding; named acceptance-only operator/admin.",
+          "action": "Verify old binding, revoke/regrant operator around actual stopped processes, retry old verification, verify/resume current and then pause/retry resume.",
+          "expected": "Old binding rejects; revoked operator denies; new version invalidates verification; exact old resume cannot undo later explicit pause.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.linked-graph-validation",
+          "setup": "Offline marked target deliberately has codec-valid crossed passenger segment relationship.",
+          "action": "Start maintenance and call public verify.",
+          "expected": "409 RESTORE_DATA_INVALID; no clock/state/work effect and maintenance retained.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.frozen-issuance-validation",
+          "setup": "Offline marked target lacks one retained frozen boarding issuance.",
+          "action": "Start maintenance and call public verify.",
+          "expected": "No issuance regenerated during maintenance; verification rejects before dispatch.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.local-delegated-paths",
+          "setup": "Named public local field original and separately prepared hold and assistance proposals retained in supported backup.",
+          "action": "Read local original, attempt new local edit, approve each prepared delegated action during maintenance and inspect independent counters.",
+          "expected": "Exact local original retained; no native passenger or local contribution effect; both delegated paths remain fenced.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.reader-admitted",
+          "setup": "Actual paired reader process held before command dispatch with exact received bytes and operation envelope.",
+          "action": "Take online backup, actual SIGKILL, restore to new marked volume and repeat exact/altered public scan recovery.",
+          "expected": "Admitted scan stays unresolved with exact identity/raw bytes; altered reuse rejects; no boarding effect or new command dispatch.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.reader-committed",
+          "setup": "Actual paired reader process held after boarding commit before reply finalization.",
+          "action": "Take online backup, actual SIGKILL, restore to new marked volume and recover repeatedly.",
+          "expected": "One retained boarding receipt and effect; exact original finalizes scan without a second boarding effect; new boarding denied.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.field-authority-version",
+          "setup": "Supported restored volume retains a committed typed field original and verified field interpretation.",
+          "action": "Read the original, remove its read grant, regrant access, retry the old verification, then verify unchanged retained data again and resume.",
+          "expected": "Current original read becomes unavailable while access is removed; regrant returns the exact original. Grant version changes invalidate old verification without graph effects; fresh verification permits explicit resume.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.approved-administration-replacement",
+          "setup": "Supported restored maintenance volume retains exact native pause original and current shared binding. A named tenant administrator has current Administration installation and workspace authority.",
+          "action": "Use named public preview, approve and execute for the exact current replacement. Check CSRF and other actor denial, matching and altered planning request retries, matching approval retry, and blocked execution retries.",
+          "expected": "Approved replacement reaches the maintenance owner fence and retains its blocked Administration task without committed receipts. Current run, generation, binding, native graph, clocks, pending work and operational original sets remain unchanged; public original recovery stays exact.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-unopened",
+          "setup": "Provisioned Operations plus unopened generation-zero Scenarios in a supported frozen backup.",
+          "action": "Restore through the public CLI, verify and resume Scenarios with explicit null run witness; create a later authorized Scenario and retry the original.",
+          "expected": "No fabricated run, graph, work or clock effect; Operations remains in maintenance. Original retry remains exact and cannot change the later execution.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-all-unbound",
+          "setup": "Genuine provisioned inventory before first service start with exact empty bindings manifest.",
+          "action": "Restore, resume Scenarios without initialization, verify and resume unopened Operations, then SIGKILL and restart after a controlled day of downtime.",
+          "expected": "Only Operations creates its first real generation-one execution atomically, at running1×. Restart keeps the exact binding and committed simulation checkpoint; Scenario graph and work stay intact.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-initialization-rollback",
+          "setup": "Supported all-unbound restore with controlled storage fault at resume-original insertion after graph, binding and running1× activation writes.",
+          "action": "Issue and repeat the exact public resume, actually restart while fault remains, then remove the fault and retry the unchanged action.",
+          "expected": "Failures roll back every graph/binding/clock/original and retain maintenance; commit callbacks and anchors do not escape rollback. Startup creates no run. Successful retry initializes only the requested environment once.",
+          "checkIds": [
+            "recovery"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.04.restore.runless-all-expired",
+          "setup": "Actual named Scenario creation reaches ordinary seven-day expiry, then supported online backup captures the retained expired binding before ordinary purge.",
+          "action": "Restore, reject generation-zero and expired-run witnesses, verify/resume exact null run with positive generation, create a later Scenario and retry original.",
+          "expected": "Historical data verifies while maintained; no expired execution resurrects, Operations remains fenced, generation increases only for later authorized creation and old resume cannot change it.",
           "checkIds": [
             "recovery"
           ],
