@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openGateRegistration } from "./support/native-reader-ui";
 import { readFile, writeFile } from "node:fs/promises";
 import { commandEnvelopeSchema, originalRunResultSchema, productAdministrationWorkspaceSchema, receiptSchema, snapshotSchema } from "@airline/contracts";
 import { chooseOwned, currentNativeRun, nativeHomeFixture, nativeOperating, nativePlatform, openHomeRun } from "./support/product-home.js";
@@ -46,7 +47,7 @@ test("P21-01 a held Passenger result cannot cross Gate or workspace lifetimes an
     await page.getByRole("button", { name: "Back to Home", exact: true }).click();
     await page.getByRole("row").filter({ hasText: "LAB102" }).getByRole("button", { name: "Gate", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(fixture.run.runId.slice(0, 8));
+    await openGateRegistration(page);await expect(page.getByRole("region", { name: "Gate registration", exact: true })).toContainText(fixture.run.runId.slice(0, 8));
     await expect(seats).toHaveCount(0);
     await chooseOwned(page, "Workspace", `${fixture.tenant.name} · ${destination.name}`);
     await page.getByRole("navigation").getByRole("link", { name: "Home", exact: true }).click();

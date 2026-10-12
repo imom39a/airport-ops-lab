@@ -142,6 +142,7 @@ export async function readyNativeGate(page: Page, setup: Awaited<ReturnType<type
   await page.goto(`/app/workspaces/${setup.fixture.workspace.id}/gate/flights/${flightId}/boarding?runId=${runId}`);
   await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
   const current = await currentNativeRun(page, runId), flight = current.state.flights.find(row => row.id === flightId)!; expect(flight).toBeTruthy();
+  await openGateRegistration(page);await expect(page.getByRole("region",{name:"Gate registration",exact:true}).getByText("Reader",{exact:true})).toBeVisible();
   const bind = page.getByRole("button", { name: `Bind reader to ${flight.gate}`, exact: true });
   if (await bind.count()) { await expect(bind).toBeEnabled(); await bind.click(); await expect(bind).toHaveCount(0); }
   await openBoardingSetup(page);
@@ -150,4 +151,18 @@ export async function readyNativeGate(page: Page, setup: Awaited<ReturnType<type
   }
   await page.getByText("Boarding setup and token samples", { exact: true }).click();
   return page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+}
+
+/** Actual rendered business text, independently of hidden Original metadata. */
+export async function visibleBoardingFeedback(result: Locator) {
+  return result.evaluate(element => {
+    const pane = element.closest('[role="region"][aria-label="Boarding controls"]')?.getBoundingClientRect();
+    return [...element.querySelectorAll("strong, p")].map(node => {
+      const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+      const range = document.createRange(); range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter(line => line.width > 0 && line.height > 0);
+      const visible = !!pane && style.display !== "none" && style.visibility !== "hidden" && lines.length > 0 && lines.every(line => line.top >= pane.top && line.bottom <= pane.bottom && node.contains(document.elementFromPoint(line.left + line.width / 2, line.top + line.height / 2)));
+      return { text: node.textContent, visible, bounds: { top: box.top, bottom: box.bottom }, pane: pane ? { top: pane.top, bottom: pane.bottom } : null };
+    });
+  });
 }

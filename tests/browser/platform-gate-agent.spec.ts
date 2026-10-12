@@ -1,3 +1,4 @@
+import { openReaderSetup } from "./support/native-reader-ui";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -190,6 +191,7 @@ test("AGENT-GATE-03 background AI completion retains reader focus and Agent work
   for (const name of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) { const field = page.getByRole("checkbox", { name, exact: true }); await field.click(); await expect(field).toBeChecked(); }
   await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
   const controls = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }), popup = page.waitForEvent("popup"), pairing = page.waitForResponse(response => new URL(response.url()).pathname === root + "/scanner/pairings" && response.request().method() === "POST");
+  await openReaderSetup(controls);
   await controls.getByRole("button", { name: "Open emulator", exact: true }).click(); const reader = await popup, launch = scannerPairingReplySchema.parse(await (await pairing).json());
   try {
     await expect(reader.getByRole("heading", { name: "Gate reader emulator", exact: true })).toBeVisible(); await expect(controls).toContainText("Emulator connected");

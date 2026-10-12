@@ -23,7 +23,7 @@ function Preview({ armed = false, unresolved = false, disconnected = false, read
   };
   return <><ReaderControls embedded={embedded} scanInput={embedded ? <form className={styles.scanner} onSubmit={event => { event.preventDefault(); setMessage(catalogActionMessage); }}><FormField id="catalog-embedded-token" label="Scan virtual boarding token">{props => <Input {...props} placeholder="Waiting for virtual token…" />}</FormField><Button>Board</Button></form> : undefined} reader={reader} frame={frame} flightId="catalog-flight" active readOnly={readOnly} reconnect={() => setMessage(catalogActionMessage)} /><p role="status">{message}</p></>;
 }
-const meta = { title: "App/Gate/Reader controls", component: ReaderControls, tags: ["autodocs"], parameters: { docs: { story: { inline: false, height: "600px" }, description: { component: "The production Gate pairing, arm, pause and original-scan controls. Buttons update local preview state without enrollment, navigation or operational writes." } } } } satisfies Meta<typeof ReaderControls>;
+const meta = { title: "App/Gate/Reader controls", component: ReaderControls, tags: ["autodocs"], parameters: { docs: { story: { inline: false, height: "600px" }, description: { component: "The production Gate pairing, arm, pause and original-scan controls. Enrollment management stays in Reader setup while active input and actionable results precede supporting details. Buttons update local preview state without enrollment, navigation or operational writes." } } } } satisfies Meta<typeof ReaderControls>;
 export default meta;
 type Story = StoryObj<typeof Preview>;
 export const Paused: Story = { render: () => <Preview /> };

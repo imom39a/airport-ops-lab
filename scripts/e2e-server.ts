@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
+import { ltmBrowserTransport } from "../tests/support/ltm-browser-transport.js";
 import { prepareLtmBrowser } from "../tests/support/ltm-browser-fixture.js";
 import { prepareBrowserAdministration } from "../tests/support/administration-browser-fixture.js";
 import { createService, type ServiceConfig } from "../apps/service/src/server.ts";
@@ -87,7 +88,9 @@ const connectorStationBoard = { stations: { JFK: { timeZone: "America/New_York",
 const databasePath = join(directory, "operations.sqlite");
 const platformAccounts = provisionPlatformFixture(databasePath, origin);
 const ltmCohort = process.env.OPS_E2E_LTM_FIXTURE === "1";
-const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin, { secondDesk: process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1", rolling: process.env.OPS_E2E_LTM_GENERATION_FIXTURE === "1" }) : undefined;
+const ltmHealthCohort = process.env.OPS_E2E_LTM_HEALTH_FIXTURE === "1";
+const ltmParityCohort = process.env.OPS_E2E_LTM_PARITY_FIXTURE === "1";
+const ltmFixture = ltmCohort ? prepareLtmBrowser(databasePath, origin, { secondDesk: process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1" || ltmParityCohort || ltmHealthCohort, rolling: process.env.OPS_E2E_LTM_GENERATION_FIXTURE === "1" || ltmParityCohort || ltmHealthCohort, gate: ltmParityCohort, ...(ltmHealthCohort ? { residentLegLimit: 26 } : {}) }) : undefined;
 const administrationCohort = process.env.OPS_E2E_ADMIN_AGENT_FIXTURE === "1";
 const administrationFixture = administrationCohort || ltmCohort ? await prepareBrowserAdministration(databasePath, origin, ltmFixture ? {username:"ltm.administrator",tenantId:ltmFixture.resources.tenantId} : {}) : undefined;
 const platformConfigPath = join(directory, "platform.json");
@@ -103,7 +106,7 @@ const serviceConfig: ServiceConfig = {
   productPlatform: { configurationPath: platformConfigPath },
   // Historical fixture provisioning runs before the production listener.
   legacyAdministrationTestMode: true,
-  ...(agentCohort ? { agentRuntime: {} } : {}),
+  ...(agentCohort || ltmParityCohort ? { agentRuntime: {} } : {}),
   ...(administrationFixture ? { administrationAgentModel: administrationFixture.model } : {}),
   integrationProfiles: [
     // Preserve the operational default; Station stories select their profiles explicitly.
@@ -119,6 +122,8 @@ const serviceConfig: ServiceConfig = {
       airlines: ["LAB"],
       stations: ["JFK"],
     },
+    // Only ordered recovery fixtures select this declared first-poll exclusion window.
+    { id: "browser-source-recovery-ordered", label: "Controlled ordered recovery source", namespace: "controlled-lab", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${providerPort}`, secretRef: "primary", secrets: { primary: providerToken, rotated: providerToken }, capabilities: ["flight.read", "flight.setGate", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], pollIntervalMs: 60000 },
     { id: "browser-mapping-two", label: "Controlled mapping two", namespace: "controlled-lab", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${providerPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "flight.setGate", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], mappingVersion: 2 },
     { id: "browser-passengers", label: "Independent passenger observations", namespace: "controlled-passengers", relationshipNamespaces: { operatingLegId: "controlled-lab" }, tenantIds: ["*"], baseUrl: `http://127.0.0.1:${secondProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["passenger.read"], airlines: ["LAB"], stations: ["JFK"] },
     { id: "browser-schema", label: "Customer field and party laboratory", namespace: "controlled-schema", tenantIds: ["*"], baseUrl: `http://127.0.0.1:${schemaProviderPort}`, secretRef: "primary", secrets: { primary: providerToken }, capabilities: ["flight.read", "passenger.read", "reservation.read", "entitlement.read", "acceptance.read", "boarding.read", "acceptance.checkIn", "boarding.board", "operation.lookup"], airlines: ["LAB"], stations: ["JFK"], pollIntervalMs: 1000, maxRequestsPerMinute: 300 },
@@ -144,10 +149,11 @@ await writeFile(platformConfigPath, JSON.stringify({ ...agentModules, stationBoa
   [platformWorkspaces.unavailable!.tenantId]: { available: false },
   [platformWorkspaces.withdrawn!.tenantId]: { enabled: false },
 } } }));
-await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, clock: process.env.OPS_E2E_CLOCK_DIRECTORY ? { directory: process.env.OPS_E2E_CLOCK_DIRECTORY, initialWallTime: Number(process.env.OPS_E2E_CLOCK_INITIAL_WALL_TIME) } : undefined, ltm: ltmFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
+await writeFile(process.env.OPS_E2E_PRODUCT_FIXTURE ?? join(directory, "product-fixture.json"), JSON.stringify({ ...platformFixture, clock: process.env.OPS_E2E_CLOCK_DIRECTORY ? { directory: process.env.OPS_E2E_CLOCK_DIRECTORY, initialWallTime: Number(process.env.OPS_E2E_CLOCK_INITIAL_WALL_TIME) } : undefined, transport: process.env.OPS_E2E_LTM_PARITY_FIXTURE === "1" ? { directory } : undefined, ltm: ltmFixture, station: stationFixture, agent: agentFixture, administrationAgent: administrationFixture?.fixture, administrationActorId: platformAccounts[2]!.actorId, configurationPath: platformConfigPath }));
 await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
 service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort || ltmCohort) });
+const closeTransport = process.env.OPS_E2E_LTM_PARITY_FIXTURE === "1" ? await ltmBrowserTransport(service.server, directory) : undefined;
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );
@@ -155,6 +161,7 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
+  closeTransport?.();
   await service.close();
   await administrationFixture?.close();
   await provider.close();

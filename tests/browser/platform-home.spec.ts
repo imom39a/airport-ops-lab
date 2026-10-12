@@ -110,7 +110,7 @@ test("Home reload validates its exact saved run and native direct links retain l
   await page.keyboard.press("ArrowRight");
   await departures.evaluate(element => { element.scrollLeft = element.scrollWidth - element.clientWidth; });
   await expect.poll(() => departures.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
-  const homeTop = await page.evaluate(() => window.scrollY), homeLeft = await departures.evaluate(element => element.scrollLeft);
+  const homeScroll = page.getByRole("main",{name:"Workspace content",exact:true});const homeTop = await homeScroll.evaluate(element=>element.scrollTop), homeLeft = await departures.evaluate(element => element.scrollLeft);
   expect(homeTop).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await lobby.click();
@@ -118,7 +118,7 @@ test("Home reload validates its exact saved run and native direct links retain l
   await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/home/flights/${flight.id}/lobby?runId=${fixture.run.runId}`);
   await page.getByRole("button", { name: "Back to Home", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Upcoming departures", exact: true })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(homeTop);
+  await expect.poll(() => homeScroll.evaluate(element=>element.scrollTop)).toBe(homeTop);
   await expect.poll(() => departures.evaluate(element => element.scrollLeft)).toBe(homeLeft);
   const reservation = fixture.run.state.reservations.find(candidate => fixture.run.state.passengerLegs.some(leg => leg.flightLegId === flight.id && candidate.passengerIds.includes(leg.passengerId)))!;
   await page.goto(`/app/workspaces/${fixture.workspace.id}/home/reservations/${reservation.id}/lobby?runId=${fixture.run.runId}`);

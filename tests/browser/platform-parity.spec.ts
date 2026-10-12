@@ -290,6 +290,7 @@ test("P22-03 Native Home Passenger and Gate retain keyboard servicing and usable
     }
   }
   await page.getByRole("tab", { name: "Boarding", exact: true }).click();
+  await openBoardingSetup(page);
   await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true })).toBeFocused();
   expect(errors).toEqual([]);
   await info.attach("native-responsive-keyboard-public-results", { body: JSON.stringify({ measurements, errors, assignedSeat: (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === "pax-001-leg-102")!.seat, holdResolved: false, viewAdaptation: "Gate manifest has its own accessible task; the original count and viewport assertions remain." }), contentType: "application/json" });

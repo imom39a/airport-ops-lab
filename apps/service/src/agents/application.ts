@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
   agentTaskCreateSchema, agentTaskReviewSubmitSchema, agentTaskDecisionSubmitSchema, agentTaskInputSubmitSchema,
   agentTaskControlSchema, agentTaskViewSchema, agentTypedValueSchema, canonicalAgentTaskRequest,
-  agentTaskExecuteSchema,
+  agentTaskExecuteSchema, type AgentOriginalPublicationWitness,
   type AgentTaskView, type AgentTaskCreate, type AgentTaskMutationAck, type AgentAuthorityTarget,
   type AgentTaskAction, type AgentTaskProposal, type AgentExecutionPermission,
 } from "@airline/contracts";
@@ -24,6 +24,7 @@ export class AgentApplication {
   private readonly recipes = new Map<string, { domain: AgentRuntimeDomain; recipe: AgentRecipe; fingerprint: string }>();
   private readonly running = new Map<string, { promise: Promise<void>; generation: number; controller: AbortController }>();
   private readonly owner = randomUUID();
+  private readonly originalPublicationKey = randomBytes(32);
   private readonly secureInputs = new Map<string, { generation: number; proposalDigest: string; payload: TaskPayload }>();
   private closed = false;
   private scheduled = false;
@@ -331,9 +332,9 @@ export class AgentApplication {
     const record = this.owned(credential, taskId), { recipe } = this.registered(record.view);
     if (!recipe.revalidateOriginal || !recipe.retainOriginalRead || !invokeAgentSync(recipe.retainOriginalRead, record.view.scope))
       return this.view(credential, taskId);
-    const authorization = this.authorization.authorization(credential, taskId, "original");
-    await recipe.revalidateOriginal({ task: record.view, reference: record.reference, authorization }, actionId);
-    this.authorization.authorization(credential, taskId, "original"); credential.current();
+    const admitted = this.authorization.admitOriginalRead(credential, taskId);
+    await recipe.revalidateOriginal({ task: record.view, reference: record.reference, authorization: admitted.authorization }, actionId);
+    admitted.current();
     const latest = this.repository.get(taskId);
     if (latest.view.generation !== record.view.generation || latest.view.recipeInputRevision !== record.view.recipeInputRevision)
       throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Task authority changed during this original read.");
@@ -354,6 +355,74 @@ export class AgentApplication {
     if (recovered) invokeAgentSync(tool.validateReceipt, recovered, { action, scope: view.scope });
     this.authorization.authorization(credential, taskId, retained && recipe.revalidateOriginal ? "original" : "read"); credential.current();
     return { taskId, actionId, operationId: action.operationId, state: action.state, receipt: recovered ?? null };
+  }
+  /** This signed witness is issued only after an exact compiled original read succeeds. */
+  originalPublicationWitness(credential: CredentialAuthority, taskId: string, actionId: string): AgentOriginalPublicationWitness | null {
+    const record = this.owned(credential, taskId), { recipe } = this.registered(record.view);
+    if (!recipe.revalidateOriginal || !recipe.retainOriginalRead || !invokeAgentSync(recipe.retainOriginalRead, record.view.scope)) return null;
+    const action = record.view.actions.find(value => value.id === actionId);
+    if (!action) throw new HttpError(404, "ACTION_UNAVAILABLE", "This task original is unavailable.");
+    if (action.state === "prepared") return null;
+    const admitted = this.authorization.admitOriginalRead(credential, taskId);
+    admitted.current();
+    const token = createHmac("sha256", this.originalPublicationKey).update(canonical({ credential: credential.reference, taskId, action,
+      generation: record.view.generation, recipeInputRevision: record.view.recipeInputRevision, authority: admitted.witness,
+      domainAdmission: recipe.originalPublicationFingerprint ? invokeAgentSync(recipe.originalPublicationFingerprint, record.view) : null })).digest("hex");
+    credential.current(); return { taskId, actionId, token };
+  }
+  /** Revalidate exact compiled originals, then fence every witness after the last await. */
+  async verifyOriginalPublication(credential: CredentialAuthority, target: AgentAuthorityTarget, witnesses: AgentOriginalPublicationWitness[]) {
+    this.authorization.catalog(credential, target);
+    const seen = new Set<string>();
+    for (const witness of witnesses) {
+      const identity = witness.taskId + ":" + witness.actionId;
+      if (seen.has(identity)) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use each exact original publication witness once.");
+      seen.add(identity);
+      const record = this.owned(credential, witness.taskId);
+      if (canonical(record.view.authorityTarget) !== canonical(target)) denied();
+      const current = this.originalPublicationWitness(credential, witness.taskId, witness.actionId);
+      if (!current || !timingSafeEqual(Buffer.from(current.token, "hex"), Buffer.from(witness.token, "hex")))
+        throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Original publication authority changed. Read current originals again.");
+    }
+    for (const witness of witnesses) await this.actionOutcome(credential, witness.taskId, witness.actionId);
+    // The reply owner invokes this synchronous guard after its caller await.
+    // No Promise continuation separates the final full-set check from json.
+    return () => {
+      for (const witness of witnesses) {
+        const current = this.originalPublicationWitness(credential, witness.taskId, witness.actionId);
+        if (!current || !timingSafeEqual(Buffer.from(current.token, "hex"), Buffer.from(witness.token, "hex")))
+          throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Original publication authority changed. Read current originals again.");
+      }
+      credential.current(); return { current: true as const };
+    };
+  }
+  /** Candidate identities stay internal. Each reply exposes at most one exact-authorized original. */
+  async actionOriginals(credential: CredentialAuthority, target: AgentAuthorityTarget, cursor?: string) {
+    const actorId = this.human(credential); this.authorization.catalog(credential, target);
+    if (cursor && !/^[1-9]\d{0,15}:(?:[0-9]|[12][0-9]|3[0-2])$/.test(cursor)) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use the returned original history cursor.");
+    const [before, offset] = cursor ? cursor.split(":").map(Number) : [Number.MAX_SAFE_INTEGER, 0];
+    if (!Number.isSafeInteger(before)) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use the returned original history cursor.");
+    const candidates = this.repository.originalCandidates(actorId, target, before);
+    for (const candidate of candidates) {
+      const { recipe } = this.registered(candidate.record.view);
+      if (!recipe.revalidateOriginal || !recipe.retainOriginalRead || !invokeAgentSync(recipe.retainOriginalRead, candidate.record.view.scope)) continue;
+      const actions = candidate.record.view.actions;
+      for (let index = candidate.sequence === before ? offset! : 0; index < actions.length; index++) {
+        const action = actions[index]!;
+        if (action.state === "prepared") continue;
+        try {
+          const original = await this.actionOutcome(credential, candidate.record.view.taskId, action.id);
+          credential.current();
+          // No further await follows this exact original's current read checks.
+          return { entries: [{ taskId: original.taskId, actionId: original.actionId, operationId: original.operationId, state: original.state, toolId: action.toolId }], nextCursor: `${candidate.sequence}:${index + 1}`, publicationWitness: this.originalPublicationWitness(credential, original.taskId, original.actionId) };
+        } catch (error) {
+          if (!(error instanceof HttpError) || ![403, 404, 409, 410].includes(error.status)) throw error;
+          credential.current();
+        }
+      }
+    }
+    credential.current();
+    return { entries: [], nextCursor: candidates.length === 20 ? `${candidates.at(-1)!.sequence}:32` : null, publicationWitness: null };
   }
   private recoverStartup() {
     this.store.transaction(() => {

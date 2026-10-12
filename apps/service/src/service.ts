@@ -26,7 +26,7 @@ import {
   agentAuthorizationStopRequestSchema,
   agentTaskCreateSchema, agentTaskReviewSubmitSchema, agentTaskDecisionSubmitSchema, agentTaskInputSubmitSchema, agentTaskControlSchema,
   agentTaskScopeResolveSchema, agentTaskRequestFenceSchema,
-  agentTaskExecuteSchema,
+  agentTaskExecuteSchema, agentOriginalPublicationSchema,
   administrationTaskCreateSchema, administrationTaskAnswerSchema, administrationTaskApproveSchema,
   administrationTaskExecuteSchema, administrationTaskStopSchema,
 } from "@airline/contracts";
@@ -336,7 +336,7 @@ export async function createService(config: ServiceConfig = {}) {
     runtimeDomains.push(administrationDomain({ store, identity: productIdentity, tenancy, operators: deploymentOperators, platform: productPlatform, now, environments: syntheticEnvironments, authority }));
   if (gateRuntimeEnabled && !runtimeDomains.some(domain => domain.profile.descriptor.profileId === "gate-operations.v1")) runtimeDomains.push(gateDomain({
     store, identity: productIdentity, authority, operatingApplication, customerSchemas, now,
-    revalidate: async (actorId, workspaceId) => { await productPlatform!.moduleForActor(actorId, workspaceId, "gate"); },
+    revalidate: async (actorId, workspaceId) => (await productPlatform!.moduleForActor(actorId, workspaceId, "gate")).revision,
     schemaContext: (actorId, scope) => {
       const admitted = operatingApplication.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId);
       const context = workspaceReadContext(admitted.access, () => operatingApplication.delegatedAccess(actorId, scope.workspaceId, scope.synthetic.runId).access);
@@ -1573,8 +1573,27 @@ export async function createService(config: ServiceConfig = {}) {
           if (req.method === "GET") { json(res, 200, await agentApplication.list(credential, agentTarget(url))); return; }
           if (req.method === "POST") { const raw = await agentBody(req); credential.assertMutation(req); if (req.headers["idempotency-key"] === undefined) throw new HttpError(400, "AGENT_INPUT_INVALID", "Task mutations require the exact Idempotency-Key."); const input = agentInput(req, agentTaskCreateSchema, raw); json(res, 201, await agentApplication.create(credential, input)); return; }
         }
+        if (path === "/api/v1/app/agent-tasks/originals" && req.method === "GET") {
+          const targetUrl = new URL(url); targetUrl.searchParams.delete("cursor"); targetUrl.searchParams.delete("publication");
+          const target = agentTarget(targetUrl), publication = url.searchParams.get("publication");
+          if (publication !== null) {
+            if (publication.length > 8192 || url.searchParams.has("cursor")) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use a bounded original publication check without a history cursor.");
+            let input: unknown; try { input = JSON.parse(publication); } catch { throw new HttpError(400, "AGENT_INPUT_INVALID", "Use exact original publication witnesses."); }
+            const parsed = agentOriginalPublicationSchema.safeParse(input);
+            if (!parsed.success) throw new HttpError(400, "AGENT_INPUT_INVALID", "Use bounded exact original publication witnesses.");
+            const current = await agentApplication.verifyOriginalPublication(credential, target, parsed.data);
+            json(res, 200, current()); return;
+          }
+          json(res, 200, await agentApplication.actionOriginals(credential, target, url.searchParams.get("cursor") ?? undefined)); return;
+        }
         const actionOutcome = path.match(/^\/api\/v1\/app\/agent-tasks\/([^/]+)\/actions\/([^/]+)\/outcome$/);
-        if (actionOutcome && req.method === "GET") { json(res, 200, await agentApplication.actionOutcome(credential, agentPathId(actionOutcome[1]!), agentPathId(actionOutcome[2]!))); return; }
+        if (actionOutcome && req.method === "GET") {
+          const taskId = agentPathId(actionOutcome[1]!), actionId = agentPathId(actionOutcome[2]!);
+          const original = await agentApplication.actionOutcome(credential, taskId, actionId);
+          const witness = agentApplication.originalPublicationWitness(credential, taskId, actionId);
+          if (witness) res.setHeader("X-Agent-Original-Publication", JSON.stringify(witness));
+          json(res, 200, original); return;
+        }
         const route = path.match(/^\/api\/v1\/app\/agent-tasks\/([^/]+)(?:\/(reviews|decisions|inputs|control|execute|activity|events))?$/);
         if (route) {
           const taskId = agentPathId(route[1]!), action = route[2];

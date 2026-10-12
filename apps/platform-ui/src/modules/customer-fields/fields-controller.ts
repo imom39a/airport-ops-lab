@@ -1,5 +1,5 @@
 import { canonicalKindSchema, customerQuerySchema, customerSchemaEventSchema, type CanonicalKind, type CustomerFieldCatalog, type CustomerInstallation, type CustomerProjection, type CustomerQuery, type CustomerSchemaContext, type FieldDefinition, type ProductWorkspace } from "@airline/contracts";
-import { createCustomerSchemaClient, OperationalContext, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
+import { createCustomerSchemaClient, OperationalContext, RequestError, StaleContextError, type ContextLease, type OperationalTransport } from "@airline/operational-client";
 import type { OperatingRun, OperatingRuntimeController } from "../../runtime/contracts";
 
 export interface OperationalFieldsState {
@@ -301,6 +301,15 @@ export class OperationalFieldsController {
       if (!lease.isCurrent() || sequence !== this.sequence) return;
       if (failure instanceof StaleContextError) { this.retire(failure.message); return; }
       if (!await this.revalidate(lease, scope, witness) || sequence !== this.sequence) return;
+      const response = failure instanceof RequestError && failure.response && typeof failure.response === "object" ? failure.response : null;
+      const error = response && "error" in response && response.error && typeof response.error === "object" ? response.error : null;
+      const invalidContinuation = failure instanceof RequestError && error && "code" in error
+        && (failure.status === 409 && error.code === "VIEW_REPLACEMENT_REQUIRED" || failure.status === 410 && error.code === "CURSOR_EXPIRED");
+      if (input.cursor && invalidContinuation) {
+        // A replaced or expired continuation owns an older bounded page, even if its producer notice is delayed.
+        // Current authority was revalidated above; one cursorless query retains the user's controls.
+        this.publish({ cursor: undefined, previous: [] }); this.pendingStreamQuery = true; return;
+      }
       if (this.pendingStreamQuery || notice !== this.streamSequence) { this.pendingStreamQuery = true; return; }
       this.publish({ loading: false, live: this.state.live === "disconnected" ? "disconnected" : "updating", problem: failure instanceof Error ? failure.message : "The selected query is unavailable." });
     } finally {

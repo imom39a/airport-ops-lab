@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   agentExecutionAttributionSchema, agentTaskPayloadSchema, gateAssistanceProposalInputSchema,
   gateHoldProposalInputSchema, gateRecipeInputSchema, gateRemedyDispositionSchema,
@@ -24,7 +25,7 @@ export interface GateDomainDependencies {
   operatingApplication: OperatingApplication;
   customerSchemas: CustomerSchemaRuntime;
   now(): number;
-  revalidate(actorId: string, workspaceId: string): Promise<void>;
+  revalidate(actorId: string, workspaceId: string): Promise<string | void>;
   schemaContext(ownerActorId: string, scope: GateScopePayload): SchemaContext;
   /** Isolated acceptance fixtures can hold real dispatch preparation here. */
   beforeEffect?(toolId: string, taskId: string): Promise<void>;
@@ -74,6 +75,30 @@ interface GateFacts {
 export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
   const operating = deps.operatingApplication, authority = deps.authority;
   const profile = gateProfile(deps.store, operating, authority);
+  // Remember only observed admissions. A later known cut cannot be overwritten
+  // by an older SDK read, and True → False → True cannot revive an old witness.
+  const admissions = new Map<string, { value: string; nonce: string }>();
+  let discarded = randomUUID();
+  const admissionKey = (actorId: string, workspaceId: string) => canonical([actorId, workspaceId]);
+  function observeAdmission(key: string, value: string) {
+    const prior = admissions.get(key);
+    if (prior?.value === value) return prior;
+    if (!prior && admissions.size >= 1000) { admissions.clear(); discarded = randomUUID(); }
+    const next = { value, nonce: randomUUID() }; admissions.set(key, next); return next;
+  }
+  async function revalidate(actorId: string, workspaceId: string) {
+    const key = admissionKey(actorId, workspaceId), before = admissions.get(key), beforeDiscarded = discarded;
+    let revision: string | void;
+    try { revision = await deps.revalidate(actorId, workspaceId); }
+    catch (error) {
+      if (error instanceof HttpError && [403, 404, 409, 503].includes(error.status)) observeAdmission(key, "denied:" + error.status + ":" + error.code);
+      throw error;
+    }
+    const value = "ready:" + (revision ?? "compiled"), latest = admissions.get(key);
+    if (beforeDiscarded !== discarded || latest !== before && !(before === undefined && latest?.value === value))
+      throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Gate admission changed during the original read.");
+    observeAdmission(key, value);
+  }
   function current(actorId: string, scope: GateScopePayload, effect = false) {
     if (!deps.identity?.namedAccount(actorId)?.enabled) gateDenied();
     return currentGateScope(operating, authority, actorId, scope, effect);
@@ -262,9 +287,14 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
     async inspect(context) { return payload(inspectSync(context)); },
     mandateForInput(value) { const input = gateRecipeInputSchema.parse(value); return { mode: input.requestedRemedies.length ? "resolve" : "investigate", allowedEffects: input.requestedRemedies.map(remedy => `gate.${remedy}`) }; },
     retainOriginalRead(scope) { return !!operating.environments.bindingForRun(gateScope(scope).synthetic.runId); },
+    originalPublicationFingerprint(task) {
+      const scope = gateScope(task.scope), admission = admissions.get(admissionKey(task.ownerActorId, scope.workspaceId));
+      if (!admission || !admission.value.startsWith("ready:")) throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Read a current Gate original before publication.");
+      return digest(canonical({ discarded, admission }));
+    },
     async revalidateOriginal(context, actionId) {
       const scope = gateScope(context.task.scope);
-      await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
+      await revalidate(context.task.ownerActorId, scope.workspaceId);
       if (!deps.identity?.namedAccount(context.task.ownerActorId)?.enabled) gateDenied();
       currentGateScope(operating, authority, context.task.ownerActorId, scope, false, true);
       const action = context.task.actions.find(item => item.id === actionId);
@@ -274,7 +304,7 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
       }
     },
     async revalidate(context) {
-      const scope = gateScope(context.task.scope); await deps.revalidate(context.task.ownerActorId, scope.workspaceId);
+      const scope = gateScope(context.task.scope); await revalidate(context.task.ownerActorId, scope.workspaceId);
       // Retained task views use current read authority. Native effect preparation and
       // delegated commit admission separately require an active exact execution.
       current(context.task.ownerActorId, scope, context.task.mode === "resolve" && !operating.environments.bindingForRun(scope.synthetic.runId));
@@ -353,7 +383,7 @@ export function gateDomain(deps: GateDomainDependencies): AgentRuntimeDomain {
     async resolveScope(credential, input) {
       if (credential.reference.realm !== "product") gateDenied("Named employee sign-in is required for Gate AI.");
       const selection = gateScopeSelectionSchema.parse(input), actorId = credential.current().actor_id;
-      await deps.revalidate(actorId, selection.workspaceId);
+      await revalidate(actorId, selection.workspaceId);
       operating.membership(credential, selection.runId);
       if (authority.metadata(selection.runId).status !== "active") throw new HttpError(409, "RUN_REPLACED", "Select a current execution before delegating a new task.");
       const admitted = operating.delegatedAccess(actorId, selection.workspaceId, selection.runId);

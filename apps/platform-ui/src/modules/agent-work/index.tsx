@@ -12,6 +12,7 @@ export { useAgentTasks, type AgentClientContext } from "./use-agent-tasks";
 export { agentTaskApi, resolveAgentTaskScope } from "./api";
 export type { AgentTaskApi } from "./api";
 export { createAgentTransport } from "./transport";
+export { ActionOriginals, ActionOriginalsHost } from "./ActionOriginals";
 
 export default function AgentWork() {
   const context = useModuleContext(), navigate = useNavigate(), route = useParams()["*"] ?? "", parts = route.split("/");

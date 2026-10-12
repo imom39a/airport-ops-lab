@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { connectedCommandSchema, currentNamingSchema, sourceOriginalResultSchema, sourceOriginalPageSchema, type SourceOperationReceipt } from "@airline/contracts";
 import { namingHeaders } from "@airline/operational-client";
-import { nativeRead, providerInspection, nativeSourceSnapshot, holdSourceReply, namedSourceActor, sourcesPlatform } from "./support/product-sources.js";
+import { nativeRead, providerInspection, nativeSourceConnection, nativeSourceSnapshot, holdSourceReply, namedSourceActor, sourcesPlatform } from "./support/product-sources.js";
 import { nativeSourceRecoveryBrowserFixture, sourceRecoveryExternalId } from "./support/product-source-recovery.js";
 import { platformEmployee } from "../support/product-platform-fixture.js";
 
@@ -237,6 +237,9 @@ async function queuedNativeGateOriginal(page: Page, source: Awaited<ReturnType<t
   await page.getByRole("combobox", { name: "Connected operating flight", exact: true }).click();
   await page.getByRole("option", { name: "LAB 102 · JFK · controlled-lab", exact: true }).click();
   await page.getByRole("textbox", { name: "New source gate", exact: true }).fill(gate);
+  expect(source.profileId).toBe("browser-source-recovery-ordered");expect(source.activation.connection.profileId).toBe(source.profileId);
+  const baselineConnection=await nativeSourceConnection(page,source,source.connection.id,info),beforeHold=await providerInspection(page);expect(beforeHold.heldChanges).toBe(0);expect(beforeHold.callbackResults).toEqual([]);
+  const intervalMs=60000;const assertWindow=()=>{const wallElapsed=Date.now()-source.activation.wallTime,monotonicElapsed=performance.now()-source.activation.monotonicTime;expect(wallElapsed).toBeGreaterThanOrEqual(0);expect(wallElapsed).toBeLessThan(intervalMs);expect(monotonicElapsed).toBeGreaterThanOrEqual(0);expect(monotonicElapsed).toBeLessThan(intervalMs);expect(Math.abs(wallElapsed-monotonicElapsed)).toBeLessThan(1000);return{wallElapsed,monotonicElapsed};};assertWindow();
   await providerInspection(page, 4372, { holdChanges: true });
   let released = false;
   const release = async () => { if (!released) { released = true; await providerInspection(page, 4372, { releaseChanges: true }); } };
@@ -244,6 +247,7 @@ async function queuedNativeGateOriginal(page: Page, source: Awaited<ReturnType<t
   void synchronization.catch(() => {});
   try {
     await expect.poll(async () => (await providerInspection(page)).heldChanges).toBe(1);
+    const admittedWindow=assertWindow(),admittedConnection=await nativeSourceConnection(page,source,source.connection.id,info),providerAtAdmission=await providerInspection(page);expect(admittedConnection.usage.requests).toBe(baselineConnection.usage.requests+1);expect(providerAtAdmission.heldChanges).toBe(1);expect(providerAtAdmission.callbackResults).toEqual([]);await info.attach("actual-owned-manual-sync-before-first-poll",{body:JSON.stringify({profileId:source.profileId,intervalMs,activation:source.activation,admittedWindow,baselineConnection,admittedConnection,beforeHold,providerAtAdmission,manual:{method:"POST",path:source.root+"/connections/"+source.connection.id+"/sync",input:{}}}),contentType:"application/json"});
     const admitted = page.waitForResponse(response => new URL(response.url()).pathname === source.root + "/commands" && response.request().method() === "POST");
     await page.getByRole("button", { name: "Request gate change", exact: true }).click();
     const response = await admitted, input = connectedCommandSchema.parse(JSON.parse(response.request().postData()!));
@@ -283,7 +287,7 @@ async function expectVisibleReceiptHistory(surface: Locator, receipt: SourceOper
 
 test("P10-05 a queued Native gate original shows the exact observed backoff and transition history on own recovery and administrator reconciliation", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
-  const source = await nativeSourceRecoveryBrowserFixture(page, info);
+  const source = await nativeSourceRecoveryBrowserFixture(page, info, "browser-source-recovery-ordered");
   const queued = await queuedNativeGateOriginal(page, source, info, "H71");
   const own = page.getByRole("region", { name: "Original external request", exact: true });
   const reconciliation = page.getByRole("region", { name: "Workspace original request reconciliation", exact: true });
@@ -330,7 +334,7 @@ test("P10-05 a queued Native gate original shows the exact observed backoff and 
 
 test("P10-06 a Native preflight rejection retains neutral feedback after observation retirement and reload without attributing provider rejection", async ({ page }, info) => {
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
-  const source = await nativeSourceRecoveryBrowserFixture(page, info);
+  const source = await nativeSourceRecoveryBrowserFixture(page, info, "browser-source-recovery-ordered");
   const administration = await namedSourceActor(page, platformEmployee);
   expect(administration.actorId).not.toBe(source.actorId);
   try {

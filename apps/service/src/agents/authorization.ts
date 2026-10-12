@@ -538,6 +538,21 @@ export class AgentAuthorization {
       return { ...authorization, authorizationState: "revoked" as const, mandate: { ...authorization.mandate, state: expired ? "expired" as const : "revoked" as const } };
     return authorization;
   }
+  /** Exact original reads retain current read authority, independently of an expired mandate. */
+  admitOriginalRead(credential: CredentialAuthority, id: string) {
+    const authorization = this.authorization(credential, id, "original");
+    const witness = () => {
+      const actorId = this.owner(credential, authorization), installation = this.installed(authorization.installationId);
+      const admitted = this.execution(actorId, installation, "ai.tasks.read");
+      return this.currentDigest(actorId, installation, admitted.grant, admitted.profile, authorization.scope, authorization.mandate.mode);
+    };
+    const before = witness();
+    return { authorization, witness: before, current: () => {
+      this.authorization(credential, id, "original"); credential.current();
+      if (witness() !== before)
+        throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Current read authority changed during this original read.");
+    } };
+  }
   renewAuthorization(credential: CredentialAuthority, id: string, input: AgentAuthorizationRenewRequest) {
     return this.store.transaction(() => {
       const saved = this.saved(id), old = saved.authorization, actorId = this.owner(credential, old), installation = this.installed(old.installationId);

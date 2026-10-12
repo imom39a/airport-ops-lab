@@ -50,21 +50,24 @@ export async function recoveryProcess(directory: string, databasePath: string, w
     model: string;
   };
   gate?: boolean;
+  flagReadBarrier?: { key: string; actorId: string };
   scannerPhase?: {
     phase: string;
     path: string;
   };
 } = {}) {
-  const entry = join(directory, "recovery-child.mjs");
+  const entry = join(directory, "recovery-child.mjs"), flagReadBarrier = options.flagReadBarrier ? { ...options.flagReadBarrier, id: randomUUID() } : undefined;
   await writeFile(entry, `import { mock } from "node:test";
 import { once } from "node:events";
 const controlled = process.env.LTM_CONTROLLED_WALL;
 if (controlled) mock.timers.enable({apis:["Date"],now:Number(controlled)});
 const { createService } = await import(${JSON.stringify(serviceUrl ?? new URL("../../apps/service/src/service.js", import.meta.url).href)});
 const { labRolloutProvider } = await import(${JSON.stringify(new URL("./product-desk-fixture.js", import.meta.url).href)});
+const flagReadBarrier=process.env.LTM_FLAG_READ_BARRIER?JSON.parse(process.env.LTM_FLAG_READ_BARRIER):undefined;let flagBlocked=false,releaseFlagRead;
 let service,beats=0;const log=entry=>{if(entry.generationCursor&&process.env.LTM_STOP_GENERATION&&entry.generationCursor===Number(process.env.LTM_STOP_GENERATION)){process.send({kind:"postcommit-stop",entry});process.kill(process.pid,"SIGSTOP");}if(entry.workId&&entry.status&&process.env.LTM_STOP_AFTER_BEATS&&(!process.env.LTM_STOP_OPERATION||service?.store.get("SELECT operation_id FROM intents WHERE operation_id=?",process.env.LTM_STOP_OPERATION))&&++beats===Number(process.env.LTM_STOP_AFTER_BEATS)){process.send({kind:"postcommit-stop",entry,beats});process.kill(process.pid,"SIGSTOP");}};
-service = await createService({databasePath:process.env.OPS_DATABASE_PATH,origin:process.env.OPS_ORIGIN,productIdentity:{secret:process.env.OPS_AUTH_SECRET},productPlatform:{configurationPath:process.env.LTM_CONFIGURATION,rolloutProvider:{...labRolloutProvider,async resolveBooleanEvaluation(key,value){return{value:key.startsWith("ui.")?true:value,reason:"STATIC"}}}},now:()=>Date.now(),log,...(process.env.LTM_ADMIN_MODEL?{administrationAgentModel:JSON.parse(process.env.LTM_ADMIN_MODEL)}:{}),...(process.env.LTM_GATE_RUNTIME?{agentRuntime:{}}:{})});
+service = await createService({databasePath:process.env.OPS_DATABASE_PATH,origin:process.env.OPS_ORIGIN,productIdentity:{secret:process.env.OPS_AUTH_SECRET},productPlatform:{configurationPath:process.env.LTM_CONFIGURATION,rolloutProvider:{...labRolloutProvider,async resolveBooleanEvaluation(key,value,context){if(flagReadBarrier&&!flagBlocked&&key===flagReadBarrier.key&&context?.targetingKey===flagReadBarrier.actorId){flagBlocked=true;await new Promise(resolve=>{releaseFlagRead=resolve;process.send({kind:"flag-read-started",id:flagReadBarrier.id,key,actorId:context.targetingKey});});}return{value:key.startsWith("ui.")?true:value,reason:"STATIC"}}}},now:()=>Date.now(),log,...(process.env.LTM_ADMIN_MODEL?{administrationAgentModel:JSON.parse(process.env.LTM_ADMIN_MODEL)}:{}),...(process.env.LTM_GATE_RUNTIME?{agentRuntime:{}}:{})});
 process.on("message", message => {
+  if(message?.kind==="release-flag-read"){if(!flagReadBarrier||message.id!==flagReadBarrier.id)throw Error("Invalid owned flag-read release");releaseFlagRead?.();return;}
   if (!controlled || message?.kind!=="set-wall" || !Number.isSafeInteger(message.wall) || message.wall<Date.now()) throw Error("Invalid owned monotonic clock message.");
   mock.timers.setTime(message.wall);
   process.send({kind:"wall",nonce:message.nonce,wall:Date.now(),date:new Date().getTime()});
@@ -97,6 +100,7 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
       ...(options.gate ? {
         LTM_GATE_RUNTIME: "1"
       } : {}),
+      ...(flagReadBarrier ? { LTM_FLAG_READ_BARRIER: JSON.stringify(flagReadBarrier) } : {}),
       ...(options.scannerPhase ? {
         NODE_ENV: "test",
         OPS_SCANNER_TEST_BARRIERS: "1",
@@ -131,6 +135,8 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
     base: ready.base as string,
     ready,
     stopped: () => message(value => value.kind === "postcommit-stop"),
+    flagReadStarted: () => message(value => value.kind === "flag-read-started" && value.id === flagReadBarrier?.id),
+    releaseFlagRead() { if (!flagReadBarrier) throw Error("No owned flag-read barrier"); if (child.connected) child.send({ kind: "release-flag-read", id: flagReadBarrier.id }); },
     async wall(value: number) {
       const nonce = randomUUID();
       child.send({
@@ -144,6 +150,7 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
     },
     async stop(signal: "SIGKILL" | "SIGTERM" = "SIGTERM") {
       if (child.exitCode !== null || child.signalCode !== null) return;
+      if (flagReadBarrier && child.connected) child.send({ kind: "release-flag-read", id: flagReadBarrier.id });
       const exited = once(child, "exit");
       child.kill(signal);
       await exited;

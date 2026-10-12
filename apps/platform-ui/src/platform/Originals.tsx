@@ -7,6 +7,7 @@ import { useParams } from "react-router";
 import { SourceOriginalView, PartyOriginalView, TrainingOriginalView } from "../runtime/views";
 import { platform, usePlatform } from "./context";
 import styles from "./Originals.module.css";
+import { ActionOriginalsHost } from "../modules/agent-work";
 
 function Original({ record, owner }: { record: OriginalRunOperation; owner: OriginalOperations }) {
   const [resolving, setResolving] = useState(false);
@@ -88,9 +89,9 @@ function LocalOriginal({ record, owner }: { record: OriginalLocalEditOperation; 
 
 /** Exact original lookup has an identity lifetime independent of operating modules. */
 export function Originals() {
-  usePlatform();
+  const state = usePlatform();
   const owner = platform.operatingHost.originals();
-  return <OriginalsView owner={owner} captureOperating={() => platform.operations.capture()} captureIdentity={() => platform.identityOperations.capture()} />;
+  return <><OriginalsView owner={owner} captureOperating={() => platform.operations.capture()} captureIdentity={() => platform.identityOperations.capture()} />{owner && state.phase === "ready" && state.bootstrap && platform.realm === "named" && <ActionOriginalsHost key={`${state.generation}:${state.bootstrap.revision}`} contextKey={JSON.stringify([state.generation, state.bootstrap.revision])} checking={state.checking} workspaces={state.bootstrap.workspaces} capture={() => platform.identityOperations.capture()} />}</>;
 }
 export function OriginalsView({ owner, captureOperating, captureIdentity }: { owner: OriginalOperations | null; captureOperating: () => ContextLease; captureIdentity: () => ContextLease }) {
   return <section className={styles.page}>

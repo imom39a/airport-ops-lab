@@ -99,8 +99,8 @@
 .manifestPanel > .manifestRegion { overflow-anchor: none; flex: 1; flex-shrink: 1; min-height: 0; max-height: none; border: 0; border-block: 1px solid var(--border); border-radius: 0; }
 .manifest { min-width: 36rem; font-size: .8125rem; }
 .manifest th { padding: .625rem .75rem; font-size: .75rem; white-space: nowrap; }
-.manifest td { padding: .375rem .75rem; height: 2.5rem; white-space: nowrap; font-size: .8125rem; }
-.manifest td:first-child button { padding: .125rem 0; min-height: 1.75rem; font-size: .8125rem; white-space: normal; text-align: left; max-width: 13rem; }
+.manifest td { padding: .125rem .75rem; height: 1.75rem; white-space: nowrap; font-size: .8125rem; }
+.manifest td:first-child button { padding: 0; min-height: 1.5rem; font-size: .8125rem; white-space: normal; text-align: left; max-width: 13rem; }
 .manifest td > span { padding: 0; background: transparent; font-size: .8125rem; }
 .manifest tbody tr:nth-child(even) { background: color-mix(in srgb, var(--muted) 40%, var(--surface)); }
 .manifest td:nth-child(4) .secondary { max-width: 11rem; white-space: normal; }
@@ -112,7 +112,7 @@
 .boardingGrid[data-compact="true"] > div { grid-area: active; display: none; }
 .boardingGrid[data-compact="true"][data-pane="manifest"] > .manifestPane { display: flex; }
 .boardingGrid[data-compact="true"][data-pane="boarding"] > .boardingPane, .boardingGrid[data-compact="true"][data-pane="traveller"] > .travellerPane { display: block; border: 1px solid var(--border); border-radius: var(--pane-radius); }
-.taskBody:has(.boardingGrid[data-compact="true"]) > .paneSwitch { display: flex; flex-wrap: wrap; gap: .25rem; flex-shrink: 0; }
+.taskBody:has(.boardingGrid[data-compact="true"]) > .paneSwitch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; flex-shrink: 0; }
 .paneSwitch button { min-height: 2rem; padding: .25rem .5rem; font-size: .75rem; }
 .statusFooter { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 1rem; border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; max-height: 20%; overflow: auto; font-size: .75rem; }
 .statusFooter > div { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
@@ -143,14 +143,26 @@
   .dateGate > span { font-size: .6875rem; }
   .departure strong { font-size: 1.125rem; }
   .flightBand { padding: .5rem; }
-  .flightIdentity { gap: .5rem; }
+  .flightIdentity { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .375rem; }
+  .flightMode { min-width: 0; grid-column: 1; font-size: .6875rem; }
+  .flightCounts { grid-column: 2 / -1; gap: .375rem; }
+  .flightCounts > div { padding-left: .25rem; gap: .125rem; }
+  .flightCounts span { font-size: .625rem; }
   .dateGate, .departure { padding-left: .5rem; }
   .flightCounts { margin-left: 0; }
-  .flightCounts strong { font-size: 1rem; }
+  .flightCounts strong { font-size: .875rem; }
   .tasks > [role="tablist"] { padding-inline: .5rem; }
   .tasks > [role="tablist"] button { padding: .5rem .25rem; }
   .taskBody, .manifestTask, .scrollTask { padding: .5rem; }
-  .boardingPanel, .travellerPanel { padding: .75rem; }
+  .boardingPanel { padding: .5rem; gap: .25rem; }
+  .travellerPanel { padding: .75rem; }
+  .readerEmbedded { gap: .25rem; }
+  .readerState button { min-height: 1.75rem; font-size: .75rem; }
+  .readerState > span { flex: 1; min-width: 0; font-size: .75rem; }
+  .result { padding: .5rem; gap: .125rem; }
+  .latestResult { font-size: .75rem; line-height: 1.25; }
+  .latestResult summary { font-size: .6875rem; }
+  .paneSwitch button { font-size: .6875rem; line-height: 1.2; }
   .boardingPanel h2 { font-size: 1rem; }
   .filters { flex-wrap: wrap; }
   .filters > div:first-child { width: 10rem; }

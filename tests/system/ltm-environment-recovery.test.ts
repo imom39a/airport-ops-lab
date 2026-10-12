@@ -319,7 +319,7 @@ test("all expired retained Scenarios use an exact runless positive generation re
       })
     });
   assert.equal(restored.status, 0, restored.stderr);
-  child = await recoveryProcess(fixture.lab.directory, target, wall + 8 * 86400000);
+  child = await recoveryProcess(fixture.lab.directory, target, wall + 8 * 86400000, undefined, { flagReadBarrier: { key: "ui.home", actorId: account.actorId } });
   const admin = new ProductClient(child.base);
   assert.equal((await admin.login("ltm.administrator")).status, 200);
   const headers = {
@@ -361,19 +361,55 @@ test("all expired retained Scenarios use an exact runless positive generation re
       requestId: randomUUID(),
       ...scope,
       verificationId: verified.body.verificationId
-    },
-    resumed = await admin.request(root + "/resume", resume, {
-      headers
-    });
+    };
+  // Admit the list while maintenance still retains the expired execution.
+  // Resuming first allows the real purge timer to finish before list admission.
+  const pendingEnvironmentList = admin.request(operationsPath + "/environments");
+  const admission = await child.flagReadStarted();
+  assert.equal(admission.key, "ui.home"); assert.equal(admission.actorId, account.actorId);
+  const beforeResumeList = await admin.request(operationsPath + "/environments");
+  assert.equal(beforeResumeList.status, 200, JSON.stringify(beforeResumeList.body));
+  const beforeResumeScenario = beforeResumeList.body.environments.find((value: any) => value.id === scenario.environmentId);
+  assert.equal(beforeResumeScenario.maintenance, true);
+  assert.deepEqual(beforeResumeScenario.executions, [{ runId: created.body.runId, bindingGeneration: 1, status: "expired" }]);
+  const resumed = await admin.request(root + "/resume", resume, { headers });
   assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
   environmentRestoreResumeReceiptSchema.parse(resumed.body);
   assert.equal(resumed.body.simulationTime, null);
-  // Capture immediately: ordinary bounded purge becomes eligible after resume.
-  const current = (await admin.request(operationsPath + "/environments")).body.environments;
+  const freshLists: { status: number; body: unknown }[] = [];
+  const deadline = Date.now() + 15_000;
+  try {
+    for (;;) {
+      const fresh = await admin.request(operationsPath + "/environments");
+      freshLists.push({ status: fresh.status, body: fresh.body });
+      if (fresh.status === 409) {
+        assert.equal(fresh.body.error.code, "VIEW_REPLACEMENT_REQUIRED", JSON.stringify(fresh.body));
+        assert.equal(fresh.body.environments, undefined, "Rejected replacement cannot disclose an environment view.");
+      } else {
+        assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+        if (fresh.body.environments.find((value: any) => value.id === scenario.environmentId)?.executions.length === 0) break;
+      }
+      assert.ok(Date.now() < deadline, "Public current environment collection must observe the eligible expired Scenario purge.");
+      await delay(20);
+    }
+  } finally {
+    t.diagnostic(JSON.stringify({ probe: "runless-restore-fresh-read-replacements", admission, beforeResumeList, resumed, freshLists }));
+    child.releaseFlagRead();
+  }
+  const environmentList = await pendingEnvironmentList;
+  t.diagnostic(JSON.stringify({ probe: "runless-restore-real-await-and-public-purge", admission, beforeResumeList, resumed, freshLists, held: { status: environmentList.status, body: environmentList.body } }));
+  t.diagnostic(JSON.stringify({ probe: "runless-restore-current-environment-list", status: environmentList.status, body: environmentList.body }));
+  assert.equal(environmentList.status, 409, JSON.stringify(environmentList.body));
+  assert.equal(environmentList.body.error.code, "VIEW_REPLACEMENT_REQUIRED");
+  const currentEnvironmentList = await admin.request(operationsPath + "/environments");
+  t.diagnostic(JSON.stringify({ probe: "runless-restore-current-list-after-replacement", status: currentEnvironmentList.status, body: currentEnvironmentList.body }));
+  assert.equal(currentEnvironmentList.status, 200, JSON.stringify(currentEnvironmentList.body));
+  const current = currentEnvironmentList.body.environments;
   const scenarioCurrent = current.find((value: any) => value.id === scenario.environmentId);
   assert.equal(scenarioCurrent.generation, 1);
   assert.equal(scenarioCurrent.currentRunId, null);
   assert.ok(scenarioCurrent.executions.every((execution: any) => execution.status === "expired"));
+  assert.deepEqual(current.find((value: any) => value.id === operations.environmentId), beforeResumeList.body.environments.find((value: any) => value.id === operations.environmentId));
   assert.equal(current.find((value: any) => value.id === operations.environmentId).maintenance, true);
   const employee = new ProductClient(child.base);
   assert.equal((await employee.login("ltm.facilitator")).status, 200);

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { openReaderSetup, openGateRegistration } from "./support/native-reader-ui";
 import { readFile, writeFile } from "node:fs/promises";
 import { FULL_RUN_READ_CAPABILITIES, commandEnvelopeSchema, receiptSchema, snapshotSchema, productModuleAdmissionSchema, stationBoardEnvelopeSchema, stationFlightDetailSchema, operatingWorkstationsSchema, type StationFlightReference } from "@airline/contracts";
 import { nativeHomeFixture, currentNativeRun, nativeOperating, nativePlatform, chooseOwned } from "./support/product-home.js";
@@ -77,7 +78,7 @@ test("P18-01 Native Station hands the exact permitted departure to Lobby, Gate a
     const registeredGate = await gateRegistration; expect(registeredGate.status()).toBe(201); expect(registeredGate.request().postDataJSON()).toEqual({ mode: "gate", station: "JFK" });
     await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/gate/flights/${flight.id}/boarding?runId=${before.runId}`);
     await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(flight.displayFlight);
-    await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(flight.originDate);
+    await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(flight.originDate+"T12:00:00Z")));await openGateRegistration(page);await expect(page.getByRole("region", { name: "Gate registration", exact: true })).toContainText(fixture.run.runId.slice(0,8));
     const gateDevices = operatingWorkstationsSchema.parse((await nativeRead(page, `${nativeOperating}/runs/${before.runId}/workstations`, info)).body);
     expect(gateDevices.workstations.filter(row => row.mode === "gate")).toHaveLength(1);
     await openStation(page, fixture);
@@ -256,13 +257,14 @@ test("P18-03 Native historical Station handoffs retain Gate and Lobby history wh
       const enrolled = page.waitForResponse(response => new URL(response.url()).pathname === root + "/scanner/gates" && response.request().method() === "POST");
       await page.getByRole("dialog").getByRole("button", { name: "Open Gate", exact: true }).click();
       await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(flight.displayFlight);
-      await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(flight.originDate);
+      await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText(new Intl.DateTimeFormat("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(flight.originDate+"T12:00:00Z")));await openGateRegistration(page);await expect(page.getByRole("region", { name: "Gate registration", exact: true })).toContainText(fixture.run.runId.slice(0,8));
       await expect(page.getByRole("status").filter({ hasText: "Boarding prerequisite" })).toContainText(scenario.reason);
       const enrollment = await enrolled; facts.push({ phase: "Historical Gate admission", scenario, board, detail, enrollment: { status: enrollment.status(), body: await enrollment.json() } });
-      const boarding = page.getByRole("region", { name: "Boarding", exact: true });
+      const boarding = page.getByRole("region", { name: "Boarding control", exact: true });
       for (const name of ["Start boarding", "Stop boarding", "Board"]) await expect(boarding.getByRole("button", { name, exact: true })).toBeDisabled();
       for (const checkbox of await boarding.getByRole("checkbox").all()) await expect(checkbox).toBeDisabled();
       const reader = page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+      await openReaderSetup(reader);
       await expect(reader).toContainText("Gate connected");
       await expect(reader.getByRole("button", { name: "Open emulator", exact: true })).toBeDisabled();
       await expect(reader.getByRole("button", { name: "Arm reader", exact: true })).toBeDisabled();
@@ -304,8 +306,10 @@ test("P18-03 Native historical Station handoffs retain Gate and Lobby history wh
       facts.push({ phase: "Historical Lobby/Passenger/Lab visible and fenced", scenario, reservationId: reservation.id, passengerLegId: target.id, passengerActionsDisabled: true, gateAndDelayActionDisabled: true });
     }
     const after = await currentNativeRun(page, before.runId), providerAfter = await providerInspection(page, Number(process.env.OPS_E2E_PROVIDER_PORT ?? 4372));
+    facts.push({ phase: "Actual final Native and provider observations before assertions", before, after, commands, providerBefore, providerAfter });
     for (const collection of ["flights", "passengers", "passengerLegs", "boardingDocuments", "bags"] as const) expect(after.state[collection]).toEqual(before.state[collection]);
-    expect(after.clock).toEqual(before.clock); expect(commands).toEqual([]);
+    // Both legal ISO forms denote the same paused instant. State, speed and all other clock fields remain exact.
+    expect({ ...after.clock, simulationTime: Date.parse(after.clock.simulationTime) }).toEqual({ ...before.clock, simulationTime: Date.parse(before.clock.simulationTime) }); expect(commands).toEqual([]);
     expect(providerAfter.received).toEqual(providerBefore.received); expect(providerAfter.effects).toEqual(providerBefore.effects);
     facts.push({ unchangedOperationalFacts: true, beforeClock: before.clock, afterClock: after.clock, commands, providerBefore, providerAfter });
   } finally {

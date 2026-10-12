@@ -160,6 +160,10 @@ export class AgentRepository {
     return this.store.all<{ record: string }>("SELECT record FROM agent_tasks WHERE owner_actor_id=? AND target_key=? ORDER BY rowid DESC LIMIT ?", actorId, this.targetKey(target), limit)
       .map(row => this.journal(recordSchema.parse(JSON.parse(row.record))));
   }
+  originalCandidates(actorId: string, target: AgentTaskView["authorityTarget"], before = Number.MAX_SAFE_INTEGER) {
+    return this.store.all<{ sequence: number; record: string }>("SELECT rowid AS sequence,record FROM agent_tasks WHERE owner_actor_id=? AND target_key=? AND rowid<=? ORDER BY rowid DESC LIMIT 20", actorId, this.targetKey(target), before)
+      .map(row => ({ sequence: row.sequence, record: this.journal(recordSchema.parse(JSON.parse(row.record))) }));
+  }
   all() { return this.store.all<{ record: string }>("SELECT record FROM agent_tasks").map(row => this.journal(recordSchema.parse(JSON.parse(row.record)))); }
   save(input: AgentTaskRecord, initial = false): AgentTaskRecord {
     const prior = initial ? undefined : this.get(input.view.taskId);

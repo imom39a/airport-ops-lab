@@ -1,0 +1,3 @@
+.page { display: grid; min-width: 0; gap: .75rem; }
+.identity { overflow-wrap: anywhere; }
+.intent { display: grid; min-width: 0; gap: .75rem; }

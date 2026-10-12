@@ -31,6 +31,7 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
   const [loading, setLoading] = useState(false), [detailLoading, setDetailLoading] = useState(false), [error, setError] = useState("");
   const [handoffLoading, setHandoffLoading] = useState(false);
   const current = useRef(context), active = useRef(false), installed = useRef(view), selectedRun = useRef(runId), latestDraft = useRef(draft);
+  const selectedDetail = useRef<StationFlightDetail | null>(null);
   const draftVersion = useRef(0), boardSequence = useRef(0), detailSequence = useRef(0), runSequence = useRef(0);
   const boardRequest = useRef<AbortController | undefined>(undefined), detailRequest = useRef<AbortController | undefined>(undefined), runRequest = useRef<AbortController | undefined>(undefined);
   const requested = useRef(applied), pending = useRef(false), blocked = useRef(false), previousContext = useRef(saved.current?.contextId);
@@ -42,7 +43,7 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
   const epoch = () => `${current.current.contextKey}:${current.current.generation}:${selectedRun.current ?? "connected"}`;
   const valid = (captured: string, controller: AbortController) => active.current && !controller.signal.aborted && captured === epoch();
   const cancelHandoff = () => { handoffSequence.current++; handoffRequest.current?.abort(); setHandoffLoading(false); };
-  const closeDetail = () => { cancelHandoff(); detailSequence.current++; detailRequest.current?.abort(); setDetail(null); setDetailLoading(false); };
+  const closeDetail = () => { cancelHandoff(); detailSequence.current++; detailRequest.current?.abort(); selectedDetail.current = null; setDetail(null); setDetailLoading(false); };
   const clear = () => { installed.current = null; pageQuery.current = undefined; setView(null); closeDetail(); };
   const fail = (failure: unknown) => {
     const problem = failure instanceof Error ? failure.message : "Station data could not be read.";
@@ -57,10 +58,15 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
   const install = (next: StationBoardEnvelope, expectedQuery: StationBoardRequest, expectedRun: string | undefined) => {
     if (next.workspaceId !== current.current.workspace.id || next.runId !== expectedRun || next.query.station !== expectedQuery.station || next.rows.some(row => row.reference.workspaceId !== next.workspaceId || row.reference.contextId !== next.contextId || row.reference.runId !== next.runId)) throw changedStationContext();
   };
-  const load = async (input = requested.current, updateDraft = false) => {
+  const load = async (input = requested.current, updateDraft = false, preserveDetail = false) => {
     boardRequest.current?.abort(); const controller = new AbortController(); boardRequest.current = controller;
     const sequence = ++boardSequence.current, version = draftVersion.current, captured = epoch(), workspaceId = current.current.workspace.id, selected = selectedRun.current;
-    pending.current = true; blocked.current = false; setLoading(true); setError(""); closeDetail();
+    const retainedDetail = preserveDetail ? selectedDetail.current : null, retainedVersion = detailSequence.current;
+    const selectionCurrent = () => retainedDetail !== null && selectedDetail.current === retainedDetail && detailSequence.current === retainedVersion;
+    pending.current = true; blocked.current = false; setLoading(true); setError("");
+    // An automatic poll retains the selected, confirmed detail until the current
+    // source and authority are checked. Explicit queries still retire selection.
+    if (!preserveDetail) closeDetail();
     try {
       const next = await stationApi.board(workspaceId, input, selected, controller.signal);
       if (sequence !== boardSequence.current || !valid(captured, controller)) return;
@@ -79,6 +85,22 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
         latestDraft.current = retainedDraft; setDraft(retainedDraft);
       }
       remember(current.current.contextKey, { draft: retainedDraft, applied: next.query, runId: selected, contextId: next.contextId });
+      if (selectionCurrent() && retainedDetail) {
+        const row = next.rows.find(row => rowKey(row.reference, row.direction) === rowKey(retainedDetail.movement.reference, retainedDetail.movement.direction));
+        // A bounded first page cannot establish that a later-page selection
+        // disappeared. Read that exact selection under current authority.
+        if (!row && next.collection.complete) closeDetail();
+        else if (!row || JSON.stringify(row) !== JSON.stringify(retainedDetail.movement)) {
+          const reference = row?.reference ?? retainedDetail.movement.reference;
+          const fresh = await stationApi.detail(reference, next.query.station, controller.signal);
+          if (sequence !== boardSequence.current || !valid(captured, controller) || !selectionCurrent()) return;
+          if (fresh.contextId !== next.contextId || JSON.stringify(fresh.movement.reference) !== JSON.stringify(reference)) throw changedStationContext();
+          await stationApi.revalidate(next, next.query.station, controller.signal);
+          if (sequence !== boardSequence.current || !valid(captured, controller) || !selectionCurrent()) return;
+          selectedDetail.current = fresh; setDetail(fresh);
+        }
+      }
+
     } catch (failure) { if (sequence === boardSequence.current && valid(captured, controller)) fail(failure); }
     finally { if (sequence === boardSequence.current && valid(captured, controller)) { pending.current = false; setLoading(false); } }
   };
@@ -112,7 +134,7 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
       if (JSON.stringify(next.movement.reference) !== JSON.stringify(reference) || next.contextId !== before.contextId) throw changedStationContext();
       await stationApi.revalidate(before, before.query.station, controller.signal);
       if (sequence !== detailSequence.current || !valid(captured, controller) || installed.current?.contextId !== before.contextId) return;
-      setDetail(next);
+      selectedDetail.current = next; setDetail(next);
     } catch (failure) { if (sequence === detailSequence.current && valid(captured, controller)) fail(failure); }
     finally { if (sequence === detailSequence.current && valid(captured, controller)) setDetailLoading(false); }
   };
@@ -174,7 +196,7 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
   useEffect(() => {
     active.current = true;
     if (context.workspace.mode === "connected") void loadRef.current(requested.current, !saved.current); else void refreshRuns();
-    const timer = setInterval(() => { if (document.visibilityState === "visible" && !pending.current && !blocked.current && (current.current.workspace.mode === "connected" || selectedRun.current)) void loadRef.current(); }, 4000);
+    const timer = setInterval(() => { if (document.visibilityState === "visible" && !pending.current && !blocked.current && (current.current.workspace.mode === "connected" || selectedRun.current)) void loadRef.current(requested.current, false, true); }, 4000);
     return () => { active.current = false; handoffSequence.current++; handoffRequest.current?.abort(); boardSequence.current++; detailSequence.current++; runSequence.current++; boardRequest.current?.abort(); detailRequest.current?.abort(); runRequest.current?.abort(); clearInterval(timer); };
   }, [context.contextKey]);
   useEffect(() => {
@@ -183,7 +205,11 @@ export function useStationBoard(context: ModuleContext, navigate: (path: string)
     // Restore applied records separately from a possibly newer unsaved draft.
     void loadRef.current(restored?.applied ?? query(initialDraft(firstStation)), !restored);
   }, [runId]);
-  const edit = (next: Partial<StationDraft>) => { cancelHandoff(); draftVersion.current++; setDraft(value => { const changed = { ...value, ...next }; remember(context.contextKey, { draft: changed, applied: requested.current, runId, contextId: previousContext.current }); return changed; }); setError(""); };
+  const edit = (next: Partial<StationDraft>) => {
+    // A newer query draft retires an unconfirmed opening. A confirmed dialog
+    // keeps its selection while ordinary current-source refreshes reconcile it.
+    if (detailLoading) closeDetail(); else cancelHandoff();
+    draftVersion.current++; setDraft(value => { const changed = { ...value, ...next }; remember(context.contextKey, { draft: changed, applied: requested.current, runId, contextId: previousContext.current }); return changed; }); setError(""); };
   const apply = (next = draft, updateDraft = false) => {
     const zone = installed.current?.stations.find(station => station.code === next.station)?.timeZone;
     if (next.mode === "calendar" && next.range && !zone) { setError("A verified station time zone is required for a calendar range."); return; }

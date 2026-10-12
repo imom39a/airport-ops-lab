@@ -5,7 +5,7 @@ import { FULL_RUN_READ_CAPABILITIES, productBootstrapSchema, productModuleAdmiss
 import { nativeHomeFixture, openHomeRun, currentNativeRun, nativeOperating, nativePlatform, chooseOwned } from "./support/product-home.js";
 import { emptyEmployee } from "../support/product-platform-fixture.js";
 import { scannerPairingReplySchema, scannerStateSchema, scannerHistorySchema, issuedPassSchema } from "@airline/contracts/scanner";
-import { openBoardingSetup, openReaderSetup, openGateRegistration } from "./support/native-reader-ui";
+import { openBoardingSetup, openReaderSetup, openGateRegistration , visibleBoardingFeedback } from "./support/native-reader-ui";
 import { holdNextRequest } from "./helpers.js";
 
 test("P15-01 Native Gate shows its exact dated flight, owned Gate registration and whole-flight manifest", async ({ page }, info) => {
@@ -71,6 +71,7 @@ test("P15-07 Native Gate opens and arms its separate reader and awaits confirmed
   }
   await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
   const before = await currentNativeRun(page, fixture.run.runId), panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+  await openReaderSetup(panel);
   await expect(panel.getByRole("button", { name: "Open emulator", exact: true })).toBeEnabled();
   const opened = page.waitForEvent("popup"), paired = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
   await panel.getByRole("button", { name: "Open emulator", exact: true }).click();
@@ -118,6 +119,7 @@ test("P15-08 Native Gate retains Boarding after a failed pause and rejects exit 
   }
   await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
   const before = await currentNativeRun(page, fixture.run.runId), panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+  await openReaderSetup(panel);
   await expect(panel.getByRole("button", { name: "Open emulator", exact: true })).toBeEnabled();
   const opened = page.waitForEvent("popup"), paired = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
   await panel.getByRole("button", { name: "Open emulator", exact: true }).click();
@@ -159,9 +161,9 @@ test("P15-06 Native observer selects an authorized operating Gate desk and the n
   const root = `${nativeOperating}/runs/${fixture.run.runId}`, flightId = "leg-102-20261004";
   await page.goto(`/app/workspaces/${fixture.workspace.id}/gate/flights/${flightId}/boarding?runId=${fixture.run.runId}`);
   await expect(page.getByRole("heading", { name: "Gate", level: 1, exact: true })).toBeVisible();
-  const owned = operatingWorkstationsSchema.parse(await (await page.request.get(root + "/workstations")).json()).workstations.find(row => row.mode === "gate")!;
   const acknowledged = page.getByRole("checkbox", { name: "Gate prepared", exact: true });
   await acknowledged.click(); await expect(acknowledged).toBeChecked();
+  const owned = operatingWorkstationsSchema.parse(await (await page.request.get(root + "/workstations")).json()).workstations.find(row => row.mode === "gate")!;expect(owned).toBeDefined();
   const before = await currentNativeRun(page, fixture.run.runId);
   const context = await browser.newContext({ baseURL: origin });
   try {
@@ -185,8 +187,9 @@ test("P15-06 Native observer selects an authorized operating Gate desk and the n
     await expect(observer.getByRole("checkbox", { name: "Gate prepared", exact: true })).toBeChecked();
     const flight = before.state.flights.find(row => row.id === flightId)!;
     for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) await expect(observer.getByRole("checkbox", { name: label, exact: true })).toBeDisabled();
-    await expect(observer.getByRole("button", { name: "Start boarding", exact: true })).toHaveCount(0);
-    for (const label of ["Stop boarding", "Board"]) await expect(observer.getByRole("button", { name: label, exact: true })).toBeDisabled();
+    for (const label of ["Start boarding", "Stop boarding", "Board"]) await expect(observer.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+    await expect(observer.getByRole("textbox",{name:"Scan virtual boarding token",exact:true})).toHaveCount(0);
+    await observer.getByRole("tab",{name:"Closeout",exact:true}).click();await expect(observer.getByRole("button",{name:"Close out flight",exact:true})).toHaveCount(0);await expect(observer.getByRole("region",{name:"Departure reconciliation",exact:true})).toContainText("accepted travellers not boarded");
     await observer.setViewportSize({ width: 320, height: 740 });
     await observer.getByRole("tab", { name: "Manifest", exact: true }).click();
     const table = observer.getByRole("region", { name: "Gate travellers", exact: true });
@@ -305,7 +308,15 @@ test("P15-03 Native Gate retains its own manifest filters, traveller and scroll 
   const manifest = page.getByRole("region", { name: "Flight manifest", exact: true });
   await expect(manifest.getByRole("checkbox")).toHaveCount(0);
   const scroll = manifest.getByRole("region", { name: "Gate travellers", exact: true });
-  await scroll.evaluate(element => { element.scrollTop = 300; element.scrollLeft = 120; element.dispatchEvent(new Event("scroll")); });
+  await expect(page.getByRole("tab", { name: "Manifest", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(manifest.getByRole("row")).toHaveCount(before.state.passengerLegs.filter(leg => leg.flightLegId === flight.id).length + 1);
+  await expect.poll(() => scroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  const beforeScroll = await scroll.evaluate(element => ({ rows: element.querySelectorAll("tbody tr").length, height: element.clientHeight, contentHeight: element.scrollHeight, top: element.scrollTop }));
+  await scroll.focus();
+  const naturalScrollEnded = scroll.evaluate(element => new Promise<void>(resolve => element.addEventListener("scrollend", () => resolve(), { once: true })));
+  await scroll.press("PageDown"); await naturalScrollEnded;
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await info.attach("actual-mounted-manifest-before-natural-scroll", { body: JSON.stringify(beforeScroll), contentType: "application/json" });
   const position = await scroll.evaluate(element => ({ top: element.scrollTop, left: element.scrollLeft }));
   expect(position.top).toBeGreaterThan(0);
   await page.getByRole("tab", { name: "Boarding", exact: true }).click();
@@ -483,6 +494,7 @@ test("P15-05 Native SIM samples retain a newer draft and eight exact scan outcom
   await page.getByRole("tab", { name: "Manifest", exact: true }).click();
   await page.getByRole("tab", { name: "Boarding", exact: true }).click();
   await expect(scanner).toHaveValue("A newer draft stays here"); await expect(result).toContainText("Boarding completed");
+  await openBoardingSetup(page);
   for (let attempt = 0; attempt < 7; attempt++) {
     await page.getByRole("button", { name: `Load ${name} pass`, exact: true }).click();
     await scanner.press("Enter");
@@ -513,10 +525,16 @@ test("P15-05 Native SIM samples retain a newer draft and eight exact scan outcom
       expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height!);
       viewportControls.push({ width, height, control, bounds });
     }
+    const businessFeedback = await visibleBoardingFeedback(result); expect(businessFeedback.length).toBeGreaterThanOrEqual(3); expect(businessFeedback.every(row => row.visible)).toBe(true);
+    viewportControls.push({ width, height, businessFeedback });
     await scanner.focus(); await expect(scanner).toBeFocused();
     await expect(history.getByRole("list", { includeHidden: true })).toBeHidden();
     await page.screenshot({ path: info.outputPath(`native-gate-after-scans-${width}.png`), fullPage: true });
   }
+  await result.getByText("Original boarding details", { exact: true }).click();
+  const exactVisibleOriginal = result.getByText(`Original ${submissions[8]!.operationId}`, { exact: true });
+  await exactVisibleOriginal.scrollIntoViewIfNeeded(); await expect(exactVisibleOriginal).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("native-SIM-expanded-exact-original-320.png"), fullPage: true });
   await page.getByText("Recent scan attempts · 8", { exact: true }).click();
   await expect(history.getByRole("listitem")).toHaveCount(8);
   for (const envelope of submissions.slice(1)) await expect(history).toContainText(envelope.operationId);
@@ -531,7 +549,7 @@ test("P15-05 Native SIM samples retain a newer draft and eight exact scan outcom
   expect(originals[8]!.receipt.outcome.code).toBe("WRONG_FLIGHT");
   expect(after.state.passengerLegs.filter(row => row.boarded && !scanBefore.state.passengerLegs.find(value => value.id === row.id)?.boarded).map(row => row.id)).toEqual([leg.id]);
   expect(after.state.bags).toEqual(scanBefore.state.bags); expect(after.state.boardingDocuments).toEqual(scanBefore.state.boardingDocuments);
-  await info.attach("gate-sim-original-facts", { body: JSON.stringify({ runId: fixture.run.runId, flightId, target: leg.id, originals, displayedHistory: submissions.slice(1).map(row => row.operationId), oneBoardingEffect: true, newerDraftRetained: true, viewportControls }), contentType: "application/json" });
+  await info.attach("gate-sim-original-facts", { body: JSON.stringify({ runId: fixture.run.runId, flightId, target: leg.id, scanBefore, after, originals, displayedHistory: submissions.slice(1).map(row => row.operationId), oneBoardingEffect: true, newerDraftRetained: true, viewportControls }), contentType: "application/json" });
 });
 
 test("P15-09 Native Gate fences manual SIM input behind an unresolved paired-reader original and recovers its previous pairing once", async ({ page }, info) => {
@@ -579,6 +597,7 @@ test("P15-09 Native Gate fences manual SIM input behind an unresolved paired-rea
   expect(scanBefore.state.passengerLegs.find(row => row.id === leg.id)!.boarded).toBe(false);
 
   const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+  await openReaderSetup(panel);
   await expect(panel.getByRole("button", { name: "Open emulator", exact: true })).toBeEnabled();
   const opened = page.waitForEvent("popup"), paired = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
   await panel.getByRole("button", { name: "Open emulator", exact: true }).click();
@@ -768,6 +787,7 @@ test("P15-11 an unresolved Native manual SIM Original pauses its paired reader u
   expect(scanBefore.state.passengerLegs.find(row => row.id === leg.id)!.boarded).toBe(false);
 
   const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true });
+  await openReaderSetup(panel);
   await expect(panel.getByRole("button", { name: "Open emulator", exact: true })).toBeEnabled();
   const opened = page.waitForEvent("popup"), pairedReply = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST");
   await panel.getByRole("button", { name: "Open emulator", exact: true }).click();

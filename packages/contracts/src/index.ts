@@ -903,6 +903,28 @@ export const snapshotSchema = z
     )
       c.addIssue({ code: "custom", message: "Snapshot run identities differ" });
   }) as z.ZodType<Snapshot>;
+
+/** Retired native graphs stay separate from resident snapshots and typed queries. */
+export const archivedWorkSchema = z.object({
+  id, kind: z.enum(["check-in", "pass-output", "bag-accept", "boarding", "gate-change", "flight-movement", "print", "bag-load"]),
+  dueTime: z.iso.datetime(), timeBasis: z.enum(["simulation", "wall"]), order: z.number().int(),
+  status: z.enum(["pending", "blocked", "done", "cancelled", "failed"]), attempt: z.number().int().nonnegative(),
+  operationId: id, payload: z.record(z.string(), z.unknown()), workstationId: id,
+  terminalReason: z.enum(["ORIGIN_SERVICING_ENDED", "RAMP_LOADING_REJECTED"]).optional(), terminalAt: z.iso.datetime().optional(),
+  resolution: z.object({ operationId: id, actorId: id, reason: id, rejectedOperationId: id, rejectedAttempt: z.number().int().nonnegative() }).optional(),
+  blockedContext: z.string().optional(), retryAt: z.iso.datetime().optional(),
+});
+export const flightArchiveListSchema = z.strictObject({
+  entries: z.array(z.strictObject({ flightLegId: id, readOnly: z.literal(true), retiredAt: z.iso.datetime(), historyUntil: z.iso.datetime() })),
+  nextBefore: z.strictObject({ retiredAt: z.number().int().nonnegative(), flightLegId: id }).nullable(),
+});
+export const flightArchiveSchema = z.strictObject({
+  flightLegId: id, readOnly: z.literal(true), retiredAt: z.iso.datetime(), historyUntil: z.iso.datetime(), state: operationalStateSchema, work: z.array(archivedWorkSchema),
+}).superRefine((value, context) => {
+  if (value.state.flights.length !== 1 || value.state.flights[0]?.id !== value.flightLegId) context.addIssue({ code: "custom", message: "Retired graph must retain its exact dated flight." });
+});
+export type FlightArchiveList = z.infer<typeof flightArchiveListSchema>;
+export type FlightArchive = z.infer<typeof flightArchiveSchema>;
 export const changesSchema = z.strictObject({
   updates: z.array(
     z.discriminatedUnion(
@@ -1099,6 +1121,11 @@ export const runInvitationReplySchema=z.strictObject({runId:id,role:runInvitatio
 export type RunInvitationReply=z.infer<typeof runInvitationReplySchema>;
 export const workstationReplySchema=z.object({workstationId:id,readerId:id.optional(),workstation:workstationSchema,snapshot:snapshotSchema});
 export const runJoinSchema=z.object({runId:id,role:roleSchema,snapshot:snapshotSchema});
+export const rampWorkSchema = z.strictObject({
+  flightLegId: id,
+  entries: z.array(z.strictObject({ work: archivedWorkSchema, rejection: z.strictObject({ envelope: commandEnvelopeSchema, receipt: receiptSchema }).nullable() })),
+});
+export type RampWork = z.infer<typeof rampWorkSchema>;
 export const originalRunResultSchema=z.object({actorId:id,workspaceId:id,runId:id,envelope:commandEnvelopeSchema,receipt:receiptSchema,clientAttribution:z.unknown().nullable()});
 /** Recognized v1 rows are read only to migrate their exact intent and interpretation. */
 export const retainedRunOperationSchema=z.object({

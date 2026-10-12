@@ -1,0 +1,25 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { agentActionOriginalSchema, type AgentActionOriginalSummary } from "@airline/contracts";
+import { ActionOriginals, ActionOriginalsHost } from "./ActionOriginals";
+import { CatalogEnvironment, catalogWorkspace, catalogScope } from "../../catalog/runtime";
+import { OperationalContext } from "@airline/operational-client";
+const entry: AgentActionOriginalSummary = { taskId: "11111111-1111-4111-8111-111111111111", actionId: "22222222-2222-4222-8222-222222222222", operationId: "33333333-3333-4333-8333-333333333333", toolId: "gate.resolveSyntheticHold", state: "committed" };
+const original = agentActionOriginalSchema.parse({ taskId: entry.taskId, actionId: entry.actionId, operationId: entry.operationId, state: "committed", receipt: { typeId: "gate.hold-receipt", version: 1, payload: { explanation: "Synthetic staff review completed. No check-in or boarding is established." } } });
+const meta = { title: "App/Agent work/Action originals", component: ActionOriginals, tags: ["autodocs"], args: { entries: [entry], original, pending: false, problem: "", onRead: () => {}, onRefresh: () => {} }, parameters: { layout: "fullscreen", docs: { description: { component: "Original operations composes this owned read-only action recovery view. Each summary is independently authorized through the exact Gate original policy. A bounded signed publication witness revalidates every listed or selected exact original through current Gate admission, then fences the whole view after the last await. Rejected publication clears the old data during one fresh read-only retry. It does not load generic task content or enable a new effect. Catalog receipts are invented local fixtures." } } } } satisfies Meta<typeof ActionOriginals>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const ReadOnly: Story = {};
+export const Empty: Story = { args: { entries: [], original: null } };
+export const Pending: Story = { args: { original: null, pending: true } };
+export const Unavailable: Story = { args: { entries: [], original: null, problem: "Current action read permission is unavailable." } };
+export const Unresolved: Story = { args: { original: { ...original, state: "effect_unknown", receipt: null } } };
+export const Earlier: Story = { args: { onEarlier: () => {} } };
+const scope = new OperationalContext(catalogScope);
+const publicationWitness = { taskId: entry.taskId, actionId: entry.actionId, token: "a".repeat(64) };
+const scopedTransport = { request: async <T,>(request: import("./transport").AgentRequest<T>) => {
+  const url = new URL(request.path, "https://catalog.invalid");
+  if (url.pathname === "/agent-tasks/originals") return request.decode(url.searchParams.has("publication") ? { current: true } : { entries: [entry], nextCursor: null, publicationWitness });
+  request.onOriginalPublication?.(JSON.stringify(publicationWitness));
+  return request.decode(original);
+} };
+export const ScopedRead: Story = { render: () => <CatalogEnvironment consoleFrame><ActionOriginalsHost workspaces={[catalogWorkspace]} capture={() => scope.capture()} contextKey="catalog" transport={scopedTransport} /></CatalogEnvironment> };

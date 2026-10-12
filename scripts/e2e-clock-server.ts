@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 // This test process controls only Date. Device and scheduler timers remain real.
 // Import authentication and the service after selecting the coherent wall clock.
-if (process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1") {
+if (process.env.OPS_E2E_LTM_DEPARTURE_FIXTURE === "1" || process.env.OPS_E2E_LTM_PARITY_FIXTURE === "1" || process.env.OPS_E2E_LTM_HEALTH_FIXTURE === "1") {
   const directory = await mkdtemp(join(tmpdir(), "ltm-browser-clock-"));
   const initialWallTime = Date.now();
   mock.timers.enable({ apis: ["Date"], now: initialWallTime });

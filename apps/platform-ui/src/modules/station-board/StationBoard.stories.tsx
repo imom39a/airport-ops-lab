@@ -6,10 +6,10 @@ import { catalogActionMessage, catalogWorkspace, CatalogEnvironment } from "../.
 import { StationBoardView } from "./index";
 import type { StationDraft, useStationBoard } from "./use-station-board";
 
-function Preview({ scenario = "populated" }: { scenario?: "populated" | "empty" | "partial" | "no-run" | "loading" | "failed" }) {
+function Preview({ scenario = "populated" }: { scenario?: "populated" | "empty" | "partial" | "no-run" | "loading" | "failed" | "refreshing-detail" }) {
   const trigger = useRef<HTMLButtonElement | undefined>(undefined);
   const [draft, setDraft] = useState<StationDraft>({ station: "JFK", direction: "both", mode: "calendar", date: "2026-10-10", startTime: "00:00", endTime: "23:59", range: false, hours: 4, limit: 20 });
-  const [applied, setApplied] = useState(catalogStationView.query), [detail, setDetail] = useState<StationFlightDetail | null>(null);
+  const [applied, setApplied] = useState(catalogStationView.query), [detail, setDetail] = useState<StationFlightDetail | null>(() => scenario === "refreshing-detail" ? stationFlightDetailSchema.parse({ contractVersion: 1, contextId: catalogStationView.contextId, movement: catalogStationView.rows[0], runway: { takeoff: null, landing: null } }) : null);
   const [runId, setRunId] = useState<string | undefined>(scenario === "no-run" ? undefined : "catalog-run");
   const [error, setError] = useState(scenario === "failed" ? "Synthetic connection unavailable. The last confirmed movements remain visible." : "");
   const [view, setView] = useState<StationBoardEnvelope | null>(() => scenario === "no-run" || scenario === "loading" ? null : {
@@ -18,7 +18,7 @@ function Preview({ scenario = "populated" }: { scenario?: "populated" | "empty" 
     ...(scenario === "partial" ? { coverage: { ...catalogStationView.coverage, state: "partial" } } : {}),
   });
   const station: ReturnType<typeof useStationBoard> = {
-    draft, applied, view, runId, detail, error, runsLoading: false, loading: scenario === "loading", detailLoading: false, handoffLoading: false,
+    draft, applied, view, runId, detail, error, runsLoading: false, loading: scenario === "loading" || scenario === "refreshing-detail", detailLoading: false, handoffLoading: false,
     runs: [{ runId: "catalog-run", preset: "staff-normal", kind: "staff", clock: { ...catalogStationView.clock, basis: "simulation" } }],
     edit: patch => { setDraft(value => ({ ...value, ...patch })); setError(""); },
     apply: (next = draft) => {
@@ -47,3 +47,5 @@ export const PartialCoverage: Story = { render: () => <Preview scenario="partial
 export const NoAssignedRun: Story = { render: () => <Preview scenario="no-run" /> };
 export const Loading: Story = { render: () => <Preview scenario="loading" /> };
 export const FailedRefresh: Story = { render: () => <Preview scenario="failed" /> };
+
+export const RefreshingSelectedDetail: Story = { render: () => <Preview scenario="refreshing-detail" /> };

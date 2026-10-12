@@ -1,33 +1,83 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import type { OperatingRuntimeController } from "../../runtime";
 
-/** Scroll remains task intent, not a second operating frame. */
+/** Scroll and input selection belong to the exact Home task, not its hidden frame. */
 export function useHomeScroll(runtime: OperatingRuntimeController, taskKey: string | null) {
   const capture = useRef<(() => void) | null>(null);
+  const owner = useRef<{ key: string; current: () => boolean; main: HTMLElement | null } | null>(null);
+  const input = useRef<{ key: string; current: () => boolean; start: number | null; end: number | null } | null>(null);
   const save = useCallback(() => capture.current?.(), []);
   useLayoutEffect(() => {
+    let closed = false;
+    const rememberInput = () => {
+      const task = owner.current, element = document.activeElement;
+      if (task?.current() && element instanceof HTMLInputElement && element.id === "home-query" && task.main?.contains(element))
+        input.current = { key: task.key, current: task.current, start: element.selectionStart, end: element.selectionEnd };
+    };
+    const focus = () => {
+      if (document.activeElement instanceof HTMLInputElement && document.activeElement.id === "home-query") rememberInput();
+      else input.current = null;
+    };
+    const userIntent = (event: Event) => {
+      // A later explicit destination or control owns focus, including while
+      // current operating data is hidden. Native removal is not a user intent.
+      if (!(event.target instanceof HTMLInputElement && event.target.id === "home-query")) input.current = null;
+    };
+    const wheel = () => {
+      const task = owner.current;
+      if (!task?.main || !task.current()) return;
+      requestAnimationFrame(() => {
+        if (!closed && task.current()) runtime.selection.rememberScroll(task.key, { left: task.main!.scrollLeft, top: task.main!.scrollTop });
+      });
+    };
+    document.addEventListener("focusin", focus);
+    document.addEventListener("select", rememberInput);
+    document.addEventListener("selectionchange", rememberInput);
+    document.addEventListener("pointerdown", userIntent, true);
+    document.addEventListener("keydown", userIntent, true);
+    document.addEventListener("wheel", wheel, { passive: true });
+    return () => {
+      closed = true; owner.current = null; input.current = null;
+      document.removeEventListener("focusin", focus);
+      document.removeEventListener("select", rememberInput);
+      document.removeEventListener("selectionchange", rememberInput);
+      document.removeEventListener("pointerdown", userIntent, true);
+      document.removeEventListener("keydown", userIntent, true);
+      document.removeEventListener("wheel", wheel);
+    };
+  }, [runtime]);
+  useLayoutEffect(() => {
     if (!taskKey) return;
-    const resource = runtime.resource("home"), lease = resource.capture();
+    const resource = runtime.resource("home"), lease = resource.capture(), context = runtime.capture();
+    const main = document.querySelector<HTMLElement>('main[aria-label="Workspace content"]');
+    owner.current = { key: taskKey, current: () => runtime.isCurrent(context), main };
     const saved = runtime.selection.snapshot().scroll[taskKey];
-    window.scrollTo(saved?.left ?? 0, saved?.top ?? 0);
-    let position = { left: window.scrollX, top: window.scrollY }, scheduled: number | undefined, closed = false;
+    if (main) main.scrollTo(saved?.left ?? 0, saved?.top ?? 0);
+    else window.scrollTo(saved?.left ?? 0, saved?.top ?? 0);
+    const previous = input.current, query = document.getElementById("home-query");
+    if (previous?.key === taskKey && previous.current() && query instanceof HTMLInputElement && document.activeElement === document.body) {
+      query.focus({ preventScroll: true });
+      query.setSelectionRange(previous.start, previous.end);
+      input.current = previous;
+    } else if (previous && (previous.key !== taskKey || !previous.current())) input.current = null;
+    const positionNow = () => ({ left: main?.scrollLeft ?? window.scrollX, top: main?.scrollTop ?? window.scrollY });
+    let position = positionNow(), scheduled: number | undefined, closed = false;
     const flush = () => { if (lease.isCurrent()) runtime.selection.rememberScroll(taskKey, position); };
-    const current = () => { position = { left: window.scrollX, top: window.scrollY }; flush(); };
+    const current = () => { position = positionNow(); flush(); };
     const scroll = () => {
-      position = { left: window.scrollX, top: window.scrollY };
+      position = positionNow();
       if (scheduled !== undefined) return;
       scheduled = requestAnimationFrame(() => { scheduled = undefined; flush(); });
     };
+    const target = main ?? window;
     const close = () => {
       if (closed) return;
       closed = true;
       if (scheduled !== undefined) cancelAnimationFrame(scheduled);
-      flush();
-      window.removeEventListener("scroll", scroll);
+      flush(); target.removeEventListener("scroll", scroll);
       if (capture.current === current) capture.current = null;
     };
-    capture.current = current;
-    window.addEventListener("scroll", scroll, { passive: true });
+    capture.current = current; target.addEventListener("scroll", scroll, { passive: true });
     const forget = resource.own(close);
     return () => { forget(); close(); resource.dispose(); };
   }, [runtime, taskKey]);

@@ -5,7 +5,7 @@ import { nativeOperating, currentNativeRun, chooseOwned, nativeHomeFixture } fro
 import { receiptSchema, commandEnvelopeSchema, operatingWorkstationsSchema, originalRunResultSchema, runJoinSchema, snapshotSchema, demoBootstrapSchema, demoModuleAdmissionSchema, productBootstrapSchema } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
 import { decodePdf417 } from "../support/pdf417-decoder";
-import { joinNativeReader, loadNativeIssuedPass, nativePairedReader, openNativeReader, nativeReaderLobby, openNativeLab, readyNativeGate, openReaderSetup } from "./support/native-reader-ui";
+import { joinNativeReader, loadNativeIssuedPass, nativePairedReader, openNativeReader, nativeReaderLobby, openNativeLab, readyNativeGate, openReaderSetup , visibleBoardingFeedback } from "./support/native-reader-ui";
 import { nameNativeReader, shareNativeReaderName } from "./support/native-reader-naming";
 
 test("P16-07 Native independent Gate readers retain separate pause and unknown slots while shared boarding never invents another reader result", async ({ page, browser }, info) => {
@@ -138,6 +138,8 @@ test("P16-08 Native paired reader keyboard management and exact PDF417 roster co
       await page.setViewportSize({ width: width!, height: height! }); await setup.reader.setViewportSize({ width: width!, height: height! }); await page.evaluate(() => window.scrollTo(0, 0));
       const inputBox = await input.boundingBox(), stopBox = await page.getByRole("button", { name: "Stop boarding", exact: true }).boundingBox(), feedbackBox = await feedback.boundingBox(); expect(inputBox).toBeTruthy(); expect(stopBox).toBeTruthy(); expect(feedbackBox).toBeTruthy();
       const limit = height! - (width! <= 780 ? 60 : 0); expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(limit); expect(stopBox!.y + stopBox!.height).toBeLessThanOrEqual(limit); expect(feedbackBox!.y + feedbackBox!.height).toBeLessThanOrEqual(limit);
+      const businessFeedback = await visibleBoardingFeedback(feedback); expect(businessFeedback.length).toBeGreaterThanOrEqual(3); expect(businessFeedback.every(row => row.visible)).toBe(true);
+      await info.attach(`native-SIM-visible-business-feedback-${width}`, { body: JSON.stringify(businessFeedback), contentType: "application/json" });
       for (const name of ["Pause reader", "Arm reader"]) {
         const button = setup.panel.getByRole("button", { name, exact: true }); await expect(button).toBeEnabled(); await button.focus(); await expect(button).toBeFocused();
         const focus = await button.evaluate(element => { const box = element.getBoundingClientRect(); return { visible: element.contains(globalThis.document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)), bottom: box.bottom }; }); expect(focus.visible).toBe(true); expect(focus.bottom).toBeLessThanOrEqual(limit);
@@ -400,7 +402,7 @@ test("P16-16 explicit modern Demo Gate launches a bootstrap-only reader using it
   const bind = page.getByRole("button", { name: `Bind reader to ${flight.gate}`, exact: true }); if (await bind.count()) { await bind.click(); await expect(bind).toHaveCount(0); }
   for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) { const box = page.getByRole("checkbox", { name: label, exact: true }); if (!(await box.isChecked())) await box.click(); await expect(box).toBeChecked(); }
   await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
-  const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }), popping = page.waitForEvent("popup"), pairing = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST"); await panel.getByRole("button", { name: "Open emulator", exact: true }).click(); const reader = await popping;
+  const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }); await openReaderSetup(panel); const popping = page.waitForEvent("popup"), pairing = page.waitForResponse(reply => new URL(reply.url()).pathname === root + "/scanner/pairings" && reply.request().method() === "POST"); await panel.getByRole("button", { name: "Open emulator", exact: true }).click(); const reader = await popping;
   const requests: string[] = [], sockets: { path: string; role: string | null }[] = [], frames: ScannerScanFrame[] = [];
   reader.on("request", request => { const path = new URL(request.url()).pathname; if (path.startsWith("/api/")) requests.push(path); }); reader.on("websocket", socket => { const url = new URL(socket.url()); sockets.push({ path: url.pathname, role: url.searchParams.get("role") }); socket.on("framesent", event => { const frame = JSON.parse(String(event.payload)); if (frame.type === "scan") frames.push(scannerScanFrameSchema.parse(frame)); }); });
   try {

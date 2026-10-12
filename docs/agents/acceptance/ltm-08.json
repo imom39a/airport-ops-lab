@@ -16,7 +16,8 @@
     "tsconfig.json",
     ".nvmrc",
     ".env.example",
-    "Dockerfile"
+    "Dockerfile",
+    "playwright.config.ts"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -27,27 +28,25 @@
     "docs/CONTEXT.md",
     "docs/adr",
     "docs/specifications/ltm-airlines-synthetic-operations.md",
-    "docs/specifications/ltm-bcbp-profile-v1.md"
+    "docs/specifications/ltm-bcbp-profile-v1.md",
+    "docs/development/ui-platform-controls.md",
+    "docs/specifications/ui-platform-full-migration.md"
   ],
   "checks": [
     {
-      "id": "transitions",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/api/ltm-transitions.test.ts"
-      ]
-    },
-    {
-      "id": "environment-browser",
+      "id": "public-regressions",
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e",
-        "tests/browser/ltm-environments.spec.ts"
+        "check"
+      ]
+    },
+    {
+      "id": "application-browser",
+      "argv": [
+        "scripts/agent-env.sh",
+        "pnpm",
+        "test:e2e"
       ]
     }
   ],
@@ -56,12 +55,32 @@
       "id": "ltm.08.authority",
       "behavior": "All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement.",
       "checkIds": [
-        "transitions",
-        "environment-browser"
+        "public-regressions",
+        "application-browser"
       ],
       "proofPaths": [
+        "tests/api/ltm-environments.test.ts",
+        "tests/browser/platform-ltm-environments.spec.ts",
+        "tests/browser/ltm-departure.spec.ts",
+        "tests/browser/ltm-environments.spec.ts",
         "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/platform-accounts.spec.ts",
+        "tests/api/product-scanner.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/api/ltm-carrier-reader.test.ts",
+        "tests/api/product-agent-gate.test.ts",
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/api/provider-party-pending.test.ts",
+        "tests/api/ltm-archives.test.ts",
+        "tests/browser/platform-station-transitions.spec.ts",
+        "tests/browser/platform-station-parity.spec.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/api/product-party-operations.test.ts",
+        "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/ltm-original-publication.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -69,17 +88,199 @@
       },
       "cases": [
         {
-          "id": "ltm.08.authority.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Run the public transition matrix across employee, simulator, reader and environment lifecycle entry points.",
-          "expected": "No changed, deleted, mismatched or withdrawn fact establishes an invalid effect or protected disclosure.",
+          "id": "ltm.08.authority.native-context",
+          "setup": "Named participants select a shared LTM execution and hold its current admissions.",
+          "action": "Renew the same execution, narrow participation, and replace workspace or binding.",
+          "expected": "Retained identity is exact; narrowed reads, commands, pass, stream, archive and export deny; old completions cannot follow replacement.",
           "checkIds": [
-            "transitions",
-            "environment-browser"
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.delegated-retired-exact",
+          "setup": "Two reviewed owner hold and assistance effects exist before their passenger graph retires.",
+          "action": "Read both exact originals and bounded discovery from a fresh mounted device after retirement.",
+          "expected": "Originals equal retained receipts; only independently authorized action summaries appear; generic task, admission original and new retired scopes remain denied.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
           ],
           "proofPaths": [
             "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.delegated-gate-await",
+          "setup": "Both action URLs encounter a real Gate SDK admission await.",
+          "action": "Withdraw and restore current Gate grants before releasing each original read. Withdraw Gate rollout before verification, then observe withdrawal and restoration during the last of26 compiled SDK awaits.",
+          "expected": "Held generations reject replacement; independently fresh current reads retain exact parsed original bodies and no effect repeats. Unobserved withdrawal denies through actual SDK403; known stale/ABA proofs require409 replacement, fresh26 current proofs succeed, and Native exact originals remain rollout-independent. Known admission fingerprints fence concurrent older positives; no external flag ordering or future unobserved revocation history is inferred.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.assistance-cuts",
+          "setup": "An owner has both remedy originals and explicit Fields assistance rights.",
+          "action": "Cut preview, assistance READ and AI separately, then restore; cut WRITE separately. Decode selected assistance200 before a held later list dispatch, withdraw AI through current administration without refreshing bootstrap, then release the current list. Admit an assistance summary before a held later list, cut AI with selected hold, then release. Hold the fresh retry after actual signed whole-view rejection. Verify up to25 listed plus one selected original over real HTTP; reject forged/mismatched/duplicate/over-cap/actor/target/epoch/ABA/restart witnesses.",
+          "expected": "Assistance denies under assistance-specific READ/preview/AI withdrawal; fresh hold remains readable. After later list awaits, a fresh exact selected revalidation403 prevents first mounted assistance publication while hold discovery and newer natural workspace focus remain. Restoring the grant permits a fresh exact200 original with unchanged Native graph. WRITE-only withdrawal preserves fresh READ while held task epochs fence. Every earlier summary and selected original remains coherently authorized after the last compiled await; rejected publication clears stale rows/details during bounded retry while newer focus and allowed hold intent remain. Original parsed receipts, all Native facts and GET-only checkpoints remain exact.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.common-cuts",
+          "setup": "Both remedy URLs have actually admitted reads.",
+          "action": "Change passenger READ, workspace participation and tenant membership through approved public administration, including ABA restoration.",
+          "expected": "Both held reads deny or require replacement; membership alone cannot restore withdrawn grants; separately current own-target positives recover.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.rollout-credential",
+          "setup": "Compiled and facilitator native originals have separate current authority.",
+          "action": "Withdraw Gate and disable/enable the fixture operator through exact approved plans; authenticate again.",
+          "expected": "Compiled originals deny; independently authorized Native originals remain rollout-independent; old/held sessions401; renewed same actor retrieves original with account revisions and one administration receipt per plan.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.client-lifetimes",
+          "setup": "Two independently authorized owners retain separate originals in one installation.",
+          "action": "Hold actual original replies while changing workspace, realm and actor, including actor ABA.",
+          "expected": "Old bytes cannot disclose or retarget; cross-owner reads deny, own-target positive succeeds; permitted exact cold graphs and movement originals stay unchanged.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.post-drain-authority",
+          "setup": "A legitimate large Native Fields frame precedes a real post-drain SDK await.",
+          "action": "Withdraw preview during that await and independently query current owner and facilitator.",
+          "expected": "Previously authorized frame remains legitimate; subsequent stale frame is not admitted, context ends, owner denies and separately allowed facilitator reads.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.reader-dispatch",
+          "setup": "Current paired readers encounter accepted HTTP/socket and deferred boarding admission.",
+          "action": "End credential or narrow Gate while accepted work is pending, compare a separately current device.",
+          "expected": "Stale device cannot allocate or board; current independent device can act once with exact issuance and passenger identity.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/scanner-restart.test.ts",
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.recipe-dispatch",
+          "setup": "Reviewed hold and local assistance recipes capture exact mandates and operational facts.",
+          "action": "Alter mandatory facts or current mandate before queued completion.",
+          "expected": "Rejected/blocked work does not create invalid effects; mixed receipts retain exact approved intent and independent effect counts.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/api/provider-party-pending.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.physical-dependencies",
+          "setup": "Known ramp/printing work is tied to an exact flight, issuance, readiness and bag.",
+          "action": "Change physical movement dependencies before completion and resolve only an exact known ramp rejection.",
+          "expected": "Unknown/pending work cannot borrow resolution; rejected loading remains failed and accepted boarded bag remains unloaded.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.station-current-access",
+          "setup": "Dated board/detail bytes are admitted under current Station scope.",
+          "action": "Hold replies across current grant ABA, reviewed source replacement and narrower passenger authority.",
+          "expected": "Current403 and following409 fence old detail before callback disclosure; facilitator own-target positive and deliberate renewed current view succeed.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-station-transitions.spec.ts",
+            "tests/browser/platform-station-parity.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.typed-current-access",
+          "setup": "Typed previews and optional local contributions use separate current grants and source witnesses.",
+          "action": "Grant, read back and revoke preview; release held old query or contribution responses under narrower authority.",
+          "expected": "Withdrawal removes protected data; local optional field cannot become boarding prerequisite; old witnesses cannot restore authority.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.provider-current-facts",
+          "setup": "Connected party and scalar provider effects use independent public fixtures.",
+          "action": "Change/delete/mismatch mandatory provider facts while accepted mixed work is pending.",
+          "expected": "No invalid effect establishes; current-source/credential realm remains separate from historical original interpretation.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/product-party-operations.test.ts",
+            "tests/api/provider-party-pending.test.ts",
+            "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts"
           ]
         }
       ]
@@ -88,12 +289,23 @@
       "id": "ltm.08.delivery",
       "behavior": "Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent.",
       "checkIds": [
-        "transitions",
-        "environment-browser"
+        "application-browser",
+        "public-regressions"
       ],
       "proofPaths": [
+        "tests/browser/ltm-environments.spec.ts",
         "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/platform-station-transitions.spec.ts",
+        "tests/system/ltm-environment-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/api/ltm-carrier-recovery.test.ts",
+        "tests/api/saas-snapshot-inventory.test.ts",
+        "tests/api/saas-source-contracts.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -101,17 +313,242 @@
       },
       "cases": [
         {
-          "id": "ltm.08.delivery.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Exercise real snapshot/live boundaries and browser reconnect/context changes.",
-          "expected": "Current exact identities/counts agree and original recovery stays bound to its submitted execution.",
+          "id": "ltm.08.delivery.two-desk-gap",
+          "setup": "Two separately authenticated named desks share one rolling execution.",
+          "action": "Delay real live delivery, commit native changes, expire real journal history and recover each mounted view.",
+          "expected": "Both actual gap/replacement paths reacquire full independently current native snapshots and exact workstation streams.",
           "checkIds": [
-            "transitions",
-            "environment-browser"
+            "application-browser"
           ],
           "proofPaths": [
-            "tests/api/ltm-transitions.test.ts",
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-network",
+          "setup": "Both desks own newer search, natural range/focus and actual main scroll.",
+          "action": "Destroy exactly the invocation-owned two real SSE responses, observe actual network errors, commit native changes and reconnect.",
+          "expected": "Each fresh same-workstation stream follows current snapshot; full native data agree while natural range/focus and latest scroll survive.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-new-intent",
+          "setup": "Actual current-context reads are held after real socket loss.",
+          "action": "Make newer Theme pointer/keyboard focus and physical scroll before recovery; separately switch one desk to a permitted Scenario.",
+          "expected": "Older refresh cannot restore prior Find focus/scroll; newer workspace/binding and natural query intent remain owned after old context release.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-tombstones",
+          "setup": "Both mounted rolling desks observe the same target departure.",
+          "action": "Retire it through four actual movements and inspect cold graph, archives, full originals and both current snapshots.",
+          "expected": "Exactly96 leg tombstones, current graph excludes retired facts, archive is read-only, all movement audits occur once and no automatic desk redispatch occurs.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.current-reader-coherence",
+          "setup": "Each desk independently receives explicit preview authority after recovery.",
+          "action": "Drain bounded typed flight/leg pages and complete Station boards for JFK/BOS across three dates against own Native cut.",
+          "expected": "25 qualified flight identities and1257 leg identities/all five relationships agree; all12 board collections independently match Native/IANA current-cold partition and reads leave Native unchanged.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.drain-positive",
+          "setup": "A real large frame reaches post-drain current SDK admission.",
+          "action": "Hold unchanged current authority, commit an exact native change, then release.",
+          "expected": "Subsequent current records agree with independent Native state and exact original once; no duplicated source delivery substitutes for drain completion.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.abandoned-reader",
+          "setup": "Real IncomingMessage is reading a large Fields frame while SDK revalidation is held.",
+          "action": "Destroy the reader, release the barrier and open a fresh authorized stream.",
+          "expected": "Abandoned delivery ends and independently current fresh view recovers; this proves bounded transport lifecycle, not whole memory retention.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.slow-reader",
+          "setup": "Real network reader is paused with spaced committed native revisions.",
+          "action": "Observe buffer admission, real quiescence beyond timeout and peer end; open a fresh reader.",
+          "expected": "Bounded drain terminates; fresh cursor and100 records match separately current typed/Native S25 state; every actual command original/audit occurs once.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.invalid-continuation",
+          "setup": "Actual selected Fields continuation spans live retirement.",
+          "action": "Hold the real409 callback while observing a distinct current cursorless200 and newer Find intent.",
+          "expected": "Fresh page precedes old callback release; retired IDs disappear; complete native flight/leg identities and qualified joins agree.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.expired-continuation",
+          "setup": "Paused current Native view has a real bounded continuation.",
+          "action": "Expire the actual page lifetime, hold410 CURSOR_EXPIRED, then observe current cursorless200.",
+          "expected": "Same source cursor/view and identical25 current records receive a new bounded cursor; natural newer Find value/range/focus survives and whole Native remains unchanged.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.local-save-export",
+          "setup": "Actual committed local Save201 is held while a newer unsaved memo is edited.",
+          "action": "Deliver native gate refresh, inspect nonempty-mask prefix/sort page and download owned export.",
+          "expected": "Newer unsaved value/focus/range survives; exact saved envelope/original/audit occurs once;25 exported IDs/values agree independently and exclude unsaved text.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.newer-server-query",
+          "setup": "An actual older Next200 is held under the previous server query.",
+          "action": "Submit newer prefix and descending sort, commit an actual native gate change and release old response.",
+          "expected": "Exact six newer IDs/order/committed local values/current Native facts and mounted DOM remain current; natural Find selection survives.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.newer-mask-kind",
+          "setup": "Actual old nonempty-mask and dated-flight replies are independently held.",
+          "action": "Choose newer empty mask and then Acceptance kind; independently reconcile the actual empty-mask stream and establish the newer mounted page and natural search selection before releasing old replies.",
+          "expected": "Explicit empty mask remains empty in the real stream URL, metadata and record cells with the same current query cursor. Old bytes cannot restore fields or kind; exact25 current records and mounted ordered IDs/natural value, focus and range remain before and after release with exact status relationships.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.native-lost-original",
+          "setup": "Actual mounted Scenario commands commit before deliberately lost replies.",
+          "action": "Recover exact GET-only originals while newer draft, new binding and Lab module withdrawal occur.",
+          "expected": "Submitted envelopes and complete parsed originals agree; newer binding graph/draft/focus stay owned; no POST resend, one audit and retained passenger/bag facts.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.archive-selection",
+          "setup": "Two cold Native graphs and exact compiled originals are discoverable.",
+          "action": "Hold an older detail and naturally click a newer known Read; then hold a current read across newer naturally selected Home search intent.",
+          "expected": "The same authorized Read control and list DOM retain natural focus through current detail and late older bytes. Later Search focus/range win; authority cuts retain existing current disclosure fences.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.station-poll-current",
+          "setup": "Current authorized dated detail is naturally focused.",
+          "action": "Observe real unmodified4s poll, commit15min delay, then poll first page while a later-page selection is open.",
+          "expected": "Stable detail remains mounted; changed detail updates to exact current estimate; incomplete page omission cannot remove authorized later selection or natural Close focus.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.station-newer-query",
+          "setup": "Actual old Station board and pending detail200 are held.",
+          "action": "Submit newer date/query, then edit a newer draft while opening remains pending.",
+          "expected": "Older board cannot replace applied query; newer natural date focus retires pending opening; deliberate fresh open receives exact current detail.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-station-transitions.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.restart-originals",
+          "setup": "Actual process interruption retains Native, reader, provider and recipe originals.",
+          "action": "SIGKILL/restart through public restore and retry exact original identities.",
+          "expected": "Retained interpretation and uncertainty fences apply with current access; no repeated effect and altered reuse rejects. Browser reload is not the process-restart proof.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/system/scanner-restart.test.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/api/ltm-carrier-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.weak-empty-provider",
+          "setup": "Existing connected providers expose weak replacement-only snapshots and empty inventory.",
+          "action": "Replace source with absent checkpoint/order/timestamps, failed coverage and empty typed preview.",
+          "expected": "Unavailable fields remain unavailable; no invented replay/ordering/timestamps; empty preview retains deliberate kind/draft. Native ordered SSE is not weaker-provider proof.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/saas-snapshot-inventory.test.ts",
+            "tests/api/saas-source-contracts.test.ts",
+            "tests/browser/platform-station-transitions.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
           ]
         }
       ]
@@ -120,12 +557,50 @@
       "id": "ltm.08.parity",
       "behavior": "The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health.",
       "checkIds": [
-        "transitions",
-        "environment-browser"
+        "public-regressions",
+        "application-browser"
       ],
       "proofPaths": [
-        "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/ltm-departure.spec.ts",
+        "tests/api/ltm-carrier-reader.test.ts",
+        "tests/browser/ltm-environments.spec.ts",
+        "tests/browser/ltm-health.spec.ts",
+        "tests/browser/platform-ltm-environments.spec.ts",
+        "tests/browser/platform-ltm-generation.spec.ts",
+        "tests/api/ltm-generation.test.ts",
+        "tests/api/product-station.test.ts",
+        "tests/api/ltm-carrier-recovery.test.ts",
+        "tests/browser/platform-lab-parity.spec.ts",
+        "tests/browser/platform-demo-parity.spec.ts",
+        "tests/browser/platform-demo-lifecycle.spec.ts",
+        "tests/api/product-demo-boundaries.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/browser/platform-parity-fields.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "apps/platform-ui/src/modules/home/RetiredFlights.stories.tsx",
+        "apps/platform-ui/src/modules/home/RampDependencies.stories.tsx",
+        "apps/platform-ui/src/modules/agent-work/ActionOriginals.stories.tsx",
+        "apps/platform-ui/src/modules/station-board/StationBoard.stories.tsx",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/platform-gate.spec.ts",
+        "tests/browser/platform-scanner.spec.ts",
+        "tests/browser/platform-scanner-restart.spec.ts",
+        "tests/browser/platform-console.spec.ts",
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/browser/platform-source-transitions.spec.ts",
+        "tests/browser/platform-training-parity.spec.ts",
+        "tests/browser/platform-parity.spec.ts",
+        "apps/platform-ui/src/modules/gate/Gate.stories.tsx",
+        "apps/platform-ui/src/modules/gate/ReaderControls.stories.tsx",
+        "apps/platform-ui/src/modules/gate/ScanResults.stories.tsx",
+        "tests/browser/platform-scanner-parity.spec.ts",
+        "tests/browser/platform-naming-operating-parity.spec.ts",
+        "tests/browser/platform-station-parity.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-migration-transitions.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -133,17 +608,193 @@
       },
       "cases": [
         {
-          "id": "ltm.08.parity.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Run the full built browser cohort and inspect application-facing backlog/horizon/clock/recovery states.",
-          "expected": "All implemented stories have public proof and existing synthetic workflows retain their declared behavior.",
+          "id": "ltm.08.parity.canonical-departure",
+          "setup": "Separate canonical96-traveler/50-bag fixture has three linked LTM flights.",
+          "action": "Two desks race seat, resolve hold, check in, reprint, accept bags, acknowledge readiness, start, pair/read decoded passes and close out.",
+          "expected": "Independent pass decoding/receipt/graph/effect reconciliation yields96 accepted/boarded and50 accepted/loaded with exact identities and once-only effects.",
           "checkIds": [
-            "transitions",
-            "environment-browser"
+            "public-regressions",
+            "application-browser"
           ],
           "proofPaths": [
-            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.exact-statuses",
+          "setup": "Rolling Native leg cut includes positive and negative acceptance/boarding states.",
+          "action": "Read complete both typed kinds, mount exact positive/negative details, retire96 legs and read again.",
+          "expected": "1353→1257 records each kind agree in qualified IDs/raw relationship/numeric revision/timestamp presence; no retired rows/extras; four local originals and whole Native stability agree.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.ramp-reason",
+          "setup": "Exact known MOVEMENT_COMPLETE rejected ramp intent is visible in Home.",
+          "action": "Hold admitted dependency refresh, naturally edit a newer long reason, release and resolve actual known rejection.",
+          "expected": "Reason/focus/selection survives; exact submitted reason/original/audit once; unloaded bag and failed ramp outcome remain truthful.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.health-repair",
+          "setup": "Predeclared controlled rolling cap26 has actual committed time beyond boundary and resident pressure.",
+          "action": "Observe Ready→Degraded, pause, safely retire two dated flights and inspect same binding/policy.",
+          "expected": "Process readiness remains200; admissions26→28/cursor23→25/resident26 restore Ready; incomplete passenger/bag work remains explicit. No72h/normal48 sizing claim.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-health.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.health-context",
+          "setup": "Exact selected Operations and Scenario bind explicit wall clock/offset/horizon/backlog.",
+          "action": "Pause persistent Operations, select newer Scenario while old health is held, then withdraw participation.",
+          "expected": "Clock/health agree with public source; pause remains explicit; older bytes cannot overwrite newer draft/focus or disclose withdrawn execution.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/platform-ltm-generation.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.calendar-midnight",
+          "setup": "Actual LTM611 overnight movement spans origin and destination calendars.",
+          "action": "Delay60min through native command and compare complete ATL/JFK boards and mounted arrival detail.",
+          "expected": "Scheduled origin date stays fixed when estimated local departure crosses midnight; exact six movement facts and03:30 arrival match Native/IANA, arrivals remain read-only.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.calendar-DST",
+          "setup": "Actual LTM overnight timetable runs on autumn and spring transition dates.",
+          "action": "Read complete origin/destination/adjacent public Station boards before and after actual delay.",
+          "expected": "Independent IANA23h/25h destination intervals,180min elapsed travel, offsets/gates/qualified movement facts and original/audit agree.",
+          "checkIds": [
+            "public-regressions"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts",
+            "tests/api/product-station.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.carrier-history",
+          "setup": "Explicit LTM and digit-containing carriers retain durable issuance interpretation.",
+          "action": "Read native/typed/Station/reader and recover old migrated LAB receipts.",
+          "expected": "Carrier data comes from exact stored identity rather than display parsing; retained passes and original source remain interpretable.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts",
+            "tests/api/ltm-carrier-recovery.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.scenarios-demo",
+          "setup": "Named Scenarios and visitor Demo runs remain separately bounded and paused.",
+          "action": "Exercise pause/step/speed, reset/rejoin/expiry and actual lost AddFlight with explicit DST preview.",
+          "expected": "Independent binding and canonical policy remain; ambiguous/nonexistent local times cannot create effects; exact AddFlight recovery commits once.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/platform-lab-parity.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/api/product-demo-boundaries.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.fields-governance",
+          "setup": "Separate preview grants and optional local schema are configured through current reviewed authority.",
+          "action": "Read back/revoke, preview errors, perform exact connected check-ins/boardings and observe local originals.",
+          "expected": "All declared native/connected outcomes and provider counts remain correct; optional local fields never become mandatory boarding facts.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts",
+            "tests/browser/platform-parity-fields.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.catalog-owned",
+          "setup": "Owned history, exact Originals, ramp, Station, environment and actual Gate/Reader/boarding-result controls have affected stories.",
+          "action": "Render settled light/dark320px, filled long reasons, natural keyboard traversal, modal Close/Escape, exact technical Original disclosures and scrollable controls. Check Input and Pause computed colors before Reader captures; render all six SIM outcomes, four paired states, observer preparation/Closeout and dense120-row manifest.",
+          "expected": "Business outcomes, rejection reasons, traveller/seat and uncertain Original recovery remain visible; technical identities expand with keyboard focus. Observer facts remain read-only without operational presenters. Desktop1440/1280 manifests show at least12 full rows;320 table retains keyboard scrolling. Wrapping, settled tokens, text contrast and focus stay usable; owned UI boundary/catalog checks pass.",
+          "checkIds": [
+            "public-regressions",
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-generation.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "apps/platform-ui/src/modules/home/RetiredFlights.stories.tsx",
+            "apps/platform-ui/src/modules/home/RampDependencies.stories.tsx",
+            "apps/platform-ui/src/modules/agent-work/ActionOriginals.stories.tsx",
+            "apps/platform-ui/src/modules/station-board/StationBoard.stories.tsx",
+            "apps/platform-ui/src/modules/gate/Gate.stories.tsx",
+            "apps/platform-ui/src/modules/gate/ReaderControls.stories.tsx",
+            "apps/platform-ui/src/modules/gate/ScanResults.stories.tsx"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.all-public-compatibility",
+          "setup": "Default browser discovery covers every existing named Platform/Demo and owned-control story.",
+          "action": "Run one prepared production build with fresh service/store/provider for each exact discovered file/line/title cohort, including both parameterized Naming cases that share a line. Exercise actual named observer/operator boundaries, natural mounted-manifest scrolling after current rows/overflow, nine exact SIM Originals, paired PDF417 keyboard flows, historical physical fences and current provider recovery. Admit manual recovery sync before the declared60000ms first automatic poll using a separate test-only profile; preserve the default provider profile.",
+          "expected": "Every discovered story executes once with no duplicate/omitted cohort; all original suites succeed and each prepared receipt matches frozen source. Observer controls are absent with zero operational POSTs and current operational facts preserved; current operators retain readiness and recovery. All four frozen viewport limits and visible business feedback hold, with exact Original/effect joins and newer draft/scroll retention. Historical paused instant/state/speed and operational graphs remain unchanged; no provider effects occur. Manual sync owns one bounded admission and queued recovery still requires exact409 RECONCILIATION_REQUIRED without retry or deadline relaxation.",
+          "checkIds": [
+            "application-browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ui.spec.ts",
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/platform-gate.spec.ts",
+            "tests/browser/platform-scanner.spec.ts",
+            "tests/browser/platform-scanner-restart.spec.ts",
+            "tests/browser/platform-console.spec.ts",
+            "tests/browser/platform-gate-agent.spec.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/browser/platform-source-transitions.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-training-parity.spec.ts",
+            "tests/browser/platform-parity.spec.ts",
+            "tests/browser/platform-scanner-parity.spec.ts",
+            "tests/browser/platform-naming-operating-parity.spec.ts",
+            "tests/browser/platform-station-parity.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-migration-transitions.spec.ts"
           ]
         }
       ]

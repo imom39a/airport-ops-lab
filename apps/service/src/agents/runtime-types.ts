@@ -70,6 +70,8 @@ export interface AgentRecipe {
   retainOriginalRead?(scope: AgentTaskScope): boolean;
   /** Exact action recovery may resolve retained subjects under current read authority. */
   revalidateOriginal?(context: Omit<AgentRecipeContext, "observation">, actionId: string): Promise<void>;
+  /** Synchronous observed domain admission fence after all original-read awaits. */
+  originalPublicationFingerprint?(task: AgentTaskView): string;
   revalidate(context: Omit<AgentRecipeContext, "observation">): Promise<void>;
 }
 export interface AgentRuntimeDomain {

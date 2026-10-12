@@ -710,6 +710,26 @@ export class CustomerSchemaRuntime {
     const end = () => { if (ended) return; ended = true; if (timer) clearInterval(timer); this.streams.delete(end); res.end(); };
     let sending = false, queued = false;
     const contextChanged = () => { if (!ended && !res.writableEnded) res.write(`event: context\ndata: ${JSON.stringify({ code: "VIEW_REPLACEMENT_REQUIRED" })}\n\n`); end(); };
+    // A false write admits the frame and asks us to wait, rather than terminating it.
+    // At most one bounded page waits for drain; an abandoned consumer owns no timer/listener.
+    const write = async (frame: string) => {
+      if (ended || res.destroyed || res.writableEnded) return false;
+      if (res.write(frame)) return true;
+      const drained = await new Promise<boolean>(resolve => {
+        const finish = (ready: boolean) => {
+          clearTimeout(deadline); res.off("drain", onDrain); res.off("close", onClose); res.off("error", onClose); resolve(ready);
+        };
+        const onDrain = () => finish(true), onClose = () => finish(false);
+        const deadline = setTimeout(() => finish(false), 30_000); deadline.unref();
+        res.once("drain", onDrain); res.once("close", onClose); res.once("error", onClose);
+      });
+      if (!drained || ended) { end(); return false; }
+      await ctx.revalidate?.();
+      if (ended) return false;
+      this.requirePermission(ctx, "schema.preview");
+      if (hash(this.grant(ctx)) !== initialGrant) { contextChanged(); return false; }
+      return true;
+    };
     const send = async (ready?: CustomerProjection) => {
       if (ended) return;
       if (sending) { queued = true; return; }
@@ -730,9 +750,9 @@ export class CustomerSchemaRuntime {
           if (hash(this.grant(ctx)) !== initialGrant) { contextChanged(); return; }
           if (page) {
             const event = last || requested && requested !== projection.cursor ? "replacement" : "snapshot";
-            if (!res.write(`id: ${projection.cursor}\nevent: ${event}\ndata: ${JSON.stringify(page)}\n\n`)) { end(); return; }
+            if (!await write(`id: ${projection.cursor}\nevent: ${event}\ndata: ${JSON.stringify(page)}\n\n`)) return;
             last = projection.cursor;
-          } else if (this.now() - beat >= 15000) { if (!res.write(": heartbeat\n\n")) end(); beat = this.now(); }
+          } else if (this.now() - beat >= 15000) { if (!await write(": heartbeat\n\n")) return; beat = this.now(); }
         } while (queued && !ended);
       } catch { contextChanged(); }
       finally { sending = false; }

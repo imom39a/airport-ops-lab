@@ -7,6 +7,7 @@ export interface AgentRequest<T> {
     signal?: AbortSignal;
     body?: unknown;
     requestId?: string;
+    onOriginalPublication?(value: string | null): void;
     decode(value: unknown): T;
 }
 export interface AgentTransport {
@@ -44,6 +45,8 @@ export function createAgentTransport(options: { fetch?: typeof fetch; origin?: s
         throw new RequestError(typeof message === "string" ? message : "Agent work could not be confirmed.", response.status, value);
       }
       const result = input.decode(value);
+      current();
+      input.onOriginalPublication?.(response.headers.get("X-Agent-Original-Publication"));
       current();
       return result;
     },

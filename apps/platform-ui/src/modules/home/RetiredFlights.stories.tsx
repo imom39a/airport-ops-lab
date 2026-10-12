@@ -1,0 +1,23 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { RetiredFlights } from "./RetiredFlights";
+import { RetiredFlightsHost } from "./RetiredFlightsHost";
+import { CatalogEnvironment, catalogSnapshot } from "../../catalog/runtime";
+import { flightArchiveSchema } from "@airline/contracts";
+const flight = catalogSnapshot.state.flights[0]!;
+const detail = flightArchiveSchema.parse({ flightLegId: flight.id, readOnly: true, retiredAt: "2026-10-10T20:00:00.000Z", historyUntil: "2026-11-09T20:00:00.000Z", state: catalogSnapshot.state, work: [] });
+const listing = { entries: [{ flightLegId: flight.id, readOnly: true as const, retiredAt: detail.retiredAt, historyUntil: detail.historyUntil }], nextBefore: null };
+const meta = { title: "App/Home/Retired flight history", component: RetiredFlights, tags: ["autodocs"], args: { listing, detail, selected: flight.id, pending: false, problem: null, onSelect: () => {}, onRefresh: () => {}, onEarlier: () => {} }, parameters: { layout: "fullscreen", docs: { description: { component: "Home owns this read-only native history view. Retired facts never enter live search, seat occupancy, Fields queries or Station. Host captures current operational authorization for each read. Synthetic previews perform no API requests." } } } } satisfies Meta<typeof RetiredFlights>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const ReadOnly: Story = {};
+export const Empty: Story = { args: { listing: { entries: [], nextBefore: null }, detail: null, selected: "" } };
+export const Pending: Story = { args: { listing: null, detail: null, pending: true } };
+export const PendingDetail: Story = { args: { detail: null, pending: true } };
+export const Unavailable: Story = { args: { listing: null, detail: null, problem: "Current origin access has been withdrawn. Refresh access before another read." } };
+export const Earlier: Story = { args: { listing: { ...listing, nextBefore: { retiredAt: Date.parse(detail.retiredAt), flightLegId: flight.id } } } };
+// A second explicit synthetic history fixture has no retained passenger work.
+const earlierFlight = { ...flight, id: "catalog-earlier-flight", flightNumber: "124", displayFlight: "LAB124", originDate: "2026-10-09", departureLocalDate: "2026-10-09", scheduledDeparture: "2026-10-09T16:00:00.000Z", estimatedDeparture: "2026-10-09T16:15:00.000Z", scheduledArrival: "2026-10-09T17:15:00.000Z", estimatedArrival: "2026-10-09T17:30:00.000Z" };
+const earlierDetail = flightArchiveSchema.parse({ ...detail, flightLegId: earlierFlight.id, retiredAt: "2026-10-09T20:00:00.000Z", state: { ...detail.state, flights: [earlierFlight], reservations: [], passengers: [], segments: [], coupons: [], passengerLegs: [], bags: [], seats: [] } });
+const scopedListing = { entries: [detail, earlierDetail].map(row => ({ flightLegId: row.flightLegId, readOnly: true as const, retiredAt: row.retiredAt, historyUntil: row.historyUntil })), nextBefore: null };
+const scopedReads = Object.fromEntries([detail, earlierDetail].map(row => [`/runs/${catalogSnapshot.runId}/archives/${row.flightLegId}`, row]));
+export const ScopedRead: Story = { parameters: { docs: { description: { story: "Select either retained flight. Current detail changes preserve the naturally focused Read control and the same authorized history list." } } }, render: () => <CatalogEnvironment path={`/?history=retired&retiredFlight=${flight.id}`} options={{ reads: { [`/runs/${catalogSnapshot.runId}/archives`]: scopedListing, ...scopedReads } }}><RetiredFlightsHost /></CatalogEnvironment> };

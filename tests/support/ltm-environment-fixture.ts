@@ -14,7 +14,7 @@ import { gateTaskPermissions, gateTaskConstraints } from "./agent-gate-fixture.j
 import type { ServiceConfig } from "../../apps/service/src/service.js";
 export const operationsPath = "/api/v1/app/operations";
 const stations = ["JFK", "BOS", "ORD", "ATL"];
-export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: false | ((lab: {directory:string;databasePath:string}) => Promise<string>), manifestOptions: Record<string, unknown> = {}) {
+export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<void>): void }, options: Partial<ServiceConfig> = {}, enableGate = false, foreignTenant = false, externalStart?: false | ((lab: {directory:string;databasePath:string}) => Promise<string>), manifestOptions: Record<string, unknown> = {}, fixtureOptions: { operator?: boolean } = {}) {
   const releases = new Set<() => void>();
   const lab = await productLab(); t.after(async () => { for (const release of releases) release(); await lab.dispose(); });
   const accounts = [
@@ -50,6 +50,17 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
       tenancy.setGrant(workspace.id,bootstrap,{actorId:account.actorId,role:"airport-agent",airlines:["LTM"],stations});
     }finally{store.close();}
   }
+  let operatorInstallationId: string | undefined;
+  // Optional independent platform operator belongs only to test setup, outside the pilot roster.
+  if (fixtureOptions.operator) {
+    const username="ltm.operator",created=identityCommand(lab.databasePath,"create",{...employee,username,email:"operator@example.invalid"},username);assert.equal(created.status,0,created.stderr);
+    assert.equal(identityCommand(lab.databasePath,"assign-operator",undefined,username).status,0);
+    accounts.push({name:"operator",role:"administrator",participation:undefined,tenantRole:"member",username,actorId:JSON.parse(created.stdout).actorId as string});
+    const authorityTarget={kind:"platform"};
+    const granted=agentCommand(lab.databasePath,"grant",{authorityTarget,profileIds:["administration.v1"],delegablePermissions:ADMINISTRATION_PERMISSIONS,domainConstraints:adminConstraints,expectedRevision:0},username);assert.equal(granted.status,0,granted.stderr);
+    const installed=agentCommand(lab.databasePath,"install",{authorityTarget,profileId:"administration.v1",enabled:true,permissions:ADMINISTRATION_PERMISSIONS,domainConstraints:adminConstraints,expectedInstallationRevision:0,expectedGrantRevision:0},username);assert.equal(installed.status,0,installed.stderr);operatorInstallationId=JSON.parse(installed.stdout).installationId;
+
+  }
   const administrator = accounts[0]!;
   const target = { kind: "tenant", tenantId: resources.tenantId };
   const granted = agentCommand(lab.databasePath, "grant", { authorityTarget: target, profileIds: ["administration.v1"], delegablePermissions: ADMINISTRATION_PERMISSIONS, domainConstraints: adminConstraints, expectedRevision: 0 }, administrator.username);
@@ -63,10 +74,15 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
   const model = await modelFixture(); t.after(() => model.close());
   const configurationPath = join(lab.directory, "platform.json");
   await writeFile(configurationPath, JSON.stringify(Object.fromEntries(["home", "passengerDesk", "gate", "lab", "stationBoard", "customerFields", "workspaceAdmin", "agentWork"].map(name => [name, { available: true, enabled: true }]))));
-  let barrier: { actorId: string; reached(): void; wait: Promise<void> } | undefined;
+  let barrier: { actorId: string; key?: string; skip: number; reached(): void; wait: Promise<void> } | undefined;
+  const evaluations: { key: string; actorId?: string; blocked: boolean }[] = [], rollouts = new Map<string, boolean>();
   const provider = { ...labRolloutProvider, async resolveBooleanEvaluation(key: string, value: boolean, context?: {targetingKey?: string}) {
-    if (barrier && context?.targetingKey === barrier.actorId) { const held = barrier; barrier = undefined; held.reached(); await held.wait; }
-    return { value: key.startsWith("ui.") ? true : value, reason: "STATIC" };
+    const evaluation = { key, actorId: context?.targetingKey, blocked: false }; evaluations.push(evaluation);
+    if (barrier && context?.targetingKey === barrier.actorId && (!barrier.key || barrier.key === key)) {
+      if (barrier.skip) barrier.skip--;
+      else { const held = barrier; barrier = undefined; evaluation.blocked = true; held.reached(); await held.wait; }
+    }
+    return { value: rollouts.get(key) ?? (key.startsWith("ui.") ? true : value), reason: "STATIC" };
   } };
   // false retains the genuinely provisioned inventory before its first service start.
   const serviceOptions = { legacyAdministrationTestMode: false, ...(enableGate ? {agentRuntime:{}} : {}), administrationAgentModel: model, productPlatform: { configurationPath, rolloutProvider: provider }, ...options };
@@ -78,10 +94,11 @@ export async function ltmEnvironmentFixture(t: { after(callback: () => Promise<v
     const client = new ProductClient(base); assert.equal((await client.login(account.username)).status, 200);
     const result = { client, headers: { "X-CSRF-Token": (await client.session()).body.csrfToken }, actorId: account.actorId }; clients.set(name, result); return result;
   }
-  return { lab, resources, accounts, client, manifest, model, serviceOptions, provision, planDigest:JSON.parse(plan.stdout).digest as string, async restart(){await lab.stop();const next=await lab.start(serviceOptions);for(const saved of clients.values())saved.client.base=next;return next;}, hold(actorId: string) {
+  return { lab, resources, accounts, client, manifest, model, serviceOptions, operatorInstallationId, provision, evaluations, setRollout(key: string, value: boolean) { rollouts.set(key, value); }, planDigest:JSON.parse(plan.stdout).digest as string, async restart(){await lab.stop();const next=await lab.start(serviceOptions);for(const saved of clients.values())saved.client.base=next;return next;}, hold(actorId: string, options: { key?: string; skip?: number } = {}) {
+    assert.ok(Number.isSafeInteger(options.skip ?? 0) && (options.skip ?? 0) >= 0);
     let reached!: () => void, release!: () => void;
     const started = new Promise<void>(resolve => { reached = resolve; }), wait = new Promise<void>(resolve => { release = resolve; });
     releases.add(release);
-    barrier = { actorId, reached, wait }; return { started, release };
+    barrier = { actorId, key: options.key, skip: options.skip ?? 0, reached, wait }; return { started, release };
   }, installationId: JSON.parse(installed.stdout).installationId as string };
 }

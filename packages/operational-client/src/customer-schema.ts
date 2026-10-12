@@ -53,7 +53,7 @@ export function createCustomerSchemaClient(transport: OperationalTransport, work
   const scoped = (route: string, scope: CustomerReadScope, input?: CustomerSnapshotRequest) => {
     if (!scope.namespace) throw Error("Select an operational source installation first.");
     const query = new URLSearchParams({ namespace: scope.namespace, ...(scope.runId ? { runId: scope.runId } : {}) });
-    if (input?.fields?.length) query.set("fields", input.fields.join(","));
+    if (input?.fields !== undefined) query.set("fields", input.fields.join(","));
     if (input?.cursor) query.set("cursor", input.cursor);
     if (input?.reader) query.set("reader", JSON.stringify(input.reader));
     return `${root}/${route}?${query}` as const;

@@ -1,0 +1,3 @@
+.page { display: grid; gap: 1rem; min-width: 0; }
+.identity { overflow-wrap: anywhere; }
+.receipt { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; }

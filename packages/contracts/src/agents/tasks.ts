@@ -55,6 +55,16 @@ export const agentTaskActionSchema = z.strictObject({
   execution: agentTaskExecutionSchema, createdAt: instant, updatedAt: instant,
 }).refine(action => action.state !== "committed" || action.receipt !== null, "A committed local action requires its original receipt.");
 export type AgentTaskAction = z.infer<typeof agentTaskActionSchema>;
+export const agentActionOriginalSchema = z.strictObject({ taskId: uuid, actionId: uuid, operationId: uuid, state: agentTaskActionSchema.shape.state, receipt: agentTypedValueSchema.nullable() });
+export const agentActionOriginalSummarySchema = agentActionOriginalSchema.omit({ receipt: true }).extend({ toolId: id });
+/** One authorized action per response prevents sibling disclosure across later awaits. */
+export const agentOriginalPublicationWitnessSchema = z.strictObject({ taskId: uuid, actionId: uuid, token: digest });
+export const agentOriginalPublicationSchema = z.array(agentOriginalPublicationWitnessSchema).min(1).max(26);
+export const agentOriginalPublicationCurrentSchema = z.strictObject({ current: z.literal(true) });
+export type AgentOriginalPublicationWitness = z.infer<typeof agentOriginalPublicationWitnessSchema>;
+export const agentActionOriginalListSchema = z.strictObject({ entries: z.array(agentActionOriginalSummarySchema).max(1), nextCursor: z.string().regex(/^[1-9]\d{0,15}:(?:[0-9]|[12][0-9]|3[0-2])$/).nullable(), publicationWitness: agentOriginalPublicationWitnessSchema.nullable() }).refine(value => value.entries.length === 0 ? value.publicationWitness === null : value.publicationWitness?.taskId === value.entries[0]!.taskId && value.publicationWitness.actionId === value.entries[0]!.actionId, "Original publication must bind the exact admitted action.");
+export type AgentActionOriginal = z.infer<typeof agentActionOriginalSchema>;
+export type AgentActionOriginalSummary = z.infer<typeof agentActionOriginalSummarySchema>;
 export const agentTaskArtifactSchema = z.strictObject({ id: uuid, taskId: uuid, artifactTypeId: id, artifactVersion: revision, payload: agentTaskPayloadSchema, createdAt: instant });
 export type AgentTaskArtifact = z.infer<typeof agentTaskArtifactSchema>;
 export const agentTaskCriterionSchema = z.strictObject({ id, status: z.enum(["satisfied", "handed_off", "not_applicable", "unresolved"]), reason: z.string().min(1).max(500) });
