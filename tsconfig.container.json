@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "packages/**/*.tsx",
+    "packages/ui/.storybook/**/*.ts",
+    "scripts/product-identity.ts",
+    "scripts/provision-ltm.ts",
+    "scripts/restore-ltm.ts",
+    "scripts/backup.ts",
+    "scripts/seed.ts",
+    "scripts/lib/ltm-soak-sqlite-copy.ts"
+  ]
+}

@@ -3,7 +3,9 @@ WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@11.19.0 --activate
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm build
+RUN pnpm exec tsc --noEmit --project tsconfig.container.json \
+    && pnpm --filter @airline/platform-ui build \
+    && pnpm ui:catalog:build
 
 FROM node:24.18.1-bookworm-slim
 WORKDIR /app

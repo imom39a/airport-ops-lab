@@ -167,6 +167,7 @@ export class Authority {
     readonly store: Store,
     readonly now: () => number = Date.now,
     readonly log: (entry: Record<string, unknown>) => void = () => {},
+    readonly options: { captureCommittedClock?: boolean } = {},
   ) {this.archives=new FlightArchives(store,now);store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
   /** Backfill from retained provenance, never from a presentation label. */
   backfillNativeCarriers() {
@@ -538,16 +539,26 @@ export class Authority {
         this.now(),
         JSON.stringify(event),
       );
-      this.store.afterCommit(() =>
-        this.log({
+      if (!this.options.captureCommittedClock) this.store.afterCommit(() => this.log({
+        runId:id, operationId, type:eventType, outcome:outcome?.code, cursor:sequence, simulationTime:clock.simulationTime,
+      }));
+      else {
+      const committedClock = {...clock};
+      this.store.afterCommitSnapshot(`native-clock:${id}`,
+        () => this.store.get<{simulationTime:string;state:string;speed:number}>("SELECT json_extract(clock, '$.simulationTime') AS simulationTime,json_extract(clock, '$.state') AS state,json_extract(clock, '$.speed') AS speed FROM runs WHERE id=? AND length(CAST(clock AS BLOB))<=512", id),
+        committedClockWitness => this.log({
+          committedClockWitness,
           runId: id,
           operationId,
           type: eventType,
           outcome: outcome?.code,
           cursor: sequence,
-          simulationTime: clock.simulationTime,
+          simulationTime: committedClock.simulationTime,
+          clockState: committedClock.state,
+          clockSpeed: committedClock.speed,
         }),
       );
+      }
       this.store.run(
         "DELETE FROM journal WHERE run_id=? AND (created<? OR sequence<=?)",
         id,

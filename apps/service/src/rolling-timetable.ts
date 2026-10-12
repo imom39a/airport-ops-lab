@@ -110,9 +110,9 @@ export class RollingTimetablePlanner {
       for(const [index,slot] of LTM_TIMETABLE_V1.entries()) {
         if(index<adopted)continue;
         const station=snapshot.state.stations.find(s=>s.code===slot.departureStation);
-        if(!station) {this.fail(runId,"GENERATION_SCOPE_INVALID");return;}
+        if(!station) {this.fail(runId,"GENERATION_SCOPE_INVALID",authority);return;}
         let instant:string;
-        try {instant=localTimeToInstant(date,slot.departureLocalTime,station.timeZone);}catch{this.fail(runId,"GENERATION_DATE_INVALID");return;}
+        try {instant=localTimeToInstant(date,slot.departureLocalTime,station.timeZone);}catch{this.fail(runId,"GENERATION_DATE_INVALID",authority);return;}
         if(Date.parse(instant)<reference)continue;
         if(Date.parse(instant)>=target){nextDue=Math.min(nextDue,Date.parse(instant)-48*hour+1);continue;}
         const key=JSON.stringify(["LTM",slot.flightNumber,date,slot.departureStation]);
@@ -151,7 +151,7 @@ export class RollingTimetablePlanner {
           this.store.run("UPDATE generation_progress SET cursor=cursor+1,next_namespace=next_namespace+1,last_success=?,error=NULL WHERE run_id=?",new Date(this.now()).toISOString(),runId);
           this.store.afterCommit(()=>{authority.log({runId,generationCursor:existing.cursor+1,flightLegId:flight.id,scheduleKey:candidate.key,namespace:existing.next_namespace});authority.onCommit(runId);});
         });
-      }catch(error){authority.log({runId,generationRejected:error instanceof Error?error.message.slice(0,300):"GENERATION_FAILED"});this.fail(runId,error instanceof Error?error.message:"GENERATION_FAILED");return;}
+      }catch(error){authority.log({runId,generationRejected:error instanceof Error?error.message.slice(0,300):"GENERATION_FAILED"});this.fail(runId,error instanceof Error?error.message:"GENERATION_FAILED",authority);return;}
     }
     this.store.run("UPDATE generation_progress SET horizon=?,error=NULL,next_due=? WHERE run_id=?",new Date(target).toISOString(),Number.isFinite(nextDue)?new Date(nextDue).toISOString():null,runId);
   }
@@ -238,5 +238,20 @@ export class RollingTimetablePlanner {
       if(new Set(retained.locators.map(row=>row.reservation_id)).size!==retained.locators.length)throw Error("Duplicate generation reservation");
     }catch {throw new HttpError(409,"RESTORE_DATA_INVALID","Retained generation manifest, identities, choices and progress must agree before resume.");}
   }
-  private fail(runId:string,error:string) {const known=["RESIDENT_LEG_LIMIT","PENDING_WORK_LIMIT","SNAPSHOT_BYTE_LIMIT","GENERATION_SCOPE_INVALID","GENERATION_DATE_INVALID","GENERATION_LOCATOR_COLLISION"];this.store.run("UPDATE generation_progress SET error=? WHERE run_id=?",known.includes(error)?error:"GENERATION_ADMISSION_INVALID",runId);}
+  private fail(runId:string,error:string,authority:Authority) {
+    const known=["RESIDENT_LEG_LIMIT","PENDING_WORK_LIMIT","SNAPSHOT_BYTE_LIMIT","GENERATION_SCOPE_INVALID","GENERATION_DATE_INVALID","GENERATION_LOCATOR_COLLISION"];
+    const code=known.includes(error)?error:"GENERATION_ADMISSION_INVALID";
+    // Observe the actual mutation before notification can throw. Nested witnesses
+    // remain deferred until the real outer COMMIT; rollback never emits persistence.
+    let committed=false;
+    try {
+      this.store.transaction(()=>{
+        const result=this.store.run("UPDATE generation_progress SET error=? WHERE run_id=?",code,runId);
+        this.store.afterCommit(()=>{committed=true;authority.log({runId,...(result.changes===1?{generationErrorPersisted:code}:{generationPersistenceUnavailable:code})});});
+      });
+    } catch(error) {
+      if(!committed)try {authority.log({runId,generationPersistenceUnavailable:code});}catch{}
+      throw error;
+    }
+  }
 }

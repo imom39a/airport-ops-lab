@@ -221,3 +221,45 @@ test("oversized external output is refused before inspection or private data can
     assert.equal(calls.includes('"create"'), false);
   } finally { await f.cleanup(); }
 });
+
+test('same offline stats decoder joins original raw receipt and conservative memory',async()=>{
+ const {decodeMeasurementDockerStats}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const containerName=`airline-ltm-soak-${ownershipId}`;
+ const raw=JSON.stringify({BlockIO:'0B / 0B',CPUPerc:'1.00%',Container:containerId,ID:containerId,MemPerc:'12.5%',MemUsage:'64MiB / 512MiB',Name:containerName,NetIO:'0B / 0B',PIDs:'2'})+'\n';
+ const result=decodeMeasurementDockerStats(raw,containerId,containerName,536870912);
+ assert.equal(result.rawDigest,digest(raw));assert.equal(result.memory.basis,'docker-cli-cache-subtracted-rounded');assert.ok(result.memory.lowerBytes<67108864);assert.ok(result.memory.upperBytes>67108864);assert.equal(result.productionCoverageMs,0);
+ assert.throws(()=>decodeMeasurementDockerStats(raw,'c'.repeat(64),containerName,536870912));
+ assert.throws(()=>decodeMeasurementDockerStats(raw,containerId,containerName,1073741824));
+ assert.throws(()=>decodeMeasurementDockerStats(raw+'private bytes',containerId,containerName,536870912));
+});
+
+test('prepared-input assertion reuses CLI pin and refuses changed private environment',async()=>{
+ const f=await fixture();try{
+  const owner=createMeasurementDockerOwner(f.input);await owner.prepare();
+  await owner.assertPreparedInputs();
+  await writeFile(f.input.envFile,`OPS_RUNTIME_TELEMETRY=1\nOPS_AUTH_SECRET=CHANGED_PRIVATE_VALUE\n`,{mode:0o600});
+  await assert.rejects(()=>owner.assertPreparedInputs(),error=>error instanceof MeasurementDockerError&&error.reason==='private-input');
+ }finally{await f.cleanup();}
+});
+test('immutable container authority accepts mount order alone and refuses changed or duplicate destinations',async()=>{
+ const {measurementDockerImmutableDigest}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const actual={Id:containerId,Name:'/owned',Image:imageId,Config:{Env:['SECRET=PRIVATE_FIXTURE']},HostConfig:{Memory:2147483648},Mounts:[{Type:'volume',Destination:'/data',RW:true,Name:'owned-volume'},{Type:'bind',Destination:'/configuration',RW:false,Source:'/owned/config'}]};
+ assert.equal(measurementDockerImmutableDigest(actual),measurementDockerImmutableDigest({...actual,Mounts:[...actual.Mounts].reverse()}));
+ assert.notEqual(measurementDockerImmutableDigest(actual),measurementDockerImmutableDigest({...actual,Mounts:actual.Mounts.map(m=>({...m,RW:true}))}));
+ assert.throws(()=>measurementDockerImmutableDigest({...actual,Mounts:[actual.Mounts[0],actual.Mounts[0]]}));
+});
+test('unsupported daemon OOM override false and null are the same enabled killer; true refuses',async()=>{
+ const {measurementDockerImmutableDigest}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const actual={Id:containerId,Name:'/owned',Image:imageId,Config:{Env:[]},HostConfig:{Memory:2147483648,OomKillDisable:false},Mounts:[]};
+ assert.equal(measurementDockerImmutableDigest(actual),measurementDockerImmutableDigest({...actual,HostConfig:{...actual.HostConfig,OomKillDisable:null}}));
+ assert.throws(()=>measurementDockerImmutableDigest({...actual,HostConfig:{...actual.HostConfig,OomKillDisable:true}}));
+});
+
+test('terminal inspection digest preserves all facts while admitting only mount order',async()=>{
+ const {measurementDockerTerminalDigest}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const value={Id:containerId,Name:'/owned',Image:imageId,State:{Status:'exited',ExitCode:0,Pid:0,OOMKilled:false},Config:{Env:['SECRET=PRIVATE_FIXTURE']},HostConfig:{Memory:2147483648},Mounts:[{Destination:'/data',RW:true},{Destination:'/configuration',RW:false}],NetworkSettings:{Ports:{}}};
+ assert.equal(measurementDockerTerminalDigest(value),measurementDockerTerminalDigest({...value,Mounts:[...value.Mounts].reverse()}));
+ assert.notEqual(measurementDockerTerminalDigest(value),measurementDockerTerminalDigest({...value,State:{...value.State,ExitCode:1}}));
+ assert.notEqual(measurementDockerTerminalDigest(value),measurementDockerTerminalDigest({...value,Config:{Env:['SECRET=CHANGED']}}));
+ assert.throws(()=>measurementDockerTerminalDigest({...value,Mounts:[value.Mounts[0],value.Mounts[0]]}));
+});

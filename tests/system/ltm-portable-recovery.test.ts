@@ -76,3 +76,77 @@ test("owned packaging command timeout drains an inherited child process without 
   const childPid = Number(result.stdout); assert.ok(Number.isInteger(childPid) && childPid > 0);
   assert.throws(() => process.kill(childPid, 0), { code: "ESRCH" });
 });
+
+test("owned packaging normal close waits for a helper whose pipes are closed", async () => {
+  const modulePath="../../scripts/verify-ui-platform-container.mjs";
+  const { runOwnedProcess } = await import(modulePath);
+  const result=await runOwnedProcess(process.execPath,["-e",`
+    const {spawn}=require('node:child_process');
+    const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
+    console.log(child.pid);child.unref();
+  `],{timeout:2000,killGraceMs:100});
+  assert.equal(result.code,0);assert.equal(result.timedOut,false);
+  const helperPid=Number(result.stdout);assert.ok(Number.isSafeInteger(helperPid)&&helperPid>0);
+  assert.throws(()=>process.kill(helperPid,0),{code:"ESRCH"});
+});
+
+test("owned packaging accepts an exited group permission response only after real close and empty group evidence", () => {
+  // Explicit OS-fault fixture: actual child/EOF/group disappearance remain real.
+  const moduleUrl=new URL("../../scripts/verify-ui-platform-container.mjs",import.meta.url).href;
+  const fixture=spawnSync(process.execPath,["--import","tsx","--input-type=module","-e",`
+    import {spawnSync} from 'node:child_process';
+    const actualKill=process.kill.bind(process);let injected=false;
+    process.kill=(pid,signal)=>{
+      if(pid<0&&signal==='SIGKILL'){
+        const evidence=spawnSync('/bin/ps',['-o','pid=,ppid=,pgid=','-g',String(-pid)],{encoding:'utf8',timeout:1000,maxBuffer:65536});
+        if(evidence.status===1&&evidence.stdout.trim()===''){
+          injected=true;throw Object.assign(Error('Controlled exited-group permission response'),{code:'EPERM'});
+        }
+      }
+      return actualKill(pid,signal);
+    };
+    const {runOwnedProcess}=await import(${JSON.stringify(moduleUrl)});
+    const result=await runOwnedProcess(process.execPath,['-e','console.log("closed")'],{timeout:2000});
+    if(!injected||result.code!==0||result.stdout!=='closed')process.exitCode=1;
+  `],{encoding:"utf8",timeout:5000,maxBuffer:65536});
+  assert.equal(fixture.status,0,"The real exited process must settle without an uncaught cleanup error.");
+});
+
+test("owned packaging refuses a denied signal while a closed-pipe helper remains live", () => {
+  const moduleUrl=new URL("../../scripts/verify-ui-platform-container.mjs",import.meta.url).href;
+  const fixture=spawnSync(process.execPath,["--import","tsx","--input-type=module","-e",`
+    import {spawnSync} from 'node:child_process';
+    import {setTimeout as delay} from 'node:timers/promises';
+    const actualKill=process.kill.bind(process);let group,rejected=false;
+    process.kill=(pid,signal)=>{
+      if(pid<0&&signal==='SIGKILL'){
+        group=-pid;throw Object.assign(Error('Controlled live-group permission response'),{code:'EPERM'});
+      }
+      return actualKill(pid,signal);
+    };
+    const {runOwnedProcess}=await import(${JSON.stringify(moduleUrl)});
+    try{await runOwnedProcess(process.execPath,['-e',
+      "const {spawn}=require('node:child_process');const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});c.unref()"
+    ],{timeout:2000,killGraceMs:10});}catch{rejected=true;}
+    finally{
+      if(!group)process.exitCode=1;
+      else{
+        const before=spawnSync('/bin/ps',['-o','pid=,ppid=,pgid=','-g',String(group)],{encoding:'utf8',timeout:1000,maxBuffer:65536});
+        if(!rejected||before.status!==0||!before.stdout.trim())process.exitCode=1;
+        actualKill(-group,'SIGKILL');
+        const deadline=performance.now()+1000;
+        while(performance.now()<deadline){const after=spawnSync('/bin/ps',['-o','pid=,ppid=,pgid=','-g',String(group)],{encoding:'utf8',timeout:1000,maxBuffer:65536});if(after.status===1&&!after.stdout.trim())break;await delay(10);}
+        const final=spawnSync('/bin/ps',['-o','pid=,ppid=,pgid=','-g',String(group)],{encoding:'utf8',timeout:1000,maxBuffer:65536});
+        if(final.status!==1||final.stdout.trim())process.exitCode=1;
+      }
+    }
+  `],{encoding:"utf8",timeout:7000,maxBuffer:65536});
+  assert.equal(fixture.status,0,"A live denied group must reject and the fixture must independently drain its exact group.");
+});
+
+test("owned packaging output cap waits for terminal group drain", async () => {
+  const modulePath="../../scripts/verify-ui-platform-container.mjs";
+  const {runOwnedProcess}=await import(modulePath);
+  const result=await runOwnedProcess(process.execPath,["-e","process.stdout.write('x'.repeat(4096));setInterval(()=>{},1000)"],{maxOutputBytes:128,timeout:2000,killGraceMs:50});
+  assert.equal(result.code,-1);assert.equal(result.outputExceeded,true);assert.equal(result.timedOut,false);
+});

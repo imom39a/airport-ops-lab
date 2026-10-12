@@ -18,7 +18,15 @@
     ".env.example",
     "Dockerfile",
     "docs/development/ltm-autonomous-recovery.md",
-    "docs/development/running-the-lab.md"
+    "docs/development/running-the-lab.md",
+    ".dockerignore",
+    "tsconfig.container.json",
+    "scripts/measure-ltm-soak.ts",
+    "tests/system/ltm-soak-controller.test.ts",
+    "scripts/lib/ltm-soak-effects.ts",
+    "tests/system/ltm-soak-effects.test.ts",
+    "scripts/lib/ltm-soak-source-copy.ts",
+    "tests/system/ltm-soak-source-copy.test.ts"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -30,7 +38,9 @@
     "docs/adr",
     "docs/specifications/ltm-airlines-synthetic-operations.md",
     "docs/specifications/ltm-bcbp-profile-v1.md",
-    "docs/development/ltm-rolling-timetable.md"
+    "docs/development/ltm-rolling-timetable.md",
+    "docs/development/ltm-soak-runtime.md",
+    "docs/development/ltm-portable-recovery.md"
   ],
   "checks": [
     {
@@ -152,10 +162,10 @@
         "--import",
         "tsx",
         "scripts/verify-ltm-soak.ts",
-        "--hours",
-        "72",
-        "--out",
-        ".scratch/ltm-airlines-synthetic-operations/soak"
+        "--result",
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json",
+        "--plan",
+        "docs/agents/acceptance/ltm-airlines.json"
       ]
     },
     {
@@ -163,10 +173,7 @@
       "argv": [
         "scripts/agent-env.sh",
         "pnpm",
-        "test:e2e",
-        "tests/browser/ltm-departure.spec.ts",
-        "tests/browser/platform-ltm-environments.spec.ts",
-        "tests/browser/platform-ltm-generation.spec.ts"
+        "test:e2e"
       ]
     },
     {
@@ -253,6 +260,104 @@
         "tests/api/ltm-review-repairs.test.ts",
         "tests/api/product-agent-gate.test.ts",
         "tests/api/product-agent-tasks.test.ts"
+      ]
+    },
+    {
+      "id": "runtime-telemetry",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-runtime-telemetry.test.ts",
+        "tests/system/ltm-soak-capture.test.ts",
+        "tests/system/ltm-soak-ledger.test.ts",
+        "tests/system/ltm-soak-telemetry.test.ts",
+        "tests/system/ltm-soak-telemetry-encoding.test.ts",
+        "tests/system/ltm-soak-telemetry-admission.test.ts",
+        "tests/system/ltm-soak-telemetry-capture.test.ts",
+        "tests/system/ltm-soak-host.test.ts",
+        "tests/system/ltm-runtime-main.test.ts"
+      ]
+    },
+    {
+      "id": "portable",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "/tmp/ltm09-portable-retention-driver-20261012-v04.mjs",
+        "--input",
+        "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/portable-retention-input-ceeddb24-0def-4df6-bd72-a9fbecb26086.json"
+      ]
+    },
+    {
+      "id": "process-collector",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-soak-process.test.ts",
+        "tests/system/ltm-soak-supervisor.test.ts",
+        "tests/system/ltm-soak-prequiet.test.ts",
+        "tests/system/ltm-soak-file-mode.test.ts",
+        "tests/system/ltm-soak-sqlite-copy.test.ts",
+        "tests/system/ltm-soak-controller.test.ts",
+        "tests/system/ltm-soak-source-copy.test.ts"
+      ]
+    },
+    {
+      "id": "completed-verifier",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-soak-result.test.ts",
+        "tests/system/ltm-soak-generation.test.ts"
+      ]
+    },
+    {
+      "id": "storage-telemetry",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-runtime-storage.test.ts"
+      ]
+    },
+    {
+      "id": "measurement-docker-owner",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-soak-docker-owner.test.ts"
+      ]
+    },
+    {
+      "id": "measurement-support",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-soak-baseline.test.ts",
+        "tests/system/ltm-soak-artifacts.test.ts",
+        "tests/system/ltm-soak-resume.test.ts",
+        "tests/system/ltm-soak-resource-writer.test.ts",
+        "tests/api/ltm-soak-coverage.test.ts",
+        "tests/system/ltm-soak-completion.test.ts"
       ]
     }
   ],
@@ -717,7 +822,7 @@
     },
     {
       "id": "ltm.04.autonomous",
-      "behavior": "Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
+      "behavior": "Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective.",
       "checkIds": [
         "recovery"
       ],
@@ -726,14 +831,14 @@
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/04-autonomous-recovery.md",
-        "checkboxText": "[ltm.04.autonomous] Operations advances at 1× without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
+        "checkboxText": "[ltm.04.autonomous] Operations advances at 1\u00d7 without browser activity or ordinary staff expiry while explicit pause and Scenario policies remain effective."
       },
       "cases": [
         {
           "id": "ltm.04.autonomous.initial-policy",
           "setup": "Fresh protected named LTM fixture and facilitator.",
           "action": "Select shared Operations and attempt setSpeed 4, step and advance.",
-          "expected": "Initial running 1×; accelerated controls reject 409 AUTONOMOUS_CLOCK_POLICY.",
+          "expected": "Initial running 1\u00d7; accelerated controls reject 409 AUTONOMOUS_CLOCK_POLICY.",
           "checkIds": [
             "recovery"
           ],
@@ -745,7 +850,7 @@
           "id": "ltm.04.autonomous.unattended",
           "setup": "Actual process with Date-only control before imports and real normal scheduler timers.",
           "action": "Send no HTTP through 301 seconds and eight days; inspect committed effect counts independently; renew expired named session.",
-          "expected": "Same Operations binding remains active 1×; eligible native acceptance progresses; fresh current login can inspect health.",
+          "expected": "Same Operations binding remains active 1\u00d7; eligible native acceptance progresses; fresh current login can inspect health.",
           "checkIds": [
             "recovery"
           ],
@@ -767,7 +872,7 @@
         },
         {
           "id": "ltm.04.autonomous.scenario-retention",
-          "setup": "Restored paused 8× Scenario with exact original and all-environment maintenance markers.",
+          "setup": "Restored paused 8\u00d7 Scenario with exact original and all-environment maintenance markers.",
           "action": "Cross eight days, read health/snapshot/original, attempt create, then verify and resume.",
           "expected": "Maintenance retains state/work/originals and denies creation; ordinary bounded Scenario expiry resumes afterward.",
           "checkIds": [
@@ -810,8 +915,8 @@
         {
           "id": "ltm.04.restart.real-wall",
           "setup": "Actual independent ordinary-wall service process with readonly committed checkpoint counters.",
-          "action": "Measure live 1× progress, SIGKILL/SIGTERM exits and 1.2 second downtime, then restart.",
-          "expected": "Restart simulation equals durable checkpoint exactly, excludes measured downtime and subsequently progresses1×.",
+          "action": "Measure live 1\u00d7 progress, SIGKILL/SIGTERM exits and 1.2 second downtime, then restart.",
+          "expected": "Restart simulation equals durable checkpoint exactly, excludes measured downtime and subsequently progresses1\u00d7.",
           "checkIds": [
             "recovery"
           ],
@@ -1007,7 +1112,7 @@
           "id": "ltm.04.restore.runless-all-unbound",
           "setup": "Genuine provisioned inventory before first service start with exact empty bindings manifest.",
           "action": "Restore, resume Scenarios without initialization, verify and resume unopened Operations, then SIGKILL and restart after a controlled day of downtime.",
-          "expected": "Only Operations creates its first real generation-one execution atomically, at running1×. Restart keeps the exact binding and committed simulation checkpoint; Scenario graph and work stay intact.",
+          "expected": "Only Operations creates its first real generation-one execution atomically, at running1\u00d7. Restart keeps the exact binding and committed simulation checkpoint; Scenario graph and work stay intact.",
           "checkIds": [
             "recovery"
           ],
@@ -1017,7 +1122,7 @@
         },
         {
           "id": "ltm.04.restore.runless-initialization-rollback",
-          "setup": "Supported all-unbound restore with controlled storage fault at resume-original insertion after graph, binding and running1× activation writes.",
+          "setup": "Supported all-unbound restore with controlled storage fault at resume-original insertion after graph, binding and running1\u00d7 activation writes.",
           "action": "Issue and repeat the exact public resume, actually restart while fault remains, then remove the fault and retry the unchanged action.",
           "expected": "Failures roll back every graph/binding/clock/original and retain maintenance; commit callbacks and anchors do not escape rollback. Startup creates no run. Successful retry initializes only the requested environment once.",
           "checkIds": [
@@ -1081,7 +1186,7 @@
         },
         {
           "id": "ltm.05.journey.departure",
-          "setup": "Current gate and delay require new explicit readiness; facilitator resumes autonomous1× with a coherent service-only Date offset and real timers.",
+          "setup": "Current gate and delay require new explicit readiness; facilitator resumes autonomous1\u00d7 with a coherent service-only Date offset and real timers.",
           "action": "SetB18/+15minutes, rebind and acknowledge, allow96check-ins before cutoff, startboarding deliberately, present real passes and allow remaining scheduled boarding/ramp observations to settle.",
           "expected": "Final main graph independently has96 accepted/boarded travellers,50 accepted/loaded bags,96 distinct bidirectional seat assignments and unchanged passenger/reservation/segment/coupon identity sets.",
           "checkIds": [
@@ -1133,7 +1238,7 @@
         },
         {
           "id": "ltm.05.recovery.output-reader",
-          "setup": "A real independently decoded LTM PDF417 issuance remains loaded through a printer fault/reprint and seatA→C→A revision.",
+          "setup": "A real independently decoded LTM PDF417 issuance remains loaded through a printer fault/reprint and seatA\u2192C\u2192A revision.",
           "action": "Scan the old exact bytes, deliberately Loadlatest, scan current pass and Noahpass; use facilitator-owned wrong-flight and malformed samples plus an unsupported physical version at the real wire ingress.",
           "expected": "Frozen original issuance survives reprint; old revision rejects DOCUMENT_OUTDATED; wrong-flight and malformed scans reject without boarding; unsupported physical bytes retain exact scan/arm/pairing BCBP_UNSUPPORTED_VERSION rejection and remain recoverable after pairing replacement. The emulator original with different bytes stays unconfirmed; altered recovery rejects. Current passes board exactly once.",
           "checkIds": [
@@ -1373,7 +1478,7 @@
         },
         {
           "id": "ltm.06.horizon.dst-overnight",
-          "setup": "Literal fall-back and spring-forward reference/arrival instants and lateATL23:30→JFK180min versioned slot.",
+          "setup": "Literal fall-back and spring-forward reference/arrival instants and lateATL23:30\u2192JFK180min versioned slot.",
           "action": "Compare elapsed48h target and every independently expected key, then delay the overnight leg through the named employee command.",
           "expected": "Arrival crosses the local date and correct DST fold/gap; elapsed duration and dated key survive delay.48hours does not assume24legs.",
           "checkIds": [
@@ -2079,12 +2184,32 @@
       "id": "ltm.08.authority",
       "behavior": "All effect-producing paths recheck current identity, scope and mandatory facts through deferred dispatch, revocation and context replacement.",
       "checkIds": [
-        "transitions",
+        "checks",
         "browser"
       ],
       "proofPaths": [
+        "tests/api/ltm-environments.test.ts",
+        "tests/browser/platform-ltm-environments.spec.ts",
+        "tests/browser/ltm-departure.spec.ts",
+        "tests/browser/ltm-environments.spec.ts",
         "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/platform-accounts.spec.ts",
+        "tests/api/product-scanner.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/api/ltm-carrier-reader.test.ts",
+        "tests/api/product-agent-gate.test.ts",
+        "tests/api/product-agent-tasks.test.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/api/provider-party-pending.test.ts",
+        "tests/api/ltm-archives.test.ts",
+        "tests/browser/platform-station-transitions.spec.ts",
+        "tests/browser/platform-station-parity.spec.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/api/product-party-operations.test.ts",
+        "tests/api/product-source-recovery.test.ts",
+        "tests/api/product-source-realm.test.ts",
+        "tests/api/ltm-original-publication.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -2092,17 +2217,199 @@
       },
       "cases": [
         {
-          "id": "ltm.08.authority.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Run the public transition matrix across employee, simulator, reader and environment lifecycle entry points.",
-          "expected": "No changed, deleted, mismatched or withdrawn fact establishes an invalid effect or protected disclosure.",
+          "id": "ltm.08.authority.native-context",
+          "setup": "Named participants select a shared LTM execution and hold its current admissions.",
+          "action": "Renew the same execution, narrow participation, and replace workspace or binding.",
+          "expected": "Retained identity is exact; narrowed reads, commands, pass, stream, archive and export deny; old completions cannot follow replacement.",
           "checkIds": [
-            "transitions",
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-environments.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.delegated-retired-exact",
+          "setup": "Two reviewed owner hold and assistance effects exist before their passenger graph retires.",
+          "action": "Read both exact originals and bounded discovery from a fresh mounted device after retirement.",
+          "expected": "Originals equal retained receipts; only independently authorized action summaries appear; generic task, admission original and new retired scopes remain denied.",
+          "checkIds": [
+            "checks",
             "browser"
           ],
           "proofPaths": [
             "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.delegated-gate-await",
+          "setup": "Both action URLs encounter a real Gate SDK admission await.",
+          "action": "Withdraw and restore current Gate grants before releasing each original read. Withdraw Gate rollout before verification, then observe withdrawal and restoration during the last of26 compiled SDK awaits.",
+          "expected": "Held generations reject replacement; independently fresh current reads retain exact parsed original bodies and no effect repeats. Unobserved withdrawal denies through actual SDK403; known stale/ABA proofs require409 replacement, fresh26 current proofs succeed, and Native exact originals remain rollout-independent. Known admission fingerprints fence concurrent older positives; no external flag ordering or future unobserved revocation history is inferred.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.assistance-cuts",
+          "setup": "An owner has both remedy originals and explicit Fields assistance rights.",
+          "action": "Cut preview, assistance READ and AI separately, then restore; cut WRITE separately. Decode selected assistance200 before a held later list dispatch, withdraw AI through current administration without refreshing bootstrap, then release the current list. Admit an assistance summary before a held later list, cut AI with selected hold, then release. Hold the fresh retry after actual signed whole-view rejection. Verify up to25 listed plus one selected original over real HTTP; reject forged/mismatched/duplicate/over-cap/actor/target/epoch/ABA/restart witnesses.",
+          "expected": "Assistance denies under assistance-specific READ/preview/AI withdrawal; fresh hold remains readable. After later list awaits, a fresh exact selected revalidation403 prevents first mounted assistance publication while hold discovery and newer natural workspace focus remain. Restoring the grant permits a fresh exact200 original with unchanged Native graph. WRITE-only withdrawal preserves fresh READ while held task epochs fence. Every earlier summary and selected original remains coherently authorized after the last compiled await; rejected publication clears stale rows/details during bounded retry while newer focus and allowed hold intent remain. Original parsed receipts, all Native facts and GET-only checkpoints remain exact.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/api/ltm-original-publication.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.common-cuts",
+          "setup": "Both remedy URLs have actually admitted reads.",
+          "action": "Change passenger READ, workspace participation and tenant membership through approved public administration, including ABA restoration.",
+          "expected": "Both held reads deny or require replacement; membership alone cannot restore withdrawn grants; separately current own-target positives recover.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.rollout-credential",
+          "setup": "Compiled and facilitator native originals have separate current authority.",
+          "action": "Withdraw Gate and disable/enable the fixture operator through exact approved plans; authenticate again.",
+          "expected": "Compiled originals deny; independently authorized Native originals remain rollout-independent; old/held sessions401; renewed same actor retrieves original with account revisions and one administration receipt per plan.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/platform-accounts.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.client-lifetimes",
+          "setup": "Two independently authorized owners retain separate originals in one installation.",
+          "action": "Hold actual original replies while changing workspace, realm and actor, including actor ABA.",
+          "expected": "Old bytes cannot disclose or retarget; cross-owner reads deny, own-target positive succeeds; permitted exact cold graphs and movement originals stay unchanged.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.post-drain-authority",
+          "setup": "A legitimate large Native Fields frame precedes a real post-drain SDK await.",
+          "action": "Withdraw preview during that await and independently query current owner and facilitator.",
+          "expected": "Previously authorized frame remains legitimate; subsequent stale frame is not admitted, context ends, owner denies and separately allowed facilitator reads.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.reader-dispatch",
+          "setup": "Current paired readers encounter accepted HTTP/socket and deferred boarding admission.",
+          "action": "End credential or narrow Gate while accepted work is pending, compare a separately current device.",
+          "expected": "Stale device cannot allocate or board; current independent device can act once with exact issuance and passenger identity.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/product-scanner.test.ts",
+            "tests/system/scanner-restart.test.ts",
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.recipe-dispatch",
+          "setup": "Reviewed hold and local assistance recipes capture exact mandates and operational facts.",
+          "action": "Alter mandatory facts or current mandate before queued completion.",
+          "expected": "Rejected/blocked work does not create invalid effects; mixed receipts retain exact approved intent and independent effect counts.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/product-agent-gate.test.ts",
+            "tests/api/product-agent-tasks.test.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/api/provider-party-pending.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.physical-dependencies",
+          "setup": "Known ramp/printing work is tied to an exact flight, issuance, readiness and bag.",
+          "action": "Change physical movement dependencies before completion and resolve only an exact known ramp rejection.",
+          "expected": "Unknown/pending work cannot borrow resolution; rejected loading remains failed and accepted boarded bag remains unloaded.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-archives.test.ts",
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.station-current-access",
+          "setup": "Dated board/detail bytes are admitted under current Station scope.",
+          "action": "Hold replies across current grant ABA, reviewed source replacement and narrower passenger authority.",
+          "expected": "Current403 and following409 fence old detail before callback disclosure; facilitator own-target positive and deliberate renewed current view succeed.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-station-transitions.spec.ts",
+            "tests/browser/platform-station-parity.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.typed-current-access",
+          "setup": "Typed previews and optional local contributions use separate current grants and source witnesses.",
+          "action": "Grant, read back and revoke preview; release held old query or contribution responses under narrower authority.",
+          "expected": "Withdrawal removes protected data; local optional field cannot become boarding prerequisite; old witnesses cannot restore authority.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.authority.provider-current-facts",
+          "setup": "Connected party and scalar provider effects use independent public fixtures.",
+          "action": "Change/delete/mismatch mandatory provider facts while accepted mixed work is pending.",
+          "expected": "No invalid effect establishes; current-source/credential realm remains separate from historical original interpretation.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/product-party-operations.test.ts",
+            "tests/api/provider-party-pending.test.ts",
+            "tests/api/product-source-recovery.test.ts",
+            "tests/api/product-source-realm.test.ts"
           ]
         }
       ]
@@ -2111,12 +2418,23 @@
       "id": "ltm.08.delivery",
       "behavior": "Two desks, typed reads and Station recover from gaps, slow delivery, source/context changes and archived views without overwriting newer intent.",
       "checkIds": [
-        "transitions",
-        "browser"
+        "browser",
+        "checks"
       ],
       "proofPaths": [
+        "tests/browser/ltm-environments.spec.ts",
         "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/browser/platform-transport-recovery.spec.ts",
+        "tests/browser/platform-station-transitions.spec.ts",
+        "tests/system/ltm-environment-recovery.test.ts",
+        "tests/system/product-source-restart.test.ts",
+        "tests/system/scanner-restart.test.ts",
+        "tests/system/product-agent-restart.test.ts",
+        "tests/api/ltm-carrier-recovery.test.ts",
+        "tests/api/saas-snapshot-inventory.test.ts",
+        "tests/api/saas-source-contracts.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -2124,17 +2442,242 @@
       },
       "cases": [
         {
-          "id": "ltm.08.delivery.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Exercise real snapshot/live boundaries and browser reconnect/context changes.",
-          "expected": "Current exact identities/counts agree and original recovery stays bound to its submitted execution.",
+          "id": "ltm.08.delivery.two-desk-gap",
+          "setup": "Two separately authenticated named desks share one rolling execution.",
+          "action": "Delay real live delivery, commit native changes, expire real journal history and recover each mounted view.",
+          "expected": "Both actual gap/replacement paths reacquire full independently current native snapshots and exact workstation streams.",
           "checkIds": [
-            "transitions",
             "browser"
           ],
           "proofPaths": [
-            "tests/api/ltm-transitions.test.ts",
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-network",
+          "setup": "Both desks own newer search, natural range/focus and actual main scroll.",
+          "action": "Destroy exactly the invocation-owned two real SSE responses, observe actual network errors, commit native changes and reconnect.",
+          "expected": "Each fresh same-workstation stream follows current snapshot; full native data agree while natural range/focus and latest scroll survive.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-new-intent",
+          "setup": "Actual current-context reads are held after real socket loss.",
+          "action": "Make newer Theme pointer/keyboard focus and physical scroll before recovery; separately switch one desk to a permitted Scenario.",
+          "expected": "Older refresh cannot restore prior Find focus/scroll; newer workspace/binding and natural query intent remain owned after old context release.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.two-desk-tombstones",
+          "setup": "Both mounted rolling desks observe the same target departure.",
+          "action": "Retire it through four actual movements and inspect cold graph, archives, full originals and both current snapshots.",
+          "expected": "Exactly96 leg tombstones, current graph excludes retired facts, archive is read-only, all movement audits occur once and no automatic desk redispatch occurs.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.current-reader-coherence",
+          "setup": "Each desk independently receives explicit preview authority after recovery.",
+          "action": "Drain bounded typed flight/leg pages and complete Station boards for JFK/BOS across three dates against own Native cut.",
+          "expected": "25 qualified flight identities and1257 leg identities/all five relationships agree; all12 board collections independently match Native/IANA current-cold partition and reads leave Native unchanged.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.drain-positive",
+          "setup": "A real large frame reaches post-drain current SDK admission.",
+          "action": "Hold unchanged current authority, commit an exact native change, then release.",
+          "expected": "Subsequent current records agree with independent Native state and exact original once; no duplicated source delivery substitutes for drain completion.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.abandoned-reader",
+          "setup": "Real IncomingMessage is reading a large Fields frame while SDK revalidation is held.",
+          "action": "Destroy the reader, release the barrier and open a fresh authorized stream.",
+          "expected": "Abandoned delivery ends and independently current fresh view recovers; this proves bounded transport lifecycle, not whole memory retention.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.slow-reader",
+          "setup": "Real network reader is paused with spaced committed native revisions.",
+          "action": "Observe buffer admission, real quiescence beyond timeout and peer end; open a fresh reader.",
+          "expected": "Bounded drain terminates; fresh cursor and100 records match separately current typed/Native S25 state; every actual command original/audit occurs once.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-transitions.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.invalid-continuation",
+          "setup": "Actual selected Fields continuation spans live retirement.",
+          "action": "Hold the real409 callback while observing a distinct current cursorless200 and newer Find intent.",
+          "expected": "Fresh page precedes old callback release; retired IDs disappear; complete native flight/leg identities and qualified joins agree.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.expired-continuation",
+          "setup": "Paused current Native view has a real bounded continuation.",
+          "action": "Expire the actual page lifetime, hold410 CURSOR_EXPIRED, then observe current cursorless200.",
+          "expected": "Same source cursor/view and identical25 current records receive a new bounded cursor; natural newer Find value/range/focus survives and whole Native remains unchanged.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.local-save-export",
+          "setup": "Actual committed local Save201 is held while a newer unsaved memo is edited.",
+          "action": "Deliver native gate refresh, inspect nonempty-mask prefix/sort page and download owned export.",
+          "expected": "Newer unsaved value/focus/range survives; exact saved envelope/original/audit occurs once;25 exported IDs/values agree independently and exclude unsaved text.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.newer-server-query",
+          "setup": "An actual older Next200 is held under the previous server query.",
+          "action": "Submit newer prefix and descending sort, commit an actual native gate change and release old response.",
+          "expected": "Exact six newer IDs/order/committed local values/current Native facts and mounted DOM remain current; natural Find selection survives.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.newer-mask-kind",
+          "setup": "Actual old nonempty-mask and dated-flight replies are independently held.",
+          "action": "Choose newer empty mask and then Acceptance kind; independently reconcile the actual empty-mask stream and establish the newer mounted page and natural search selection before releasing old replies.",
+          "expected": "Explicit empty mask remains empty in the real stream URL, metadata and record cells with the same current query cursor. Old bytes cannot restore fields or kind; exact25 current records and mounted ordered IDs/natural value, focus and range remain before and after release with exact status relationships.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.native-lost-original",
+          "setup": "Actual mounted Scenario commands commit before deliberately lost replies.",
+          "action": "Recover exact GET-only originals while newer draft, new binding and Lab module withdrawal occur.",
+          "expected": "Submitted envelopes and complete parsed originals agree; newer binding graph/draft/focus stay owned; no POST resend, one audit and retained passenger/bag facts.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-transport-recovery.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.archive-selection",
+          "setup": "Two cold Native graphs and exact compiled originals are discoverable.",
+          "action": "Hold an older detail and naturally click a newer known Read; then hold a current read across newer naturally selected Home search intent.",
+          "expected": "The same authorized Read control and list DOM retain natural focus through current detail and late older bytes. Later Search focus/range win; authority cuts retain existing current disclosure fences.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.station-poll-current",
+          "setup": "Current authorized dated detail is naturally focused.",
+          "action": "Observe real unmodified4s poll, commit15min delay, then poll first page while a later-page selection is open.",
+          "expected": "Stable detail remains mounted; changed detail updates to exact current estimate; incomplete page omission cannot remove authorized later selection or natural Close focus.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.station-newer-query",
+          "setup": "Actual old Station board and pending detail200 are held.",
+          "action": "Submit newer date/query, then edit a newer draft while opening remains pending.",
+          "expected": "Older board cannot replace applied query; newer natural date focus retires pending opening; deliberate fresh open receives exact current detail.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/platform-station-transitions.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.restart-originals",
+          "setup": "Actual process interruption retains Native, reader, provider and recipe originals.",
+          "action": "SIGKILL/restart through public restore and retry exact original identities.",
+          "expected": "Retained interpretation and uncertainty fences apply with current access; no repeated effect and altered reuse rejects. Browser reload is not the process-restart proof.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-environment-recovery.test.ts",
+            "tests/system/product-source-restart.test.ts",
+            "tests/system/scanner-restart.test.ts",
+            "tests/system/product-agent-restart.test.ts",
+            "tests/api/ltm-carrier-recovery.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.delivery.weak-empty-provider",
+          "setup": "Existing connected providers expose weak replacement-only snapshots and empty inventory.",
+          "action": "Replace source with absent checkpoint/order/timestamps, failed coverage and empty typed preview.",
+          "expected": "Unavailable fields remain unavailable; no invented replay/ordering/timestamps; empty preview retains deliberate kind/draft. Native ordered SSE is not weaker-provider proof.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/saas-snapshot-inventory.test.ts",
+            "tests/api/saas-source-contracts.test.ts",
+            "tests/browser/platform-station-transitions.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts"
           ]
         }
       ]
@@ -2143,12 +2686,50 @@
       "id": "ltm.08.parity",
       "behavior": "The entire scoped LTM product and existing public Demo workflows remain usable with maintained catalog and explicit environment health.",
       "checkIds": [
-        "transitions",
+        "checks",
         "browser"
       ],
       "proofPaths": [
-        "tests/api/ltm-transitions.test.ts",
-        "tests/browser/ltm-environments.spec.ts"
+        "tests/browser/ltm-departure.spec.ts",
+        "tests/api/ltm-carrier-reader.test.ts",
+        "tests/browser/ltm-environments.spec.ts",
+        "tests/browser/ltm-health.spec.ts",
+        "tests/browser/platform-ltm-environments.spec.ts",
+        "tests/browser/platform-ltm-generation.spec.ts",
+        "tests/api/ltm-generation.test.ts",
+        "tests/api/product-station.test.ts",
+        "tests/api/ltm-carrier-recovery.test.ts",
+        "tests/browser/platform-lab-parity.spec.ts",
+        "tests/browser/platform-demo-parity.spec.ts",
+        "tests/browser/platform-demo-lifecycle.spec.ts",
+        "tests/api/product-demo-boundaries.test.ts",
+        "tests/browser/platform-customer-fields.spec.ts",
+        "tests/browser/platform-customer-field-recovery.spec.ts",
+        "tests/browser/platform-parity-fields.spec.ts",
+        "tests/browser/ui-controls.spec.ts",
+        "apps/platform-ui/src/modules/home/RetiredFlights.stories.tsx",
+        "apps/platform-ui/src/modules/home/RampDependencies.stories.tsx",
+        "apps/platform-ui/src/modules/agent-work/ActionOriginals.stories.tsx",
+        "apps/platform-ui/src/modules/station-board/StationBoard.stories.tsx",
+        "tests/browser/platform-ui.spec.ts",
+        "tests/browser/platform-passenger.spec.ts",
+        "tests/browser/platform-gate.spec.ts",
+        "tests/browser/platform-scanner.spec.ts",
+        "tests/browser/platform-scanner-restart.spec.ts",
+        "tests/browser/platform-console.spec.ts",
+        "tests/browser/platform-gate-agent.spec.ts",
+        "tests/browser/platform-source-recovery.spec.ts",
+        "tests/browser/platform-source-transitions.spec.ts",
+        "tests/browser/platform-training-parity.spec.ts",
+        "tests/browser/platform-parity.spec.ts",
+        "apps/platform-ui/src/modules/gate/Gate.stories.tsx",
+        "apps/platform-ui/src/modules/gate/ReaderControls.stories.tsx",
+        "apps/platform-ui/src/modules/gate/ScanResults.stories.tsx",
+        "tests/browser/platform-scanner-parity.spec.ts",
+        "tests/browser/platform-naming-operating-parity.spec.ts",
+        "tests/browser/platform-station-parity.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-migration-transitions.spec.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/08-environment-acceptance.md",
@@ -2156,17 +2737,193 @@
       },
       "cases": [
         {
-          "id": "ltm.08.parity.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for verify persistent ltm selection, transitions and complete product parity.",
-          "action": "Run the full built browser cohort and inspect application-facing backlog/horizon/clock/recovery states.",
-          "expected": "All implemented stories have public proof and existing synthetic workflows retain their declared behavior.",
+          "id": "ltm.08.parity.canonical-departure",
+          "setup": "Separate canonical96-traveler/50-bag fixture has three linked LTM flights.",
+          "action": "Two desks race seat, resolve hold, check in, reprint, accept bags, acknowledge readiness, start, pair/read decoded passes and close out.",
+          "expected": "Independent pass decoding/receipt/graph/effect reconciliation yields96 accepted/boarded and50 accepted/loaded with exact identities and once-only effects.",
           "checkIds": [
-            "transitions",
+            "checks",
             "browser"
           ],
           "proofPaths": [
-            "tests/api/ltm-transitions.test.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/api/ltm-carrier-reader.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.exact-statuses",
+          "setup": "Rolling Native leg cut includes positive and negative acceptance/boarding states.",
+          "action": "Read complete both typed kinds, mount exact positive/negative details, retire96 legs and read again.",
+          "expected": "1353\u21921257 records each kind agree in qualified IDs/raw relationship/numeric revision/timestamp presence; no retired rows/extras; four local originals and whole Native stability agree.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
             "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.ramp-reason",
+          "setup": "Exact known MOVEMENT_COMPLETE rejected ramp intent is visible in Home.",
+          "action": "Hold admitted dependency refresh, naturally edit a newer long reason, release and resolve actual known rejection.",
+          "expected": "Reason/focus/selection survives; exact submitted reason/original/audit once; unloaded bag and failed ramp outcome remain truthful.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.health-repair",
+          "setup": "Predeclared controlled rolling cap26 has actual committed time beyond boundary and resident pressure.",
+          "action": "Observe Ready\u2192Degraded, pause, safely retire two dated flights and inspect same binding/policy.",
+          "expected": "Process readiness remains200; admissions26\u219228/cursor23\u219225/resident26 restore Ready; incomplete passenger/bag work remains explicit. No72h/normal48 sizing claim.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-health.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.health-context",
+          "setup": "Exact selected Operations and Scenario bind explicit wall clock/offset/horizon/backlog.",
+          "action": "Pause persistent Operations, select newer Scenario while old health is held, then withdraw participation.",
+          "expected": "Clock/health agree with public source; pause remains explicit; older bytes cannot overwrite newer draft/focus or disclose withdrawn execution.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/platform-ltm-generation.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.calendar-midnight",
+          "setup": "Actual LTM611 overnight movement spans origin and destination calendars.",
+          "action": "Delay60min through native command and compare complete ATL/JFK boards and mounted arrival detail.",
+          "expected": "Scheduled origin date stays fixed when estimated local departure crosses midnight; exact six movement facts and03:30 arrival match Native/IANA, arrivals remain read-only.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.calendar-DST",
+          "setup": "Actual LTM overnight timetable runs on autumn and spring transition dates.",
+          "action": "Read complete origin/destination/adjacent public Station boards before and after actual delay.",
+          "expected": "Independent IANA23h/25h destination intervals,180min elapsed travel, offsets/gates/qualified movement facts and original/audit agree.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-generation.test.ts",
+            "tests/api/product-station.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.carrier-history",
+          "setup": "Explicit LTM and digit-containing carriers retain durable issuance interpretation.",
+          "action": "Read native/typed/Station/reader and recover old migrated LAB receipts.",
+          "expected": "Carrier data comes from exact stored identity rather than display parsing; retained passes and original source remain interpretable.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/api/ltm-carrier-reader.test.ts",
+            "tests/api/ltm-carrier-recovery.test.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.scenarios-demo",
+          "setup": "Named Scenarios and visitor Demo runs remain separately bounded and paused.",
+          "action": "Exercise pause/step/speed, reset/rejoin/expiry and actual lost AddFlight with explicit DST preview.",
+          "expected": "Independent binding and canonical policy remain; ambiguous/nonexistent local times cannot create effects; exact AddFlight recovery commits once.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-environments.spec.ts",
+            "tests/browser/platform-lab-parity.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/api/product-demo-boundaries.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.fields-governance",
+          "setup": "Separate preview grants and optional local schema are configured through current reviewed authority.",
+          "action": "Read back/revoke, preview errors, perform exact connected check-ins/boardings and observe local originals.",
+          "expected": "All declared native/connected outcomes and provider counts remain correct; optional local fields never become mandatory boarding facts.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-customer-fields.spec.ts",
+            "tests/browser/platform-customer-field-recovery.spec.ts",
+            "tests/browser/platform-parity-fields.spec.ts"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.catalog-owned",
+          "setup": "Owned history, exact Originals, ramp, Station, environment and actual Gate/Reader/boarding-result controls have affected stories.",
+          "action": "Render settled light/dark320px, filled long reasons, natural keyboard traversal, modal Close/Escape, exact technical Original disclosures and scrollable controls. Check Input and Pause computed colors before Reader captures; render all six SIM outcomes, four paired states, observer preparation/Closeout and dense120-row manifest.",
+          "expected": "Business outcomes, rejection reasons, traveller/seat and uncertain Original recovery remain visible; technical identities expand with keyboard focus. Observer facts remain read-only without operational presenters. Desktop1440/1280 manifests show at least12 full rows;320 table retains keyboard scrolling. Wrapping, settled tokens, text contrast and focus stay usable; owned UI boundary/catalog checks pass.",
+          "checkIds": [
+            "checks",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/ltm-environments.spec.ts",
+            "tests/browser/ltm-departure.spec.ts",
+            "tests/browser/platform-ltm-generation.spec.ts",
+            "tests/browser/ui-controls.spec.ts",
+            "apps/platform-ui/src/modules/home/RetiredFlights.stories.tsx",
+            "apps/platform-ui/src/modules/home/RampDependencies.stories.tsx",
+            "apps/platform-ui/src/modules/agent-work/ActionOriginals.stories.tsx",
+            "apps/platform-ui/src/modules/station-board/StationBoard.stories.tsx",
+            "apps/platform-ui/src/modules/gate/Gate.stories.tsx",
+            "apps/platform-ui/src/modules/gate/ReaderControls.stories.tsx",
+            "apps/platform-ui/src/modules/gate/ScanResults.stories.tsx"
+          ]
+        },
+        {
+          "id": "ltm.08.parity.all-public-compatibility",
+          "setup": "Default browser discovery covers every existing named Platform/Demo and owned-control story.",
+          "action": "Run one prepared production build with fresh service/store/provider for each exact discovered file/line/title cohort, including both parameterized Naming cases that share a line. Exercise actual named observer/operator boundaries, natural mounted-manifest scrolling after current rows/overflow, nine exact SIM Originals, paired PDF417 keyboard flows, historical physical fences and current provider recovery. Admit manual recovery sync before the declared60000ms first automatic poll using a separate test-only profile; preserve the default provider profile.",
+          "expected": "Every discovered story executes once with no duplicate/omitted cohort; all original suites succeed and each prepared receipt matches frozen source. Observer controls are absent with zero operational POSTs and current operational facts preserved; current operators retain readiness and recovery. All four frozen viewport limits and visible business feedback hold, with exact Original/effect joins and newer draft/scroll retention. Historical paused instant/state/speed and operational graphs remain unchanged; no provider effects occur. Manual sync owns one bounded admission and queued recovery still requires exact409 RECONCILIATION_REQUIRED without retry or deadline relaxation.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-ui.spec.ts",
+            "tests/browser/platform-passenger.spec.ts",
+            "tests/browser/platform-gate.spec.ts",
+            "tests/browser/platform-scanner.spec.ts",
+            "tests/browser/platform-scanner-restart.spec.ts",
+            "tests/browser/platform-console.spec.ts",
+            "tests/browser/platform-gate-agent.spec.ts",
+            "tests/browser/platform-source-recovery.spec.ts",
+            "tests/browser/platform-source-transitions.spec.ts",
+            "tests/browser/platform-demo-lifecycle.spec.ts",
+            "tests/browser/platform-training-parity.spec.ts",
+            "tests/browser/platform-parity.spec.ts",
+            "tests/browser/platform-scanner-parity.spec.ts",
+            "tests/browser/platform-naming-operating-parity.spec.ts",
+            "tests/browser/platform-station-parity.spec.ts",
+            "tests/browser/platform-demo-parity.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-migration-transitions.spec.ts"
           ]
         }
       ]
@@ -2176,12 +2933,28 @@
       "behavior": "One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation.",
       "checkIds": [
         "checks",
-        "container",
-        "soak"
+        "portable",
+        "runtime-telemetry",
+        "process-collector",
+        "storage-telemetry"
       ],
       "proofPaths": [
-        "scripts/verify-ltm-soak.ts",
-        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+        "scripts/verify-ltm-portable.ts",
+        ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json",
+        "tests/system/ltm-runtime-telemetry.test.ts",
+        "apps/service/src/runtime-telemetry-wire.ts",
+        "apps/service/src/runtime-telemetry.ts",
+        "tests/system/ltm-soak-process.test.ts",
+        "tests/system/ltm-runtime-storage.test.ts",
+        "tests/system/ltm-soak-host.test.ts",
+        "scripts/lib/ltm-soak-host-owner.ts",
+        "scripts/lib/ltm-soak-host.ts",
+        "scripts/lib/ltm-soak-darwin-host.c",
+        "tests/system/ltm-runtime-main.test.ts",
+        "apps/service/src/main.ts",
+        "apps/service/src/authority.ts",
+        "apps/service/src/service.ts",
+        "docs/development/ltm-soak-runtime.md"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -2195,12 +2968,253 @@
           "expected": "One writer owns durable state, named scope and original recovery; documentation matches executable behavior.",
           "checkIds": [
             "checks",
-            "container",
-            "soak"
+            "portable"
           ],
           "proofPaths": [
-            "scripts/verify-ltm-soak.ts",
-            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.runtime-output",
+          "setup": "An isolated HTTP listener and real TCP transport emit exact production wire bytes. A held accepted callback remains pending after HTTP response.",
+          "action": "Observe bounded safe Native facts, actual connection open/request/close and pending callback completion. Decode original emitted bytes with the shared Node wire contract.",
+          "expected": "Identifiers are hash-qualified. Committed clock/cursor fields remain exact. Listener close does not substitute for actual TCP close. Pending accepted work stays counted until completion. Malformed or excessive wire output refuses health. Functional fixtures earn zero elapsed hours.",
+          "checkIds": [
+            "runtime-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-runtime-telemetry.test.ts",
+            "apps/service/src/runtime-telemetry-wire.ts",
+            "apps/service/src/runtime-telemetry.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.committed-failure-witness",
+          "setup": "Disposable provisioned LTM databases use the public service startup seam, the documented resident budget and actual SQLite ABORT/IGNORE fault triggers.",
+          "action": "Reject generation on its declared budget. Repeat startup with an actual failed UPDATE and with an UPDATE that affects zero rows. Inspect exact safe output and authenticated health where startup succeeds.",
+          "expected": "Persisted failure emits only after actual outer COMMIT. Failed and zero-row updates emit generation-error-persistence-unavailable without a fabricated commit witness. The original startup exception and successful zero-row return remain intact. No raw exception text reaches output.",
+          "checkIds": [
+            "runtime-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-runtime-telemetry.test.ts",
+            "apps/service/src/runtime-telemetry-wire.ts",
+            "apps/service/src/runtime-telemetry.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.transport-owner",
+          "setup": "A private directory and bounded actual child stdout/stderr pipes have declared line, segment, total, duration, silence and drain caps.",
+          "action": "Capture canonical real output, unknown stdout, raw stderr, nonzero exit and silence; cancel and drain only the owned child.",
+          "expected": "Successful completion requires actual exit zero and both EOFs. Refused raw material is never persisted. Loss, silence, cap or incomplete drain cannot prove healthy service. Fixture coverage stays zero.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-process.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.outer-commit-loss",
+          "setup": "A disposable real service exposes the public Store/Authority transaction seam and HTTP snapshot/command boundary. Output loss and commit-listener failure are controlled transport/notification faults.",
+          "action": "Roll back an outer save; mutate a caller clock after a nested save; lose output during a real HTTP command; throw a listener after COMMIT and read the resulting snapshot.",
+          "expected": "Rollback emits no commit. Committed saved clock scalars survive caller mutation. Output failure does not alter the committed HTTP outcome. Listener exception retains its original domain semantics with sanitized notification evidence and the committed state remains visible. No output loss can prove healthy coverage.",
+          "checkIds": [
+            "runtime-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-runtime-telemetry.test.ts",
+            "apps/service/src/runtime-telemetry-wire.ts",
+            "apps/service/src/runtime-telemetry.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.offline-provisioning",
+          "setup": "Five synthetic accounts and a separate disposable maintenance operator use private stdin credentials in an offline owned volume.",
+          "action": "Plan, interrupt apply after two steps, recover apply and repeat the exact manifest.",
+          "expected": "Exact provisioning key, digest, identities and receipts remain stable; no secret enters argv or public artifacts.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.writer-exclusion",
+          "setup": "One current image has exclusive ownership of the disposable persistent volume.",
+          "action": "Attempt a second service writer against that same owned volume.",
+          "expected": "The second writer fails before domain effects while the original service remains authoritative.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.original-service",
+          "setup": "Named synthetic pilot sessions use declared tenant/workspace grants. Maintenance operator has separate explicit disposable authority.",
+          "action": "Read exact sessions and scopes, deny deployment authority to all five pilot accounts, and explicitly enroll the separate restore operator.",
+          "expected": "Account/actor identities and authorization match their original declared scopes; pilot users gain no implicit operator authority.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.original-before-kill",
+          "setup": "An authorized facilitator holds one committed original pause envelope and receipt.",
+          "action": "Recover the exact original and repeat the same submitted envelope.",
+          "expected": "Original actor/run/workspace/operation identity and receipt remain exact with one effect.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.original-after-kill",
+          "setup": "The owned real container has an admitted original and durable paused graph.",
+          "action": "SIGKILL the actual owned process, restart and recover the same original through named HTTP.",
+          "expected": "Retained graph, IDs, original receipt and pause remain exact; legitimate recovery journal progress does not duplicate the original effect.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.stopped-restore",
+          "setup": "The consistent backup is restored into a new stopped deployment with explicit copied binding scope.",
+          "action": "Apply the offline restore maintenance marker before the restored service first starts.",
+          "expected": "The restored deployment UUID is distinct. Copied scope and original bindings remain exact and maintenance starts before any scheduler effect.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.restored-provisioning",
+          "setup": "Restored stopped volume retains the original provisioning key, accounts, resources and current grant revisions.",
+          "action": "Plan the same manifest offline and read its recorded result.",
+          "expected": "Restored IDs/receipts remain stable without reenrolling revoked or changed authority.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.restored-first-start",
+          "setup": "A marked restored deployment starts for its first time.",
+          "action": "Read maintenance, clock, original outcomes, scopes and unopened Scenario inventory through named HTTP.",
+          "expected": "Maintenance stays active and Paused. The unseen Scenario has null currentRunId, generation zero and no executions.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.restored-second-start",
+          "setup": "The restored service is stopped and restarted again before authorized resume.",
+          "action": "Read the same maintenance, clock, original outcomes, scopes and unopened Scenario inventory.",
+          "expected": "Maintenance and Paused state survive the second start; original scope/revisions stay exact and the unseen binding remains null/generation zero.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.authorized-resume",
+          "setup": "A current explicit disposable maintenance operator verifies the exact restoreId/runId/binding generation.",
+          "action": "Verify, resume, repeat exact resume and read actual generation plan and environment health.",
+          "expected": "One authorized original resume is retained; maintenance ends and a healthy coherent 48-hour horizon returns. Functional elapsed remains zero.",
+          "checkIds": [
+            "portable"
+          ],
+          "proofPaths": [
+            "scripts/verify-ltm-portable.ts",
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.passive-storage",
+          "setup": "A disposable actual SQLite Store uses its native authority location and real database/WAL/SHM files. Metadata reads have a fixed cadence and use no SQL.",
+          "action": "Observe exact passive file sizes and explicit present/absent/unavailable states. Compare original authority identity against later file replacement. While the source owns a real SQLite BEGIN IMMEDIATE lock, sample metadata and try an independent second-process write.",
+          "expected": "Only actual file facts are emitted, with no paths/raw errors. The main file remains bound to the actual Store location; replacement, missing database or unavailable metadata cannot become zero healthy storage. Normal app behavior continues. Sampling never opens or closes a descriptor on a SQLite authority inode; the independent writer remains SQLITE_BUSY and cannot bypass the held source lock.",
+          "checkIds": [
+            "storage-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-runtime-storage.test.ts",
+            "apps/service/src/runtime-telemetry.ts",
+            "apps/service/src/runtime-telemetry-wire.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.passive-physical-host",
+          "setup": "A configured existing Darwin compiler and SDK build the declared tiny read-only helper into a fresh private directory. All compiler/source/flags/binary identities are pinned before quiet.",
+          "action": "Sample actual paired continuous, awake and realtime clocks plus a hash-qualified boot session; exercise strict raw-byte decoding, boot change, suspension difference, bracket skew and cadence bounds.",
+          "expected": "No installer/system mutation or application query occurs. Unknown metadata/compiler refusal blocks readiness. Node hrtime is not physical awake proof. Synthetic and short actual probes earn zero production coverage.",
+          "checkIds": [
+            "runtime-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-host.test.ts",
+            "scripts/lib/ltm-soak-host-owner.ts",
+            "scripts/lib/ltm-soak-host.ts",
+            "scripts/lib/ltm-soak-darwin-host.c"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.sqlite-lock-preservation",
+          "setup": "Live SQLite authority holds BEGIN IMMEDIATE and a separate process tries to write.",
+          "action": "Bind and observe passive runtime storage metadata while the original transaction remains open.",
+          "expected": "The second writer remains SQLITE_BUSY. Metadata observation cannot cancel SQLite process advisory locks.",
+          "checkIds": [
+            "storage-telemetry"
+          ],
+          "proofPaths": [
+            "apps/service/src/runtime-telemetry.ts",
+            "tests/system/ltm-runtime-storage.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.telemetry-opt-in",
+          "setup": "Actual Main child processes run with runtime telemetry disabled and explicitly enabled; an ordinary scoped service commits a Native journal event.",
+          "action": "Observe established readiness and startup diagnostics, decode the opted-in production wire, and inspect the ordinary committed event log.",
+          "expected": "Default service behavior preserves readiness, safe errors and exactly the six established Native log fields. Only OPS_RUNTIME_TELEMETRY=1 enables the measurement producer and extra committed-clock projection. Both modes preserve domain outcomes; controlled fixtures earn zero hours.",
+          "checkIds": [
+            "runtime-telemetry"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-runtime-main.test.ts",
+            "apps/service/src/main.ts",
+            "apps/service/src/authority.ts",
+            "apps/service/src/service.ts",
+            "docs/development/ltm-soak-runtime.md"
           ]
         }
       ]
@@ -2210,12 +3224,50 @@
       "behavior": "A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption.",
       "checkIds": [
         "checks",
-        "container",
-        "soak"
+        "soak",
+        "completed-verifier",
+        "process-collector",
+        "measurement-docker-owner",
+        "measurement-support"
       ],
       "proofPaths": [
         "scripts/verify-ltm-soak.ts",
-        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json",
+        "tests/system/ltm-soak-result.test.ts",
+        "scripts/lib/ltm-soak-result.ts",
+        "docs/development/ltm-soak-runtime.md",
+        "scripts/lib/ltm-soak-attempt.ts",
+        "scripts/lib/ltm-soak-supervisor.ts",
+        "tests/system/ltm-soak-supervisor.test.ts",
+        "scripts/lib/ltm-soak-docker-owner.ts",
+        "tests/system/ltm-soak-docker-owner.test.ts",
+        "scripts/lib/ltm-soak-prequiet.ts",
+        "tests/system/ltm-soak-prequiet.test.ts",
+        "apps/service/src/main.ts",
+        "tests/system/ltm-soak-file-mode.test.ts",
+        "tests/system/ltm-soak-generation.test.ts",
+        "scripts/lib/ltm-soak-effects.ts",
+        "scripts/lib/ltm-soak-process.ts",
+        "tests/system/ltm-soak-process.test.ts",
+        "tests/system/ltm-soak-effects.test.ts",
+        "scripts/lib/ltm-soak-sqlite-copy.ts",
+        "tests/system/ltm-soak-sqlite-copy.test.ts",
+        "scripts/measure-ltm-soak.ts",
+        "tests/system/ltm-soak-controller.test.ts",
+        "scripts/lib/ltm-soak-source-copy.ts",
+        "tests/system/ltm-soak-source-copy.test.ts",
+        "scripts/lib/ltm-soak-baseline.ts",
+        "tests/system/ltm-soak-baseline.test.ts",
+        "scripts/lib/ltm-soak-artifacts.ts",
+        "tests/system/ltm-soak-artifacts.test.ts",
+        "scripts/lib/ltm-soak-resume.ts",
+        "tests/system/ltm-soak-resume.test.ts",
+        "scripts/lib/ltm-soak-resource-writer.ts",
+        "tests/system/ltm-soak-resource-writer.test.ts",
+        "scripts/lib/ltm-soak-coverage.ts",
+        "tests/api/ltm-soak-coverage.test.ts",
+        "scripts/lib/ltm-soak-completion.ts",
+        "tests/system/ltm-soak-completion.test.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -2225,16 +3277,413 @@
         {
           "id": "ltm.09.soak.public",
           "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
+          "action": "Run the declared 1\u00d7 real-time soak and retain independent metrics/effect counts through recovery.",
           "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
           "checkIds": [
             "checks",
-            "container",
             "soak"
           ],
           "proofPaths": [
             "scripts/verify-ltm-soak.ts",
-            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.immutable-readonly-verifier",
+          "setup": "Private completed-result capsules bind a predeclared claim, exact artifact digests and a separate final seal; actual short fixtures remain below elapsed gates.",
+          "action": "Read the completed result with no service/database/collector mutation. Refuse malformed, incomplete, stale, missing, unsealed, tampered and fixture claims; recompute qualifying elapsed and uninterrupted quiet coverage and audit actual all-time effects.",
+          "expected": "Only intact actual production evidence reaching 72 covered hours and one complete 48-hour query-free unattended interval can pass. A claim digest excludes future seal/result bytes and the final result binds both claim and seal without cycles. Missing proof cannot become zero.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-result.test.ts",
+            "scripts/lib/ltm-soak-result.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.producer-terminal",
+          "setup": "Every distinct source process starts with strict versioned telemetry, a real kernel boot/process observation, actual TCP tracking and canonical source sequence.",
+          "action": "Join samples to startup boot witness; require shutdown-complete before source transition or final EOF. Refuse rows after completion, missing startup, reused process UUID, telemetry fault or untracked/open terminal connections.",
+          "expected": "Source exhaustion does not prove drain. The producer terminal witness is required independently of attached CLI EOF and actual container exit; short fixtures still fail the fixed72/48 gates.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-result.test.ts",
+            "scripts/lib/ltm-soak-result.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.artifact-capacity",
+          "setup": "The predeclared capsule policy distinguishes telemetry chunks, sample census and consistent database copy, with total/entry/sample/time caps and a frozen real workload estimate.",
+          "action": "Preflight artifact sizes and stream database hashes in bounded chunks; independently enforce alltime SQL/blob/page/time bounds. Refuse exhaustion before claiming completion.",
+          "expected": "Telemetry artifacts remain bounded64MiB, sample files128MiB and database512MiB. No whole database allocation occurs. At declared3s cadence,86401 boundaries fit the200000-sample ceiling; measured retention sizing must establish actual headroom before readiness.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-result.test.ts",
+            "scripts/lib/ltm-soak-result.ts",
+            "docs/development/ltm-soak-runtime.md"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.claim-before-seal",
+          "setup": "A fresh private attempt has an owned unsealed ledger and actual immutable artifact manifest. The complete claim excludes future seal/result/external acceptance bytes.",
+          "action": "Require the independently retained exact durable ledger anchor and bounded unfinished-file inventory, then run shared readonly semantic qualification before appending final seal. Refuse missing/stale anchors, discovered suffixes, short/fake or incomplete proof without writing a seal or completed result; publish a qualified final result atomically and exclusively.",
+          "expected": "Only a qualified claim can create a final seal that binds its digest, and the final result binds both independently. Previous attempts are never overwritten. External acceptance hashes the completed result afterward without a hash cycle.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-soak-result.test.ts",
+            "scripts/lib/ltm-soak-result.ts",
+            "scripts/lib/ltm-soak-attempt.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.writer-terminal-ownership",
+          "setup": "A private independent supervisor owns an exact bounded writer subprocess and freezes command, executable, source, plan, and ownership identity.",
+          "action": "Observe actual child start and actual terminal wait/close with both output pipes drained, including SIGKILL. Refuse PID absence as terminal proof and never persist unexpected raw writer output.",
+          "expected": "A durable terminal receipt binds the actual launched writer and observed exit; fixture termination earns zero elapsed coverage. Recovery additionally requires exact container terminal facts and retained lock/prefix/inventory.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-supervisor.ts",
+            "tests/system/ltm-soak-supervisor.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.private-runtime-config",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Inspect exact owned image/container/volume/client Unix endpoint and immutable configuration.",
+          "expected": "Implicit health traffic and Docker raw logs are disabled only for the measurement container; secrets remain private.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.inspection-privacy",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Reject malformed and oversized external inspection before parsing or persistence.",
+          "expected": "Only fixed safe errors escape; no raw private bytes persist.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.actual-terminal",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Compare attached CLI EOF with independent actual container terminal status.",
+          "expected": "Running container refuses completion; actual exit0, CLI0, both EOFs and source shutdown marker are required.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.loss-stop",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Refuse lost capture and stop exact owned container separately from attached CLI.",
+          "expected": "A lost segment earns zero time and cannot qualify through EOF or a valid prefix.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.passive-rounded-resources",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Capture bounded original passive Dockerstats with receive brackets and precision.",
+          "expected": "Reported cache-subtracted rounded memory has conservative bounds; no fabricated exact byte claim.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.cli-volume-pins",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Reject replaced CLI executable and foreign or raced volume ownership.",
+          "expected": "Source/image/config/client/CLI and actual volume identities remain pinned.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.owned-resource-recovery",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Reconcile original prepared receipt with actual old terminal resource.",
+          "expected": "Recovery never implicitly creates, starts or reclaims a ledger lock; writer terminal/prefix/inventory remain separate.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.docker.bounded-cli-drain",
+          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
+          "action": "Exercise hung CLI and descendant/output caps.",
+          "expected": "Deadlines and independent drain are bounded; unexpected private output is discarded.",
+          "checkIds": [
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.prequiet-cli",
+          "setup": "An actual prepared stopped container owns the exact volume, image, private Unix Docker endpoint, configuration and env. No unattended interval has begun.",
+          "action": "Build only bounded product-identity create or LTM provisioning plan/apply commands, with secret JSON on stdin, explicit same-volume mounts, named ownership labels and private cidfiles. Admit safe DTO output before persistence. Keep each helper until exact CID/name/label/image/actual environment/configuration and successful stopped state are admitted, then remove only that CID. Reuse owner private-input and CLI pins before and after bounded offline work.",
+          "expected": "Unknown scripts, argv secrets, oversized input, unexpected output or helper terminal uncertainty refuse readiness. No application action runs during quiet. Protocol fixtures earn zero time.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-prequiet.ts",
+            "tests/system/ltm-soak-prequiet.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.private-file-mode",
+          "setup": "Fresh private host fixtures invoke the public identity CLI with fixed positional umask077 exec and actual owned Main with inherited umask022.",
+          "action": "Observe actual startup/CLI outcomes and actual DB/WAL/SHM modes without touching existing user data.",
+          "expected": "New authority files have mode600. Root-approved process-local policy changes no global settings or existing bytes; fixtures earn zero hours. Final image reproduces the same guard.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "apps/service/src/main.ts",
+            "scripts/lib/ltm-soak-prequiet.ts",
+            "tests/system/ltm-soak-file-mode.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.admission-lineage",
+          "setup": "The same-source auditor completes prequiet and stopped final consistent-copy joins, returning selected Operations run and bounded actual admission inventories.",
+          "action": "Reconcile frozen manifest/config/initial-state and every prefix, then join each newly admitted row to exactly one original committed runtime event through independently counted final C.",
+          "expected": "Retargeted run, changed prefix, missing/duplicate commit, wrong cursor or mismatched schedule/flight/namespace refuses. Namespace MAX cannot replace C. Later unobserved writers/rows cannot be excused as healthy; structural fixtures earn zero hours.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-result.ts",
+            "tests/system/ltm-soak-generation.test.ts",
+            "scripts/lib/ltm-soak-effects.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.composed-source-terminal",
+          "setup": "A prepared owned source supplies original attach stdout/stderr; controlled process fixtures earn zero hours.",
+          "action": "Compose capture with owned container stop, original producer shutdown digest and independent successful container terminal/attach exit/both EOF. Exercise missing shutdown, capture loss and interrupted stop.",
+          "expected": "Missing or failed producer/transport/container terminal refuses the segment. Killing attach alone never substitutes for stopping the source writer; final actual Docker proof uses the same composed owner.",
+          "checkIds": [
+            "process-collector",
+            "measurement-docker-owner"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-process.ts",
+            "tests/system/ltm-soak-process.test.ts",
+            "scripts/lib/ltm-soak-docker-owner.ts",
+            "tests/system/ltm-soak-docker-owner.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.final-clock-frontier",
+          "setup": "The independently audited stopped final consistent copy returns selected Operations run and committed clock/cursor.",
+          "action": "Join the actual last admitted selected Native save to paused/speed1/simulation time/journal cursor, independently of earlier running samples.",
+          "expected": "Missing, changed or later unobserved final clock/cursor refuses completion; structural fixtures earn zero hours.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-result.ts",
+            "tests/system/ltm-soak-generation.test.ts",
+            "scripts/lib/ltm-soak-effects.ts",
+            "tests/system/ltm-soak-effects.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.prequiet-public-bounds",
+          "setup": "An explicitly owned local endpoint performs finite authenticated public baseline requests before quiet; declared parser/byte/request/time caps precede calls.",
+          "action": "Admit bounded actual public DTOs, retain private sessions across controlled interruptions, and close public client permanently at quiet. Exercise excessive body/request/concurrency/time and attempted postquiet calls.",
+          "expected": "Oversize, incomplete, failed or unknown DTOs refuse baseline. No network request occurs after quiet closure. Controlled local protocol probes earn zero hours.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-prequiet.ts",
+            "tests/system/ltm-soak-prequiet.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.consistent-copy-boundary",
+          "setup": "Outside quiet, an actual supported online backup or stopped source raw DB/WAL/SHM set is copied into a new private owned capture with source inventory and terminal provenance.",
+          "action": "Before SQL materialization, enforce raw file/aggregate byte and process deadlines, preserve all raw hashes, recover committed WAL on a writable private working copy, create an independent SQLite backup and normalize only its target to DELETE.",
+          "expected": "Missing source inventory, byte changes, failed copy/backup/normalization, invariant faults, timeout or unknown terminal refuses readiness/completion. Raw bytes remain unchanged; normalized copy qualifies only after independent alltime audit. Controlled WAL/SIGKILL proofs earn zero hours.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-sqlite-copy.ts",
+            "tests/system/ltm-soak-sqlite-copy.test.ts",
+            "scripts/lib/ltm-soak-source-copy.ts",
+            "tests/system/ltm-soak-source-copy.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.actual-controller",
+          "setup": "Frozen current WHOLE/source/requirements and owned common image/private configuration, five synthetic named account definitions and an exact bounded controlled deployment duration.",
+          "action": "Prepare stopped source, provision the same volume via terminal-verified sanctioned CLIs, launch original attach, authenticate five exact named sessions, select the Operations run, capture bounded public baseline and actual passive host/Docker resource bytes, then stop exact source and join original producer/transport/container terminal receipts.",
+          "expected": "Failures refuse controlled completion. Controlled receipts explicitly report zero measured hours and no measurement readiness. Actual production start additionally requires immutable baseline/final audits, approved readiness, complete readonly provenance and the actual72/48 coverage clauses.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/measure-ltm-soak.ts",
+            "tests/system/ltm-soak-controller.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.baseline-scope",
+          "setup": "Approved five-account provisioning with administrator having no workspace access and four exact participants.",
+          "action": "Freeze the actual normalized stopped source and independently audit the baseline; reject changed administrator grants, unknown actors, foreign scope and oversized records.",
+          "expected": "Only the exact approved tenant, two environments and four Operations participants enter the frozen baseline.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-baseline.ts",
+            "tests/system/ltm-soak-baseline.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.artifact-packaging",
+          "setup": "Explicit admitted files with private modes, expected digests and frozen file/count/total caps.",
+          "action": "Package bounded immutable files through the public helper; attempt replacement, tampering, protected fixture inclusion, secret inclusion and cap exhaustion.",
+          "expected": "Stable admitted bytes publish once in order; changed, secret, protected or excessive inputs refuse without overwrite.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-artifacts.ts",
+            "tests/system/ltm-soak-artifacts.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.owned-resume",
+          "setup": "Closed prior writer with both EOFs, exact terminated source, immutable ledger prefix and host/compiler pins.",
+          "action": "Resume the checkpoint with current pinned host observations; attempt unknown ownership, modified checkpoint and changed compiler/host identities.",
+          "expected": "Only proved closed ancestry resumes. No missing-process inference or lost interval earns coverage.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-resume.ts",
+            "tests/system/ltm-soak-resume.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.resource-segments",
+          "setup": "Actual admitted resource frames and fixed segment, total, observation and segment-count limits.",
+          "action": "Append and close actual filesystem segments; attempt same-size pending tampering, unknown keys and bounds exhaustion.",
+          "expected": "Original raw witnesses retain ordering and exact digests; publication refuses mutation and overwrite.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-resource-writer.ts",
+            "tests/system/ltm-soak-resource-writer.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.shared-streaming-coverage",
+          "setup": "Bounded online and final predicates observe actual source, physical host and traffic witnesses.",
+          "action": "Stream up to200k observations without retaining a sample array; reject replay, malformed state, drift, gaps and changed boot/source identities.",
+          "expected": "Exactly the shared predicate earns coverage. Invalid intervals reset quiet; literals remain72 covered and48 continuous unattended hours.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-coverage.ts",
+            "tests/api/ltm-soak-coverage.test.ts",
+            "scripts/lib/ltm-soak-result.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.production-pilot-phases",
+          "setup": "Frozen approved production profile and the same common functional image.",
+          "action": "Measure24 covered service hours, exercise bounded Native disconnect and delayed consumption, stop and audit the same owned volume, restart under a fresh producer UUID, disable public requests and continue until72 covered plus48 continuous quiet hours. Before permanent quiet closure, bind the actual recovered healthy horizon/backlog and measured response latency to the restarted selected source; report audited effects and actual sample memory/storage growth.",
+          "expected": "Read-only phase receipts join both completed source segments, subscriber scope/cursors and interruption copy. Separate functional fixtures and interruption gaps earn zero.",
+          "checkIds": [
+            "completed-verifier"
+          ],
+          "proofPaths": [
+            "scripts/measure-ltm-soak.ts",
+            "scripts/lib/ltm-soak-result.ts",
+            "scripts/lib/ltm-soak-prequiet.ts",
+            "tests/system/ltm-soak-controller.test.ts",
+            "tests/system/ltm-soak-prequiet.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.graceful-controller-resume",
+          "setup": "An owned sampled controller receives SIGTERM or SIGINT; source and writer terminal receipts remain independently observable.",
+          "action": "Stop the exact source, drain attach and producer, release the partial ledger; outer writer supervisor must observe exit0 and both EOF before binding checkpoint and interrupted boundary. Resume exact stopped ownership without provisioning/login/grant replay.",
+          "expected": "Verified operational resume preserves identities and state with zero carried measurement time. Unknown crash locks, changed pins, missing terminals and stale boot refuse; prior writer resource observations cannot become new writer coverage.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/measure-ltm-soak.ts",
+            "scripts/lib/ltm-soak-resume.ts",
+            "scripts/lib/ltm-soak-supervisor.ts",
+            "tests/system/ltm-soak-resume.test.ts",
+            "tests/system/ltm-soak-controller.test.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.outer-completion-seal",
+          "setup": "Actual writer terminal proof and explicit finalized artifact inventory precede completed output.",
+          "action": "Package immutable artifacts and explicit released ledger prefix into completed/, qualify the full claim, append seal and bind final result after actual terminal hash exists.",
+          "expected": "Missing proof, changed files, pending lock or insufficient real72/48 refuses. No future-result hash cycle, standalone-result copy or structural fixture can produce completed acceptance.",
+          "checkIds": [
+            "measurement-support"
+          ],
+          "proofPaths": [
+            "scripts/lib/ltm-soak-completion.ts",
+            "tests/system/ltm-soak-completion.test.ts",
+            "scripts/lib/ltm-soak-artifacts.ts",
+            "scripts/lib/ltm-soak-attempt.ts",
+            "scripts/lib/ltm-soak-result.ts"
           ]
         }
       ]
@@ -2244,12 +3693,11 @@
       "behavior": "Every ticket criterion has fresh checked evidence and separate resolved Standards/Spec review on the integration branch.",
       "checkIds": [
         "checks",
-        "container",
         "soak"
       ],
       "proofPaths": [
         "scripts/verify-ltm-soak.ts",
-        ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -2263,12 +3711,11 @@
           "expected": "All applicable cases are verified, no review finding remains and tracker closure is evidence-backed.",
           "checkIds": [
             "checks",
-            "container",
             "soak"
           ],
           "proofPaths": [
             "scripts/verify-ltm-soak.ts",
-            ".scratch/ltm-airlines-synthetic-operations/soak/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
           ]
         }
       ]

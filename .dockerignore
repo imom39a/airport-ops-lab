@@ -18,3 +18,5 @@ __pycache__
 playwright-report
 test-results
 .DS_Store
+# Host acceptance owns this user-editable test fixture; production never copies it.
+tests/support/agent-gate-fixture.ts

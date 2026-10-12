@@ -46,6 +46,71 @@ function refuse(reason: MeasurementDockerError["reason"]): never { throw new Mea
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const fingerprints = ["configurationHash", "sourceFingerprint", "requirementFingerprint", "planDigest"] as const;
 
+  function roundedBytes(display: string) {
+    const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,5}))?(B|kB|MB|GB|TB|KiB|MiB|GiB|TiB)$/.exec(display);
+    if (!match) refuse("stats");
+    const units: Record<string, bigint> = { B: 1n, kB: 1000n, MB: 1000000n, GB: 1000000000n, TB: 1000000000000n,
+      KiB: 1024n, MiB: 1048576n, GiB: 1073741824n, TiB: 1099511627776n };
+    const fraction = match[2] ?? "";
+    const value = BigInt(match[1] + fraction), denominator = 2n * 10n ** BigInt(fraction.length);
+    const lower = (value === 0n ? 0n : (2n * value - 1n) * units[match[3]]!) / denominator;
+    const upper = ((2n * value + 1n) * units[match[3]]! + denominator - 1n) / denominator;
+    if (upper > BigInt(Number.MAX_SAFE_INTEGER)) refuse("stats");
+    return Object.freeze({ display, lowerBytes: Number(lower), upperBytes: Number(upper) });
+  }
+
+/** One strict original-byte parser for live and read-only resource joins.
+ * Rounded Linux CLI memory remains an explicitly qualified approximation. */
+export function decodeMeasurementDockerStats(raw:string,containerId:string,name:string,configuredMemoryBytes:number){
+      try {
+        if(typeof raw!=="string"||Buffer.byteLength(raw)>8192||!/^([a-f0-9]{64})$/.test(containerId)||typeof name!=="string"||!Number.isSafeInteger(configuredMemoryBytes)||configuredMemoryBytes<1)refuse("stats");
+        if (raw.length > 8192 || !raw.endsWith("\n") || raw.indexOf("\n") !== raw.length - 1) refuse("stats");
+        const actual = JSON.parse(raw);
+        if (JSON.stringify(actual) + "\n" !== raw) refuse("stats");
+        const keys = ["BlockIO", "CPUPerc", "Container", "ID", "MemPerc", "MemUsage", "Name", "NetIO", "PIDs"];
+        if (!actual || typeof actual !== "object" || !same(Object.keys(actual).sort(), keys.sort())
+          || keys.some(key => typeof actual[key] !== "string" || actual[key].length > 256)
+          || actual.ID !== containerId || actual.Container !== containerId || actual.Name !== name
+          || !/^(0|[1-9][0-9]{0,5})$/.test(actual.PIDs) || Number(actual.PIDs) < 1) refuse("stats");
+        const percentage = (value: string, max: number) => {
+          if (!/^(0|[1-9][0-9]{0,3})(?:\.[0-9]{1,5})?%$/.test(value)) refuse("stats");
+          const number = Number(value.slice(0, -1)); if (number > max) refuse("stats"); return number;
+        };
+        const pair = (value: string) => {
+          const parts = value.split(" / "); if (parts.length !== 2) refuse("stats");
+          return [roundedBytes(parts[0]!), roundedBytes(parts[1]!)] as const;
+        };
+        const [memory, memoryLimit] = pair(actual.MemUsage), blockIO = pair(actual.BlockIO), netIO = pair(actual.NetIO);
+        if (memoryLimit.lowerBytes > configuredMemoryBytes || memoryLimit.upperBytes < configuredMemoryBytes || memory.lowerBytes > configuredMemoryBytes) refuse("stats");
+        return Object.freeze({ version: 1 as const, containerId, containerName: name,
+          raw, rawDigest: hash(raw),
+          memory: Object.freeze({ ...memory, basis: "docker-cli-cache-subtracted-rounded" as const }), memoryLimit,
+          configuredMemoryBytes: configuredMemoryBytes, cpuPercent: percentage(actual.CPUPerc, 6400), memoryPercent: percentage(actual.MemPerc, 100),
+          processAndThreadCount: Number(actual.PIDs), blockIO, netIO, productionCoverageMs: 0 });
+      } catch (error) { if (error instanceof MeasurementDockerError) throw error; refuse("stats"); }
+}
+
+/** Docker inspection Mounts is an unordered set. Preserve every entry field;
+ * only canonicalize its proven nondeterministic order by unique destination. */
+function measurementDockerMounts(value:unknown){
+ if(!value||typeof value!=='object'||Array.isArray(value))refuse('ownership');const actual=value as Record<string,unknown>;
+ if(!Array.isArray(actual.Mounts)||actual.Mounts.length>8)refuse('ownership');const seen=new Set<string>();
+ const mounts=actual.Mounts.map(value=>{if(!value||typeof value!=='object'||Array.isArray(value))refuse('ownership');const mount=value as Record<string,unknown>;if(typeof mount.Destination!=='string'||!mount.Destination.startsWith('/')||seen.has(mount.Destination))refuse('ownership');seen.add(mount.Destination);return mount;}).sort((a,b)=>String(a.Destination)<String(b.Destination)?-1:String(a.Destination)>String(b.Destination)?1:0);
+ return mounts;
+}
+
+export function measurementDockerTerminalDigest(value:unknown){
+ const actual=value as Record<string,unknown>,mounts=measurementDockerMounts(value);
+ const canonical=(input:unknown):string=>{if(Array.isArray(input))return "["+input.map(canonical).join(",")+"]";if(input&&typeof input==="object")return "{"+Object.keys(input).sort().map(key=>JSON.stringify(key)+":"+canonical((input as Record<string,unknown>)[key])).join(",")+"}";const encoded=JSON.stringify(input);if(encoded===undefined)refuse("ownership");return encoded;};
+ return hash(canonical({...actual,Mounts:mounts}));
+}
+
+export function measurementDockerImmutableDigest(value:unknown){
+ const mounts=measurementDockerMounts(value),actual=value as Record<string,unknown>;
+ const host=actual.HostConfig;if(!host||typeof host!=='object'||Array.isArray(host))refuse('ownership');const configuration=host as Record<string,unknown>;if(configuration.OomKillDisable===true)refuse('ownership');const normalized=configuration.OomKillDisable===null||configuration.OomKillDisable===false?{...configuration,OomKillDisable:false}:configuration;
+ return hash(JSON.stringify([actual.Id,actual.Name,actual.Image,actual.Config,normalized,mounts]));
+}
+
 /** Docker is an external authority. Its configured CLI output is evidence, not
  * elapsed coverage. Only the separately verified collector can count time. */
 export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
@@ -201,7 +266,7 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
   }
 
   function immutableInspection(actual: any) {
-    return hash(JSON.stringify([actual.Id, actual.Name, actual.Image, actual.Config, actual.HostConfig, actual.Mounts]));
+    return measurementDockerImmutableDigest(actual);
   }
 
   async function terminal() {
@@ -219,24 +284,22 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
       || Date.parse(state.StartedAt) <= 0 || Date.parse(state.FinishedAt) < Date.parse(state.StartedAt)) refuse("terminal");
     return Object.freeze({ ...prepared, state: "exited" as const, containerExitCode: state.ExitCode as number,
       oomKilled: state.OOMKilled as boolean, startedAt: state.StartedAt as string, finishedAt: state.FinishedAt as string,
-      terminalInspectionDigest: hash(JSON.stringify(actual)), observationStartedAt, observedAt, observationStartMonotonicNs, observationEndMonotonicNs,
+      terminalInspectionDigest: measurementDockerTerminalDigest(actual), observationStartedAt, observedAt, observationStartMonotonicNs, observationEndMonotonicNs,
       resourceNamespace: "docker-vm" as const, hostWriterAssessment: "caller-owned" as const });
   }
 
-  function roundedBytes(display: string) {
-    const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,5}))?(B|kB|MB|GB|TB|KiB|MiB|GiB|TiB)$/.exec(display);
-    if (!match) refuse("stats");
-    const units: Record<string, bigint> = { B: 1n, kB: 1000n, MB: 1000000n, GB: 1000000000n, TB: 1000000000000n,
-      KiB: 1024n, MiB: 1048576n, GiB: 1073741824n, TiB: 1099511627776n };
-    const fraction = match[2] ?? "";
-    const value = BigInt(match[1] + fraction), denominator = 2n * 10n ** BigInt(fraction.length);
-    const lower = (value === 0n ? 0n : (2n * value - 1n) * units[match[3]]!) / denominator;
-    const upper = ((2n * value + 1n) * units[match[3]]! + denominator - 1n) / denominator;
-    if (upper > BigInt(Number.MAX_SAFE_INTEGER)) refuse("stats");
-    return Object.freeze({ display, lowerBytes: Number(lower), upperBytes: Number(upper) });
-  }
 
   return {
+    /** Prequiet external executors must reuse this exact CLI/private-input pin
+     * before and after each operation. This does not start a source or grant time. */
+    async assertPreparedInputs(){
+      if(!prepared||!containerId)refuse("not-prepared");
+      await pinCommand();const env=await privateInputs();
+      let images;try{images=JSON.parse((await execute(["image","inspect",i.imageId])).toString("utf8"));}catch{refuse("private-input");}
+      if(!Array.isArray(images)||images.length!==1||images[0]?.Id!==i.imageId||hash(JSON.stringify(environmentRows(images[0],env)))!==prepared.environmentDigest)refuse("private-input");
+      const actual=await inspect();if(immutableInspection(actual)!==immutableInspectionDigest)refuse("ownership");
+      return Object.freeze({version:1,ownershipId:i.ownershipId,containerId,environmentDigest:prepared.environmentDigest,configurationHash:i.configurationHash,dockerCLI:cliPin!,productionCoverageMs:0});
+    },
     async prepare() {
       try {
       if (prepared || containerId) refuse("ownership");
@@ -256,7 +319,7 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
         || typeof volumes[0]?.Mountpoint !== "string" || !isAbsolute(volumes[0].Mountpoint)) refuse("ownership");
       volumeInspectionDigest = hash(JSON.stringify(volumes[0]));
       const id = (await execute(["create", "--name", name, "--label", `${label}=${i.ownershipId}`, "--log-driver", "none", "--no-healthcheck", "--restart", "no",
-        "--cpus", String(i.nanoCpus / 1_000_000_000), "--memory", String(i.memoryBytes), "--env-file", i.envFile,
+        "--cpus", String(i.nanoCpus / 1_000_000_000), "--memory", String(i.memoryBytes), "--memory-swap", String(i.memoryBytes), "--attach", "stdout", "--attach", "stderr", "--env-file", i.envFile,
         "--publish", `127.0.0.1:${i.port}:4318`, "--volume", `${volume}:/data`,
         "--mount", `type=bind,source=${i.configDirectory},target=/configuration,readonly`, i.imageId])).toString().trim();
       if (!/^[a-f0-9]{64}$/.test(id)) refuse("ownership");
@@ -320,32 +383,9 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
       const startedAt = new Date().toISOString(), startMonotonicNs = process.hrtime.bigint().toString();
       const bytes = await execute(["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}", containerId]);
       const receivedAt = new Date().toISOString(), receivedMonotonicNs = process.hrtime.bigint().toString();
-      try {
-        const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-        if (raw.length > 8192 || !raw.endsWith("\n") || raw.indexOf("\n") !== raw.length - 1) refuse("stats");
-        const actual = JSON.parse(raw);
-        if (JSON.stringify(actual) + "\n" !== raw) refuse("stats");
-        const keys = ["BlockIO", "CPUPerc", "Container", "ID", "MemPerc", "MemUsage", "Name", "NetIO", "PIDs"];
-        if (!actual || typeof actual !== "object" || !same(Object.keys(actual).sort(), keys.sort())
-          || keys.some(key => typeof actual[key] !== "string" || actual[key].length > 256)
-          || actual.ID !== containerId || actual.Container !== containerId || actual.Name !== name
-          || !/^(0|[1-9][0-9]{0,5})$/.test(actual.PIDs) || Number(actual.PIDs) < 1) refuse("stats");
-        const percentage = (value: string, max: number) => {
-          if (!/^(0|[1-9][0-9]{0,3})(?:\.[0-9]{1,5})?%$/.test(value)) refuse("stats");
-          const number = Number(value.slice(0, -1)); if (number > max) refuse("stats"); return number;
-        };
-        const pair = (value: string) => {
-          const parts = value.split(" / "); if (parts.length !== 2) refuse("stats");
-          return [roundedBytes(parts[0]!), roundedBytes(parts[1]!)] as const;
-        };
-        const [memory, memoryLimit] = pair(actual.MemUsage), blockIO = pair(actual.BlockIO), netIO = pair(actual.NetIO);
-        if (memoryLimit.lowerBytes > i.memoryBytes || memoryLimit.upperBytes < i.memoryBytes || memory.lowerBytes > i.memoryBytes) refuse("stats");
-        return Object.freeze({ version: 1 as const, ownershipId: i.ownershipId, containerId, containerName: name,
-          raw, rawDigest: hash(bytes), startedAt, receivedAt, startMonotonicNs, receivedMonotonicNs,
-          memory: Object.freeze({ ...memory, basis: "docker-cli-cache-subtracted-rounded" as const }), memoryLimit,
-          configuredMemoryBytes: i.memoryBytes, cpuPercent: percentage(actual.CPUPerc, 6400), memoryPercent: percentage(actual.MemPerc, 100),
-          processAndThreadCount: Number(actual.PIDs), blockIO, netIO, productionCoverageMs: 0 });
-      } catch (error) { if (error instanceof MeasurementDockerError) throw error; refuse("stats"); }
+      let raw:string;try{raw=new TextDecoder("utf-8", { fatal: true }).decode(bytes);}catch{refuse("stats");}
+      const facts=decodeMeasurementDockerStats(raw,containerId,name,i.memoryBytes);
+      return Object.freeze({...facts,ownershipId:i.ownershipId,startedAt,receivedAt,startMonotonicNs,receivedMonotonicNs});
     },
     async stop() {
       if (!prepared || !containerId) refuse("not-prepared");

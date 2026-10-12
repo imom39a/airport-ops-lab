@@ -18,23 +18,49 @@ export function runOwnedProcess(executable, argv, { cwd = process.cwd(), input, 
     const isolated = process.platform !== 'win32';
     const child = spawn(executable, argv, { cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: isolated });
     let stdout = '', stderr = '', outputBytes = 0, outputExceeded = false, timedOut = false, aborted = false;
-    let escalation, drainDeadline, stopping = false, settled = false;
+    let escalation, drainDeadline, stopping = false, settled = false, closing = false;
+    let exited = false, stdoutEnded = false, stderrEnded = false, signalError;
+    // Exact isolated group projection. Failure, truncation, malformed output and
+    // a recycled original leader never establish absence.
+    function groupMembers() {
+      if (!isolated) return [];
+      const result = spawnSync('/bin/ps', ['-o', 'pid=,ppid=,pgid=', '-g', String(child.pid)],
+        { encoding: 'utf8', timeout: 1000, maxBuffer: 65536 });
+      if (result.error || result.signal || ![0, 1].includes(result.status) || result.stderr.trim()) throw Error('Owned process group evidence unavailable.');
+      const lines = result.stdout.trim() ? result.stdout.trim().split('\n') : [];
+      if (lines.length > 1024 || (result.status === 1 && lines.length)) throw Error('Owned process group evidence invalid.');
+      return lines.map(line => {
+        if (!/^\s*\d+\s+\d+\s+\d+\s*$/.test(line)) throw Error('Owned process group evidence invalid.');
+        const [pid, parent, group] = line.trim().split(/\s+/).map(Number);
+        if (![pid, parent, group].every(Number.isSafeInteger) || pid < 1 || parent < 0 || group !== child.pid
+          || exited && pid === child.pid) throw Error('Owned process group identity changed.');
+        return pid;
+      });
+    }
     function killOwned(value) {
       if (!child.pid) return;
       try { if (isolated) process.kill(-child.pid, value); else child.kill(value); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
+      catch (error) {
+        if (error.code === 'ESRCH') return;
+        // Some hosts deny signaling a group that has just disappeared. Original
+        // wait + close + both EOFs and an independently empty group are required.
+        if (error.code === 'EPERM' && exited && closing && stdoutEnded && stderrEnded) {
+          try { if (groupMembers().length === 0) return; } catch {}
+        }
+        signalError = Error('Owned process group termination could not be verified.');
+      }
     }
     function finish() {
       clearTimeout(timer); clearTimeout(escalation); clearTimeout(drainDeadline);
       signal?.removeEventListener('abort', onAbort);
     }
     function stop() {
-      if (stopping || settled) return; stopping = true;
+      if (stopping || settled || closing) return; stopping = true;
       killOwned('SIGTERM');
       escalation = setTimeout(() => killOwned('SIGKILL'), killGraceMs);
       drainDeadline = setTimeout(() => {
         killOwned('SIGKILL'); child.stdout.destroy(); child.stderr.destroy();
-        if (!settled) { settled = true; finish(); reject(Error('Owned command did not drain after process-group termination.')); }
+        if (!settled && !closing) { settled = true; finish(); reject(Error('Owned command did not drain after process-group termination.')); }
       }, killGraceMs + 3000);
     }
     const onAbort = () => { aborted = true; stop(); };
@@ -50,14 +76,29 @@ export function runOwnedProcess(executable, argv, { cwd = process.cwd(), input, 
     }
     child.stdout.on('data', bytes => collect('stdout', bytes));
     child.stderr.on('data', bytes => collect('stderr', bytes));
-    child.on('error', error => { if (!settled) { settled = true; killOwned('SIGKILL'); finish(); reject(error); } });
+    child.stdout.on('end', () => { stdoutEnded = true; });
+    child.stderr.on('end', () => { stderrEnded = true; });
+    child.on('exit', () => { exited = true; });
+    child.on('error', () => { if (!settled) { settled = true; killOwned('SIGKILL'); finish(); reject(Error('Owned command could not start.')); } });
     child.on('close', (code, childSignal) => {
-      if (settled) return; settled = true;
-      // A CLI can exit before a helper with closed pipes. Its isolated group is
-      // still owned, so remove any remaining helpers before reporting completion.
-      killOwned('SIGKILL'); finish();
-      resolveCommand({ code: outputExceeded || timedOut || aborted ? -1 : code, signal: childSignal,
-        stdout: stdout.trim(), stderr: stderr.trim(), timedOut, outputExceeded, aborted });
+      if (settled || closing) return; closing = true; finish();
+      // Close alone does not prove a helper with closed pipes has terminated.
+      // Keep the Promise pending until the exact inherited group is empty.
+      void (async () => {
+        try {
+          if (!exited || !stdoutEnded || !stderrEnded) throw Error('Owned command terminal evidence incomplete.');
+          killOwned('SIGKILL');
+          const deadline = performance.now() + killGraceMs + 3000;
+          while (groupMembers().length) {
+            if (performance.now() >= deadline) throw Error('Owned process group did not drain.');
+            await delay(10);
+          }
+          if (signalError) throw signalError;
+          settled = true;
+          resolveCommand({ code: outputExceeded || timedOut || aborted ? -1 : code, signal: childSignal,
+            stdout: stdout.trim(), stderr: stderr.trim(), timedOut, outputExceeded, aborted });
+        } catch (error) { settled = true; reject(error); }
+      })();
     });
     child.stdin.on('error', () => {}); child.stdin.end(input);
   });

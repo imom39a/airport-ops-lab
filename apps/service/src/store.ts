@@ -1,14 +1,27 @@
 import { DatabaseSync, backup, type StatementSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+type CommitScalars = Readonly<Record<string,string|number|boolean|null>>;
+type CommitProjection = {capture:()=>CommitScalars|undefined;holders:{value:CommitScalars|undefined}[]};
+function captureProjection(projection:CommitProjection) {
+  let value:CommitScalars|undefined;
+  try {
+    const raw=projection.capture();
+    if(raw){const entries=Object.entries(raw);if(entries.length>16||entries.some(([key,value])=>key.length>64||(typeof value==='string'?value.length>128:typeof value==='number'?!Number.isFinite(value):value!==null&&typeof value!=='boolean')))throw Error();value=Object.freeze(Object.fromEntries(entries));}
+  }catch {value=undefined;}
+  for(const holder of projection.holders)holder.value=value;
+}
 export class Store {
   readonly db: DatabaseSync;
   private depth = 0;
+  diagnostic?: (source: "afterCommit" | "commitListener") => void;
+  private commitSnapshots: Map<string,CommitProjection>[] = [];
   private commitCallbacks: (() => void)[][] = [];
   private statements = new Map<string, StatementSync>();
   private commitListeners = new Set<() => void>();
   onCommit(listener: () => void) { this.commitListeners.add(listener); return () => this.commitListeners.delete(listener); }
-  private notifyCommit() { for (const listener of this.commitListeners) listener(); }
+  private notifyCommit() { for (const listener of this.commitListeners) { try { listener(); } catch (error) { this.reportDiagnostic("commitListener"); throw error; } } }
+  private reportDiagnostic(source: "afterCommit" | "commitListener") { try { this.diagnostic?.(source); } catch {} }
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
@@ -38,6 +51,7 @@ export class Store {
     this.db.exec(level === 0 ? "BEGIN IMMEDIATE" : `SAVEPOINT ${name}`);
     this.depth++;
     this.commitCallbacks.push([]);
+    this.commitSnapshots.push(new Map());
     let result: T;
     try {
       result = fn();
@@ -45,6 +59,7 @@ export class Store {
         throw new Error(
           "SQLite authority transactions must finish synchronously.",
         );
+      if (level === 0) for (const capture of this.commitSnapshots[0]!.values()) captureProjection(capture);
       this.db.exec(level === 0 ? "COMMIT" : `RELEASE SAVEPOINT ${name}`);
     } catch (error) {
       try {
@@ -54,10 +69,12 @@ export class Store {
         if (level !== 0) this.db.exec(`RELEASE SAVEPOINT ${name}`);
       } finally {
         this.commitCallbacks.pop();
+        this.commitSnapshots.pop();
         this.depth--;
       }
       throw error;
     }
+    const snapshots = this.commitSnapshots.pop()!;
     const callbacks = this.commitCallbacks.pop()!;
     this.depth--;
     if (level === 0) {
@@ -65,16 +82,28 @@ export class Store {
         try {
           callback();
         } catch (error) {
-          console.error("Commit notification failed", error);
+          if (this.diagnostic) this.reportDiagnostic("afterCommit");
+          else console.error("Commit notification failed", error);
         }
       }
       if (changesBefore !== this.db.prepare("SELECT total_changes() AS count").get()!.count) this.notifyCommit();
-    } else this.commitCallbacks[level - 1]!.push(...callbacks);
+    } else { this.commitCallbacks[level - 1]!.push(...callbacks); for(const [key,projection] of snapshots){const parent=this.commitSnapshots[level-1]!;const previous=parent.get(key);if(previous){previous.holders.push(...projection.holders);previous.capture=projection.capture;}else if(parent.size<1024)parent.set(key,projection);} }
     return result;
   }
   afterCommit(callback: () => void) {
     if (this.depth === 0) callback();
     else this.commitCallbacks[this.depth - 1]!.push(callback);
+  }
+  /** Capture final transaction scalars immediately before outer COMMIT, then
+   * notify only after success. Capture failure cannot change domain behavior. */
+  afterCommitSnapshot(key:string,capture:()=>CommitScalars|undefined,notify:(value:CommitScalars|undefined)=>void) {
+    const holder:{value:CommitScalars|undefined}={value:undefined};
+    if(this.depth===0){captureProjection({capture,holders:[holder]});notify(holder.value);}
+    else {
+      const frame=this.commitSnapshots[this.depth-1]!;
+      if(key.length<=512){const previous=frame.get(key);if(previous){previous.holders.push(holder);previous.capture=capture;}else if(frame.size<1024)frame.set(key,{capture,holders:[holder]});}
+      this.afterCommit(()=>notify(holder.value));
+    }
   }
   get<T = Record<string, any>>(sql: string, ...args: any[]): T | undefined {
     return this.statement(sql).get(...args) as T | undefined;

@@ -1,3 +1,4 @@
+import type { RuntimeTelemetry } from "./runtime-telemetry.js";
 import { encodeNativeBoardingDocument } from "@airline/domain";
 import { randomUUID } from 'node:crypto';
 import type { ClientAttribution } from '../../../packages/contracts/src/operational-attribution.js';
@@ -472,11 +473,13 @@ export class ScannerRuntime {
       return scan;
     });
   }
-  attach(server: Server, origin: string, auth: (req: IncomingMessage, realm: CredentialReference['realm']) => Promise<CredentialAuthority>) {
+  attach(server: Server, origin: string, auth: (req: IncomingMessage, realm: CredentialReference['realm']) => Promise<CredentialAuthority>, telemetry?: RuntimeTelemetry) {
     server.on('upgrade', async (req, socket: Duplex, head) => {
+      const finishUpgrade = telemetry?.begin('pendingUpgrades');
       // Rejected upgrades still own a raw socket until the peer closes it.
       const transportError = (error: Error) => {
-        console.error('Scanner upgrade transport failed', error);
+        if (telemetry) telemetry.emit('request-handler-failed', {});
+        else console.error('Scanner upgrade transport failed', error);
         socket.destroy();
       };
       socket.once('error', transportError);
@@ -523,6 +526,7 @@ export class ScannerRuntime {
           ws.on('pong', () => { peer.alive = true; });
           ws.on('error', () => {});
           ws.on('message', async data => {
+            const finishMessage = telemetry?.begin('pendingScanner');
             let input: any;
             try {
               input = JSON.parse(String(data));
@@ -533,13 +537,14 @@ export class ScannerRuntime {
               await this.options.phase('admission-persisted', scan.scanId);
               await revalidate();
               this.notifyAttempt(scan);
-              void this.process(runId, credential.reference.actorId, scan.scanId).catch(() => {});
+              const finishProcessing = telemetry?.begin('pendingScanner');
+              void this.process(runId, credential.reference.actorId, scan.scanId).catch(() => {}).finally(() => finishProcessing?.());
             } catch (error) {
               this.send(ws, { type: 'error', ...(typeof input?.scanId === 'string' ? { scanId: input.scanId } : {}), error: {
                 code: error instanceof HttpError ? error.code : 'INVALID_SCANNER_FRAME',
                 message: error instanceof HttpError ? error.message : 'Use the declared reader frame.',
               } });
-            }
+            } finally {finishMessage?.();}
           });
           ws.on('close', () => {
             if (peers.get(id) !== peer) return;
@@ -552,7 +557,7 @@ export class ScannerRuntime {
       } catch (error) {
         const status = error instanceof HttpError ? error.status : 400;
         socket.end(`HTTP/1.1 ${status} Rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-      }
+      } finally {finishUpgrade?.();}
     });
   }
   close() {

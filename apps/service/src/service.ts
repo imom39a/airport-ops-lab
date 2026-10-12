@@ -4,6 +4,7 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import type { RuntimeTelemetry } from "./runtime-telemetry.js";
 import { randomUUID } from "node:crypto";
 import { serveUi } from "./static-ui.js";
 import { resolve } from "node:path";
@@ -111,6 +112,7 @@ export interface ServiceConfig {
   schedulerIntervalMs?: number;
   secureCookies?: boolean;
   log?: (entry: Record<string, unknown>) => void;
+  runtimeTelemetry?: RuntimeTelemetry;
   integrationProfiles?: IntegrationProfile[];
   deployment?: DeploymentConfig;
   /** RNG boundary for controlled service tests. Never configured by an HTTP request. */
@@ -252,7 +254,8 @@ export async function createService(config: ServiceConfig = {}) {
   let agentAuthorization: AgentAuthorization;
   const syntheticReads = new WeakMap<IntegrationContext, string>();
   const scannerFixture = scannerFixtureSetup();
-  const authority = new Authority(store, now, config.log);
+  if (config.runtimeTelemetry) store.diagnostic = source => config.runtimeTelemetry!.emit("commit-notification-failed", {source});
+  const authority = new Authority(store, now, config.log, {captureCommittedClock: Boolean(config.runtimeTelemetry)});
   const operationalAttribution = new OperationalAttribution(store);
   try {
     const identityConfig = config.productIdentity ?? productIdentityConfiguration();
@@ -1496,6 +1499,7 @@ export async function createService(config: ServiceConfig = {}) {
       throw new HttpError(404, "NOT_FOUND", "This API route was not found.");
   }
   const server = createServer(async (req, res) => {
+    const finishRequest = config.runtimeTelemetry?.begin("pendingRequests");
     try {
       const url = new URL(req.url ?? "/", origin);
       // Only this explicit adapter selects the demo credential. The named and retained routes stay strict.
@@ -2664,18 +2668,22 @@ export async function createService(config: ServiceConfig = {}) {
         });
         return;
       }
-      console.error(error);
+      if (config.runtimeTelemetry) config.runtimeTelemetry.emit("request-handler-failed", {});
+      else console.error(error);
       json(res, 500, {
         error: {
           code: "INTERNAL_ERROR",
           message: "The service could not complete this request.",
         },
       });
-    }
+    } finally { finishRequest?.(); }
   });
-  scanner.attach(server, origin, async (req, realm) => realm === "product" ? credentials.product(req) : credentials.legacy(auth(req)));
+  config.runtimeTelemetry?.attach(server);
+  scanner.attach(server, origin, async (req, realm) => realm === "product" ? credentials.product(req) : credentials.legacy(auth(req)), config.runtimeTelemetry);
+  let cycleSequence = 0;
   const timer = setInterval(() => {
     if (closing) return;
+    config.runtimeTelemetry?.progress(++cycleSequence, authority.queues.size);
     removeExpiredRuns(store, now());
     store.run("DELETE FROM sessions WHERE expires<=?", now());
     store.run("DELETE FROM previews WHERE run_id NOT IN (SELECT id FROM runs)");
@@ -2683,7 +2691,8 @@ export async function createService(config: ServiceConfig = {}) {
     for (const r of store.all<RunMetadata>(
       "SELECT id FROM runs WHERE status=?",
       "active",
-    ))
+    )) {
+      const finishScheduler = config.runtimeTelemetry?.begin("pendingScheduler");
       void authority
         .queue(r.id, async () => {
           const current = store.get<RunMetadata>(
@@ -2726,11 +2735,13 @@ export async function createService(config: ServiceConfig = {}) {
             authority.onCommit(r.id);
           } else { await authority.pulse(r.id); syntheticEnvironments.replenish(r.id, authority); }
         })
-        .then(() => schedulerFailures.delete(r.id))
+        .then(() => { if (schedulerFailures.delete(r.id)) config.runtimeTelemetry?.emit("scheduler-failure-cleared", {runRef: config.runtimeTelemetry.reference(r.id)}); })
         .catch((error) => {
           schedulerFailures.add(r.id);
-          console.error("scheduler", error);
-        });
+          if (config.runtimeTelemetry) config.runtimeTelemetry.emit("scheduler-cycle-failed", {runRef: config.runtimeTelemetry.reference(r.id)});
+          else console.error("scheduler", error);
+        }).finally(() => finishScheduler?.());
+    }
   }, config.schedulerIntervalMs ?? 250);
   timer.unref();
   let closePromise: Promise<void> | undefined;
