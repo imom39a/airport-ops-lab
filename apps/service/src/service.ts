@@ -1,3 +1,4 @@
+import { removeExpiredRuns } from "./run-retention.js";
 import {
   createServer,
   type IncomingMessage,
@@ -2675,19 +2676,7 @@ export async function createService(config: ServiceConfig = {}) {
   scanner.attach(server, origin, async (req, realm) => realm === "product" ? credentials.product(req) : credentials.legacy(auth(req)));
   const timer = setInterval(() => {
     if (closing) return;
-    store.transaction(() => {
-      const expired = store.all<{ id: string }>(
-        "SELECT id FROM runs WHERE status!=? AND retained_until<=? AND id NOT IN (SELECT b.run_id FROM environment_bindings b JOIN synthetic_environments e ON e.id=b.environment_id WHERE e.lifecycle='autonomous' OR e.maintenance=1)",
-        "active", now(),
-      );
-      // Scenario bindings share their execution's bounded retention. Remove
-      // both inside one transaction, including stores created before this fix.
-      // No request can observe an existing run without its authority binding.
-      for (const run of expired) {
-        store.run("DELETE FROM environment_bindings WHERE run_id=?", run.id);
-        store.run("DELETE FROM runs WHERE id=?", run.id);
-      }
-    });
+    removeExpiredRuns(store, now());
     store.run("DELETE FROM sessions WHERE expires<=?", now());
     store.run("DELETE FROM previews WHERE run_id NOT IN (SELECT id FROM runs)");
     store.run("DELETE FROM admissions WHERE created<?", now() - 3600000);
