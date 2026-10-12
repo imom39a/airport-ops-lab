@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -10,28 +10,84 @@ import { hashStaffPassword } from '../apps/service/src/auth.ts';
 import { evidenceStore } from './lib/acceptance-store.mjs';
 import { pathToFileURL } from 'node:url';
 
+/** One isolated host process group; Docker daemon resources keep their separate owner. */
+export function runOwnedProcess(executable, argv, { cwd = process.cwd(), input, timeout = 30000, stream = false,
+  signal, killGraceMs = 1000, maxOutputBytes = 8 * 1024 * 1024 } = {}) {
+  signal?.throwIfAborted();
+  return new Promise((resolveCommand, reject) => {
+    const isolated = process.platform !== 'win32';
+    const child = spawn(executable, argv, { cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: isolated });
+    let stdout = '', stderr = '', outputBytes = 0, outputExceeded = false, timedOut = false, aborted = false;
+    let escalation, drainDeadline, stopping = false, settled = false;
+    function killOwned(value) {
+      if (!child.pid) return;
+      try { if (isolated) process.kill(-child.pid, value); else child.kill(value); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
+    function finish() {
+      clearTimeout(timer); clearTimeout(escalation); clearTimeout(drainDeadline);
+      signal?.removeEventListener('abort', onAbort);
+    }
+    function stop() {
+      if (stopping || settled) return; stopping = true;
+      killOwned('SIGTERM');
+      escalation = setTimeout(() => killOwned('SIGKILL'), killGraceMs);
+      drainDeadline = setTimeout(() => {
+        killOwned('SIGKILL'); child.stdout.destroy(); child.stderr.destroy();
+        if (!settled) { settled = true; finish(); reject(Error('Owned command did not drain after process-group termination.')); }
+      }, killGraceMs + 3000);
+    }
+    const onAbort = () => { aborted = true; stop(); };
+    const timer = setTimeout(() => { timedOut = true; stop(); }, timeout);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    function collect(channel, bytes) {
+      outputBytes += bytes.length;
+      if (outputBytes > maxOutputBytes) { outputExceeded = true; stop(); return; }
+      const text = bytes.toString();
+      if (channel === 'stdout') stdout = (stdout + text).slice(-4 * 1024 * 1024);
+      else stderr = (stderr + text).slice(-4 * 1024 * 1024);
+      if (stream) process[channel].write(text);
+    }
+    child.stdout.on('data', bytes => collect('stdout', bytes));
+    child.stderr.on('data', bytes => collect('stderr', bytes));
+    child.on('error', error => { if (!settled) { settled = true; killOwned('SIGKILL'); finish(); reject(error); } });
+    child.on('close', (code, childSignal) => {
+      if (settled) return; settled = true;
+      // A CLI can exit before a helper with closed pipes. Its isolated group is
+      // still owned, so remove any remaining helpers before reporting completion.
+      killOwned('SIGKILL'); finish();
+      resolveCommand({ code: outputExceeded || timedOut || aborted ? -1 : code, signal: childSignal,
+        stdout: stdout.trim(), stderr: stderr.trim(), timedOut, outputExceeded, aborted });
+    });
+    child.stdin.on('error', () => {}); child.stdin.end(input);
+  });
+}
+
 // Public packaging, CLI and HTTP proof. It never opens an existing lab store or
 // loads .env. Every Docker resource and secret belongs to this invocation.
-export async function verifyUIPlatformContainer({ planPath = 'docs/agents/acceptance/ui-platform.json', receiptFile = '.scratch/ui-platform-first-slice/container/receipt.json', platformModules = false, verifyAdditional } = {}) {
+export async function verifyUIPlatformContainer({ planPath = 'docs/agents/acceptance/ui-platform.json', receiptFile = '.scratch/ui-platform-first-slice/container/receipt.json', platformModules = false, verifyAdditional, portableScenario } = {}) {
 const root = process.cwd();
 const receiptPath = resolve(receiptFile);
 const id = randomUUID();
 const prefix = `airline-ui-platform-${id}`;
 const imageTag = `${prefix}:current`;
 const volume = `${prefix}-data`;
-const serviceName = `${prefix}-service`;
+let serviceName = `${prefix}-service`;
 const containers = new Set();
 const volumes = new Set();
 let activeVolume = volume;
 const secrets = new Set();
 const interrupted = new AbortController();
+const deadline = setTimeout(() => interrupted.abort(Error('Container verification exceeded 20 minutes.')), 1200000);
+let httpRequests = 0;
 const store = evidenceStore(root);
 const receipt = {
-  version: 1, invocation: id, startedAt: new Date().toISOString(),
+  version: 1, invocation: id, planPath, startedAt: new Date().toISOString(),
   result: 'running', source: {}, image: { tag: imageTag }, checks: [],
   cleanup: { result: 'pending', resources: [] },
 };
 let secretDirectory, contextProbe, environmentPath, configurationPath;
+let failureProof;
 let imageId, base, currentStep = 'setup', signal;
 const onSignal = value => {
   signal ??= value;
@@ -51,38 +107,17 @@ function safe(value) {
   return text.slice(0, 4000);
 }
 async function save() {
-  await mkdir(dirname(receiptPath), { recursive: true });
-  await writeFile(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
+  await mkdir(dirname(receiptPath), { recursive: true, mode: 0o700 });
+  await writeFile(receiptPath, JSON.stringify(receipt, null, 2) + '\n', { mode: 0o600 });
+  await chmod(receiptPath, 0o600);
 }
 function passed(name, details = {}) {
   receipt.checks.push({ id: name, status: 'passed', ...details });
   console.info(`Passed: ${name}`);
 }
 function command(argv, { input, timeout = 30000, stream = false, cleanup = false } = {}) {
-  return new Promise((resolveCommand, reject) => {
-    const child = spawn('docker', argv, {
-      cwd: root, stdio: ['pipe', 'pipe', 'pipe'],
-      ...(!cleanup ? { signal: interrupted.signal } : {}),
-    });
-    let stdout = '', stderr = '';
-    const collect = (channel, bytes) => {
-      const text = bytes.toString();
-      if (channel === 'stdout') stdout = (stdout + text).slice(-4 * 1024 * 1024);
-      else stderr = (stderr + text).slice(-4 * 1024 * 1024);
-      // Only build output streams. Builds receive no environment or credentials.
-      if (stream) process[channel].write(text);
-    };
-    child.stdout.on('data', bytes => collect('stdout', bytes));
-    child.stderr.on('data', bytes => collect('stderr', bytes));
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeout);
-    child.on('error', error => { clearTimeout(timer); reject(error); });
-    child.on('close', (code, childSignal) => {
-      clearTimeout(timer);
-      resolveCommand({ code, signal: childSignal, stdout: stdout.trim(), stderr: stderr.trim() });
-    });
-    child.stdin.on('error', () => {});
-    child.stdin.end(input);
-  });
+  return runOwnedProcess('docker', argv, { cwd: root, input, timeout, stream,
+    ...(!cleanup ? { signal: interrupted.signal } : {}) });
 }
 async function docker(argv, options) {
   const result = await command(argv, options);
@@ -117,11 +152,11 @@ async function configure(enabled) {
     }
   }
 }
-async function identity(action, extra = [], input) {
+async function identity(action, extra = [], input, username = 'station.reader') {
   const name = `${prefix}-cli-${containers.size}`;
   containers.add(name);
   return command(['run', '--rm', '-i', '--name', name, ...mounts(), imageId,
-    'node', '--import', 'tsx', 'scripts/product-identity.ts', action, '--username', 'station.reader', ...extra], {
+    'node', '--import', 'tsx', 'scripts/product-identity.ts', action, '--username', username, ...extra], {
     input: input === undefined ? undefined : JSON.stringify(input),
   });
 }
@@ -151,12 +186,31 @@ class Client {
   csrf = '';
   loginRequests = 0;
   async request(path, body, method) {
+    const requestStarted = performance.now();
+    httpRequests++;
+    if (portableScenario) { receipt.requestInFlight = { path, method: method ?? (body === undefined ? 'GET' : 'POST'), startedAt: new Date().toISOString() }; }
+    assert.ok(!portableScenario || httpRequests <= 1000, 'Portable functional request budget exceeded.');
     const response = await fetch(base + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: { Origin: base, Cookie: this.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.any([interrupted.signal, AbortSignal.timeout(5000)]),
+      signal: AbortSignal.any([interrupted.signal, AbortSignal.timeout(portableScenario ? 15000 : 5000)]),
     });
+    const reader = response.body.getReader(), chunks = []; let bytes = 0;
+    try {
+      for (;;) {
+        const part = await reader.read(); if (part.done) break;
+        bytes += part.value.byteLength;
+        assert.ok(bytes <= 16 * 1024 * 1024, 'HTTP response exceeds the parser bound.');
+        chunks.push(Buffer.from(part.value));
+      }
+    } finally { await reader.cancel(); reader.releaseLock(); }
+    const raw = Buffer.concat(chunks).toString('utf8');
+    if (portableScenario) {
+      receipt.http ??= [];
+      delete receipt.requestInFlight;
+      receipt.http.push({ durationMs: Math.round(performance.now() - requestStarted), callerBudgetMs: portableScenario ? 15000 : 5000, ...(response.status === 429 ? { retryAfter: response.headers.get('retry-after') } : {}), path, method: method ?? (body === undefined ? 'GET' : 'POST'), status: response.status, responseSha256: createHash('sha256').update(raw).digest('hex'), ...(response.status >= 400 ? { body: JSON.parse(raw) } : {}) });
+    }
     const jar = new Map(this.cookie.split('; ').filter(Boolean).map(pair => [pair.split('=')[0], pair]));
     for (const value of response.headers.getSetCookie()) {
       const pair = value.split(';')[0];
@@ -164,14 +218,54 @@ class Client {
       secrets.add(pair); secrets.add(pair.slice(pair.indexOf('=') + 1));
     }
     this.cookie = [...jar.values()].join('; ');
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: JSON.parse(raw), retryAfter: response.headers.get('retry-after') };
   }
-  async login(password) {
+  async journal(path, throughSequence) {
+    httpRequests++; assert.ok(httpRequests <= 1000);
+    const closed = new AbortController();
+    const response = await fetch(base + path, { headers: { Origin: base, Cookie: this.cookie },
+      signal: AbortSignal.any([interrupted.signal, closed.signal, AbortSignal.timeout(15000)]) });
+    assert.equal(response.status, 200); assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/);
+    const reader = response.body.getReader(), decoder = new TextDecoder(), frames = [];
+    let text = '', bytes = 0;
+    try {
+      for (;;) {
+        const part = await reader.read(); assert.equal(part.done, false, 'Recovery stream ended before its checkpoint.');
+        bytes += part.value.byteLength; assert.ok(bytes <= 8 * 1024 * 1024);
+        text += decoder.decode(part.value, { stream: true });
+        let end;
+        while ((end = text.indexOf('\n\n')) >= 0) {
+          const raw = text.slice(0, end); text = text.slice(end + 2);
+          const data = raw.split('\n').filter(line => line.startsWith('data: ')).map(line => line.slice(6)).join('\n');
+          if (!data) continue;
+          const frame = { event: raw.split('\n').find(line => line.startsWith('event: '))?.slice(7), data: JSON.parse(data) };
+          frames.push(frame); assert.ok(frames.length <= 256);
+          assert.notEqual(frame.event, 'resync.required', 'Recovery journal must remain replayable.');
+          if (frame.event === 'transaction' && frame.data.sequence >= throughSequence) return frames;
+        }
+      }
+    } finally { await reader.cancel().catch(() => {}); closed.abort(); reader.releaseLock(); }
+  }
+  async login(password, username = 'station.reader') {
     this.loginRequests++;
-    const response = await this.request('/api/auth/sign-in/username', { username: 'station.reader', password });
+    let response = await this.request('/api/auth/sign-in/username', { username, password });
+    if (portableScenario && response.status === 429) {
+      assert.match(response.retryAfter ?? '', /^[1-9]\d{0,2}$/);
+      const seconds = Number(response.retryAfter); assert.ok(seconds <= 900);
+      const cooldown = { username, status: response.status, retryAfter: response.retryAfter, body: response.body, startedAt: new Date().toISOString() };
+      receipt.rateLimits ??= []; receipt.rateLimits.push(cooldown); await save();
+      console.info(`Named portable login respects actual Retry-After: ${seconds} seconds.`);
+      const until = performance.now() + seconds * 1000 + 1000;
+      while (performance.now() < until) await delay(Math.min(30000, until - performance.now()), undefined, { signal: interrupted.signal });
+      cooldown.finishedAt = new Date().toISOString();
+      this.loginRequests++;
+      response = await this.request('/api/auth/sign-in/username', { username, password });
+      cooldown.retryStatus = response.status; await save();
+    }
     assert.equal(response.status, 200, 'Named login must succeed.');
     assert.equal(response.body.success, true);
   }
+
 }
 async function document(path, expectedTitle) {
   const response = await fetch(base + path, { signal: AbortSignal.any([interrupted.signal, AbortSignal.timeout(5000)]) });
@@ -250,7 +344,87 @@ try {
     'OPS_PRODUCT_PLATFORM_CONFIG_PATH=/configuration/platform.json',
   ].join('\n') + '\n', { mode: 0o600 });
   await configure(true);
+  receipt.configuration = { sha256: createHash('sha256').update(await readFile(configurationPath)).digest('hex') };
   volumes.add(volume); await docker(['volume', 'create', volume]);
+  if (portableScenario) {
+    let proofBytes = 0;
+    const privateProof = async (name, value) => {
+      assert.match(name, /^[a-z0-9-]+$/);
+      const path = join(dirname(receiptPath), `${id}-${name}.json`);
+      const bytes = JSON.stringify(value, null, 2) + '\n';
+      assert.ok(Buffer.byteLength(bytes) <= 16 * 1024 * 1024, 'Proof exceeds the artifact bound.');
+      proofBytes += Buffer.byteLength(bytes);
+      assert.ok(proofBytes <= 256 * 1024 * 1024, 'Proof collection exceeds the disk bound.');
+      await writeFile(path, bytes, { mode: 0o600, flag: 'wx' });
+      receipt.proofs ??= [];
+      receipt.proofs.push({ name, path, sha256: createHash('sha256').update(bytes).digest('hex') });
+      await save();
+      return path;
+    };
+    failureProof = privateProof;
+    let serviceRunning = false, servicePort = port;
+    async function createService() {
+      containers.add(serviceName);
+      await docker(['create', '--name', serviceName, '--cpus', '2', '--memory', '2g', '-p', `127.0.0.1:${servicePort}:4318`, ...mounts(), imageId]);
+    }
+    async function portableStart() { await start(); serviceRunning = true; }
+    async function portableStop() { await stop(); serviceRunning = false; }
+    async function cli(script, args = [], input, extraMounts = []) {
+      assert.equal(serviceRunning, false, 'Offline writer CLI requires the owned service stopped.');
+      const name = `${prefix}-offline-${randomUUID()}`; containers.add(name);
+      return command(['run', '--rm', '-i', '--name', name, '--cpus', '2', '--memory', '2g', ...mounts(), ...extraMounts,
+        imageId, 'node', '--import', 'tsx', script, ...args], { input: input === undefined ? undefined : JSON.stringify(input) });
+    }
+    async function stoppedRestore(manifest) {
+      assert.equal(serviceRunning, true, 'The supported backup must run online.');
+      const backupPath = '/data/portable-backup.sqlite';
+      await docker(['exec', serviceName, 'node', '--import', 'tsx', 'scripts/backup.ts', backupPath]);
+      await portableStop(); await docker(['rm', serviceName]);
+      const sourceVolume = activeVolume;
+      const originalServiceName = serviceName, originalOrigin = base;
+      const restoredDeploymentId = randomUUID();
+      serviceName = `${prefix}-restored-service-${restoredDeploymentId}`;
+      servicePort = await unusedPort(); base = `http://127.0.0.1:${servicePort}`;
+      const originalEnvironment = await readFile(environmentPath, 'utf8');
+      environmentPath = join(secretDirectory, 'restored-container.env');
+      await writeFile(environmentPath, originalEnvironment.replace(/^OPS_ORIGIN=.*$/m, `OPS_ORIGIN=${base}`), { mode: 0o600 });
+      activeVolume = `${prefix}-restored-${restoredDeploymentId}`;
+      volumes.add(activeVolume); await docker(['volume', 'create', activeVolume]);
+      const copyName = `${prefix}-backup-copy`; containers.add(copyName);
+      const copied = JSON.parse(await docker(['run', '--rm', '--name', copyName, '--cpus', '2', '--memory', '2g', ...mounts(), '-v', `${sourceVolume}:/backup:ro`, imageId,
+        'node', '-e', 'const fs=require("node:fs"),crypto=require("node:crypto");const hash=p=>crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");const source="/backup/portable-backup.sqlite",copy="/data/supported-backup.sqlite";const bytes=fs.statSync(source).size;if(bytes>512*1024*1024)throw Error("Owned backup exceeds disk bound");const sourceSha256=hash(source);fs.copyFileSync(source,copy,fs.constants.COPYFILE_EXCL);console.log(JSON.stringify({bytes,sourceSha256,copiedSha256:hash(copy),originalAfterSha256:hash(source)}))']));
+      assert.equal(copied.copiedSha256, copied.sourceSha256); assert.equal(copied.originalAfterSha256, copied.sourceSha256);
+      // SQLite may need WAL sidecars even for a read-only connection. Its source
+      // remains a byte-identical supported backup in a writable, owned clone dir.
+      const marked = await cli('scripts/restore-ltm.ts', ['/data/supported-backup.sqlite', '/data/airline-ops.sqlite'], manifest);
+      assert.equal(marked.code, 0, `Stopped restore marker failed: ${safe(marked.stderr)}`);
+      const marker = JSON.parse(marked.stdout);
+      await createService();
+      assert.equal(await docker(['inspect', '--format', '{{.State.Status}}', serviceName]), 'created', 'No restored service starts before offline maintenance marking.');
+      await privateProof('stopped-restore', { marker, backupCopy: copied, originalDeploymentId: id, restoredDeploymentId, originalServiceName, restoredServiceName: serviceName, originalOrigin, restoredOrigin: base, sourceVolume, restoredVolume: activeVolume,
+        service: JSON.parse(await docker(['inspect', serviceName]))[0] });
+      return marker;
+    }
+    receipt.portable = await portableScenario({ id, imageId, base, Client, cli, command, docker, createService,
+      start: portableStart, stop: portableStop, stoppedRestore, privateProof, passed,
+      protectSecret: value => secrets.add(value), signal: interrupted.signal,
+      async killAndRestart() { await docker(['kill', '--signal', 'KILL', serviceName]); serviceRunning = false; await portableStart(); },
+      async inspectService() {
+        const dataKib = Number((await docker(['exec', serviceName, 'du', '-sk', '/data'])).split(/\s/)[0]);
+        assert.ok(Number.isFinite(dataKib) && dataKib <= 512 * 1024, 'Owned functional data volume exceeds 512 MiB.');
+        return { ...JSON.parse(await docker(['inspect', serviceName]))[0], functionalDataKib: dataKib };
+      },
+      async rejectOtherWriter(username) {
+        assert.equal(serviceRunning, true);
+        const offlineResult = await identity('disable', [], undefined, username);
+        assert.notEqual(offlineResult.code, 0); assert.match(offlineResult.stderr, /Another authority process owns/);
+        const name = `${prefix}-second-writer`; containers.add(name);
+        const duplicate = await command(['run', '--rm', '--name', name, '--cpus', '2', '--memory', '2g', ...mounts(), imageId], { timeout: 10000 });
+        assert.notEqual(duplicate.code, 0); assert.match(duplicate.stderr, /Another authority process owns/);
+        return privateProof('writer-exclusion', { offlineExitCode: offlineResult.code, serviceExitCode: duplicate.code });
+      },
+    });
+  } else {
   const account = await offline('create', [], { name: 'Container Station Reader', email: 'station.reader@example.invalid', password });
   receipt.identity = { userId: account.userId, actorId: account.actorId, username: account.username };
   if (platformModules) assert.equal((await offline('assign-operator')).actorId, account.actorId);
@@ -404,11 +578,16 @@ try {
     const additional = await verifyAdditional({ employee, operator, account, Client, base, document, passed, backupAndRestore, protectSecret: value => secrets.add(value), signal: interrupted.signal });
     receipt.migrated = additional;
   }
+  }
   assert.equal((await store.fingerprint(plan.sourceInputs)).fingerprint, before.fingerprint, 'Source changed during packaging verification.');
   assert.equal((await store.fingerprint(plan.requirementInputs)).fingerprint, requirements.fingerprint, 'Requirements changed during packaging verification.');
   interrupted.signal.throwIfAborted();
   receipt.result = 'passed';
 } catch (error) {
+  if (failureProof && containers.has(serviceName)) {
+    const logs = await command(['logs', '--tail', '100', serviceName], { cleanup: true, timeout: 5000 }).catch(() => ({ stdout: '', stderr: 'Owned service logs unavailable.' }));
+    await failureProof('failure-service', { request: receipt.requestInFlight, stdout: safe(logs.stdout), stderr: safe(logs.stderr) }).catch(() => {});
+  }
   receipt.result = signal ? 'interrupted' : 'failed';
   receipt.failure = { step: currentStep, message: safe(error instanceof Error ? error.message : error), ...(signal ? { signal } : {}) };
   console.error(`Container verification ${receipt.result} during ${currentStep}: ${receipt.failure.message}`);
@@ -435,6 +614,7 @@ try {
   if (receipt.cleanup.result !== 'passed') { receipt.result = 'failed'; process.exitCode = 1; }
   receipt.finishedAt = new Date().toISOString();
   await save();
+  clearTimeout(deadline);
   process.off('SIGINT', onInt); process.off('SIGTERM', onTerm);
   console.info(`Container verification: ${receipt.result}; cleanup: ${receipt.cleanup.result}; receipt: ${receiptPath}`);
 }
