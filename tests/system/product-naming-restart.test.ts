@@ -87,6 +87,10 @@ test("genuine pre-naming original bytes upgrade twice beside a separate native r
   const directory = await mkdtemp(join(tmpdir(), "native-pre-naming-upgrade-")), database = join(directory, "operations.sqlite"), configuration = join(directory, "platform.json");
   const token = randomUUID(), csrf = randomUUID(), session = fixture.operations.tables.find((row: { name: string }) => row.name === "sessions").rows[0];
   session.token_hash = createHash("sha256").update(token).digest("hex"); session.csrf = csrf;
+  // Refresh only disposable authentication; retained original operation bytes stay unchanged.
+  session.expires = Date.now() + (session.expires - session.created);
+  const retainedRun = fixture.operations.tables.find((table: { name: string }) => table.name === "runs").rows.find((row: { id: string }) => row.id === fixture.runId);
+  retainedRun.retained_until = session.expires;
   const restored = new DatabaseSync(database);
   try {
     restored.exec("PRAGMA foreign_keys=OFF");

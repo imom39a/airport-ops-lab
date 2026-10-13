@@ -52,11 +52,13 @@ test("two distinct named airport desks service one exact LTM Operations departur
     const runRoot = `${root}/runs/${selected.runId}`, main = before.state.flights.find(flight => flight.flightNumber === "102")!;
     const observe = async () => snapshotSchema.parse(await (await page.request.get(runRoot + "/snapshot")).json());
     const checkpoints: unknown[] = [];
-    async function reach(instant: number) {
-      const current = await observe(), delta = Math.max(0, instant - Date.parse(current.clock.simulationTime));
+    async function reach(instant: number, observed?: Awaited<ReturnType<typeof observe>>) {
+      const current = observed ?? await observe(), delta = Math.max(0, instant - Date.parse(current.clock.simulationTime));
       const ack = await clockBridge(fixture.clock.directory, delta);
-      await expect.poll(async () => Date.parse((await observe()).clock.simulationTime)).toBeGreaterThanOrEqual(instant);
-      checkpoints.push({ack, simulationTime: (await observe()).clock.simulationTime});
+      let reached = current;
+      await expect.poll(async () => { reached = await observe(); return Date.parse(reached.clock.simulationTime); }).toBeGreaterThanOrEqual(instant);
+      // Bind the checkpoint to the same public response that passed the target assertion.
+      checkpoints.push({ack, simulationTime: reached.clock.simulationTime});
     }
     expect(main.operatingCarrier).toBe("LTM");
     const targets = ["pax-001-leg-102", "pax-002-leg-102"].map(id => before.state.passengerLegs.find(leg => leg.id === id)!);
@@ -300,11 +302,12 @@ test("two distinct named airport desks service one exact LTM Operations departur
     for(let tick=0;tick<100;tick++) {
       const progress=await observe(), boarded=progress.state.passengerLegs.filter(row=>row.flightLegId===main.id&&row.boarded).length;
       if(boarded===96) break;
-      await reach(Date.parse(progress.clock.simulationTime)+10_000);
+      await reach(Date.parse(progress.clock.simulationTime)+10_000, progress);
       await expect.poll(async()=>(await observe()).state.passengerLegs.filter(row=>row.flightLegId===main.id&&row.boarded).length).toBeGreaterThan(boarded);
     }
     await expect.poll(async()=>(await observe()).state.passengerLegs.filter(row=>row.flightLegId===main.id&&row.boarded).length).toBe(96);
-    await reach(Date.parse((await observe()).clock.simulationTime)+30_000);
+    const loadingClock = await observe();
+    await reach(Date.parse(loadingClock.clock.simulationTime)+30_000, loadingClock);
     await expect.poll(async()=>{const value=await observe();return value.state.bags.filter(bag=>bag.loaded&&value.state.passengerLegs.some(leg=>leg.id===bag.passengerLegId&&leg.flightLegId===main.id)).length;}).toBe(50);
     await gate.getByRole("button",{name:"Stop boarding",exact:true}).click(); await expect(gate.getByRole("button",{name:"Stop boarding",exact:true})).toBeDisabled();
     await reach(Date.parse(delayed.estimatedDeparture)-5*60_000+1);

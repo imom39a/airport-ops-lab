@@ -120,12 +120,31 @@ test("Native Lab current facilitator and departure grant changes fence incomplet
   let bodyAdmitted!: () => void, queueHeld!: () => void, secondAdmitted!: () => void, release!: () => void;
   const bodyReady = new Promise<void>(resolve => { bodyAdmitted = resolve; }), queueReady = new Promise<void>(resolve => { queueHeld = resolve; }), secondReady = new Promise<void>(resolve => { secondAdmitted = resolve; }), barrier = new Promise<void>(resolve => { release = resolve; }); t.after(() => release());
   const provider: NonNullable<ProductPlatformConfig["rolloutProvider"]> = { ...labRolloutProvider, async resolveBooleanEvaluation(key, fallback) {
-    if (key === "ui.lab") { evaluations++; if (phase === "body" && evaluations === 1) bodyAdmitted(); if (phase === "queue" && evaluations === 2) { queueHeld(); await barrier; } if (phase === "queue" && evaluations === 3) secondAdmitted(); }
+    if (key === "ui.lab") { evaluations++; if (phase === "body" && evaluations === 1) bodyAdmitted(); }
     return { value: ["ui.lab", "ui.home", "ui.passenger-desk", "ui.workspace-admin"].includes(key) ? true : fallback, reason: "STATIC" };
   } };
   const { client, headers, workspaceId, actorId } = await nativeDeskFixture(t, [], provider);
   const created = await client.request(labRuns, { workspaceId, preset: "normal", kind: "staff" }, { headers }); assert.equal(created.status, 201);
   const run = snapshotSchema.parse(created.body), root = labRuns + "/" + run.runId, compatibility = operating + "/runs/" + run.runId;
+  // Hold only these exact HTTP originals inside the real command queue.
+  // Scheduler callbacks and initial provider evaluations are not command admission witnesses.
+  const { Authority } = await import("../../apps/service/src/authority.js");
+  const { OperatingApplication } = await import("../../apps/service/src/operating-application.js");
+  const { AsyncLocalStorage } = await import("node:async_hooks");
+  const commandContext = new AsyncLocalStorage<string>(), queuedOperations = new Set<string>();
+  const originalCommand = OperatingApplication.prototype.command;
+  OperatingApplication.prototype.command = function(...args: Parameters<typeof originalCommand>) {
+    return commandContext.run(args[2].operationId, () => originalCommand.apply(this, args));
+  };
+  const originalQueue = Authority.prototype.queue; let queueEntries = 0;
+  Authority.prototype.queue = function<T>(runId: string, callback: () => Promise<T> | T): Promise<T> {
+    const operationId = commandContext.getStore();
+    const entry = phase === "queue" && runId === run.runId && operationId !== undefined && queuedOperations.has(operationId) ? ++queueEntries : 0;
+    const result = originalQueue.call(this, runId, entry === 1 ? async () => { queueHeld(); await barrier; return callback(); } : callback) as Promise<T>;
+    if (entry === 2) secondAdmitted();
+    return result;
+  };
+  t.after(() => { Authority.prototype.queue = originalQueue; OperatingApplication.prototype.command = originalCommand; commandContext.disable(); });
   const registered = await client.request(root + "/workstations", { mode: "lobby", station: "JFK" }, { headers }); assert.equal(registered.status, 201);
   const before = snapshotSchema.parse((await client.request(root + "/snapshot")).body), envelope = { operationId: randomUUID(), command: "resume", workstationId: registered.body.workstationId, expected: {}, payload: {} }, encoded = JSON.stringify(envelope);
   assert.deepEqual([...new Set(before.state.flights.map(flight => flight.departureStation))], ["JFK"]);
@@ -141,6 +160,7 @@ test("Native Lab current facilitator and departure grant changes fence incomplet
   assert.equal((await client.request(operating + "/originals/runs/" + run.runId + "/operations/" + envelope.operationId)).status, 404);
   phase = "queue"; evaluations = 0;
   const firstEnvelope = { ...envelope, operationId: randomUUID(), command: "pause" }, queuedEnvelope = { ...envelope, operationId: randomUUID() };
+  queuedOperations.add(firstEnvelope.operationId); queuedOperations.add(queuedEnvelope.operationId);
   const first = client.request(root + "/commands", firstEnvelope, { headers }); await queueReady;
   const queued = client.request(root + "/commands", queuedEnvelope, { headers }); await secondReady;
   await grant("facilitator", ["ORD"]); release(); const outcomes = await Promise.all([first, queued]); assert.deepEqual(outcomes.map(reply => reply.status), [409, 409]);
