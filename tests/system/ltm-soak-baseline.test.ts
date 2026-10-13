@@ -52,3 +52,35 @@ test("baseline freezes actual sealed CLI setup without approving unknown human o
   await t.test("baseline enforces the fixed database byte ceiling before hashing",async()=>{const oversized=join(fixture.lab.directory,"oversized.sqlite");await copyFile(path,oversized);await chmod(oversized,0o600);await truncate(oversized,LTM_SOAK_EFFECT_AUDIT_LIMITS.maxDatabaseBytes+1);await assert.rejects(freezeLtmSoakBaseline({...input,databasePath:await realpath(oversized)}));});
   await t.test("baseline rejects an oversized actual cell before record materialization",async()=>{const oversized=join(fixture.lab.directory,"oversized-cell.sqlite");await copyFile(path,oversized);await chmod(oversized,0o600);const changed=new DatabaseSync(oversized);try{changed.prepare('UPDATE product_auth_user SET displayUsername=zeroblob(?) WHERE rowid=(SELECT MIN(rowid) FROM product_auth_user)').run(LTM_SOAK_EFFECT_AUDIT_LIMITS.maxCellBytes+1);}finally{changed.close();}await assert.rejects(freezeLtmSoakBaseline({...input,databasePath:await realpath(oversized),databaseDigest:createHash("sha256").update(await readFile(oversized)).digest("hex")}));});
 });
+
+
+test("controller baseline consumes readonly administrator selection without enrollment or Native effects",{timeout:30000},async t=>{
+ const fixture=await approvedFixture(t),facilitator=await fixture.client("facilitator"),environment=fixture.resources.workspaces.operations;
+ const {environmentSelectionSchema}=await import("@airline/contracts");
+ const selected=environmentSelectionSchema.parse((await facilitator.client.request(`${operationsPath}/environments/${environment.environmentId}/select`,{},{headers:facilitator.headers})).body);
+ const administrator=fixture.accounts.find(account=>account.name==="administrator")!;
+ const {createLtmPrequietPublicClient}=await import("../../scripts/lib/ltm-soak-prequiet.js");
+ const client=createLtmPrequietPublicClient({ownershipId:randomUUID(),port:Number(new URL(fixture.lab.base).port)},
+  {maxRequests:20,maxResponseBytes:16777216,maxTotalResponseBytes:134217728,maxRequestBytes:65536,maxParsedNodes:1000000,requestMs:30000,origin:testOrigin});
+ await client.request(administrator.actorId,"/api/auth/sign-in/username",{method:"POST",body:{username:administrator.username,password:employee.password}},value=>{assert.deepEqual(value,{success:true});return value;});
+ const session=await client.request(administrator.actorId,"/api/v1/app/session",{method:"GET"},value=>value as {csrfToken:string});
+ const records=new DatabaseSync(fixture.lab.databasePath,{readOnly:true});t.after(()=>records.close());
+ const census=()=>({grants:records.prepare("SELECT count(*) AS count FROM workspace_grants WHERE actor_id=?").get(administrator.actorId)!.count,
+  participation:records.prepare("SELECT count(*) AS count FROM environment_participations WHERE actor_id=?").get(administrator.actorId)!.count,
+  operators:records.prepare("SELECT count(*) AS count FROM deployment_operators WHERE actor_id=? AND revoked=0").get(administrator.actorId)!.count,
+  memberships:records.prepare("SELECT count(*) AS count FROM memberships WHERE actor_id=?").get(administrator.actorId)!.count,
+  native:digest({runs:records.prepare("SELECT id,state,clock,pending,sequence FROM runs ORDER BY id").all(),receipts:records.prepare("SELECT * FROM receipts ORDER BY rowid").all(),journal:records.prepare("SELECT * FROM journal ORDER BY rowid").all(),intents:records.prepare("SELECT * FROM intents ORDER BY rowid").all()})});
+ const before=census();assert.equal(before.grants,0);assert.equal(before.participation,0);assert.equal(before.operators,0);assert.equal(before.memberships,0);
+ const {readLtmSoakAdministratorSelection}=await import("../../scripts/measure-ltm-soak.ts");
+ const readonly=environmentSelectionSchema.parse(await readLtmSoakAdministratorSelection(client,administrator.actorId,session.csrfToken,selected));
+ assert.deepEqual(readonly,{...selected,role:"observer",participationVersion:0});
+ await assert.rejects(()=>readLtmSoakAdministratorSelection(client,administrator.actorId,session.csrfToken,{...selected,runId:randomUUID()}));
+ await assert.rejects(()=>readLtmSoakAdministratorSelection(client,administrator.actorId,session.csrfToken,{...selected,bindingGeneration:selected.bindingGeneration+1}));
+ const facilitatorAccount=fixture.accounts.find(account=>account.name==="facilitator")!;
+ await client.request(facilitatorAccount.actorId,"/api/auth/sign-in/username",{method:"POST",body:{username:facilitatorAccount.username,password:employee.password}},value=>value);
+ const facilitatorSession=await client.request(facilitatorAccount.actorId,"/api/v1/app/session",{method:"GET"},value=>value as {csrfToken:string});
+ await assert.rejects(()=>readLtmSoakAdministratorSelection(client,facilitatorAccount.actorId,facilitatorSession.csrfToken,selected));
+ await client.request(administrator.actorId,`${operationsPath}/runs/${selected.runId}/workstations`,{method:"POST",body:{mode:"lobby",station:"JFK"},csrf:session.csrfToken,expectedStatuses:[403]},value=>value);
+ assert.deepEqual(census(),before);
+ t.diagnostic(JSON.stringify({readonlySelectionRole:readonly.role,participationVersion:readonly.participationVersion,adminGrants:0,adminParticipation:0,adminOperators:0,adminMemberships:0,independentNativeEffectsUnchanged:true,productionCoverageMs:0}));
+});

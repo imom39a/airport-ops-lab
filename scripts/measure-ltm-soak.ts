@@ -37,6 +37,19 @@ export async function admitLtmSoakProductionApproval(input:unknown,expected:{sou
  return approval;
 }
 
+/** Read the administrator's baseline through the same public transport as participants. */
+export async function readLtmSoakAdministratorSelection(
+ client: ReturnType<typeof createLtmPrequietPublicClient>, actorId: string, csrf: string,
+ selected: ReturnType<typeof environmentSelectionSchema.parse>,
+) {
+ const readonly = await client.request(actorId, `/api/v1/app/operations/environments/${selected.environmentId}/select`,
+  {method:'POST',body:{},csrf}, value => environmentSelectionSchema.parse(value));
+ if (readonly.environmentId !== selected.environmentId || readonly.workspaceId !== selected.workspaceId
+  || readonly.runId !== selected.runId || readonly.bindingGeneration !== selected.bindingGeneration
+  || readonly.role !== 'observer' || readonly.participationVersion !== 0) return refuse();
+ return readonly;
+}
+
 export function openLtmSoakSampleWriter(input:{path:string;measurementId:string;maxBytes:number;maxSamples:number}) {
  if(resolve(input.path)!==input.path||!Number.isSafeInteger(input.maxBytes)||input.maxBytes<1||input.maxBytes>128*1024*1024||!Number.isSafeInteger(input.maxSamples)||input.maxSamples<1||input.maxSamples>200000||!/^[a-f0-9-]{36}$/.test(input.measurementId))return refuse();
  const parent=resolve(input.path,'..'),parentStat=lstatSync(parent);if(realpathSync(parent)!==parent||!parentStat.isDirectory()||parentStat.uid!==process.getuid?.()||(parentStat.mode&0o777)!==0o700)return refuse();
@@ -119,7 +132,7 @@ export async function runLtmSoakController(input:unknown){
   if(!environments.environments.some(environment=>environment.id===environmentId&&environment.workspaceId===workspaceId))return refuse();
   const selected=await client.request(facilitator.actorId,`/api/v1/app/operations/environments/${environmentId}/select`,{method:'POST',body:{},csrf:facilitator.csrfToken},value=>environmentSelectionSchema.parse(value));
   for(const [index,session]of sessions.entries()){
-   if(profileRoles[index]!.role==='administrator'){await client.request(session.actorId,`/api/v1/app/operations/environments/${environmentId}/select`,{method:'POST',body:{},csrf:session.csrfToken,expectedStatuses:[403]},()=>({forbidden:true}));}
+   if(profileRoles[index]!.role==='administrator'){await readLtmSoakAdministratorSelection(client,session.actorId,session.csrfToken,selected);}
    else {const shared=await client.request(session.actorId,`/api/v1/app/operations/environments/${environmentId}/select`,{method:'POST',body:{},csrf:session.csrfToken},value=>environmentSelectionSchema.parse(value));if(shared.runId!==selected.runId||shared.environmentId!==environmentId)return refuse();}
   }
   const health=await client.request(facilitator.actorId,`/api/v1/app/operations/environments/${environmentId}/health?runId=${selected.runId}`,{method:'GET'},value=>environmentHealthSchema.parse(value));
