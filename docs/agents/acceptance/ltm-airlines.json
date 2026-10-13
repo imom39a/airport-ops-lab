@@ -165,7 +165,7 @@
         "tsx",
         "scripts/verify-ltm-soak.ts",
         "--result",
-        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json",
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-e6e0992c-cb16-4ea7-bac3-7f05561f6a25/completed/result.json",
         "--plan",
         "docs/agents/acceptance/ltm-airlines.json"
       ]
@@ -290,9 +290,9 @@
         "node",
         "--import",
         "tsx",
-        "/tmp/ltm09-portable-retention-driver-20261012-v04.mjs",
+        "/private/tmp/ltm09-portable-retention-driver-20261012-v04.mjs",
         "--input",
-        "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/portable-retention-input-f74f943c-01a9-4b5d-bcf0-102abd3173ab.json"
+        "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/portable-retention-input-d4edd183-942a-45b2-bec8-09d01304fa07.json"
       ]
     },
     {
@@ -2954,7 +2954,7 @@
       ],
       "proofPaths": [
         "scripts/verify-ltm-portable.ts",
-        ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json",
+        ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json",
         "tests/system/ltm-runtime-telemetry.test.ts",
         "apps/service/src/runtime-telemetry-wire.ts",
         "apps/service/src/runtime-telemetry.ts",
@@ -2990,7 +2990,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3057,7 +3057,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3070,7 +3070,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3083,7 +3083,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3096,7 +3096,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3109,7 +3109,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3122,7 +3122,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3135,7 +3135,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3148,7 +3148,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3161,7 +3161,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3174,7 +3174,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-f74f943c-01a9-4b5d-bcf0-102abd3173ab/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-d4edd183-942a-45b2-bec8-09d01304fa07/result.json"
           ]
         },
         {
@@ -3329,7 +3329,7 @@
       ],
       "proofPaths": [
         "scripts/verify-ltm-soak.ts",
-        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json",
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-e6e0992c-cb16-4ea7-bac3-7f05561f6a25/completed/result.json",
         "tests/system/ltm-soak-result.test.ts",
         "scripts/lib/ltm-soak-result.ts",
         "docs/development/ltm-soak-runtime.md",
@@ -3382,7 +3382,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-soak.ts",
-            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-e6e0992c-cb16-4ea7-bac3-7f05561f6a25/completed/result.json"
           ]
         },
         {
@@ -3807,7 +3807,7 @@
       ],
       "proofPaths": [
         "scripts/verify-ltm-soak.ts",
-        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
+        ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-e6e0992c-cb16-4ea7-bac3-7f05561f6a25/completed/result.json"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -3825,7 +3825,7 @@
           ],
           "proofPaths": [
             "scripts/verify-ltm-soak.ts",
-            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-ceeddb24-0def-4df6-bd72-a9fbecb26086/completed/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/soak/pilot-root-e6e0992c-cb16-4ea7-bac3-7f05561f6a25/completed/result.json"
           ]
         }
       ]
