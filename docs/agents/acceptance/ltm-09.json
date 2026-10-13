@@ -24,7 +24,8 @@
     "scripts/lib/ltm-soak-effects.ts",
     "tests/system/ltm-soak-effects.test.ts",
     "scripts/lib/ltm-soak-source-copy.ts",
-    "tests/system/ltm-soak-source-copy.test.ts"
+    "tests/system/ltm-soak-source-copy.test.ts",
+    "apps/service/src/environment-restore.ts"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -37,7 +38,8 @@
     "docs/specifications/ltm-airlines-synthetic-operations.md",
     "docs/specifications/ltm-bcbp-profile-v1.md",
     "docs/development/ltm-soak-runtime.md",
-    "docs/development/ltm-portable-recovery.md"
+    "docs/development/ltm-portable-recovery.md",
+    "docs/development/ltm-autonomous-recovery.md"
   ],
   "checks": [
     {
@@ -159,6 +161,17 @@
         "tests/api/ltm-soak-coverage.test.ts",
         "tests/system/ltm-soak-completion.test.ts"
       ]
+    },
+    {
+      "id": "autonomous-shutdown",
+      "argv": [
+        "scripts/agent-env.sh",
+        "node",
+        "--import",
+        "tsx",
+        "--test",
+        "tests/system/ltm-busy-shutdown.test.ts"
+      ]
     }
   ],
   "criteria": [
@@ -170,7 +183,8 @@
         "portable",
         "runtime-telemetry",
         "process-collector",
-        "storage-telemetry"
+        "storage-telemetry",
+        "autonomous-shutdown"
       ],
       "proofPaths": [
         "scripts/verify-ltm-portable.ts",
@@ -188,7 +202,11 @@
         "apps/service/src/main.ts",
         "apps/service/src/authority.ts",
         "apps/service/src/service.ts",
-        "docs/development/ltm-soak-runtime.md"
+        "docs/development/ltm-soak-runtime.md",
+        "tests/system/ltm-busy-shutdown.test.ts",
+        "docs/development/ltm-autonomous-recovery.md",
+        "tests/support/ltm-recovery-process.ts",
+        "apps/service/src/environment-restore.ts"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -449,6 +467,85 @@
             "apps/service/src/authority.ts",
             "apps/service/src/service.ts",
             "docs/development/ltm-soak-runtime.md"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.autonomous-beat-shutdown",
+          "setup": "An actual Main process owns the reviewed 48-resident rolling timetable at the original busy reference, with a real queued scheduler/native run and an in-flight committed work beat.",
+          "action": "Send actual SIGTERM and observe source termination within the unchanged 30-second grace; restart the same retained database through Main.",
+          "expected": "Unaccepted autonomous settlement stops only between complete commits. Remaining work retains its identities; shutdown pauses the last committed clock without target leap or desired-state rewrite. Actual source exit0, both pipe EOFs, complete telemetry lines and shutdown-complete are required. Restart recovers accepted originals before listening and resumes timer-owned catch-up at 1x from the committed time with no downtime advancement. Original busy replay and copy preservation supplement this controlled zero-hour regression.",
+          "checkIds": [
+            "autonomous-shutdown"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-busy-shutdown.test.ts",
+            "apps/service/src/authority.ts",
+            "apps/service/src/service.ts",
+            "docs/development/ltm-autonomous-recovery.md",
+            "tests/support/ltm-recovery-process.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.accepted-intent-shutdown",
+          "setup": "A named facilitator submits an actual Scenario advance and the real service process is held after two committed beats of that exact run and original. A bounded readonly observation of the stopped disposable writer confirms exactly two retained intent results and no completed receipt.",
+          "action": "Deliver SIGTERM and release the process, then restart and look up and retry the exact original command.",
+          "expected": "The accepted settlement retains its full original target and completes beyond the exact two-beat prefix without duplicate or retargeted results. Shutdown does not seal partial success. The recovered original envelope and receipt are exact, matching retry returns the same receipt, altered reuse is rejected and the Scenario remains paused at the requested target. This fixture earns zero soak hours.",
+          "checkIds": [
+            "autonomous-shutdown"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-busy-shutdown.test.ts",
+            "apps/service/src/authority.ts",
+            "apps/service/src/service.ts",
+            "docs/development/ltm-autonomous-recovery.md",
+            "tests/support/ltm-recovery-process.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.accepted-device-shutdown",
+          "setup": "An actual named Operations employee accepts a real physical print original with a retained wall-time dependency and fixed controlled wall observations.",
+          "action": "Stop once while the output is due and once while it remains future; recover the future fence after its actual declared due time.",
+          "expected": "Due accepted output completes at the committed simulation frontier before shutdown pauses. Future output remains pending without forced wall or simulation advancement. Recovery validates the exact accepted original/workstation/interpretation and commits device completion while paused before autonomous activation. Original receipt retries remain exact and no duplicate job is created. Zero soak hours.",
+          "checkIds": [
+            "autonomous-shutdown"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-busy-shutdown.test.ts",
+            "apps/service/src/authority.ts",
+            "apps/service/src/service.ts",
+            "apps/service/src/environment-restore.ts",
+            "docs/development/ltm-autonomous-recovery.md"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.accepted-device-supported-resume",
+          "setup": "A supported restore of the exact pending output graph is marked maintenance before its first service start; the declared wall observation makes the accepted dependency due.",
+          "action": "Observe maintenance and its unchanged pending output, then verify and explicitly resume the exact restore/run/binding with current named operator authority.",
+          "expected": "Maintenance performs no accepted output effect. After the resume original commits, serialized due-only settlement completes the exact accepted dependency while paused before running1x activation at the same simulation time. Original command and resume retries remain exact, with one output job; future/blocked fences are not fabricated complete. Zero soak hours.",
+          "checkIds": [
+            "autonomous-shutdown"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-busy-shutdown.test.ts",
+            "apps/service/src/authority.ts",
+            "apps/service/src/service.ts",
+            "apps/service/src/environment-restore.ts",
+            "docs/development/ltm-autonomous-recovery.md"
+          ]
+        },
+        {
+          "id": "ltm.09.portable.timer-admission-bound",
+          "setup": "An actual Main process runs the reviewed busy48 resident Operations graph through at least15 real scheduler observations. Exact stopped active-run census establishes the scope.",
+          "action": "Observe admitted pending scheduler work during complete Native beats, then send SIGTERM with the unchanged30 second grace. Run the accepted Scenario intent and due/future output recovery regressions under the same implementation.",
+          "expected": "Only one unaccepted timer pulse per exact run is waiting or executing. Other timer cleanup and dispatch-time expiry, target and replenish policies remain unchanged. Completion or failure releases the slot in finally so later ticks can retry. Authority.queue and every accepted original retain full ordering/target/results. Actual source0/EOF and no partial commits are required; frozen progress freshness bounds remain unchanged and composed capture must independently pass. Controlled fixtures earn zero hours.",
+          "checkIds": [
+            "autonomous-shutdown"
+          ],
+          "proofPaths": [
+            "tests/system/ltm-busy-shutdown.test.ts",
+            "apps/service/src/service.ts",
+            "apps/service/src/authority.ts",
+            "docs/development/ltm-autonomous-recovery.md"
           ]
         }
       ]
@@ -918,6 +1015,19 @@
             "scripts/lib/ltm-soak-artifacts.ts",
             "scripts/lib/ltm-soak-attempt.ts",
             "scripts/lib/ltm-soak-result.ts"
+          ]
+        },
+        {
+          "id": "ltm.09.soak.admitted-terminal-sampler-stop",
+          "setup": "A pending passive Native observation belongs to one owned active source phase.",
+          "action": "Admit actual source exit0, attach exit0 and both EOF plus producer shutdown, then cancel only that phase observation; probe source failure, expired Native deadline, external abort, foreign phase and downstream resource/write/coverage refusal.",
+          "expected": "Only the internal admitted-terminal cancellation returns no observation before decoding or appending. Genuine refusals remain failed with safe witness and zero time; await sampler before changing source phase.",
+          "checkIds": [
+            "process-collector"
+          ],
+          "proofPaths": [
+            "scripts/measure-ltm-soak.ts",
+            "tests/system/ltm-soak-controller.test.ts"
           ]
         }
       ]

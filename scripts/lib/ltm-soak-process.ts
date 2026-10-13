@@ -155,14 +155,15 @@ export async function collectOwnedSoakContainer(input:Omit<SoakProcessInput,'com
 
 /** Approved passive observation only. RSS belongs to this physical-host ledger
  * writer, not the whole host. Docker memory is the CLI's qualified estimate. */
-export async function observeOwnedSoakResources(owner:{observeStats():Promise<{version:1;ownershipId:string;containerId:string;containerName:string;raw:string;rawDigest:string;startedAt:string;receivedAt:string;startMonotonicNs:string;receivedMonotonicNs:string;configuredMemoryBytes:number}>},hostPins:import('./ltm-soak-host-owner.ts').DarwinHostPins,awaitCommittedSource?:()=>Promise<void>){
+export async function observeOwnedSoakResources(owner:{observeStats():Promise<{version:1;ownershipId:string;containerId:string;containerName:string;raw:string;rawDigest:string;startedAt:string;receivedAt:string;startMonotonicNs:string;receivedMonotonicNs:string;configuredMemoryBytes:number}>},hostPins:import('./ltm-soak-host-owner.ts').DarwinHostPins,awaitCommittedSource?:()=>Promise<void>,onStage?:(stage:'host-before'|'docker-stats'|'fresh-native'|'host-after'|'stats-decode'|'resource-envelope')=>void){
+ const notifyStage=(stage:'host-before'|'docker-stats'|'fresh-native'|'host-after'|'stats-decode'|'resource-envelope')=>{try{onStage?.(stage);}catch{}};
  const {sampleDarwinHostProbe}=await import('./ltm-soak-host-owner.ts');
  const {decodeMeasurementDockerStats}=await import('./ltm-soak-docker-owner.ts');
- const before=sampleDarwinHostProbe(hostPins),stats=await owner.observeStats();
- if(awaitCommittedSource)await awaitCommittedSource();
- const after=sampleDarwinHostProbe(hostPins);
- const decoded=decodeMeasurementDockerStats(stats.raw,stats.containerId,stats.containerName,stats.configuredMemoryBytes);
- if(decoded.rawDigest!==stats.rawDigest||before.observation.bootRef!==after.observation.bootRef)throw Error('Resource observation refused');
+ notifyStage('host-before');const before=sampleDarwinHostProbe(hostPins);notifyStage('docker-stats');const stats=await owner.observeStats();
+ if(awaitCommittedSource){notifyStage('fresh-native');await awaitCommittedSource();}
+ notifyStage('host-after');const after=sampleDarwinHostProbe(hostPins);
+ notifyStage('stats-decode');const decoded=decodeMeasurementDockerStats(stats.raw,stats.containerId,stats.containerName,stats.configuredMemoryBytes);
+ notifyStage('resource-envelope');if(decoded.rawDigest!==stats.rawDigest||before.observation.bootRef!==after.observation.bootRef)throw Error('Resource observation refused');
  const rssBytes=process.memoryUsage().rss;
  if(!Number.isSafeInteger(rssBytes)||rssBytes<=0)throw Error('Resource observation refused');
  return {version:1,kind:'measurement-resource' as const,ownershipId:stats.ownershipId,containerId:stats.containerId,containerName:stats.containerName,

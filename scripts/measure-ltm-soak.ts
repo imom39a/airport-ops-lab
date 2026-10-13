@@ -4,11 +4,11 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {environmentHealthSchema,environmentSelectionSchema,snapshotSchema,syntheticEnvironmentsSchema} from '@airline/contracts';
-import {createMeasurementDockerOwner,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
+import {createMeasurementDockerOwner,MeasurementDockerError,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
 import {runLtmPrequietOperations,createLtmPrequietPublicClient} from './lib/ltm-soak-prequiet.ts';
 import {collectOwnedSoakContainer,observeOwnedSoakResources} from './lib/ltm-soak-process.ts';
 import {prepareDarwinHostProbe} from './lib/ltm-soak-host-owner.ts';
-import {canonicalSoakClaim,decodeSoakResourceObservation,LTM_SOAK_PRODUCTION_PHASE_PLAN,LTM_SOAK_PRODUCTION_RESOURCE_LIMITS,LTM_SOAK_PRODUCTION_POLICY} from './lib/ltm-soak-result.ts';
+import {canonicalSoakClaim,SoakProofError,decodeSoakResourceObservation,LTM_SOAK_PRODUCTION_PHASE_PLAN,LTM_SOAK_PRODUCTION_RESOURCE_LIMITS,LTM_SOAK_PRODUCTION_POLICY} from './lib/ltm-soak-result.ts';
 import type {SoakTelemetryLine} from './lib/ltm-soak-telemetry.ts';
 import {superviseSoakWriter} from './lib/ltm-soak-supervisor.ts';
 import {captureLtmSoakSourceCopy} from './lib/ltm-soak-source-copy.ts';
@@ -20,7 +20,40 @@ import {createSoakLedger,openSoakLedger,inspectSoakLedger,type SoakLedgerHeader}
 import {completeLtmSoakAttempt} from './lib/ltm-soak-completion.ts';
 import type {SoakArtifactFile} from './lib/ltm-soak-artifacts.ts';
 import {openLtmSoakResourceWriter} from './lib/ltm-soak-resource-writer.ts';
+const failureSubstages=['source-capture','host-before','docker-stats','fresh-native','host-after','stats-decode','resource-envelope','resource-observe','resource-decode','resource-write','sample-context','host-write','sample-write','coverage','resource-limits'] as const;
+type LtmSoakFailureSubstage=typeof failureSubstages[number];
+/** First refusal only. Never retains submitted values or free-form diagnostics. */
+export function createLtmSoakFailureBoundary(){
+ let current:LtmSoakFailureSubstage='resource-observe',started=performance.now();
+ let failure:{substage:LtmSoakFailureSubstage;category:'docker'|'host'|'proof'|'unknown';code:string;elapsedMs:number|null}|undefined;
+ let saved:Record<string,unknown>|undefined;
+ const note=(substage:LtmSoakFailureSubstage)=>{if(!failureSubstages.includes(substage))throw Error('Failure boundary refused');current=substage;started=performance.now();};
+ const capture=(error:unknown,substage=current)=>{if(failure)return;if(!failureSubstages.includes(substage))throw Error('Failure boundary refused');let category:'docker'|'host'|'proof'|'unknown'='unknown',code='UNKNOWN';
+  if(error instanceof MeasurementDockerError&&['input','private-input','command','output-limit','deadline','ownership','not-prepared','terminal','transport','stats'].includes(error.reason)){category='docker';code=error.reason;}
+  else if(error instanceof SoakProofError&&['input','ancestry','artifacts','telemetry','coverage','readiness','functional','effects'].includes(error.reason)){category='proof';code=error.reason;}
+  else if(error instanceof Error&&['HOST_PROBE_UNAVAILABLE','HOST_WITNESS_UNAVAILABLE'].includes(error.message)){category='host';code=error.message;}
+  failure={substage,category,code,elapsedMs:substage===current?Math.min(432000000,Math.max(0,Math.round(performance.now()-started))):null};
+ };
+ return {note,capture,async run<T>(substage:LtmSoakFailureSubstage,operation:()=>Promise<T>){note(substage);try{return await operation();}catch(error){capture(error);throw error;}},
+  witness(context:{sampleCount:number;sourceFailed:boolean;gracefulPause:boolean}){if(!failure)return undefined;if(!saved){if(!Number.isSafeInteger(context.sampleCount)||context.sampleCount<0||context.sampleCount>200000||typeof context.sourceFailed!=='boolean'||typeof context.gracefulPause!=='boolean')throw Error('Failure boundary refused');saved=Object.freeze({version:1,...failure,sampleCount:context.sampleCount,sourceFailed:context.sourceFailed,gracefulPause:context.gracefulPause,measurementHours:0});}return saved;}
+ };
+}
 const refuse=():never=>{throw Error('Soak controller refused');};
+/** Phase-local observation coordination. This receipt is admitted by the owned
+ * collector, never by source EOF or an interrupt intent alone. */
+export function createLtmSoakNativeSampler(input:{processInstanceId:string;current:()=>unknown;sourceFailed:()=>boolean}) {
+ let terminalAdmitted=false;const normalStop=Object.freeze({kind:"admitted-phase-terminal"});
+ return {
+  stopAfterTerminal(value:unknown,expected:boolean){
+   const result=object(value),transport=object(result.transport),terminal=object(result.terminal),capture=object(transport.capture);
+   if(expected!==true||result.sourceProcessInstanceId!==input.processInstanceId||capture.status!=='captured'||transport.exitCode!==0||transport.signal!==null||transport.stdoutDrained!==true||transport.stderrDrained!==true||transport.transportComplete!==true||terminal.containerExitCode!==0||terminal.oomKilled!==false||terminal.transportComplete!==true||terminal.commandDigest!==transport.commandDigest||terminal.transportProcessId!==transport.processId||terminal.shutdownCompleteDigest!==result.shutdownCompleteDigest||typeof result.shutdownCompleteDigest!=='string'||!/^[a-f0-9]{64}$/.test(result.shutdownCompleteDigest))return refuse();
+   terminalAdmitted=true;
+  },
+  async observe<T>(operation:()=>Promise<T>):Promise<T|undefined>{try{return await operation();}catch(error){if(error===normalStop&&terminalAdmitted)return undefined;throw error;}},
+  async wait(signal:AbortSignal){const prior=input.current(),deadline=performance.now()+1500;for(;;){if(input.sourceFailed()||performance.now()>=deadline)return refuse();if(terminalAdmitted)throw normalStop;if(signal.aborted)return refuse();if(input.current()!==prior)return;await delay(5);}},
+ };
+}
+
 const digest=(bytes:string|Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 function object(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))return refuse();return value as Record<string,unknown>;}
 function privateInput(path:string,max:number){const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW);try{const stat=fstatSync(fd);if(!stat.isFile()||stat.uid!==process.getuid?.()||(stat.mode&0o777)!==0o600||stat.size>max)return refuse();const bytes=Buffer.alloc(stat.size);if(readSync(fd,bytes,0,bytes.length,0)!==bytes.length)return refuse();return JSON.parse(bytes.toString('utf8'));}finally{closeSync(fd);}}
@@ -76,6 +109,7 @@ export async function runLtmSoakController(input:unknown){
  let running:Promise<Awaited<ReturnType<typeof collectOwnedSoakContainer>>>|undefined;
  let ledger:ReturnType<typeof createSoakLedger>|undefined;
  let gracefulPause=false;const pause=()=>{gracefulPause=true;interrupt.abort();};process.on('SIGTERM',pause);process.on('SIGINT',pause);
+ const failureBoundary=createLtmSoakFailureBoundary();let failureSampleCount=0,failureSourceFailed=false;
  let stage='input',failureDirectory:string|undefined;let interrupt=new AbortController();let openHostFd:number|undefined;let sampler:ReturnType<typeof setTimeout>|undefined;let sampleWriter:ReturnType<typeof openLtmSoakSampleWriter>|undefined;
  try{
   const row=object(input);
@@ -111,9 +145,9 @@ export async function runLtmSoakController(input:unknown){
   let sourceStarted=false,sourceFailed=false,trafficVersion=0,lastSampleTrafficVersion=0;
   const nativeRows=new Map<string,SoakTelemetryLine>();let progressLine:SoakTelemetryLine|undefined,storageLine:SoakTelemetryLine|undefined,hostLine:SoakTelemetryLine|undefined;
   const sourceOwner=owner,stopAfterMs=production?LTM_SOAK_PRODUCTION_PHASE_PLAN.maxAttemptMs:row.stopAfterMs as number;
-  const startSource=async(captureDirectory:string)=>{sourceStarted=false;sourceFailed=false;nativeRows.clear();progressLine=undefined;storageLine=undefined;hostLine=undefined;running=collectOwnedSoakContainer({owner:sourceOwner,directory:captureDirectory,maxDurationMs:stopAfterMs+60000,maxSilenceMs:60000,maxDrainMs:10000,stopAfterMs,interruptSignal:interrupt.signal,
+  let sourceStartedMonotonicMs=0;const startSource=async(captureDirectory:string)=>{sourceStartedMonotonicMs=performance.now();sourceStarted=false;sourceFailed=false;nativeRows.clear();progressLine=undefined;storageLine=undefined;hostLine=undefined;running=collectOwnedSoakContainer({owner:sourceOwner,directory:captureDirectory,maxDurationMs:stopAfterMs+60000,maxSilenceMs:60000,maxDrainMs:10000,stopAfterMs,interruptSignal:interrupt.signal,
    limits:{maxLineBytes:8192,maxSegmentBytes:8*1024*1024,maxTotalBytes:production?4*1024*1024*1024:64*1024*1024,maxSegments:production?512:128},onLine:line=>{if(['connection-open','http-request','http-upgrade'].includes(String(line.row.kind))){if(++trafficVersion>200000)return refuse();}if(line.row.kind==='runtime-progress'){sourceStarted=true;progressLine=line;}if(line.row.kind==='runtime-storage')storageLine=line;if(line.row.kind==='runtime-host')hostLine=line;if(line.row.kind==='native-save'){const run=String(object(object(line.row.body).runRef).value);if(!nativeRows.has(run)&&nativeRows.size>=128)return refuse();nativeRows.set(run,line);}}});
-  void running.catch(()=>{sourceFailed=true;});
+  void running.catch(error=>{sourceFailed=true;failureSourceFailed=true;failureBoundary.capture(error,'source-capture');});
   const startedDeadline=performance.now()+60000;
   while(!sourceStarted){if(sourceFailed||performance.now()>=startedDeadline)return refuse();await delay(100);}
   };
@@ -154,22 +188,22 @@ export async function runLtmSoakController(input:unknown){
   ledger=createSoakLedger(join(directory,'ledger'),header);publish(directory,'header.json',header);
   let phase=1;const sourceSegments=[baselineTerminal];const subscriberReceipts:unknown[]=[];
   stage='restart';interrupt=new AbortController();await startSource(join(directory,'telemetry-after-baseline'));
-  stage='passive';const resourceWriter=openLtmSoakResourceWriter({directory:resourceDirectory,maxSegmentBytes:8*1024*1024,maxTotalBytes:2*1024*1024*1024,maxSegments:1000,maxObservations:200000});let sampleCount=0,sampling:Promise<void>|undefined,resourceFailed=false,previousHostObservation:{raw:string;digest:string}|undefined;sampleWriter=openLtmSoakSampleWriter({path:join(directory,'samples.json'),measurementId:prepared.ownershipId,maxBytes:128*1024*1024,maxSamples:200000});const hostRawPath=join(directory,'host.raw'),hostFd=openSync(hostRawPath,'wx',0o600);openHostFd=hostFd;
-  const sample=()=>{const sampleStarted=performance.now();sampling=(async()=>{if(!owner||sampleCount>=(production?200000:300))return refuse();const resource=await observeOwnedSoakResources(owner,hostPins,async()=>{const prior=nativeRows.get(digest(selected.runId)),deadline=performance.now()+1500;while(nativeRows.get(digest(selected.runId))===prior){if(interrupt.signal.aborted||sourceFailed||performance.now()>=deadline)return refuse();await delay(5);}}),admitted=await decodeSoakResourceObservation(resource,{ownershipId:prepared.ownershipId,containerId:prepared.containerId,containerName:prepared.containerName,helperBinaryDigest:hostPins.binarySha256,writerProcessId:process.pid});resourceWriter.append(resource);sampleCount++;
+  stage='passive';let samplerInterrupt=new AbortController();let nativeSampler=createLtmSoakNativeSampler({processInstanceId:String(progressLine!.row.processInstanceId),current:()=>nativeRows.get(digest(selected.runId)),sourceFailed:()=>sourceFailed});const resourceWriter=openLtmSoakResourceWriter({directory:resourceDirectory,maxSegmentBytes:8*1024*1024,maxTotalBytes:2*1024*1024*1024,maxSegments:1000,maxObservations:200000});let sampleCount=0,sampling:Promise<void>|undefined,resourceFailed=false,previousHostObservation:{raw:string;digest:string}|undefined;sampleWriter=openLtmSoakSampleWriter({path:join(directory,'samples.json'),measurementId:prepared.ownershipId,maxBytes:128*1024*1024,maxSamples:200000});const hostRawPath=join(directory,'host.raw'),hostFd=openSync(hostRawPath,'wx',0o600);openHostFd=hostFd;
+  const sample=()=>{const sampleStarted=performance.now();sampling=failureBoundary.run('resource-observe',async()=>{if(!owner||sampleCount>=(production?200000:300))return refuse();const resource=await nativeSampler.observe(()=>observeOwnedSoakResources(owner!,hostPins,()=>nativeSampler.wait(samplerInterrupt.signal),failureBoundary.note));if(!resource)return;failureBoundary.note('resource-decode');const admitted=await decodeSoakResourceObservation(resource,{ownershipId:prepared.ownershipId,containerId:prepared.containerId,containerName:prepared.containerName,helperBinaryDigest:hostPins.binarySha256,writerProcessId:process.pid});failureBoundary.note('resource-write');resourceWriter.append(resource);sampleCount++;failureSampleCount=sampleCount;failureBoundary.note('sample-context');
     const native=nativeRows.get(digest(selected.runId));if(!native||!progressLine||!storageLine||!hostLine)return refuse();
     const storage=object(storageLine.row.body),host=object(hostLine.row.body),receivedAtMs=Date.now();
     const vmMonotonicNs=native.row.monotonicNs,processInstanceId=native.row.processInstanceId,databaseBytes=storage.databaseBytes;if(typeof vmMonotonicNs!=='string'||typeof processInstanceId!=='string'||typeof databaseBytes!=='number')return refuse();
-    writeFileSync(hostFd,resource.hostAfter.raw);previousHostObservation={raw:resource.hostAfter.raw,digest:digest(resource.hostAfter.raw)};
+    failureBoundary.note('host-write');writeFileSync(hostFd,resource.hostAfter.raw);previousHostObservation={raw:resource.hostAfter.raw,digest:digest(resource.hostAfter.raw)};
     const observedTraffic=!production||phase===1||trafficVersion!==lastSampleTrafficVersion;lastSampleTrafficVersion=trafficVersion;
     const sampleObservation={storageLineDigest:digest(storageLine.bytes),hostLineDigest:admitted.hostLineDigest,emittedAtMs:Date.parse(String(native.row.emittedAt)),receivedAtMs,hostMonotonicNs:admitted.host.continuousBeforeNs,vmMonotonicNs,hostBootId:admitted.host.bootRef,vmBootId:'sha256:'+String(object(host.kernelBootRef).value),sourceLineDigest:digest(native.bytes),progressLineDigest:digest(progressLine.bytes),processInstanceId,hadTraffic:observedTraffic,hostMemoryBytes:admitted.writerRssBytes,containerMemoryBytes:admitted.containerMemoryUpperBytes,storageBytes:Number(storage.databaseBytes)+Number(storage.walBytes)+Number(storage.shmBytes),databaseBytes};
-    sampleWriter!.append(sampleObservation);coverage.append({sample:sampleObservation,source:native.row,host:admitted.host,progress:progressLine.row,observedTraffic:sampleObservation.hadTraffic});
-    if(production&&(sampleObservation.containerMemoryBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.containerMemoryBytes||sampleObservation.hostMemoryBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.writerRssBytes||sampleObservation.storageBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.storageBytes||Number(sampleObservation.databaseBytes)>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.databaseQualificationBytes))return refuse();
-    if(production&&(phase===1&&coverage.summary().coveredMs>=LTM_SOAK_PRODUCTION_PHASE_PLAN.serviceCoveredBeforeInterruptMs||phase===2&&coverage.summary().targetsReached))interrupt.abort();})().catch(()=>{if(!gracefulPause)resourceFailed=true;interrupt.abort();}).finally(()=>{if(!interrupt.signal.aborted&&!sourceFailed)sampler=setTimeout(sample,Math.max(0,3000-(performance.now()-sampleStarted)));});};sample();
+    failureBoundary.note('sample-write');sampleWriter!.append(sampleObservation);failureBoundary.note('coverage');coverage.append({sample:sampleObservation,source:native.row,host:admitted.host,progress:progressLine.row,observedTraffic:sampleObservation.hadTraffic});
+    failureBoundary.note('resource-limits');if(production&&(sampleObservation.containerMemoryBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.containerMemoryBytes||sampleObservation.hostMemoryBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.writerRssBytes||sampleObservation.storageBytes>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.storageBytes||Number(sampleObservation.databaseBytes)>LTM_SOAK_PRODUCTION_RESOURCE_LIMITS.databaseQualificationBytes))return refuse();
+    if(production&&(phase===1&&coverage.summary().coveredMs>=LTM_SOAK_PRODUCTION_PHASE_PLAN.serviceCoveredBeforeInterruptMs||phase===2&&coverage.summary().targetsReached))interrupt.abort();}).catch(()=>{resourceFailed=true;interrupt.abort();}).finally(()=>{if(!interrupt.signal.aborted&&!sourceFailed)sampler=setTimeout(sample,Math.max(0,3000-(performance.now()-sampleStarted)));});};sample();
   // Baseline effect and copied-source audit are required before a production
   // quiet gate. This controlled run deliberately carries no readiness claim.
   stage='measured-subscribers';const subscriberDeadline=performance.now()+10000;while(!gracefulPause&&!nativeRows.has(digest(selected.runId))){if(sourceFailed||performance.now()>subscriberDeadline)return refuse();await delay(5);}
   for(const slowDelayMs of [0,LTM_SOAK_PRODUCTION_PHASE_PLAN.subscriberDelayMs]){if(gracefulPause)break;const cursor=Number(object(nativeRows.get(digest(selected.runId))!.row.body).journalCursor);subscriberReceipts.push(await client.exerciseSubscriber(facilitator.actorId,selected.runId,cursor,slowDelayMs));}publish(directory,'subscriber-receipts.json',{version:1,receipts:subscriberReceipts,productionCoverageMs:0});
-  stage='terminal';let terminal=await running!;clearTimeout(sampler);interrupt.abort();if(sampling)await sampling;sourceSegments.push(terminal);
+  stage='terminal';let terminal=await running!;clearTimeout(sampler);nativeSampler.stopAfterTerminal(terminal,gracefulPause||performance.now()-sourceStartedMonotonicMs>=stopAfterMs||(production&&phase===1&&coverage.summary().coveredMs>=LTM_SOAK_PRODUCTION_PHASE_PLAN.serviceCoveredBeforeInterruptMs));samplerInterrupt.abort();interrupt.abort();if(sampling)await sampling;sourceSegments.push(terminal);
   const savePause=()=>{if(!ledger||!previousHostObservation||resourceFailed)return refuse();fsyncSync(hostFd);closeSync(hostFd);openHostFd=undefined;publish(directory,'resources-manifest.json',resourceWriter.close());publish(directory,'samples-manifest.json',sampleWriter!.close());sampleWriter=undefined;publish(directory,'terminal.json',terminal);const now=Date.now(),record=ledger.append({kind:'observation',emittedAtMs:now,receivedAtMs:now,artifactDigest:digest(canonicalSoakClaim(terminal))});const prefix={sequence:record.sequence,digest:record.digest};ledger.close();ledger=undefined;publish(directory,'pause-candidate.json',{version:1,header,prefix,previousPrepared:prepared,previousHostObservation,sourceTerminal:terminal.terminal,hostPins,productionCoverageMs:0});return {version:1,kind:'gracefully-paused-source',productionCoverageMs:0};};
   if(gracefulPause)return savePause();
   if(production){
@@ -180,8 +214,8 @@ export async function runLtmSoakController(input:unknown){
    const restoredDeadline=performance.now()+15000;while(!nativeRows.has(digest(selected.runId))){if(sourceFailed||performance.now()>restoredDeadline)return refuse();await delay(5);}const responseStarted=performance.now();
    const recoveredHealth=await client.request(facilitator.actorId,`/api/v1/app/operations/environments/${environmentId}/health?runId=${selected.runId}`,{method:'GET'},value=>environmentHealthSchema.parse(value));
    if(recoveredHealth.runId!==selected.runId||recoveredHealth.scheduler.faulted||recoveredHealth.maintenance.active||recoveredHealth.clock.effectiveState!=='running'||recoveredHealth.clock.speed!==1||recoveredHealth.generation.availability!=='available'||recoveredHealth.generation.status!=='ready'||!recoveredHealth.generation.continuousHorizonUntil)return refuse();
-   publish(directory,'recovered-health.json',{version:1,health:recoveredHealth,responseLatencyMs:performance.now()-responseStarted,processInstanceId:nativeRows.get(digest(selected.runId))!.row.processInstanceId,observedAt:new Date().toISOString(),productionCoverageMs:0});client.beginQuiet();sample();
-   stage='quiet-terminal';terminal=await running!;clearTimeout(sampler);interrupt.abort();if(sampling)await sampling;sourceSegments.push(terminal);if(gracefulPause)return savePause();if(!coverage.summary().targetsReached)return refuse();
+   publish(directory,'recovered-health.json',{version:1,health:recoveredHealth,responseLatencyMs:performance.now()-responseStarted,processInstanceId:nativeRows.get(digest(selected.runId))!.row.processInstanceId,observedAt:new Date().toISOString(),productionCoverageMs:0});client.beginQuiet();samplerInterrupt=new AbortController();nativeSampler=createLtmSoakNativeSampler({processInstanceId:String(progressLine!.row.processInstanceId),current:()=>nativeRows.get(digest(selected.runId)),sourceFailed:()=>sourceFailed});sample();
+   stage='quiet-terminal';terminal=await running!;clearTimeout(sampler);nativeSampler.stopAfterTerminal(terminal,gracefulPause||performance.now()-sourceStartedMonotonicMs>=stopAfterMs||coverage.summary().targetsReached);samplerInterrupt.abort();interrupt.abort();if(sampling)await sampling;sourceSegments.push(terminal);if(gracefulPause)return savePause();if(!coverage.summary().targetsReached)return refuse();
   }
 
   fsyncSync(hostFd);closeSync(hostFd);openHostFd=undefined;if(resourceFailed)return refuse();publish(directory,'resources-manifest.json',resourceWriter.close());publish(directory,'samples-manifest.json',sampleWriter.close());sampleWriter=undefined;publish(directory,'terminal.json',terminal);publish(directory,'coverage.json',coverage.summary());publish(directory,'segments.json',{version:1,segments:sourceSegments.map(segment=>({processInstanceId:segment.sourceProcessInstanceId,prepared,terminal:segment.terminal,transport:segment.transport}))});
@@ -210,7 +244,7 @@ export async function runLtmSoakController(input:unknown){
    publish(directory,'completion-candidate.json',{version:1,provenance:'actual-production',header,policy:LTM_SOAK_PRODUCTION_POLICY,files,claimFiles:{hostFile:'host.raw',samplesFile:'samples.json',effectsFile:'final-effect-claim.json',baselineEffectsFile:'baseline-effect-claim.json',functionalFile:'functional-reference.json',readinessFile:'readiness.json'},ledger:{directory:join(directory,'ledger'),header,prefix,unfinished:[],files:ledgerFiles},writer:{startPath:join(directory,'writer-start.json'),terminalPath:join(directory,'writer-terminal.json')}});
   }
   const result={version:1,kind:production?'production-pilot-captured':'controlled-deployment-capture',ownershipId:prepared.ownershipId,containerId:prepared.containerId,sourceFingerprint:source.fingerprint,requirementFingerprint:requirements.fingerprint,planDigest:docker.planDigest,actualSoakHours:0,measurementHours:0,resourceSamples:sampleCount,sourceTerminalVerified:true,measurementReadiness:false};publish(directory,'controller-result.json',result);return result;
- }catch{if(failureDirectory){try{publish(failureDirectory,'controller-failure.json',{version:1,kind:'controlled-controller-failure',stage,measurementHours:0,measurementReadiness:false});}catch{}}return refuse();}
+ }catch{if(failureDirectory){try{const failureWitness=failureBoundary.witness({sampleCount:failureSampleCount,sourceFailed:failureSourceFailed,gracefulPause});publish(failureDirectory,'controller-failure.json',{version:1,kind:'controlled-controller-failure',stage,measurementHours:0,measurementReadiness:false,...(failureWitness?{failureWitness}:{})});}catch{}}return refuse();}
  finally{process.off('SIGTERM',pause);process.off('SIGINT',pause);ledger?.close();sampleWriter?.abort();clearTimeout(sampler);interrupt.abort();if(openHostFd!==undefined)closeSync(openHostFd);if(owner){try{await owner.stop();}catch{}}if(running){try{await running;}catch{}}}
 }
 /** Operational resume proof. It never salvages a lost prefix or adds measured

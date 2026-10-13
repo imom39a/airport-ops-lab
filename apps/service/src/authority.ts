@@ -143,6 +143,9 @@ const metadataColumns =
 const iso = (ms: number) => new Date(ms).toISOString();
 const emptyChanges = () => ({ updates: [], tombstones: [] });
 export class Authority {
+  private autonomousPulsesStopped = false;
+  /** Stop only unaccepted autonomous catch-up, between committed work beats. */
+  stopAutonomousPulses() { this.autonomousPulsesStopped = true; }
   readonly archives: FlightArchives;
   lifecycle?: {
     prepareWork?(runId:string):void;
@@ -727,6 +730,7 @@ export class Authority {
     return receipt;
   }
   async pulse(id: string) {
+    if (this.autonomousPulsesStopped && this.lifecycle?.autonomous(id)) return;
     if(!this.effectsAllowed(id))return;
     const clock = this.clock(id),
       pending = this.pending(id);
@@ -747,7 +751,7 @@ export class Authority {
       (clock.state === "running" &&
         target - Date.parse(clock.simulationTime) >= 750 * clock.speed)
     )
-      await this.settle(id, target);
+      await this.settle(id, target, false, undefined, this.lifecycle?.autonomous(id) ? "autonomous-pulse" : "all");
   }
   currentTarget(id: string) {
     const clock = this.clock(id),
@@ -867,18 +871,29 @@ export class Authority {
     if (w.kind === "flight-movement") return canonical({ flight });
     return "";
   }
+  /** Accepted device/ramp work keeps its known origin and declared time basis. */
+  async settleAcceptedDependencies(id: string) {
+    return this.settle(id, Date.parse(this.clock(id).simulationTime), false, undefined, "accepted-dependencies");
+  }
   async settle(
     id: string,
     target: number,
     includeBlocked = false,
     intent?: { actorId: string; operationId: string },
+    mode: "all" | "autonomous-pulse" | "accepted-dependencies" = "all",
   ): Promise<Record<string, unknown>[]> {
     const outcomes: Record<string, unknown>[] = [];
     if(!this.effectsAllowed(id))return outcomes;
     const tried = new Map<string, number>();
+    const accepted = mode === "accepted-dependencies" ? new Set(this.pending(id)
+      .filter(work => this.store.get("SELECT 1 FROM accepted_work_dependencies WHERE run_id=? AND work_id=?", id, work.id))
+      .map(work => work.id)) : undefined;
     for (let count = 0; ; count++) {
+      // Accepted intents use the separate uninterrupted settlement path. A
+      // stopped pulse retains its remaining work and never checkpoints over it.
+      if (mode === "autonomous-pulse" && this.autonomousPulsesStopped) return outcomes;
       if(!this.effectsAllowed(id))return outcomes;
-      this.lifecycle?.prepareWork?.(id);
+      if (mode !== "accepted-dependencies") this.lifecycle?.prepareWork?.(id);
       const clock = this.clock(id),
         pending = this.pending(id);
       let state: OperationalState | undefined;
@@ -886,6 +901,7 @@ export class Authority {
         .filter(
           (w) =>
             w.status !== "done" && w.status !== "cancelled" && w.status !== "failed" &&
+            (!accepted || accepted.has(w.id)) &&
             (!tried.has(w.id) ||
               (w.timeBasis === "simulation" &&
                 w.retryAt &&
@@ -910,6 +926,7 @@ export class Authority {
             a.id.localeCompare(b.id),
         )[0];
       if (!due) break;
+      if (accepted) this.archives.acceptedDependency(this, id, due);
       if (due.timeBasis === "simulation")
         this.checkpoint(
           id,
@@ -1515,8 +1532,12 @@ export class Authority {
           randomUUID(),
           emptyChanges(),
         );
-        await this.settle(r.id, Date.parse(clock.simulationTime));
-        if (this.lifecycle?.autonomous(r.id)) this.activateAutonomous(r.id);
+        if (this.lifecycle?.autonomous(r.id)) {
+          // Accepted originals have already recovered through queue(). The
+          // remaining autonomous graph belongs to a cancellable timer pulse.
+          await this.settleAcceptedDependencies(r.id);
+          this.activateAutonomous(r.id);
+        } else await this.settle(r.id, Date.parse(clock.simulationTime));
       });
     }
   }

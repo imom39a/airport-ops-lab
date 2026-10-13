@@ -1958,7 +1958,10 @@ test('current narrowed access guards historical native, generation and scanner v
       i,
       cursor: plan.body.cursor
     }) + '\n');
-    if (plan.body.cursor >= 8) break;
+    const inventory = await actor.request(path + '/snapshot');
+    assert.equal(inventory.status, 200);
+    const simulation = Date.parse(inventory.body.clock.simulationTime);
+    if (plan.body.cursor >= 8 && simulation >= Date.parse(fixture.manifest.referenceTime) + 3 * 86400000 && inventory.body.state.flights.some((f:any) => f.departureStation !== 'JFK' && Date.parse(f.estimatedDeparture) - 25 * 60000 > simulation && !f.actualDeparture && !f.actualTakeoff && !f.actualLanding && !f.actualArrival)) break;
     assert.ok(i < 180, 'Public scheduler must admit diverse origins');
     now += 5000;
     await child.wall(now);
@@ -1981,7 +1984,7 @@ test('current narrowed access guards historical native, generation and scanner v
     headers
   })).body.outcome.status, 'committed');
   let frozen = await actor.request(path + '/snapshot');
-  const receivingFlight = frozen.body.state.flights.find((f: any) => f.departureStation !== 'JFK' && !f.actualDeparture && !f.actualTakeoff && !f.actualLanding && !f.actualArrival);
+  const receivingFlight = frozen.body.state.flights.find((f: any) => f.departureStation !== 'JFK' && Date.parse(f.estimatedDeparture) - 25 * 60000 > Date.parse(frozen.body.clock.simulationTime) && !f.actualDeparture && !f.actualTakeoff && !f.actualLanding && !f.actualArrival);
   assert.ok(receivingFlight, 'A genuinely predeparture allowed receiving target must exist');
   const receivingStation = await actor.request(path + '/workstations', {
     mode: 'gate',
@@ -2594,7 +2597,10 @@ test('native cross-flight originals and routine audit require every current targ
       i,
       cursor: plan.body.cursor
     }) + '\n');
-    if (plan.body.cursor >= 8) break;
+    const inventory = await actor.request(path + '/snapshot');
+    assert.equal(inventory.status, 200);
+    const simulation = Date.parse(inventory.body.clock.simulationTime);
+    if (plan.body.cursor >= 8 && simulation >= Date.parse(fixture.manifest.referenceTime) + 3 * 86400000 - 90 * 60000 && ['BOS','ORD'].every(station => inventory.body.state.flights.some((f:any) => f.departureStation === station && Date.parse(f.estimatedDeparture) - (station === 'BOS' ? 30 : 25) * 60000 > simulation && !f.actualDeparture && !f.actualTakeoff && !f.actualLanding && !f.actualArrival))) break;
     assert.ok(i < 180, 'Public scheduler must admit diverse origins');
     now += 5000;
     await child.wall(now);
@@ -2617,7 +2623,7 @@ test('native cross-flight originals and routine audit require every current targ
     headers
   })).body.outcome.status, 'committed');
   let frozen = await actor.request(path + '/snapshot');
-  const bosBefore = frozen.body.state.flights.find((f:any)=>f.departureStation==='BOS'&&!f.actualDeparture);
+  const bosBefore = frozen.body.state.flights.find((f:any)=>f.departureStation==='BOS'&&Date.parse(f.estimatedDeparture)-30*60000>Date.parse(frozen.body.clock.simulationTime)&&!f.actualDeparture);
   assert.ok(bosBefore,'BOS must be independently resident before check-in cutoff');
   const bosStation=await actor.request(path+'/workstations',{mode:'lobby',station:'BOS'},{headers});
   assert.equal(bosStation.status,201);

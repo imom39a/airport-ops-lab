@@ -236,7 +236,10 @@ export class EnvironmentRestore {
           } else {
             const runId = envelope.runId;
             this.store.afterCommit(() => {
-              void this.authority.queue(runId, () => this.authority.activateAutonomous(runId)).catch(() => this.recoveryFailed(runId));
+              void this.authority.queue(runId, async () => {
+                await this.authority.settleAcceptedDependencies(runId);
+                this.authority.activateAutonomous(runId);
+              }).catch(() => this.recoveryFailed(runId));
             });
           }
         } else {

@@ -188,14 +188,30 @@ async function issuedNativePass(desk: Awaited<ReturnType<typeof nativeReaderFixt
   assert.equal(pass.status, 200, JSON.stringify(pass.body)); return issuedPassSchema.parse(pass.body);
 }
 
+function waitForNativeRevocation(socket:WebSocket,scanId:string):Promise<{type:"error";frame:Extract<ScannerServerFrame,{type:"error"}>}|{type:"closed"}>{
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>{clearTimeout(timer);socket.off("message",message);socket.off("close",closed);};
+  const closed=()=>{cleanup();resolve({type:"closed"});};
+  const message=(data:unknown)=>{try{const frame=scannerServerFrameSchema.parse(JSON.parse(String(data)));if(frame.type==="error"&&frame.scanId===scanId){cleanup();resolve({type:"error",frame});}}catch(error){cleanup();reject(error);}};
+  const timer=setTimeout(()=>{cleanup();reject(Error("The Native reader did not deliver a refusal or close."));},5000);
+  socket.on("message",message);socket.once("close",closed);if(socket.readyState===WebSocket.CLOSED)closed();
+ });
+}
+
 test("Gate withdrawal rejects Native allocation, socket upgrade and fresh input without an effect", async t => {
+ for(const retiredFirst of [false,true])await t.test(retiredFirst?"retirement precedes fresh input":"fresh input races retirement",async t=>{
   let enabled = true;
   const desk = await nativeReaderFixture(t, () => enabled), reader = await pairNativeReader(desk, t);
   const before = await desk.snapshot(), records = savedReaderRecords(desk.lab.databasePath, desk.run.runId);
-  const scanId = randomUUID(); enabled = false;
+  const scanId = randomUUID(),refusal=waitForNativeRevocation(reader.emulator.socket,scanId);
+  enabled = false;
+  const closed=retiredFirst?await refusal:undefined;
+  if(retiredFirst)assert.equal(closed?.type,"closed");
   reader.emulator.socket.send(JSON.stringify({ type: "scan", scanId, armId: reader.armed.armId, rawPayload: "M1withdrawn" }));
-  const rejected = await reader.emulator.waitFor(frame => frame.type === "error" && frame.scanId === scanId);
-  assert.ok(rejected.type === "error"); assert.equal(rejected.error.code, "MODULE_WITHDRAWN");
+  const rejected = closed ?? await refusal;
+  if(rejected.type==="error")assert.equal(rejected.frame.error.code,"MODULE_WITHDRAWN");else assert.equal(reader.emulator.socket.readyState,WebSocket.CLOSED);
+  if(retiredFirst)assert.equal(rejected.type,"closed");
+  process.stdout.write(JSON.stringify({probe:"withdrawn-native-transport",retiredFirst,observed:rejected.type})+"\n");
   const denied = await desk.client.request(desk.root + "/scanner/gates", { workstationId: desk.workstationId, gateInstanceId: randomUUID() }, { headers: desk.headers });
   assert.equal(denied.status, 404); assert.equal(denied.body.error.code, "MODULE_WITHDRAWN");
   await assert.rejects(readerPeer(desk.client, `${desk.root}/scanner/socket?${new URLSearchParams({ role: "gate", contextId: reader.grant.gateContextId, token: reader.grant.gateToken })}`), /upgrade rejected: 404/);
@@ -203,6 +219,7 @@ test("Gate withdrawal rejects Native allocation, socket upgrade and fresh input 
   assert.equal(history.status, 200); assert.deepEqual(scannerHistorySchema.parse(history.body).current, []);
   assert.deepEqual((await desk.snapshot()).state, before.state);
   assert.deepEqual(savedReaderRecords(desk.lab.databasePath, desk.run.runId).counts, records.counts);
+ });
 });
 
 test("another named login cannot arm or upgrade the first device's saved Gate credential", async t => {

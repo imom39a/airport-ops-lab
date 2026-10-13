@@ -2681,6 +2681,7 @@ export async function createService(config: ServiceConfig = {}) {
   config.runtimeTelemetry?.attach(server);
   scanner.attach(server, origin, async (req, realm) => realm === "product" ? credentials.product(req) : credentials.legacy(auth(req)), config.runtimeTelemetry);
   let cycleSequence = 0;
+  const scheduledRuns = new Set<string>();
   const timer = setInterval(() => {
     if (closing) return;
     config.runtimeTelemetry?.progress(++cycleSequence, authority.queues.size);
@@ -2692,9 +2693,14 @@ export async function createService(config: ServiceConfig = {}) {
       "SELECT id FROM runs WHERE status=?",
       "active",
     )) {
+      // Timer ticks carry no accepted original. Retain one exact-run admission
+      // through waiting and execution; its callback samples the dispatch clock.
+      if (scheduledRuns.has(r.id)) continue;
+      scheduledRuns.add(r.id);
       const finishScheduler = config.runtimeTelemetry?.begin("pendingScheduler");
       void authority
         .queue(r.id, async () => {
+          if (closing) return;
           const current = store.get<RunMetadata>(
             "SELECT id,status,kind,activity,created,retained_until FROM runs WHERE id=?",
             r.id,
@@ -2733,20 +2739,24 @@ export async function createService(config: ServiceConfig = {}) {
               blankChanges(),
             );
             authority.onCommit(r.id);
-          } else { await authority.pulse(r.id); syntheticEnvironments.replenish(r.id, authority); }
+          } else { await authority.pulse(r.id); if (!closing) syntheticEnvironments.replenish(r.id, authority); }
         })
         .then(() => { if (schedulerFailures.delete(r.id)) config.runtimeTelemetry?.emit("scheduler-failure-cleared", {runRef: config.runtimeTelemetry.reference(r.id)}); })
         .catch((error) => {
           schedulerFailures.add(r.id);
           if (config.runtimeTelemetry) config.runtimeTelemetry.emit("scheduler-cycle-failed", {runRef: config.runtimeTelemetry.reference(r.id)});
           else console.error("scheduler", error);
-        }).finally(() => finishScheduler?.());
+        }).finally(() => {
+          scheduledRuns.delete(r.id);
+          finishScheduler?.();
+        });
     }
   }, config.schedulerIntervalMs ?? 250);
   timer.unref();
   let closePromise: Promise<void> | undefined;
   const shutdown = async () => {
     closing = true;
+    authority.stopAutonomousPulses();
     for (const cleanup of agentStreams) cleanup();
     await agentApplication?.close();
     scanner.close();
@@ -2766,7 +2776,10 @@ export async function createService(config: ServiceConfig = {}) {
             JSON.parse(i.envelope),
             i.target,
           );
-        await authority.settle(r.id, authority.currentTarget(r.id));
+        if (authority.lifecycle?.autonomous(r.id))
+          await authority.settleAcceptedDependencies(r.id);
+        else
+          await authority.settle(r.id, authority.currentTarget(r.id));
         const snap = authority.snapshot(r.id);
         authority.save(
           r.id,

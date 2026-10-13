@@ -44,6 +44,7 @@ export async function recoveryProcess(directory: string, databasePath: string, w
   stoppedBeforeReady?: boolean;
   startupTimeoutMs?: number;
   stopOperationId?: string;
+  stopRunId?: string;
   model?: {
     endpoint: string;
     apiKey: string;
@@ -64,7 +65,7 @@ if (controlled) mock.timers.enable({apis:["Date"],now:Number(controlled)});
 const { createService } = await import(${JSON.stringify(serviceUrl ?? new URL("../../apps/service/src/service.js", import.meta.url).href)});
 const { labRolloutProvider } = await import(${JSON.stringify(new URL("./product-desk-fixture.js", import.meta.url).href)});
 const flagReadBarrier=process.env.LTM_FLAG_READ_BARRIER?JSON.parse(process.env.LTM_FLAG_READ_BARRIER):undefined;let flagBlocked=false,releaseFlagRead;
-let service,beats=0;const log=entry=>{if(entry.generationCursor&&process.env.LTM_STOP_GENERATION&&entry.generationCursor===Number(process.env.LTM_STOP_GENERATION)){process.send({kind:"postcommit-stop",entry});process.kill(process.pid,"SIGSTOP");}if(entry.workId&&entry.status&&process.env.LTM_STOP_AFTER_BEATS&&(!process.env.LTM_STOP_OPERATION||service?.store.get("SELECT operation_id FROM intents WHERE operation_id=?",process.env.LTM_STOP_OPERATION))&&++beats===Number(process.env.LTM_STOP_AFTER_BEATS)){process.send({kind:"postcommit-stop",entry,beats});process.kill(process.pid,"SIGSTOP");}};
+let service,beats=0;const log=entry=>{if(entry.generationCursor&&process.env.LTM_STOP_GENERATION&&entry.generationCursor===Number(process.env.LTM_STOP_GENERATION)){process.send({kind:"postcommit-stop",entry});process.kill(process.pid,"SIGSTOP");}if(entry.workId&&entry.status&&(!process.env.LTM_STOP_RUN_ID||entry.runId===process.env.LTM_STOP_RUN_ID)&&process.env.LTM_STOP_AFTER_BEATS&&(!process.env.LTM_STOP_OPERATION||service?.store.get("SELECT operation_id FROM intents WHERE operation_id=? AND run_id=?",process.env.LTM_STOP_OPERATION,entry.runId))&&++beats===Number(process.env.LTM_STOP_AFTER_BEATS)){process.send({kind:"postcommit-stop",entry,beats});process.kill(process.pid,"SIGSTOP");}};
 service = await createService({databasePath:process.env.OPS_DATABASE_PATH,origin:process.env.OPS_ORIGIN,productIdentity:{secret:process.env.OPS_AUTH_SECRET},productPlatform:{configurationPath:process.env.LTM_CONFIGURATION,rolloutProvider:{...labRolloutProvider,async resolveBooleanEvaluation(key,value,context){if(flagReadBarrier&&!flagBlocked&&key===flagReadBarrier.key&&context?.targetingKey===flagReadBarrier.actorId){flagBlocked=true;await new Promise(resolve=>{releaseFlagRead=resolve;process.send({kind:"flag-read-started",id:flagReadBarrier.id,key,actorId:context.targetingKey});});}return{value:key.startsWith("ui.")?true:value,reason:"STATIC"}}}},now:()=>Date.now(),log,...(process.env.LTM_ADMIN_MODEL?{administrationAgentModel:JSON.parse(process.env.LTM_ADMIN_MODEL)}:{}),...(process.env.LTM_GATE_RUNTIME?{agentRuntime:{}}:{})});
 process.on("message", message => {
   if(message?.kind==="release-flag-read"){if(!flagReadBarrier||message.id!==flagReadBarrier.id)throw Error("Invalid owned flag-read release");releaseFlagRead?.();return;}
@@ -91,7 +92,8 @@ process.send({kind:"ready",base:"http://127.0.0.1:"+service.server.address().por
       ...(options.stopAfterBeats ? {
         LTM_STOP_AFTER_BEATS: String(options.stopAfterBeats)
       } : {}),
-      ...(options.stopOperationId ? {
+    ...(options.stopRunId ? { LTM_STOP_RUN_ID: options.stopRunId } : {}),
+    ...(options.stopOperationId ? {
         LTM_STOP_OPERATION: options.stopOperationId
       } : {}),
       ...(options.model ? {

@@ -13,6 +13,18 @@ Operations at committed simulation time. Shutdown and downtime do not establish
 new employee intent. Explicitly paused Operations stays paused. Wall-time device
 work remains separate from simulation progression.
 
+SIGTERM stops unaccepted autonomous catch-up between committed work beats. It
+retains unfinished work and pauses at the last committed simulation time without
+advancing to an unprocessed target. Already queued scheduler callbacks do not
+start another pulse or replenish during shutdown. Accepted command intents keep
+their original settlement path and exact target. On startup, those originals
+recover first. Due accepted device and ramp dependencies then complete against
+their retained original, workstation and work interpretation at committed time.
+Future or blocked dependencies retain their fences; recovery does not advance
+the clock to force them due. Remaining autonomous work resumes through the
+scheduler after clock activation. Shutdown does not change the durable desired
+clock state. Retained pending effects do not establish measurement readiness.
+
 An accepted03 upgrade adopts retained native control receipts by their committed
 cursor order. It distinguishes initial paused 4× state from an employee pause.
 Inactivity and shutdown clock checkpoints do not replace employee intent. A
@@ -156,3 +168,7 @@ remain visible. A relevant grant version or release change requires fresh
 verification, including a revoke and regrant that restores the same permissions.
 Unrelated tenant audit activity does not invalidate verification. Current original
 reads always check current field access, including while maintenance is active.
+
+Supported restore keeps these effects fenced throughout maintenance. After the exact verified resume original commits, its serialized callback completes due accepted dependencies before autonomous clock activation. Future or blocked dependencies keep their retained fences; resume never advances time to manufacture completion.
+
+The scheduler admits at most one unaccepted timer pulse per exact run while it waits or executes. Additional interval ticks still perform timer cleanup but do not queue duplicate pulses. The admitted callback reads the current clock, authority and expiry at dispatch, then releases its slot in `finally` on success, failure or shutdown. This does not coalesce employee commands, durable accepted intents, scanner actions or restore callbacks. Progress retains actual timer observations and pending counters; it is not restamped to hide a delayed tick.
