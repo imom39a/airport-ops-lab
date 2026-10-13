@@ -4,7 +4,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {environmentHealthSchema,environmentSelectionSchema,snapshotSchema,syntheticEnvironmentsSchema} from '@airline/contracts';
-import {createMeasurementDockerOwner,MeasurementDockerError,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
+import {createMeasurementDockerOwner,MeasurementDockerError,measurementDockerStatsFailure,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
 import {runLtmPrequietOperations,createLtmPrequietPublicClient} from './lib/ltm-soak-prequiet.ts';
 import {collectOwnedSoakContainer,observeOwnedSoakResources} from './lib/ltm-soak-process.ts';
 import {prepareDarwinHostProbe} from './lib/ltm-soak-host-owner.ts';
@@ -25,14 +25,14 @@ type LtmSoakFailureSubstage=typeof failureSubstages[number];
 /** First refusal only. Never retains submitted values or free-form diagnostics. */
 export function createLtmSoakFailureBoundary(){
  let current:LtmSoakFailureSubstage='resource-observe',started=performance.now();
- let failure:{substage:LtmSoakFailureSubstage;category:'docker'|'host'|'proof'|'unknown';code:string;elapsedMs:number|null}|undefined;
+ let failure:{substage:LtmSoakFailureSubstage;category:'docker'|'host'|'proof'|'unknown';code:string;elapsedMs:number|null;statsFailure?:MeasurementDockerError["statsFailure"]}|undefined;
  let saved:Record<string,unknown>|undefined;
  const note=(substage:LtmSoakFailureSubstage)=>{if(!failureSubstages.includes(substage))throw Error('Failure boundary refused');current=substage;started=performance.now();};
  const capture=(error:unknown,substage=current)=>{if(failure)return;if(!failureSubstages.includes(substage))throw Error('Failure boundary refused');let category:'docker'|'host'|'proof'|'unknown'='unknown',code='UNKNOWN';
   if(error instanceof MeasurementDockerError&&['input','private-input','command','output-limit','deadline','ownership','not-prepared','terminal','transport','stats'].includes(error.reason)){category='docker';code=error.reason;}
   else if(error instanceof SoakProofError&&['input','ancestry','artifacts','telemetry','coverage','readiness','functional','effects'].includes(error.reason)){category='proof';code=error.reason;}
   else if(error instanceof Error&&['HOST_PROBE_UNAVAILABLE','HOST_WITNESS_UNAVAILABLE'].includes(error.message)){category='host';code=error.message;}
-  failure={substage,category,code,elapsedMs:substage===current?Math.min(432000000,Math.max(0,Math.round(performance.now()-started))):null};
+  const statsFailure=measurementDockerStatsFailure(error);failure={substage,category,code,...(statsFailure?{statsFailure}:{}),elapsedMs:substage===current?Math.min(432000000,Math.max(0,Math.round(performance.now()-started))):null};
  };
  return {note,capture,async run<T>(substage:LtmSoakFailureSubstage,operation:()=>Promise<T>){note(substage);try{return await operation();}catch(error){capture(error);throw error;}},
   witness(context:{sampleCount:number;sourceFailed:boolean;gracefulPause:boolean}){if(!failure)return undefined;if(!saved){if(!Number.isSafeInteger(context.sampleCount)||context.sampleCount<0||context.sampleCount>200000||typeof context.sourceFailed!=='boolean'||typeof context.gracefulPause!=='boolean')throw Error('Failure boundary refused');saved=Object.freeze({version:1,...failure,sampleCount:context.sampleCount,sourceFailed:context.sourceFailed,gracefulPause:context.gracefulPause,measurementHours:0});}return saved;}

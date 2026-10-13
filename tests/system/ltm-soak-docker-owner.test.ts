@@ -37,6 +37,7 @@ else if(command==='image') console.log(JSON.stringify([{Id:image,Config:{Env:['N
 else if(command==='volume'&&args[1]==='inspect') console.log(JSON.stringify([{Name:args.at(-1),Driver:'local',Labels:{'airline-ops-lab.measurement':fs.existsSync(root+'/foreign-volume')?'foreign':'a1e88bf6-1d30-4aa2-a8cf-f1d88ed66c3a'},Scope:'local',Options:null,Mountpoint:'/var/lib/docker/volumes/'+args.at(-1)+'/_data'}]));
 else if(command==='volume'&&args[1]==='ls') console.log('');
 else if(command==='volume'&&args[1]==='create') console.log(args.at(-1));
+else if(command==='stats'&&fs.existsSync(root+'/invalid-stats-utf8')) process.stdout.write(Buffer.from([255]));
 else if(command==='stats') console.log(fs.readFileSync(root+'/stats.json','utf8'));
 else if(command==='stop') { fs.writeFileSync(root+'/state.json', JSON.stringify({Status:'exited',Running:false,ExitCode:0,Pid:0,OOMKilled:false,Error:'',StartedAt:'2026-10-12T00:00:00Z',FinishedAt:'2026-10-12T00:01:00Z'})); console.log(id); }
 else if(command==='ps') console.log('');
@@ -262,4 +263,43 @@ test('terminal inspection digest preserves all facts while admitting only mount 
  assert.notEqual(measurementDockerTerminalDigest(value),measurementDockerTerminalDigest({...value,State:{...value.State,ExitCode:1}}));
  assert.notEqual(measurementDockerTerminalDigest(value),measurementDockerTerminalDigest({...value,Config:{Env:['SECRET=CHANGED']}}));
  assert.throws(()=>measurementDockerTerminalDigest({...value,Mounts:[value.Mounts[0],value.Mounts[0]]}));
+});
+
+// Docker CLI v24.0.2 uses Go %.3g for BlockIO/NetIO. Near the SI
+// unit boundary it emits 1e+03MB before selecting GB. This is a supported
+// original formatter line, not a substitute for the lost pilot refusal.
+test('supported Docker significant-digit boundary remains bounded in live and offline stats',async()=>{
+ const {decodeMeasurementDockerStats}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const name='controlled-stats-format';
+ const fields={BlockIO:'0B / 1e+03MB',CPUPerc:'32.94%',Container:containerId,ID:containerId,MemPerc:'11.66%',MemUsage:'238.7MiB / 2GiB',Name:name,NetIO:'3.97kB / 6.64kB',PIDs:'11'};
+ const raw=JSON.stringify(fields)+'\n';
+ const decoded=decodeMeasurementDockerStats(raw,containerId,name,2147483648);
+ assert.equal(decoded.raw,raw);assert.equal(decoded.rawDigest,digest(raw));
+ assert.ok(decoded.blockIO[1].lowerBytes<=999500000);assert.ok(decoded.blockIO[1].upperBytes>=999999999);
+ assert.ok(decoded.blockIO[1].upperBytes<=1005000000);
+ for(const invalid of ['1e+99MB','1e+03SECRET','-1e+03MB','NaNMB','InfinityMB','1e3MB','1e+003MB']){
+  assert.throws(()=>decodeMeasurementDockerStats(JSON.stringify({...fields,BlockIO:'0B / '+invalid})+'\n',containerId,name,2147483648),MeasurementDockerError);
+ }
+});
+
+test('stats refusal identifies finite boundary and field without retaining rejected output',async()=>{
+ const {decodeMeasurementDockerStats}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const {createLtmSoakFailureBoundary}=await import('../../scripts/measure-ltm-soak.ts');
+ const name='safe-refusal';const raw=JSON.stringify({BlockIO:'0B / SECRET_INVALID_BYTES',CPUPerc:'0.00%',Container:containerId,ID:containerId,MemPerc:'0.00%',MemUsage:'1MiB / 2GiB',Name:name,NetIO:'0B / 0B',PIDs:'1'})+'\n';
+ const boundary=createLtmSoakFailureBoundary();
+ await assert.rejects(boundary.run('docker-stats',async()=>decodeMeasurementDockerStats(raw,containerId,name,2147483648)),MeasurementDockerError);
+ const witness=boundary.witness({sampleCount:1,sourceFailed:false,gracefulPause:false});
+ assert.deepEqual(witness?.statsFailure,{boundary:'decoder',field:'block-io',rawBytes:Buffer.byteLength(raw),rawDigest:digest(raw)});
+ assert.equal(JSON.stringify(witness).includes('SECRET_INVALID_BYTES'),false);
+ const f=await fixture();try{const owner=createMeasurementDockerOwner(f.input);await owner.prepare();await assert.rejects(owner.observeStats(),error=>error instanceof MeasurementDockerError&&error.statsFailure?.boundary==='running-state');await writeFile(join(f.directory,'state.json'),JSON.stringify({Status:'running',Running:true,ExitCode:0,Pid:431,OOMKilled:false,Error:''}));await writeFile(join(f.directory,'invalid-stats-utf8'),'');await assert.rejects(owner.observeStats(),error=>error instanceof MeasurementDockerError&&JSON.stringify(error.statsFailure)===JSON.stringify({boundary:'utf8'}));}finally{await f.cleanup();}
+});
+
+test('publication projects mutated Docker diagnostics and never evaluates diagnostic getters',async()=>{
+ const {createLtmSoakFailureBoundary}=await import('../../scripts/measure-ltm-soak.ts');
+ for(const properties of [{value:Object.assign({boundary:'decoder',field:'block-io',rawBytes:1,rawDigest:'a'.repeat(64)},{privateValue:'SECRET',version:999})},{get(){throw Error('SECRET_GETTER');}}]){
+  const error=new MeasurementDockerError('stats');Object.defineProperty(error,'statsFailure',properties);
+  const boundary=createLtmSoakFailureBoundary();boundary.capture(error,'docker-stats');const witness=boundary.witness({sampleCount:1,sourceFailed:false,gracefulPause:false});
+  assert.equal(JSON.stringify(witness).includes('SECRET'),false);assert.equal(JSON.stringify(witness).includes('999'),false);
+  if('value' in properties)assert.deepEqual(witness?.statsFailure,{boundary:'decoder',field:'block-io',rawBytes:1,rawDigest:'a'.repeat(64)});else assert.equal(witness?.statsFailure,undefined);
+ }
 });

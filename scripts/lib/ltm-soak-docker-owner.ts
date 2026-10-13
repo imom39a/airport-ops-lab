@@ -35,10 +35,35 @@ export interface MeasurementTransportCompletion {
   shutdownCompleteDigest: string;
 }
 
+const statsBoundaries = ['running-state','utf8','decoder'] as const;
+const statsFields = ['input','line','json','shape','identity','pids','memory','memory-limit','block-io','net-io','cpu-percent','memory-percent'] as const;
+type StatsFailure = Readonly<{boundary:typeof statsBoundaries[number];field?:typeof statsFields[number];rawBytes?:number;rawDigest?:string}>;
 export class MeasurementDockerError extends Error {
-  constructor(readonly reason: "input" | "private-input" | "command" | "output-limit" | "deadline" | "ownership" | "not-prepared" | "terminal" | "transport" | "stats") {
+  readonly statsFailure?: StatsFailure;
+  constructor(readonly reason: "input" | "private-input" | "command" | "output-limit" | "deadline" | "ownership" | "not-prepared" | "terminal" | "transport" | "stats", statsFailure?: StatsFailure) {
     super("Measurement Docker operation refused");
+    if(statsFailure){
+      if(reason!=='stats'||!statsBoundaries.includes(statsFailure.boundary)
+        ||(statsFailure.field!==undefined&&!statsFields.includes(statsFailure.field))
+        ||(statsFailure.rawBytes!==undefined&&(!Number.isSafeInteger(statsFailure.rawBytes)||statsFailure.rawBytes<0||statsFailure.rawBytes>8192))
+        ||(statsFailure.rawDigest!==undefined&&!/^[a-f0-9]{64}$/.test(statsFailure.rawDigest)))throw Error('Stats diagnostic refused');
+      this.statsFailure=Object.freeze({boundary:statsFailure.boundary,...(statsFailure.field===undefined?{}:{field:statsFailure.field}),...(statsFailure.rawBytes===undefined?{}:{rawBytes:statsFailure.rawBytes}),...(statsFailure.rawDigest===undefined?{}:{rawDigest:statsFailure.rawDigest})});
+    }
   }
+}
+
+/** Project diagnostics at the publication boundary. TypeScript readonly and
+ * instanceof do not authorize arbitrary runtime properties or getters. */
+export function measurementDockerStatsFailure(error: unknown): StatsFailure | undefined {
+  if (!(error instanceof MeasurementDockerError)) return;
+  const property=Object.getOwnPropertyDescriptor(error,'statsFailure');
+  if(!property||!('value' in property)||!property.value||typeof property.value!=='object')return;
+  const value=property.value, read=(key:string)=>{const own=Object.getOwnPropertyDescriptor(value,key);return own&&'value' in own?own.value:undefined;};
+  const boundary=read('boundary'),field=read('field'),rawBytes=read('rawBytes'),rawDigest=read('rawDigest');
+  if(!statsBoundaries.includes(boundary)||(field!==undefined&&!statsFields.includes(field))
+    ||(rawBytes!==undefined&&(!Number.isSafeInteger(rawBytes)||rawBytes<0||rawBytes>8192))
+    ||(rawDigest!==undefined&&(typeof rawDigest!=='string'||!/^[a-f0-9]{64}$/.test(rawDigest))))return;
+  return Object.freeze({boundary,...(field===undefined?{}:{field}),...(rawBytes===undefined?{}:{rawBytes}),...(rawDigest===undefined?{}:{rawDigest})});
 }
 
 const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -46,15 +71,31 @@ function refuse(reason: MeasurementDockerError["reason"]): never { throw new Mea
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const fingerprints = ["configurationHash", "sourceFingerprint", "requirementFingerprint", "planDigest"] as const;
 
-  function roundedBytes(display: string) {
-    const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,5}))?(B|kB|MB|GB|TB|KiB|MiB|GiB|TiB)$/.exec(display);
+  function roundedBytes(display: string, precision: 3 | 4) {
+    const match = /^(0|[1-9][0-9]{0,11})(?:\.([0-9]{1,5}))?(?:e([+-][0-9]{2}))?(B|kB|MB|GB|TB|KiB|MiB|GiB|TiB)$/.exec(display);
     if (!match) refuse("stats");
     const units: Record<string, bigint> = { B: 1n, kB: 1000n, MB: 1000000n, GB: 1000000000n, TB: 1000000000000n,
       KiB: 1024n, MiB: 1048576n, GiB: 1073741824n, TiB: 1099511627776n };
     const fraction = match[2] ?? "";
-    const value = BigInt(match[1] + fraction), denominator = 2n * 10n ** BigInt(fraction.length);
-    const lower = (value === 0n ? 0n : (2n * value - 1n) * units[match[3]]!) / denominator;
-    const upper = ((2n * value + 1n) * units[match[3]]! + denominator - 1n) / denominator;
+    const exponent = Number(match[3] ?? 0);
+    if (Math.abs(exponent) > 12 || (match[3] && match[1] === "0")) refuse("stats");
+    const value = BigInt(match[1] + fraction);
+    const scale = exponent - fraction.length;
+    const valueNumerator = value * 10n ** BigInt(Math.max(0, scale));
+    const valueDenominator = 10n ** BigInt(Math.max(0, -scale));
+    // Go %g removes trailing zeroes. For scientific notation use the pinned
+    // formatter's significant-digit precision, conservatively including the
+    // larger quantum at a power-of-ten rounding boundary. Decimal receipts
+    // retain their existing, wider last-displayed-digit interval.
+    const quantumScale = match[3] ? exponent + match[1].length - precision : -fraction.length;
+    const quantumNumerator = 10n ** BigInt(Math.max(0, quantumScale));
+    const quantumDenominator = 10n ** BigInt(Math.max(0, -quantumScale));
+    const denominator = 2n * valueDenominator * quantumDenominator;
+    const center = 2n * valueNumerator * quantumDenominator;
+    const radius = quantumNumerator * valueDenominator;
+    const unit = units[match[4]]!;
+    const lower = (center > radius ? (center - radius) * unit : 0n) / denominator;
+    const upper = ((center + radius) * unit + denominator - 1n) / denominator;
     if (upper > BigInt(Number.MAX_SAFE_INTEGER)) refuse("stats");
     return Object.freeze({ display, lowerBytes: Number(lower), upperBytes: Number(upper) });
   }
@@ -62,32 +103,36 @@ const fingerprints = ["configurationHash", "sourceFingerprint", "requirementFing
 /** One strict original-byte parser for live and read-only resource joins.
  * Rounded Linux CLI memory remains an explicitly qualified approximation. */
 export function decodeMeasurementDockerStats(raw:string,containerId:string,name:string,configuredMemoryBytes:number){
+      let field:typeof statsFields[number]='input';
       try {
         if(typeof raw!=="string"||Buffer.byteLength(raw)>8192||!/^([a-f0-9]{64})$/.test(containerId)||typeof name!=="string"||!Number.isSafeInteger(configuredMemoryBytes)||configuredMemoryBytes<1)refuse("stats");
+        field='line';
         if (raw.length > 8192 || !raw.endsWith("\n") || raw.indexOf("\n") !== raw.length - 1) refuse("stats");
-        const actual = JSON.parse(raw);
+        field='json';const actual = JSON.parse(raw);
         if (JSON.stringify(actual) + "\n" !== raw) refuse("stats");
-        const keys = ["BlockIO", "CPUPerc", "Container", "ID", "MemPerc", "MemUsage", "Name", "NetIO", "PIDs"];
+        field='shape';const keys = ["BlockIO", "CPUPerc", "Container", "ID", "MemPerc", "MemUsage", "Name", "NetIO", "PIDs"];
         if (!actual || typeof actual !== "object" || !same(Object.keys(actual).sort(), keys.sort())
           || keys.some(key => typeof actual[key] !== "string" || actual[key].length > 256)
-          || actual.ID !== containerId || actual.Container !== containerId || actual.Name !== name
-          || !/^(0|[1-9][0-9]{0,5})$/.test(actual.PIDs) || Number(actual.PIDs) < 1) refuse("stats");
+) refuse("stats");
+        field='identity';if(actual.ID!==containerId||actual.Container!==containerId||actual.Name!==name)refuse('stats');
+        field='pids';if(!/^(0|[1-9][0-9]{0,5})$/.test(actual.PIDs)||Number(actual.PIDs)<1)refuse('stats');
         const percentage = (value: string, max: number) => {
           if (!/^(0|[1-9][0-9]{0,3})(?:\.[0-9]{1,5})?%$/.test(value)) refuse("stats");
           const number = Number(value.slice(0, -1)); if (number > max) refuse("stats"); return number;
         };
-        const pair = (value: string) => {
+        const pair = (value: string, precision: 3 | 4) => {
           const parts = value.split(" / "); if (parts.length !== 2) refuse("stats");
-          return [roundedBytes(parts[0]!), roundedBytes(parts[1]!)] as const;
+          return [roundedBytes(parts[0]!, precision), roundedBytes(parts[1]!, precision)] as const;
         };
-        const [memory, memoryLimit] = pair(actual.MemUsage), blockIO = pair(actual.BlockIO), netIO = pair(actual.NetIO);
+        field='memory';const [memory,memoryLimit]=pair(actual.MemUsage,4);field='block-io';const blockIO=pair(actual.BlockIO,3);field='net-io';const netIO=pair(actual.NetIO,3);field='memory-limit';
         if (memoryLimit.lowerBytes > configuredMemoryBytes || memoryLimit.upperBytes < configuredMemoryBytes || memory.lowerBytes > configuredMemoryBytes) refuse("stats");
+        field='cpu-percent';const cpuPercent=percentage(actual.CPUPerc,6400);field='memory-percent';const memoryPercent=percentage(actual.MemPerc,100);
         return Object.freeze({ version: 1 as const, containerId, containerName: name,
           raw, rawDigest: hash(raw),
           memory: Object.freeze({ ...memory, basis: "docker-cli-cache-subtracted-rounded" as const }), memoryLimit,
-          configuredMemoryBytes: configuredMemoryBytes, cpuPercent: percentage(actual.CPUPerc, 6400), memoryPercent: percentage(actual.MemPerc, 100),
+          configuredMemoryBytes: configuredMemoryBytes, cpuPercent, memoryPercent,
           processAndThreadCount: Number(actual.PIDs), blockIO, netIO, productionCoverageMs: 0 });
-      } catch (error) { if (error instanceof MeasurementDockerError) throw error; refuse("stats"); }
+      } catch { throw new MeasurementDockerError('stats',{boundary:'decoder',field,...(typeof raw==='string'&&Buffer.byteLength(raw)<=8192?{rawBytes:Buffer.byteLength(raw),rawDigest:hash(raw)}:{})}); }
 }
 
 /** Docker inspection Mounts is an unordered set. Preserve every entry field;
@@ -379,11 +424,11 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
       if (!prepared || !containerId) refuse("not-prepared");
       const before = await inspect();
       if (immutableInspection(before) !== immutableInspectionDigest) refuse("ownership");
-      if (before.State?.Status !== "running" || before.State.Running !== true) refuse("stats");
+      if (before.State?.Status !== "running" || before.State.Running !== true) throw new MeasurementDockerError('stats',{boundary:'running-state'});
       const startedAt = new Date().toISOString(), startMonotonicNs = process.hrtime.bigint().toString();
       const bytes = await execute(["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}", containerId]);
       const receivedAt = new Date().toISOString(), receivedMonotonicNs = process.hrtime.bigint().toString();
-      let raw:string;try{raw=new TextDecoder("utf-8", { fatal: true }).decode(bytes);}catch{refuse("stats");}
+      let raw:string;try{raw=new TextDecoder("utf-8", { fatal: true }).decode(bytes);}catch{throw new MeasurementDockerError('stats',{boundary:'utf8'});}
       const facts=decodeMeasurementDockerStats(raw,containerId,name,i.memoryBytes);
       return Object.freeze({...facts,ownershipId:i.ownershipId,startedAt,receivedAt,startMonotonicNs,receivedMonotonicNs});
     },
