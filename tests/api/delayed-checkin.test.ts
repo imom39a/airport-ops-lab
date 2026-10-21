@@ -99,7 +99,7 @@ for (const checkpoint of ['future', 'eligible'] as const) {
     // The previous built image persisted these blocked jobs without retryAt.
     // Remove only that optional metadata; preserve real state, IDs and receipts.
     for (const work of legacy) delete work.retryAt;
-    lab.store.transaction(() => lab.store.run('UPDATE runs SET pending=? WHERE id=?', JSON.stringify(pending), owner.runId));
+    lab.store.transaction(() => {for(const [ordinal,work] of pending.entries())lab.store.run('UPDATE run_work_order SET encoded_input=? WHERE run_id=? AND ordinal=?',JSON.stringify(work),owner.runId,ordinal);});
     if (checkpoint === 'eligible') {
       await owner.command('setSpeed', { speed: 16 }); await owner.command('resume');
       wall += 225000;

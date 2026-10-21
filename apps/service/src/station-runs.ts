@@ -1,3 +1,4 @@
+import {RunPersistence} from './run-persistence.js';
 import { nativeOperatingCarrier } from "@airline/contracts";
 import type { OperationalState, Clock } from "@airline/contracts";
 import { productStationRunsSchema } from "@airline/contracts";
@@ -12,7 +13,7 @@ import { Tenancy, DEMO_WORKSPACE, type TenantSession } from "./tenancy.js";
 export class StationRuns {
   constructor(private readonly store: Store, private readonly tenancy: Tenancy, private readonly now: () => number, private readonly environments?: SyntheticEnvironments) {}
   private scope(runId: string, actor: TenantSession, workspaceId?: string, credential?: CredentialAuthority) {
-    const run = this.store.get<RunRecord>("SELECT * FROM runs WHERE id=?", runId);
+    const run = new RunPersistence(this.store).read({kind:'record',id:runId});
     if (!run) throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     if (run.status !== "active") throw new HttpError(409, "VIEW_REPLACEMENT_REQUIRED", "Choose a retained active run. Replaced runs cannot be reused.");
     if (!this.environments?.retentionProtectedRun(runId) && (run.retained_until <= this.now() || run.kind === "visitor" && (this.now() - run.activity >= 3600000 || this.now() - run.created >= 86400000)))

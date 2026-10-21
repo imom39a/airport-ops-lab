@@ -42,13 +42,13 @@ export function admitLtmPrequietOutput(requested:unknown,result:unknown):Record<
 /** Executes only the prepared bounded descriptor through the existing owned
  * process runner. The caller must independently reconcile the named helper
  * container terminal state before startup/readiness; CLI close alone is not it. */
-export async function executeLtmPrequietCommand(prepared:unknown,configuration:unknown,requested:unknown){
+export async function executeLtmPrequietCommand(prepared:unknown,configuration:unknown,requested:unknown,processOwnership: "isolated" | "reserved-supervisor" = "isolated"){
  try{
   process.umask(0o077);
   const descriptor=buildLtmPrequietCommand(prepared,configuration,requested);
   const {runOwnedProcess}=await import(new URL('../verify-ui-platform-container.mjs',import.meta.url).href);
   if(typeof runOwnedProcess!=='function')return refused();
-  const result=await runOwnedProcess(descriptor.command,descriptor.args,{input:descriptor.input,timeout:descriptor.timeout,maxOutputBytes:descriptor.maxOutputBytes,stream:false});
+  const result=await runOwnedProcess(descriptor.command,descriptor.args,{input:descriptor.input,timeout:descriptor.timeout,maxOutputBytes:descriptor.maxOutputBytes,stream:false},processOwnership);
   const admitted=admitLtmPrequietOutput(requested,result);
   return {version:1,ownershipId:descriptor.ownershipId,containerName:descriptor.containerName,cidFile:descriptor.cidFile,terminalDescriptor:{args:descriptor.args,containerName:descriptor.containerName,cidFile:descriptor.cidFile,ownershipId:descriptor.ownershipId},result:admitted,helperTerminalVerified:false as const,productionCoverageMs:0 as const};
  }catch{return refused();}
@@ -76,7 +76,7 @@ export function admitLtmPrequietTerminal(prepared:unknown,descriptor:unknown,con
 
 /** Inspect before exact-CID removal. Unknown or missing helpers remain retained;
  * no next offline step or source startup is authorized by a refused witness. */
-export async function reconcileLtmPrequietHelper(prepared:unknown,descriptor:unknown){try{
+export async function reconcileLtmPrequietHelper(prepared:unknown,descriptor:unknown,processOwnership: "isolated" | "reserved-supervisor" = "isolated"){try{
  const receipt=object(prepared),command=object(descriptor),endpoint=object(receipt.dockerEndpoint);
  const {constants}=await import('node:fs');const {open}=await import('node:fs/promises');
  const handle=await open(path(command.cidFile),constants.O_RDONLY|constants.O_NOFOLLOW);
@@ -84,11 +84,11 @@ export async function reconcileLtmPrequietHelper(prepared:unknown,descriptor:unk
  if(!/^[a-f0-9]{64}$/.test(cid))return refused();
  const {runOwnedProcess}=await import(new URL('../verify-ui-platform-container.mjs',import.meta.url).href);
  const globals=['--host',text(endpoint.host),'--config',path(endpoint.configDirectory)];
- const result=await runOwnedProcess(path(object(receipt.dockerCLI).path),[...globals,'inspect',cid],{timeout:10000,maxOutputBytes:131072,stream:false});
+ const result=await runOwnedProcess(path(object(receipt.dockerCLI).path),[...globals,'inspect',cid],{timeout:10000,maxOutputBytes:131072,stream:false},processOwnership);
  if(result.code!==0||result.signal!==null||result.stderr!==''||result.timedOut||result.outputExceeded||result.aborted)return refused();
  const terminal=admitLtmPrequietTerminal(receipt,command,cid,result.stdout);
  const inspectionDigest=createHash('sha256').update(canonicalSoakClaim(JSON.parse(result.stdout))).digest('hex');
- const removed=await runOwnedProcess(path(object(receipt.dockerCLI).path),[...globals,'rm',cid],{timeout:10000,maxOutputBytes:128,stream:false});
+ const removed=await runOwnedProcess(path(object(receipt.dockerCLI).path),[...globals,'rm',cid],{timeout:10000,maxOutputBytes:128,stream:false},processOwnership);
  if(removed.code!==0||removed.signal!==null||removed.stderr!==''||String(removed.stdout).trim()!==cid||removed.timedOut||removed.outputExceeded||removed.aborted)return refused();
  return {...terminal,inspectionDigest,helperTerminalVerified:true as const,ownedRemovalVerified:true as const};
  }catch{return refused();}}
@@ -96,16 +96,16 @@ export async function reconcileLtmPrequietHelper(prepared:unknown,descriptor:unk
 /** Finite offline setup on one already-owned volume. Each retained helper must
  * have a verified terminal and exact removal before another helper starts. The
  * caller still owns first source start and public baseline/readiness. */
-export async function runLtmPrequietOperations(prepared:unknown,configuration:unknown,operations:unknown,owner?:{assertPreparedInputs():Promise<unknown>}){try{
+export async function runLtmPrequietOperations(prepared:unknown,configuration:unknown,operations:unknown,owner?:{assertPreparedInputs():Promise<unknown>},processOwnership: "isolated" | "reserved-supervisor" = "isolated"){try{
  if(!owner||typeof owner.assertPreparedInputs!=='function'||!Array.isArray(operations)||operations.length<1||operations.length>7)return refused();
  // Validate the entire bounded sequence before any side effect.
  for(const requested of operations)buildLtmPrequietCommand(prepared,configuration,requested);
  const results=[];
  for(const requested of operations){
   await owner.assertPreparedInputs();
-  const executed=await executeLtmPrequietCommand(prepared,configuration,requested);
+  const executed=await executeLtmPrequietCommand(prepared,configuration,requested,processOwnership);
   await owner.assertPreparedInputs();
-  const terminal=await reconcileLtmPrequietHelper(prepared,executed.terminalDescriptor);
+  const terminal=await reconcileLtmPrequietHelper(prepared,executed.terminalDescriptor,processOwnership);
   await owner.assertPreparedInputs();
   results.push({result:executed.result,terminal});
  }

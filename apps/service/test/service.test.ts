@@ -428,7 +428,7 @@ test("immutable flight preview commits exact records and online backup restores 
       );
       assert.deepEqual(
         JSON.parse(
-          db.prepare("SELECT state FROM runs WHERE id=?").get(c.runId)!
+          db.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state FROM runs WHERE id=?").get(c.runId)!
             .state as string,
         ).flights,
         snapshot.state.flights,
@@ -755,14 +755,14 @@ test("startup backfills only missing known fixture seeds without reseeding recor
     const old = new DatabaseSync(h.path);
     try {
       const row = old
-        .prepare("SELECT state,initial_state FROM runs WHERE id=?")
+        .prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='initial') AS initial_state FROM runs WHERE id=?")
         .get(owner.runId)!;
       const state = JSON.parse(row.state as string),
         initial = JSON.parse(row.initial_state as string);
       delete state.seed;
       delete initial.seed;
       old
-        .prepare("UPDATE runs SET state=?,initial_state=? WHERE id=?")
+        .prepare("UPDATE run_payloads SET value=CASE WHEN kind='state' THEN ? ELSE ? END WHERE run_id=? AND kind IN ('state','initial')")
         .run(JSON.stringify(state), JSON.stringify(initial), owner.runId);
     } finally {
       old.close();
@@ -806,7 +806,7 @@ test("startup backfills only missing known fixture seeds without reseeding recor
         accepted.body,
       );
       const record = reloaded.store.get(
-        "SELECT state,initial_state FROM runs WHERE id=?",
+        "SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='initial') AS initial_state FROM runs WHERE id=?",
         owner.runId,
       )!;
       const state = JSON.parse(record.state),
@@ -814,7 +814,7 @@ test("startup backfills only missing known fixture seeds without reseeding recor
       state.seed = 123;
       initial.seed = 456;
       reloaded.store.run(
-        "UPDATE runs SET state=?,initial_state=? WHERE id=?",
+        "UPDATE run_payloads SET value=CASE WHEN kind='state' THEN ? ELSE ? END WHERE run_id=? AND kind IN ('state','initial')",
         JSON.stringify(state),
         JSON.stringify(initial),
         owner.runId,
@@ -824,7 +824,7 @@ test("startup backfills only missing known fixture seeds without reseeding recor
       assert.equal(
         JSON.parse(
           reloaded.store.get(
-            "SELECT initial_state FROM runs WHERE id=?",
+            "SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='initial') AS initial_state FROM runs WHERE id=?",
             owner.runId,
           )!.initial_state,
         ).seed,
@@ -862,7 +862,7 @@ test("actual scenario work follows the fixture program's exclusions, cadence, ga
     const owner = await begin(h, "staff");
     const state = (await owner.snapshot()).body.state;
     const scheduled = JSON.parse(
-      h.store.get("SELECT pending FROM runs WHERE id=?", owner.runId)!.pending,
+      h.store.get("SELECT (SELECT CASE WHEN count(*)=runs.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM run_work_read WHERE run_id=runs.id ORDER BY ordinal)) AS pending FROM runs WHERE id=?", owner.runId)!.pending,
     );
     const main = state.flights.find((f: any) => f.id === "leg-102-20261004");
     for (const flight of state.flights) {
@@ -1004,7 +1004,7 @@ test("actual scenario work follows the fixture program's exclusions, cadence, ga
     const coreSnapshot = (await core.snapshot()).body;
     assert.equal(coreSnapshot.state.seed, 246104);
     const coreWork = JSON.parse(
-      h.store.get("SELECT pending FROM runs WHERE id=?", core.runId)!.pending,
+      h.store.get("SELECT (SELECT CASE WHEN count(*)=runs.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM run_work_read WHERE run_id=runs.id ORDER BY ordinal)) AS pending FROM runs WHERE id=?", core.runId)!.pending,
     );
     const change = asset.presets["core-recovery"].faults.find(
       (f: any) => f.kind === "gate-and-delay-change",

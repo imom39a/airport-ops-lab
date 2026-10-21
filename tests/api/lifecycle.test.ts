@@ -45,7 +45,7 @@ test('generated work and an established SSE stream do not prevent the five-minut
   t.after(() => controller.abort()); assert.equal(response.status, 200);
   for (let n = 0; n < 3; n++) { wall += 2 * 60000; await delay(150); }
   for (let n = 0; n < 150 && JSON.parse(lab.store.get('SELECT clock FROM runs WHERE id=?', visitor.runId)!.clock).state !== 'paused'; n++) await delay(20);
-  const row = lab.store.get('SELECT activity,clock,state FROM runs WHERE id=?', visitor.runId)!;
+  const row = lab.store.get("SELECT activity,clock,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state FROM runs WHERE id=?", visitor.runId)!;
   assert.equal(row.activity, participantAt);
   assert.equal(JSON.parse(row.clock).state, 'paused'); assert.equal(JSON.parse(row.clock).reason, 'Paused for inactivity');
   assert.ok(JSON.parse(row.state).audit.some((a: any) => a.actorKind === 'simulator'), 'Generated activity must actually occur before this pause assertion.');

@@ -13,6 +13,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { currentReadiness } from '@airline/domain';
 import { Store } from './store.js';
+import type { ScannerCommitDecisions } from './current-state.js';
 import { canonical, digest, HttpError, opaque } from './auth.js';
 import type { ScannerPhase } from './scanner-phase.js';
 import { renderLabPdf417 } from '@airline/contracts/pdf417';
@@ -56,6 +57,7 @@ export class ScannerRuntime {
     admit: (runId: string, credential: CredentialAuthority) => Promise<() => Promise<unknown>>;
     restore: (reference: CredentialReference) => CredentialAuthority;
     snapshot: (runId: string) => Snapshot;
+    withCommitDecisions: (runId: string, use: (decisions: ScannerCommitDecisions) => void) => void;
     authorizeFlight?: (runId: string, credential: CredentialAuthority, flightLegId: string) => void;
     retainedSnapshot?: (runId: string, credential: CredentialAuthority, flightLegId: string) => Snapshot;
     execute: (runId: string, credential: CredentialAuthority, command: CommandEnvelope, clientAttribution: ClientAttribution | null, revalidate: () => Promise<unknown>) => Promise<Receipt>;
@@ -268,17 +270,17 @@ export class ScannerRuntime {
   }
   onRunCommit(runId: string) {
     if (this.closed) return;
-    const snapshot = this.options.snapshot(runId);
-    this.store.transaction(() => {
+    this.options.withCommitDecisions(runId, decisions => {
+      this.store.transaction(() => {
       for (const gate of this.store.all<GateRow>('SELECT * FROM scanner_gates WHERE run_id=? AND revoked=0', runId)) {
-        if (snapshot.run.status !== 'active') { this.revokeGate(gate.id); continue; }
+        if (!decisions.runActive) { this.revokeGate(gate.id); continue; }
         for (const pairing of this.store.all<PairingRow>('SELECT * FROM scanner_pairings WHERE gate_context_id=? AND revoked=0 AND arm_id IS NOT NULL', gate.id)) {
-          const flight = snapshot.state.flights.find(f => f.id === pairing.flight_leg_id), reader = snapshot.state.devices.find(d => d.id === pairing.reader_id);
-          if (!flight || reader?.bindingRevision !== pairing.reader_binding_revision || reader.state !== 'online' || !currentReadiness(snapshot.state, flight, pairing.workstation_id, pairing.reader_id))
+          if (!decisions.pairing({flightLegId: pairing.flight_leg_id, readerId: pairing.reader_id, bindingRevision: pairing.reader_binding_revision, workstationId: pairing.workstation_id}))
             this.pauseGate(gate.id);
         }
         this.store.afterCommit(() => this.broadcast(gate.id));
       }
+      });
     });
     this.revalidate();
     for (const gate of this.store.all<GateRow>('SELECT * FROM scanner_gates WHERE run_id=?', runId)) {

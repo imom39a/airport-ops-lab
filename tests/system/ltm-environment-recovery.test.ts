@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { ltmEnvironmentFixture, operationsPath } from "../support/ltm-environment-fixture.js";
 import { recoveryProcess } from "../support/ltm-recovery-process.js";
 import { ProductClient } from "../support/product-identity.js";
@@ -8,7 +8,8 @@ import { DatabaseSync, backup } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { identityCommand } from "../support/product-identity.js";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { materializeLegacyOperationalFixture } from "../support/legacy-operational-fixture.js";
 import { once } from "node:events";
 import { originalRunResultSchema, environmentRestoreResumeReceiptSchema, type AdministrationModelIntent } from "@airline/contracts";
 async function administrationChange(fixture: Awaited<ReturnType<typeof ltmEnvironmentFixture>>, intent: AdministrationModelIntent) {
@@ -50,18 +51,26 @@ async function administrationChange(fixture: Awaited<ReturnType<typeof ltmEnviro
   throw Error("Exact approved Administration task did not finish.");
 }
 import { setTimeout as delay } from "node:timers/promises";
+function workTable(db: DatabaseSync): "run_work" | "run_work_read" {
+  const format=db.prepare("SELECT value FROM metadata WHERE key='schema'").get()?.value;
+  return format === "6" || format === "7" ? "run_work_read" : "run_work";
+}
+function pendingRaw(db:DatabaseSync,runId:string):string {
+  const rows=db.prepare(`SELECT ordinal,value FROM ${workTable(db)} WHERE run_id=? ORDER BY ordinal`).all(runId),parent=db.prepare("SELECT work_count FROM runs WHERE id=?").get(runId)!;
+  assert.equal(rows.length,parent.work_count);rows.forEach((row,index)=>{assert.equal(row.ordinal,index);assert.equal(typeof row.value,"string");JSON.parse(String(row.value));});return "["+rows.map(row=>String(row.value)).join(",")+"]";
+}
 function committed(databasePath: string, runId: string) {
   const db = new DatabaseSync(databasePath, {
     readOnly: true
   });
   try {
-    const run = db.prepare("SELECT clock,state,pending,status,sequence FROM runs WHERE id=?").get(runId)!;
+    const run = db.prepare(`SELECT clock,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT CASE WHEN count(*)=runs.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM ${workTable(db)} WHERE run_id=runs.id ORDER BY ordinal)) AS pending,status,sequence FROM runs WHERE id=?`).get(runId)!;
     return {
       status: String(run.status),
       sequence: Number(run.sequence),
       clock: JSON.parse(String(run.clock)),
       state: JSON.parse(String(run.state)),
-      pending: JSON.parse(String(run.pending))
+      pending: JSON.parse(pendingRaw(db,runId))
     };
   } finally {
     db.close();
@@ -159,7 +168,7 @@ test("first Operations restore resume rolls back initialization failure and retr
     try {
       return {
         environments: db.prepare("SELECT id,generation,current_run_id,maintenance FROM synthetic_environments ORDER BY id").all(),
-        runs: db.prepare("SELECT * FROM runs").all(),
+        runs: db.prepare(`SELECT r.*,s.value AS state,i.value AS initial_state,(SELECT CASE WHEN count(*)=r.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM ${workTable(db)} WHERE run_id=r.id ORDER BY ordinal)) AS pending FROM runs r LEFT JOIN run_payloads s ON s.run_id=r.id AND s.kind='state' LEFT JOIN run_payloads i ON i.run_id=r.id AND i.kind='initial'`).all(),
         bindings: db.prepare("SELECT * FROM environment_bindings").all(),
         actions: db.prepare("SELECT action,request_id FROM environment_restore_actions ORDER BY request_id").all(),
         scopes: db.prepare("SELECT * FROM run_scopes ORDER BY run_id").all(),
@@ -734,6 +743,129 @@ test("online backup preserves pending device original through actual crash and m
     secondWriterDenied: true
   }));
 });
+test("legacy2 backup migrates before publication and preserves pending original through two maintenance starts until exact resume", {
+  timeout: 45000
+}, async t => {
+  let child: Awaited<ReturnType<typeof recoveryProcess>> | undefined;
+  t.after(async () => { await child?.stop(); });
+  const wall = Date.now(), fixture = await ltmEnvironmentFixture(t, {now: () => wall, schedulerIntervalMs: 100000}),
+    actor = await fixture.client("facilitator"), environmentId = fixture.resources.workspaces.operations.environmentId;
+  const selected = await actor.client.request(`${operationsPath}/environments/${environmentId}/select`, {}, {headers: actor.headers});
+  assert.equal(selected.status, 200);
+  const runId = selected.body.runId, root = `${operationsPath}/runs/${runId}`;
+  const station = await actor.client.request(root + "/workstations", {mode: "lobby", station: "JFK"}, {headers: actor.headers});
+  assert.equal(station.status, 201);
+  const snapshot = await actor.client.request(root + "/snapshot"),
+    document = snapshot.body.state.boardingDocuments.find((row: any) => !snapshot.body.state.passengerLegs.find((leg: any) => leg.id === row.passengerLegId)?.boarded);
+  assert.ok(document);
+  const envelope = {operationId: randomUUID(), workstationId: station.body.workstationId, command: "printDocument",
+    expected: {documentRevision: document.revision}, payload: {documentId: document.id, documentKind: "pass", deviceId: "lobby-pass-1"}};
+  const accepted = await actor.client.request(root + "/commands", envelope, {headers: actor.headers});
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+  const jobId = "print-" + envelope.operationId;
+  assert.equal(accepted.body.changes.updates.find((row: any) => row.collection === "printJobs").entity.state, "pending");
+  await fixture.lab.stop();
+  assert.equal(identityCommand(fixture.lab.databasePath, "assign-operator", undefined, "ltm.administrator").status, 0);
+
+  // This is a NEW normative legacy fixture from public facts, not a downgrade of the source.
+  const legacy = join(fixture.lab.directory, "owned-legacy2.sqlite"), sealed = join(fixture.lab.directory, "legacy2-backup.sqlite");
+  materializeLegacyOperationalFixture(fixture.lab.databasePath, legacy, "2");
+  const backed = spawnSync(process.execPath, ["--import", "tsx", "scripts/backup.ts", sealed], {
+    encoding: "utf8", env: {...process.env, OPS_DATABASE_PATH: legacy}
+  });
+  assert.equal(backed.status, 0, backed.stderr);
+  const sealedDigest = () => createHash("sha256").update(readFileSync(sealed)).digest("hex"), beforeDigest = sealedDigest();
+  const frozenDb = new DatabaseSync(sealed, {readOnly: true});
+  let bindings, frozenRow;
+  try {
+    assert.equal(frozenDb.prepare("SELECT value FROM metadata WHERE key='schema'").get()!.value, "2");
+    assert.equal(frozenDb.prepare("SELECT 1 FROM sqlite_master WHERE name='run_payloads'").get(), undefined);
+    bindings = frozenDb.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();
+    frozenRow = frozenDb.prepare("SELECT clock,state,pending,sequence FROM runs WHERE id=?").get(runId)!;
+  } finally { frozenDb.close(); }
+  const frozen = {clock: JSON.parse(String(frozenRow.clock)), state: JSON.parse(String(frozenRow.state)), pending: JSON.parse(String(frozenRow.pending)), sequence: Number(frozenRow.sequence)},
+    work = frozen.pending.find((row: any) => row.kind === "print" && row.payload.printJobId === jobId);
+  assert.ok(work, "The backup must retain the exact accepted device dependency.");
+  assert.equal(frozen.state.printJobs.find((row: any) => row.id === jobId).state, "pending");
+  assert.equal(frozen.clock.state, "paused");
+  const target = join(fixture.lab.directory, "legacy-restored.sqlite"), administrator = fixture.accounts.find(row => row.name === "administrator")!;
+  const restored = spawnSync(process.execPath, ["--import", "tsx", "scripts/restore-ltm.ts", sealed, target], {
+    encoding: "utf8", input: JSON.stringify({actorId: administrator.actorId, accountRevision: 1, operatorVersion: 1, bindings})
+  });
+  assert.equal(restored.status, 0, restored.stderr);
+  const marker = JSON.parse(restored.stdout), published = new DatabaseSync(target, {readOnly: true});
+  try {
+    assert.equal(published.prepare("SELECT value FROM metadata WHERE key='schema'").get()!.value, "7");
+    assert.equal(published.prepare("SELECT restore_id FROM environment_restore_markers WHERE environment_id=?").get(environmentId)!.restore_id, marker.restoreId);
+    assert.equal(published.prepare("SELECT maintenance FROM synthetic_environments WHERE id=?").get(environmentId)!.maintenance, 1);
+    const imported = published.prepare("SELECT r.clock,r.sequence,s.value AS state FROM runs r JOIN run_payloads s ON s.run_id=r.id AND s.kind='state' WHERE r.id=?").get(runId)!;
+    imported.pending=pendingRaw(published,runId);
+    assert.deepEqual(imported, frozenRow, "Migration and marking precede publication without rewriting raw logical bytes.");
+  } finally { published.close(); }
+  assert.equal(sealedDigest(), beforeDigest);
+
+  for (let startup = 1; startup <= 2; startup++) {
+    child = await recoveryProcess(fixture.lab.directory, target, wall + 1000, undefined, {schedulerBarrier: true});
+    assert.ok((await child.schedulerObserved()).cycleSequence > 0, "Observe a real scheduler turn, not merely the listening boundary.");
+    actor.client.base = child.base;
+    assert.equal((await actor.client.login("ltm.facilitator")).status, 200);
+    const health = await actor.client.request(`${operationsPath}/environments/${environmentId}/health?runId=${runId}`);
+    assert.equal(health.status, 200, JSON.stringify(health.body));
+    assert.equal(health.body.maintenance.active, true);
+    assert.equal(health.body.maintenance.restoreId, marker.restoreId);
+    const visible = await actor.client.request(root + "/snapshot");
+    assert.equal(visible.status, 200);
+    assert.deepEqual(visible.body.state, frozen.state);
+    assert.deepEqual(visible.body.clock, frozen.clock);
+    assert.deepEqual(committed(target, runId), {...frozen, status: "active"});
+    const original = await actor.client.request(`${operationsPath}/originals/runs/${runId}/operations/${envelope.operationId}`);
+    assert.equal(original.status, 200);
+    assert.deepEqual(original.body.envelope, envelope);
+    assert.deepEqual(original.body.receipt, accepted.body);
+    t.diagnostic(JSON.stringify({maintenanceStartup: startup, actualPid: child.ready.pid, schedulerObserved: true, pendingJob: true, originalRetained: true}));
+    if (startup === 1) {
+      await child.stop();
+      assert.equal(child.child.exitCode, 0);
+      assert.equal(child.child.signalCode, null);
+      child = undefined;
+    }
+  }
+  assert.ok(child);
+  const current = new ProductClient(child.base);
+  assert.equal((await current.login("ltm.administrator")).status, 200);
+  const headers = {"X-CSRF-Token": (await current.session()).body.csrfToken},
+    scope = {restoreId: marker.restoreId, runId, bindingGeneration: selected.body.bindingGeneration}, restoreRoot = `${operationsPath}/environments/${environmentId}/restore`;
+  const verified = await current.request(restoreRoot + "/verify", {requestId: randomUUID(), ...scope}, {headers});
+  assert.equal(verified.status, 200, JSON.stringify(verified.body));
+  const resumeEnvelope = {requestId: randomUUID(), ...scope, verificationId: verified.body.verificationId},
+    resumed = await current.request(restoreRoot + "/resume", resumeEnvelope, {headers});
+  assert.equal(resumed.status, 200, JSON.stringify(resumed.body));
+  await until(() => committed(target, runId).state.printJobs.find((row: any) => row.id === jobId)?.state === "succeeded");
+  const after = await actor.client.request(root + "/snapshot");
+  assert.equal(after.status, 200);
+  assert.equal(after.body.clock.state, "running");
+  assert.equal(after.body.clock.simulationTime, frozen.clock.simulationTime);
+  assert.equal(after.body.state.printJobs.filter((row: any) => row.id === jobId && row.state === "succeeded").length, 1);
+  actor.headers["X-CSRF-Token"] = (await actor.client.session()).body.csrfToken;
+  assert.deepEqual((await actor.client.request(root + "/commands", envelope, {headers: actor.headers})).body, accepted.body);
+  assert.deepEqual((await current.request(restoreRoot + "/resume", resumeEnvelope, {headers})).body, resumed.body);
+  await child.stop();
+  assert.equal(child.child.exitCode, 0);
+  assert.equal(child.child.signalCode, null);
+  child = undefined;
+  const finished = new DatabaseSync(target, {readOnly: true});
+  try {
+    const events = finished.prepare("SELECT event FROM journal WHERE run_id=? AND sequence>? ORDER BY sequence").all(runId, frozen.sequence).map(row => JSON.parse(String(row.event))),
+      completion = events.find(row => row.operationId === work.operationId && row.changes.updates.some((update: any) => update.collection === "printJobs" && update.entity.id === jobId && update.entity.state === "succeeded")),
+      activation = events.find(row => row.type === "clock.changed" && row.clock.state === "running");
+    assert.ok(completion); assert.ok(activation);
+    assert.equal(completion.clock.state, "paused");
+    assert.equal(completion.simulationTime, frozen.clock.simulationTime);
+    assert.ok(completion.sequence < activation.sequence, "Exact accepted output completes before autonomous activation.");
+    assert.equal(finished.prepare("SELECT count(*) AS n FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?").get(runId, `internal:${work.id}:${work.attempt}`, work.operationId)!.n, 1);
+  } finally { finished.close(); }
+  assert.equal(sealedDigest(), beforeDigest, "The sealed legacy backup remains byte-identical after migration, both starts and resume.");
+});
 test("supported fresh-volume restore marks maintenance before recovery or due native work can dispatch", {
   timeout: 45000
 }, async t => {
@@ -1193,14 +1325,14 @@ for (const corruptKind of ["crossed passenger relationships", "missing frozen is
   assert.equal(restore.status, 0, restore.stderr);
   // Controlled corruption is fixture setup on an offline, already fenced target.
   const corrupt = new DatabaseSync(target),
-    row = corrupt.prepare("SELECT state FROM runs WHERE id=?").get(runId)!,
+    row = corrupt.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state FROM runs WHERE id=?").get(runId)!,
     state = JSON.parse(String(row.state));
   if (corruptKind === "crossed passenger relationships") {
     const leg = state.passengerLegs[0],
       other = state.segments.find((value: any) => value.passengerId !== leg.passengerId);
     assert.ok(other);
     leg.segmentId = other.id;
-    corrupt.prepare("UPDATE runs SET state=? WHERE id=?").run(JSON.stringify(state), runId);
+    corrupt.prepare("UPDATE run_payloads SET value=? WHERE kind='state' AND run_id=?").run(JSON.stringify(state), runId);
   } else {
     const document = state.boardingDocuments[0];
     assert.ok(document);
@@ -2048,7 +2180,7 @@ test("named Administration approved environment replacement stays fenced during 
       return {
         environments: db.prepare("SELECT * FROM synthetic_environments ORDER BY id").all(),
         bindings: db.prepare("SELECT * FROM environment_bindings ORDER BY environment_id,generation").all(),
-        runs: db.prepare("SELECT id,status,sequence,clock,state,pending FROM runs ORDER BY id").all(),
+        runs: db.prepare(`SELECT id,status,sequence,clock,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT CASE WHEN count(*)=runs.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM ${workTable(db)} WHERE run_id=runs.id ORDER BY ordinal)) AS pending FROM runs ORDER BY id`).all(),
         originals: db.prepare("SELECT * FROM receipts ORDER BY run_id,actor_id,operation_id").all(),
         intents: db.prepare("SELECT * FROM intents ORDER BY run_id,actor_id,operation_id").all(),
         localOriginals: db.prepare("SELECT * FROM customer_edit_receipts ORDER BY tenant_id,actor_id,operation_id").all()
@@ -2249,7 +2381,7 @@ for (const inventory of ["unopened-scenarios", "all-unbound"] as const) test(`pr
     });
     try {
       return {
-        runs: db.prepare("SELECT id,status,clock,state,pending,sequence FROM runs ORDER BY id").all(),
+        runs: db.prepare(`SELECT id,status,clock,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT CASE WHEN count(*)=runs.work_count THEN '['||coalesce(group_concat(value,','),'')||']' ELSE NULL END FROM (SELECT value FROM ${workTable(db)} WHERE run_id=runs.id ORDER BY ordinal)) AS pending,sequence FROM runs ORDER BY id`).all(),
         bindings: db.prepare("SELECT * FROM environment_bindings ORDER BY environment_id,generation").all(),
         originals: db.prepare("SELECT * FROM receipts ORDER BY run_id,actor_id,operation_id").all()
       };

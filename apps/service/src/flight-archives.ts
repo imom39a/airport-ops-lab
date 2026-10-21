@@ -1,3 +1,5 @@
+import {RunPersistence} from './run-persistence.js';
+import { decodeRetainedPending, decodeRetainedWork } from "./retained-work.js";
 import { createHash, randomUUID } from "node:crypto";
 import { FLIGHT_MOVEMENT_SEQUENCE, assertInvariants } from "@airline/domain";
 import { snapshotSchema, type OperationalState, type EntityCollection, type Snapshot, type CommandEnvelope, type Receipt } from "@airline/contracts";
@@ -65,10 +67,10 @@ export class FlightArchives {
         });
         changed = true;
       }
-      if (changed) this.store.run("UPDATE runs SET pending=? WHERE id=?", JSON.stringify(work), runId);
+      if (changed) new RunPersistence(this.store).write({kind:'pending',id:runId,pending:work});
     });
   }
-  movementTime(flight: OperationalState["flights"][number], milestone: string) {
+  movementTime(flight: Readonly<Pick<OperationalState['flights'][number], 'estimatedDeparture' | 'estimatedArrival'>>, milestone: string) {
     const departure = Date.parse(flight.estimatedDeparture),
       arrival = Date.parse(flight.estimatedArrival!);
     const time = milestone === "gate-departure" ? departure : milestone === "takeoff" ? departure + 10 * 60000 : milestone === "landing" ? Math.max(departure + 10 * 60000, arrival - 10 * 60000) : arrival;
@@ -233,11 +235,7 @@ export class FlightArchives {
       }
       const hot = work.filter(w => !terminal(w));
       if (changed || hot.length !== work.length) {
-        authority.save(runId, state, snapshot.clock, hot, "operation.committed", randomUUID(), changes, {
-          status: "committed",
-          code: "HISTORY_RETAINED",
-          message: "Terminal simulator work and completed aircraft graphs were retained separately."
-        });
+        authority.saveArchiveRetirement(runId, state, snapshot.clock, hot, changes);
         if (changes.tombstones.length) authority.occupancy(runId, state);
         this.store.afterCommit(() => authority.onCommit(runId));
       }
@@ -510,6 +508,69 @@ export class FlightArchives {
       work: this.store.all("SELECT * FROM historical_work WHERE run_id=? ORDER BY work_id", runId)
     };
   }
+  retentionReady(authority: Authority, runId: string) {
+    const retained = new RunPersistence(this.store).read({kind:'pending',id:runId});
+    if (!retained || typeof retained.pending !== "string") throw Error("Invalid retained work.");
+    const current = decodeRetainedPending(retained.pending),
+      historical = this.store.all("SELECT work_id,record FROM historical_work WHERE run_id=?", runId).map(row => {
+        if (typeof row.record !== "string") throw Error("Invalid retained work.");
+        const item = decodeRetainedWork(row.record);
+        if (item.id !== row.work_id) throw Error("Invalid retained work projection.");
+        return item;
+      });
+    const verified = new Set<Work>();
+    const verifyTerminal = (item: Work) => {
+      const flightId = this.workFlights(authority.snapshot(runId).state, [item]).get(item.id)
+        ?? this.store.get("SELECT flight_id FROM historical_work WHERE run_id=? AND work_id=?", runId, item.id)?.flight_id;
+      if (typeof flightId !== "string") throw Error("Retained terminal work changed");
+      this.verifyTerminalWork(authority, runId, item, flightId);
+      verified.add(item);
+    };
+    const acceptedReady = this.store.all("SELECT work_id FROM accepted_work_dependencies WHERE run_id=?", runId).map(dependency => {
+      const matches = [...current, ...historical].filter(item => item.id === dependency.work_id);
+      if (matches.length === 0) return false; // Missing originals never authorize deletion.
+      if (matches.length !== 1) throw Error("Retained accepted work must match its immutable origin.");
+      const item = matches[0]!;
+      this.acceptedDependency(authority, runId, item);
+      if (!terminal(item)) return false;
+      verifyTerminal(item);
+      return true;
+    }).every(ready => ready);
+    // Unaccepted nonterminal generation may expire. A terminal claim still needs
+    // its genuine source interpretation, not merely a forged status string.
+    for (const item of [...current, ...historical]) if (terminal(item) && !verified.has(item)) verifyTerminal(item);
+    return acceptedReady;
+  }
+  verifyTerminalWork(authority: Authority, runId: string, item: Work, flightId: string) {
+    const resident = authority.snapshot(runId);
+    if (!terminal(item) || (item.status === "cancelled" || item.status === "failed") && (typeof item.terminalAt !== "string" || !Number.isFinite(Date.parse(item.terminalAt)) || !item.terminalReason) || item.status !== "cancelled" && item.status !== "failed" && (item.terminalAt || item.terminalReason)) throw Error("Retained terminal work changed");
+    const graph = resident.state.flights.some(flight => flight.id === flightId) ? resident.state : this.graph(runId, flightId);
+    if (item.status === "cancelled") {
+      const flight = graph.flights.find(flight => flight.id === flightId),
+        prefix = `internal:${item.id}:`;
+      if (!flight?.actualDeparture || !["check-in", "pass-output", "bag-accept", "boarding", "gate-change"].includes(item.kind) || item.terminalReason !== "ORIGIN_SERVICING_ENDED" || Date.parse(item.terminalAt!) < Date.parse(flight.actualDeparture) || Date.parse(item.terminalAt!) > Date.parse(resident.clock.simulationTime) || this.store.get("SELECT 1 FROM receipts WHERE run_id=? AND substr(actor_id,1,?)=? AND json_extract(receipt,'$.outcome.status')='committed' LIMIT 1", runId, prefix.length, prefix)) throw Error("Unused servicing cancellation interpretation changed");
+    }
+    if (item.status === "done" && (item.kind === "bag-load" && !graph.bags.some(bag => bag.id === item.payload.bagId && bag.loaded) || item.kind === "print" && !graph.printJobs.some(job => job.id === item.payload.printJobId && job.state !== "pending"))) throw Error("Accepted dependency completion changed");
+    if (item.status === "failed") {
+      const proof = item.resolution,
+        original = proof ? authority.lookup(runId, `internal:${item.id}:${proof.rejectedAttempt}`, proof.rejectedOperationId) : undefined,
+        resolved = proof ? authority.lookup(runId, proof.actorId, proof.operationId) : undefined;
+      const resolutionRow = proof ? this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, proof.actorId, proof.operationId) : undefined,
+        resolutionRequest = resolutionRow ? JSON.parse(resolutionRow.envelope) : undefined,
+        rejectionRow = proof ? this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, `internal:${item.id}:${proof.rejectedAttempt}`, proof.rejectedOperationId) : undefined,
+        rejectionRequest = rejectionRow ? JSON.parse(rejectionRow.envelope) : undefined;
+      if (!proof || resolutionRequest?.command !== "resolveRampWork" || resolutionRequest.payload.workId !== item.id || resolutionRequest.payload.bagId !== item.payload.bagId || resolutionRequest.payload.flightLegId !== flightId || resolutionRequest.payload.attempt !== item.attempt || resolutionRequest.payload.workOperationId !== item.operationId || resolutionRequest.payload.rejectedOperationId !== proof.rejectedOperationId || resolutionRequest.payload.reason !== proof.reason || rejectionRequest?.command !== "observeBagLoaded" || rejectionRequest.payload.bagId !== item.payload.bagId || rejectionRequest.workstationId !== item.workstationId) throw Error("Ramp original interpretation changed");
+      if (item.kind !== "bag-load" || item.terminalReason !== "RAMP_LOADING_REJECTED" || !proof || proof.rejectedAttempt !== item.attempt - 1 || original?.command !== "observeBagLoaded" || original.outcome.status !== "rejected" || original.outcome.code !== "MOVEMENT_COMPLETE" || resolved?.command !== "resolveRampWork" || resolved.outcome.status !== "committed" || item.terminalAt !== resolved.simulationTime) throw Error("Known ramp resolution changed");
+    } else if (item.resolution) throw Error("Unexpected ramp resolution");
+    if (item.status === "done" && (item.kind === "print" || item.kind === "bag-load")) {
+      const actorId = `internal:${item.id}:${item.attempt}`,
+        original = authority.lookup(runId, actorId, item.operationId),
+        row = this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, actorId, item.operationId),
+        request = row ? JSON.parse(row.envelope) : undefined,
+        command = item.kind === "print" ? "completePrintJob" : "observeBagLoaded";
+      if (original?.outcome.status !== "committed" || original.command !== command || request?.command !== command || request.workstationId !== item.workstationId || (item.kind === "print" ? request.payload.printJobId !== item.payload.printJobId : request.payload.bagId !== item.payload.bagId)) throw Error("Accepted dependency completion interpretation changed");
+    }
+  }
   verify(authority: Authority, runId: string) {
     const resident = authority.snapshot(runId),
       retained = this.retained(runId),
@@ -551,25 +612,8 @@ export class FlightArchives {
     if (JSON.stringify(expectedEntities.sort()) !== JSON.stringify(actualEntities.sort()) || JSON.stringify(expectedTyped.sort()) !== JSON.stringify(actualTyped.sort())) throw Error("Archive target interpretation changed");
     for (const row of retained.work) {
       const item = JSON.parse(row.record) as Work;
-      if (item.id !== row.work_id || !terminal(item) || (item.status === "cancelled" || item.status === "failed") && (!item.terminalAt || !item.terminalReason) || item.status !== "cancelled" && item.status !== "failed" && (item.terminalAt || item.terminalReason)) throw Error("Retained terminal work changed");
-      const graph = resident.state.flights.some(flight => flight.id === row.flight_id) ? resident.state : this.graph(runId, row.flight_id);
-      if (item.status === "cancelled") {
-        const flight = graph.flights.find(flight => flight.id === row.flight_id),
-          prefix = `internal:${item.id}:`;
-        if (!flight?.actualDeparture || !["check-in", "pass-output", "bag-accept", "boarding", "gate-change"].includes(item.kind) || item.terminalReason !== "ORIGIN_SERVICING_ENDED" || Date.parse(item.terminalAt!) < Date.parse(flight.actualDeparture) || Date.parse(item.terminalAt!) > Date.parse(resident.clock.simulationTime) || this.store.get("SELECT 1 FROM receipts WHERE run_id=? AND substr(actor_id,1,?)=? AND json_extract(receipt,'$.outcome.status')='committed' LIMIT 1", runId, prefix.length, prefix)) throw Error("Unused servicing cancellation interpretation changed");
-      }
-      if (item.status === "done" && (item.kind === "bag-load" && !graph.bags.some(bag => bag.id === item.payload.bagId && bag.loaded) || item.kind === "print" && !graph.printJobs.some(job => job.id === item.payload.printJobId && job.state !== "pending"))) throw Error("Accepted dependency completion changed");
-      if (item.status === "failed") {
-        const proof = item.resolution,
-          original = proof ? authority.lookup(runId, `internal:${item.id}:${proof.rejectedAttempt}`, proof.rejectedOperationId) : undefined,
-          resolved = proof ? authority.lookup(runId, proof.actorId, proof.operationId) : undefined;
-        const resolutionRow = proof ? this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, proof.actorId, proof.operationId) : undefined,
-          resolutionRequest = resolutionRow ? JSON.parse(resolutionRow.envelope) : undefined,
-          rejectionRow = proof ? this.store.get("SELECT envelope FROM receipts WHERE run_id=? AND actor_id=? AND operation_id=?", runId, `internal:${item.id}:${proof.rejectedAttempt}`, proof.rejectedOperationId) : undefined,
-          rejectionRequest = rejectionRow ? JSON.parse(rejectionRow.envelope) : undefined;
-        if (!proof || resolutionRequest?.command !== "resolveRampWork" || resolutionRequest.payload.workId !== item.id || resolutionRequest.payload.bagId !== item.payload.bagId || resolutionRequest.payload.flightLegId !== row.flight_id || resolutionRequest.payload.attempt !== item.attempt || resolutionRequest.payload.workOperationId !== item.operationId || resolutionRequest.payload.rejectedOperationId !== proof.rejectedOperationId || resolutionRequest.payload.reason !== proof.reason || rejectionRequest?.command !== "observeBagLoaded" || rejectionRequest.payload.bagId !== item.payload.bagId || rejectionRequest.workstationId !== item.workstationId) throw Error("Ramp original interpretation changed");
-        if (item.kind !== "bag-load" || item.terminalReason !== "RAMP_LOADING_REJECTED" || !proof || proof.rejectedAttempt !== item.attempt - 1 || original?.command !== "observeBagLoaded" || original.outcome.status !== "rejected" || original.outcome.code !== "MOVEMENT_COMPLETE" || resolved?.command !== "resolveRampWork" || resolved.outcome.status !== "committed") throw Error("Known ramp resolution changed");
-      } else if (item.resolution) throw Error("Unexpected ramp resolution");
+      if (item.id !== row.work_id) throw Error("Retained terminal work changed");
+      this.verifyTerminalWork(authority, runId, item, row.flight_id);
     }
     const work = this.allWork(authority, runId),
       workById = new Map(work.map(item => [item.id, item]));

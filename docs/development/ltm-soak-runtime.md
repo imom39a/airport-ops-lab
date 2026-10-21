@@ -226,3 +226,112 @@ response latency and exact backlog/horizon DTO bind the resumed producer UUID
 and precede the first quiet sample. Read-only completion reports that restored
 backlog and horizon, actual response latency, audited effect counts, and sampled
 memory/storage growth. It never infers a final backlog from an empty counter.
+
+## Qualified host ownership
+
+Ordinary controlled, production, direct-writer, resume and portable commands keep
+isolated helper ownership. They are uncertified for helper containment. A flag or
+an ordinary result cannot qualify an attempt.
+
+The qualification-only host command is:
+
+```sh
+scripts/agent-env.sh python3 scripts/lib/ltm-soak-owned-entry.py --release /absolute/private/execution-release.json
+```
+
+The release selects one closed entry: `controlled`, `production`,
+`controlled-direct-writer`, `production-direct-writer`, `resume` or `portable`.
+It binds the exact Node executable, Docker executable, source files, private input,
+minimal task-private Docker configuration and Unix daemon endpoint. It does not
+accept an arbitrary command or employee-controlled ownership setting. Python is a
+qualification-host dependency. Ordinary application deployment does not need it.
+
+The dispatcher removes ambient Docker contexts, credential helpers and plugin
+configuration. The native CLI receives explicit `--host` and `--config` arguments.
+The controlled entry retains its coordinator and actual writer receipts. Direct
+writer controls do not invent a coordinator receipt or earn production credit.
+All four source-copy sites pass the same closed inherited ownership policy.
+
+The external guardian keeps the original session leader unreaped. Node and its
+CLI helpers inherit that reserved group. After actual Node termination and both
+pipe EOFs, publication closes ordinary spawn admission. The guardian captures one
+fixed native group census, closes that census and waits for the original leader.
+A separate outer observer then records the guardian's actual wait and both EOFs.
+No receipt claims its own future exit. A missing, partial, unknown or conflicting
+terminal refuses qualification. Group closure does not prove Docker Source closure.
+Existing exact Source CID, container exit, shutdown digest and attach terminal
+checks still apply.
+
+The application capsule stays immutable. `ownership-sidecar.json` binds it to the
+reservation, final census and actual leader terminal. The independent
+`guardian-tool-terminal.json` binds the sidecar to the actual guardian terminal.
+A separately retained expected binding also supplies the actual outer dispatcher
+tool terminal, observed by its independent finite owner. That terminal must bind
+the guardian-tool-terminal digest, actual dispatcher PID, exit, both EOFs and the
+selected finite budget. It is not written by the dispatcher itself. The expected
+binding supplies all artifact digests and the exact release digest. The matching verifier joins these records before applying
+ordinary completed-soak or portable functional verification:
+
+```sh
+scripts/agent-env.sh node --import tsx scripts/verify-ltm-soak.ts --qualified-binding /absolute/private/attempt-binding.json
+scripts/agent-env.sh node --import tsx scripts/verify-ltm-portable.ts --verify-qualified --binding /absolute/private/portable-binding.json
+```
+
+Production preflight requires the exact qualified portable result referenced by
+its readiness approval. Qualified resume first joins the prior guardian evidence
+to the exact pause checkpoint, then retains the existing stopped-Source, ledger
+and lock admission. Unknown ownership never grants reclamation authority.
+
+Qualified portable cleanup uses actual creation CIDs and exact image/label/name
+inspection. A pre-registered name grants no deletion authority. Volume collisions
+and unknown image tags refuse. An auto-removed helper needs its retained creation
+CID and command binding; absence alone proves nothing. Ordinary packaging remains
+a functional check, separate from qualified LTM evidence.
+
+Host preflight and postverification each have a 300,000 ms failure cutoff. The
+outer envelopes are controlled `S + 1,821,000` ms, production `433,821,000` ms,
+resume `1,083,000` ms and portable `3,316,000` ms. Controlled S stays between
+1,000 and 900,000 ms. Portable cleanup permits at most 22 resources and 44
+inspect/delete operations. Two volume-collision reads and one image-tag collision
+read remain within the existing 1,200,000 ms portable body. Build remains
+600,000 ms inside that body. These host cutoffs do not change CLI 30,000 ms,
+Source 30 seconds, attach drain 10 seconds or native acceptance limits. They are
+failure bounds, not guarantees that every filesystem syscall returns.
+
+The 19 isolated helper controls and the detached source-copy survivor remain
+historical evidence. Actual qualified entries, real CLI routes, current image,
+Source/attach closure and the matching readonly joins need fresh reviewed proof.
+No short control awards covered hours or establishes the 72-hour/48-hour result.
+
+The qualified entry gate consumes a version-2 `entry-index.json`. It includes
+six independently bound entry records and twelve case links. Each case link is
+`{id, inventory: {path, sha256}}`. The private case file is `{id, proofs}`, with
+one `{role, witness: {path, sha256}}` for every literal role declared in
+`QUALIFIED_CASE_ROLES`. A source path is not a case proof. Both plans name the
+actual case file and common index under the qualification evidence directory.
+Missing case files remain pending; the checker does not synthesize results.
+
+Each witness binds the current source, requirements and whole-plan digests.
+Entry witnesses reference an independently retained ownership binding. Production
+and portable entry witnesses also run their real functional verifiers. Refusal
+witnesses name the exact control and retained bad binding. Native-control
+witnesses retain the raw external transcript and independently observed tool
+terminal; the checker requires the actual child/leader/census/canary facts, not
+just a verdict string. Route witnesses retain all command arguments, raw output,
+actual waits and both EOFs. They distinguish CLI/profile, four source-copy sites,
+Source/attach closure, resume ancestry and CID-only cleanup. Collision, unrelated,
+unknown and replay controls cannot be replaced by six successful entries.
+
+The historical first-inspect source-copy R/G may be referenced only with matching
+current source-copy and process-owner source pins. It proves that narrow unchanged
+helper seam, not real Docker or Source execution. Full production and portable
+case records are still required. The index itself awards zero covered hours.
+
+Node admission pins the doctor-proven 24.18.1 binary at 120,957,760 bytes and its
+exact digest. It hashes 64 KiB chunks under stable open-file metadata. Docker
+retains its separate 64 MiB executable bound. Census admission requires actual
+wait and both pipe EOFs inside 1,000 ms, with a 65,536-byte cap plus one-byte
+lookahead refusal. A reaped census with held pipes stays unknown. Failure cleanup
+preserves refused signals, obtains the original R wait when possible, and disarms
+all group signals before reaping. Empty native census rows never prove that a
+pre-session R child is stopped. Missing Node/R/census facts remain unknown.

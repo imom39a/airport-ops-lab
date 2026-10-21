@@ -1,3 +1,4 @@
+import {ownedPending} from '../support/work-ledger-storage.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, copyFile } from 'node:fs/promises';
@@ -121,6 +122,6 @@ test('online backup restores a fresh instance with state, receipts, work and ret
   assert.equal(after.clock.simulationTime, before.clock.simulationTime);
   assert.deepEqual(restored.authority.lookup(client.runId, (await client.request('/session')).body.actorId, assigned.body.operationId), assigned.body);
   assert.equal(restored.store.get('SELECT min(sequence) AS floor FROM journal WHERE run_id=?', client.runId)!.floor, floor);
-  assert.equal(restored.store.get('SELECT pending FROM runs WHERE id=?', client.runId)!.pending, lab.store.get('SELECT pending FROM runs WHERE id=?', client.runId)!.pending);
+  assert.equal(ownedPending(restored.store.db,client.runId),ownedPending(lab.store.db,client.runId));
   assert.equal(restored.store.get('PRAGMA integrity_check')!.integrity_check, 'ok');
 });

@@ -127,7 +127,7 @@ export class EnvironmentRestore {
     }
   }
   private fingerprint(environmentId: string) {
-    const runs = this.store.all("SELECT r.* FROM runs r JOIN environment_bindings b ON b.run_id=r.id WHERE b.environment_id=? ORDER BY b.generation", environmentId);
+    const runs = this.store.all("SELECT r.*,s.value AS state,i.value AS initial_state FROM runs r LEFT JOIN run_payloads s ON s.run_id=r.id AND s.kind='state' LEFT JOIN run_payloads i ON i.run_id=r.id AND i.kind='initial' JOIN environment_bindings b ON b.run_id=r.id WHERE b.environment_id=? ORDER BY b.generation", environmentId);
     const bindings = this.store.all("SELECT * FROM environment_bindings WHERE environment_id=? ORDER BY generation", environmentId);
     const originals = runs.map(run => ({
       runId: run.id,
@@ -165,6 +165,9 @@ export class EnvironmentRestore {
       timetable: this.environments.timetable.configuration(environmentId) ?? null,
       bindings,
       runs,
+      payloads: this.store.all("SELECT p.* FROM run_payloads p JOIN environment_bindings b ON b.run_id=p.run_id WHERE b.environment_id=? ORDER BY b.generation,p.kind",environmentId),
+      workOrders:this.store.all("SELECT w.* FROM run_work_order w JOIN environment_bindings b ON b.run_id=w.run_id WHERE b.environment_id=? ORDER BY b.generation,w.ordinal",environmentId),
+      workValues:this.store.all("SELECT w.* FROM run_work_values w JOIN environment_bindings b ON b.run_id=w.run_id WHERE b.environment_id=? ORDER BY b.generation,w.occurrence",environmentId),
       originals,
       devices,
       localOriginals,

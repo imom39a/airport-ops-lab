@@ -5,6 +5,8 @@ import { existsSync, mkdtempSync, linkSync, rmSync, chmodSync, writeFileSync } f
 import { resolve, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { acquireWriterLease } from "../apps/service/src/writer-lease.js";
+import {inspectOperationalSchema} from "../apps/service/src/operational-schema.js";
+import { registerWorkLedgerScalar } from "../apps/service/src/work-ledger-json.js";
 import { Store } from "../apps/service/src/store.js";
 import { setTimeout as delay } from "node:timers/promises";
 async function copiedFixtureBarrier(target: string) {
@@ -41,14 +43,18 @@ async function main() {
   if (!existsSync(source) || existsSync(target)) throw Error("Use an existing supported backup and a new database path.");
   const release = acquireWriterLease(target);
   let store: Store | undefined;
-  const stagingDirectory = mkdtempSync(join(dirname(target), ".ltm-restore-"));
-  chmodSync(stagingDirectory, 0o700);
-  const staging = join(stagingDirectory, "restored.sqlite");
+  let releaseStaging: (()=>void) | undefined;
+  let stagingDirectory: string | undefined;
   try {
+    stagingDirectory = mkdtempSync(join(dirname(target), ".ltm-restore-"));
+    chmodSync(stagingDirectory, 0o700);
+    const staging = join(stagingDirectory, "restored.sqlite");
     const frozen = new DatabaseSync(source, {
       readOnly: true
     });
     try {
+      registerWorkLedgerScalar(frozen);
+      if(inspectOperationalSchema(frozen).empty)throw Error("The backup must contain an admitted operational format.");
       const operator = frozen.prepare("SELECT version,revoked FROM deployment_operators WHERE actor_id=?").get(input.actorId);
       const account = frozen.prepare("SELECT authorization_revision AS revision,enabled FROM product_actor_directory WHERE actor_id=?").get(input.actorId);
       if (!operator || operator.revoked || operator.version !== input.operatorVersion || !account || !account.enabled || account.revision !== input.accountRevision) throw Error("The exact current enabled named deployment operator is required.");
@@ -60,6 +66,7 @@ async function main() {
     } finally {
       frozen.close();
     }
+    releaseStaging = acquireWriterLease(staging);
     store = new Store(staging);
     store.db.exec(`CREATE TABLE IF NOT EXISTS environment_restore_markers(environment_id TEXT PRIMARY KEY REFERENCES synthetic_environments(id),restore_id TEXT NOT NULL,bindings TEXT NOT NULL,created INTEGER NOT NULL,verified_id TEXT);`);
     const restoreId = randomUUID();
@@ -81,12 +88,14 @@ async function main() {
       bindings: input.bindings
     }));
   } finally {
-    store?.close();
-    rmSync(stagingDirectory, {
-      recursive: true,
-      force: true
-    });
-    release();
+    try { store?.close(); }
+    finally {
+      try { releaseStaging?.(); }
+      finally {
+        try { if(stagingDirectory) rmSync(stagingDirectory, {recursive:true,force:true}); }
+        finally { release(); }
+      }
+    }
   }
 }
 main().catch(() => {

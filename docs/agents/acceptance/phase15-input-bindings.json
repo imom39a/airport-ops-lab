@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "scope": "Adopted phase15 contracts as amended; historical drafts remain subordinated to required v04 and Root v05 reader override/final-earlier refinement. No execution approval.",
+  "externalRequirementInputs": [
+    {
+      "path": "/private/tmp/ltm09-guarded-full-validator-phase-contract-20261017-01/contract.md",
+      "sha256": "b6f4b9991ee680556893afb89344728c27953d4b2d67a09bdb0f8503769fdcfc",
+      "bytes": 8839
+    },
+    {
+      "path": "/private/tmp/ltm09-guarded-full-validator-phase-contract-20261017-01/contract.json",
+      "sha256": "925b72227c8914b7abeb10263c0e71ea15f46708d7e7ae922f2bbefa30eabe09",
+      "bytes": 749
+    },
+    {
+      "path": "/private/tmp/ltm09-guarded-full-validator-adapters-design-20261017-01.md",
+      "sha256": "272e217eb3504db416c6dafebdf81848a3e0a77fe6edc5797eb452cee7e46aa0",
+      "bytes": 12720
+    },
+    {
+      "path": "/private/tmp/ltm09-validator-bootstrap-guard-feasibility-20261017-01.md",
+      "sha256": "2f0fea6df1dae278369dc16b34e398a0e83903ce3c0581278b9f1e27f33e91d4",
+      "bytes": 9044
+    },
+    {
+      "path": "/private/tmp/ltm09-guarded-validator-contract-audit-20261017-01.md",
+      "sha256": "1dcb0faddae3e2f043e66b91550f40422a6137696bbb5779c3a9fcc03a1f8f47",
+      "bytes": 4279
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v01/contract-draft.json",
+      "sha256": "7cc83ea9c9df9a8f433316900ce9558a4ed1d5445d2ed55bf07f988db6443fd4",
+      "bytes": 816
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v01/contract-draft.md",
+      "sha256": "df26fcae0347fa563d135922d42abc3ab0b190cae53238c52680e695d7cda5cc",
+      "bytes": 12594
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v01/required-exact-ddl-interface.json",
+      "sha256": "8bbcb5d8f71a3beaad877bae6ff974c6eb7b5eb58dab186500daa91a91494941",
+      "bytes": 529
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v01/required-exact-ddl-interface.md",
+      "sha256": "6d66bf67a21d82cbd1fc9068b33ed18bb1e48cc729d72d74efdd6f5508b5d7ea",
+      "bytes": 10081
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v02/required-normative-v02.json",
+      "sha256": "f25cd73837b73e4039f4d36ae3d380d5bb9f9d9128ead5aecb3586b737f14460",
+      "bytes": 535
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v02/required-normative-v02.md",
+      "sha256": "82009dd985c10e09d95788cedd0eb818ac3a49cd3829dca3f22172f8b1e8b269",
+      "bytes": 15997
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v02/required-publication-ownership-v02.md",
+      "sha256": "7341a504fdefdf1f91c571a0649d3c3c23d817f09a0f4b3fbe1e9d6a6a691c33",
+      "bytes": 2557
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v03/required-normative-v03.json",
+      "sha256": "d9d8ac3fdf33f4cb4e91d830a0db2eaca9d066c158ece74d3cf1a666f63b64eb",
+      "bytes": 584
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v03/required-normative-v03.md",
+      "sha256": "17b1c3797208fc84293500a0e272e046f6c5a44fb4fe32f584ce97465ba8fb2e",
+      "bytes": 10602
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v04/required-lazy-date-v04.md",
+      "sha256": "d495f8f5335e0af92aa1597b10bab68afadc4564bc5523025114c5f8f2e4dfb8",
+      "bytes": 2416
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v04/required-normative-v04.json",
+      "sha256": "19b9d079dbcbc8b98398422938284546eca938f011b772eee33f8c84adabdae6",
+      "bytes": 569
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-work-ledger-contract-draft-20261017-v04/required-normative-v04.md",
+      "sha256": "aeddc178f8f343d3a02af6314ba28244ae510ec9d38e37ce68c8ec91ee1a20b4",
+      "bytes": 8784
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-reader-amendment-v05-20261017-v01/required-v05.md",
+      "sha256": "acf5b4463ffe9dfd57b24b55694e8e992121c29675232c0e3d464cda9e1dac5a",
+      "bytes": 9562
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-reader-amendment-v05-20261017-v01/required-v05.json",
+      "sha256": "eb3eae51fbfb1e72cbb9a1cf5dc54fb939ba8e2af3d66849150931b83f22baeb",
+      "bytes": 2603
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-final-earlier-refinement-20261017-v01/refinement.md",
+      "sha256": "a5eab7b734b92b26c98d68b3586a4f851f37bd5970895d623219b514193d18ca",
+      "bytes": 3377
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-final-earlier-refinement-20261017-v01/refinement.json",
+      "sha256": "7375a8dc0f64d607945973a1d71bbd14869baf07d8528dbdd4f6d872dddcd3f6",
+      "bytes": 1088
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-required-activation-proof-20261017-v01.md",
+      "sha256": "03dbc01e41516385b7e2f0922fd88040352df428b886b8d0dd0c81f083e11e4c",
+      "bytes": 2212
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-native-clock-fixture-precision-20261017-v01.md",
+      "sha256": "e7d0bc1fe013262d6f6915773a193e1701688b01bd241078d8b56984d7c9c1c9",
+      "bytes": 2106
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-draft-boundaries-20261017-v01/decisions.md",
+      "sha256": "cf26da09d048465d78f3ff20ddbb0ca4db87e6490820381f92b693902735b21e",
+      "bytes": 7783
+    },
+    {
+      "path": "/private/tmp/ltm09-phase15-root-draft-boundaries-20261017-v01/decisions.json",
+      "sha256": "01b64eeb58dfed0a2843a35117f3f4253424b155cee4e347d033bdc5f492c657",
+      "bytes": 904
+    }
+  ]
+}

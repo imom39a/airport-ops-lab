@@ -1,3 +1,4 @@
+import {registerWorkLedgerScalar} from "../apps/service/src/work-ledger-json.js";
 import assert from "node:assert/strict";
 import { cpus, totalmem, tmpdir, platform, release, arch } from "node:os";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
@@ -215,14 +216,15 @@ try {
   ).toHaveValue("retained performance draft");
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    const rows = database
-      .prepare("SELECT state,clock,pending FROM runs WHERE status=?")
-      .all("active") as { state: string; clock: string; pending: string }[];
+    registerWorkLedgerScalar(database);
+    const rows=database.prepare("SELECT r.id,r.work_count,s.value AS state,r.clock FROM runs r JOIN run_payloads s ON s.run_id=r.id AND s.kind='state' WHERE r.status=?").all("active");
     assert.equal(rows.length, 21);
     for (const row of rows) {
-      const state = JSON.parse(row.state),
-        clock = JSON.parse(row.clock),
-        pending = JSON.parse(row.pending);
+      const state = JSON.parse(String(row.state)),
+        clock = JSON.parse(String(row.clock)),
+        records=database.prepare("SELECT ordinal,value FROM run_work_read WHERE run_id=? ORDER BY ordinal").all(row.id!),
+        pending=records.map((work,index)=>{assert.equal(work.ordinal,index);return JSON.parse(String(work.value));});
+      assert.equal(records.length,row.work_count);
       const legs = state.passengerLegs.filter(
         (p: any) => p.flightLegId === "leg-102-20261004",
       );

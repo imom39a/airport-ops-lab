@@ -34,6 +34,7 @@ import { gateTaskPermissions, gateTaskConstraints } from "../support/agent-gate-
 import { gateReviewRequestPayloadSchema, gateReviewPayloadSchema } from "@airline/contracts";
 import { awaitTask, taskMutation, taskRoot } from "../support/agent-task-fixture.js";
 import { DatabaseSync, backup } from "node:sqlite";
+import { registerWorkLedgerScalar } from "../../apps/service/src/work-ledger-json.js";
 import { join } from "node:path";
 import { recoveryProcess } from "../support/ltm-recovery-process.js";
 import { ProductClient } from "../support/product-identity.js";
@@ -150,6 +151,14 @@ test("a sealed real CLI bootstrap verifies exact prequiet rows, then rejects a n
   assert.deepEqual(receipt.generationInventory.admissions,[]);assert.deepEqual(receipt.generationInventory.manifests,[]);
   assert.equal(Reflect.get(receipt.generationInventory,"selectedRunDigest"),createHash("sha256").update(runId).digest("hex"));
   assert.equal(receipt.forbiddenEmployeeEffects,0);assert.deepEqual(await readFile(destination),before);assert.deepEqual(await readdir(fixture.lab.directory),files);
+  await t.test("every format5 physical payload and work row is included in the independent census",async()=>{
+    const db=new DatabaseSync(destination,{readOnly:true});try{const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();let count=0;for(const row of tables){assert.match(String(row.name),/^[a-z_]+$/);count+=Number(db.prepare(`SELECT count(*) AS n FROM "${row.name}"`).get()!.n);}assert.equal(receipt.examinedRows,count);assert.equal(Number(db.prepare('SELECT count(*) AS n FROM run_payloads').get()!.n),2*Number(db.prepare('SELECT count(*) AS n FROM runs').get()!.n));assert.ok(Number(db.prepare('SELECT count(*) AS n FROM run_work_read').get()!.n)>0);}finally{db.close();}
+  });
+  await t.test("format5 missing last work never becomes empty work",async()=>{await damage("DELETE FROM run_work_order WHERE rowid=(SELECT rowid FROM run_work_order ORDER BY ordinal DESC LIMIT 1)","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");});
+  await t.test("format5 deleting all work cannot conceal unchanged parent count",async()=>{await damage("DELETE FROM run_work_order","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");});
+  await t.test("format5 orphan payload cannot hide outside selected run",async()=>{await damage("PRAGMA foreign_keys=OFF;INSERT INTO run_payloads VALUES('unknown','state','{}')","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");});
+  await t.test("format5 extra kind cannot be accepted as unused metadata",async()=>{await damage("PRAGMA ignore_check_constraints=ON;INSERT INTO run_payloads SELECT id,'extra','{}' FROM runs LIMIT 1","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");});
+  await t.test("format5 nontext payload refuses without a logical default",async()=>{await damage("UPDATE run_payloads SET value=zeroblob(2) WHERE kind='state'","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");});
   await t.test("actual immutable SQLite open reads a sealed copy without acquiring a competing lock",async()=>{
     const blocker=new DatabaseSync(destination);blocker.exec("BEGIN EXCLUSIVE");
     try {assert.equal((await verifySoakEffects(input)).complete,true);}finally{blocker.exec("ROLLBACK");blocker.close();}
@@ -197,14 +206,14 @@ test("a sealed real CLI bootstrap verifies exact prequiet rows, then rejects a n
     await damage("DELETE FROM receipts","LTM_SOAK_EFFECT_AUDIT_INCOMPLETE");
   });
   await t.test("immutable Native source configuration cannot change behind the receipt ledger",async()=>{
-    await damage("UPDATE runs SET state=json_set(state,'$.seed',CAST(json_extract(state,'$.seed') AS INTEGER)+1)","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");
+    await damage("UPDATE run_payloads SET value=json_set(value,'$.seed',CAST(json_extract(value,'$.seed') AS INTEGER)+1) WHERE kind='state'","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");
   });
   await t.test("frozen issued pass passenger identity must join its Native document origin",async()=>{
     await damage("UPDATE scanner_issuances SET facts=json_set(facts,'$.passenger.id','forensic-wrong-passenger') WHERE reference=(SELECT reference FROM scanner_issuances ORDER BY reference LIMIT 1)","LTM_SOAK_EFFECT_AUDIT_CONTRADICTION");
   });
   await t.test("one accepted output cannot acquire a second committed internal completion",async()=>{
     const writable=new DatabaseSync(destination),original=writable.prepare("SELECT * FROM receipts WHERE run_id=? AND json_extract(envelope,'$.command')='completePrintJob' AND json_extract(envelope,'$.payload.printJobId')=?").get(runId,outputJob.id)!;assert.ok(original);
-    const pending=JSON.parse(String(writable.prepare("SELECT pending FROM runs WHERE id=?").get(runId)!.pending)),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id),sequence=Number(writable.prepare("SELECT sequence FROM runs WHERE id=?").get(runId)!.sequence)+1,operationId=randomUUID();
+    const pending=writable.prepare("SELECT value FROM run_work_read WHERE run_id=? ORDER BY ordinal").all(runId).map(row=>JSON.parse(String(row.value))),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id),sequence=Number(writable.prepare("SELECT sequence FROM runs WHERE id=?").get(runId)!.sequence)+1,operationId=randomUUID();
     const copiedEnvelope=JSON.parse(String(original.envelope)),copiedReceipt=JSON.parse(String(original.receipt));copiedEnvelope.operationId=operationId;copiedReceipt.operationId=operationId;copiedReceipt.committedCursor.sequence=sequence;
     writable.prepare("INSERT INTO receipts VALUES(?,?,?,?,?,?)").run(runId,`internal:${work.id}:${work.attempt}`,operationId,JSON.stringify(copiedEnvelope),JSON.stringify(copiedReceipt),1);
     writable.prepare("INSERT INTO journal VALUES(?,?,?,?)").run(runId,sequence,1,JSON.stringify({schemaVersion:1,runId,sequence,simulationTime:copiedReceipt.simulationTime,wallTime:copiedReceipt.wallTime,operationId,type:"operation.committed",changes:copiedReceipt.changes,outcome:copiedReceipt.outcome}));
@@ -213,16 +222,16 @@ test("a sealed real CLI bootstrap verifies exact prequiet rows, then rejects a n
     try{await assert.rejects(verifySoakEffects(altered),{message:"LTM_SOAK_EFFECT_AUDIT_CONTRADICTION"});}finally{await writeFile(destination,before,{mode:0o600});}
   });
   await t.test("successful accepted output cannot carry a cancellation terminal timestamp",async()=>{
-    const writable=new DatabaseSync(destination),pending=JSON.parse(String(writable.prepare("SELECT pending FROM runs WHERE id=?").get(runId)!.pending)),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id);
+    const writable=new DatabaseSync(destination),pending=writable.prepare("SELECT value FROM run_work_read WHERE run_id=? ORDER BY ordinal").all(runId).map(row=>JSON.parse(String(row.value))),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id);
     assert.ok(work);assert.equal(work.status,"done");work.terminalAt="2026-10-12T00:00:00.000Z";
-    writable.prepare("UPDATE runs SET pending=? WHERE id=?").run(JSON.stringify(pending),runId);writable.close();
+    registerWorkLedgerScalar(writable);writable.prepare("UPDATE run_work_order SET encoded_input=? WHERE run_id=? AND ordinal=?").run(JSON.stringify(work),runId,pending.indexOf(work));writable.close();
     const altered={...input,databaseDigest:createHash("sha256").update(await readFile(destination)).digest("hex")};
     try{await assert.rejects(verifySoakEffects(altered),{message:"LTM_SOAK_EFFECT_AUDIT_CONTRADICTION"});}finally{await writeFile(destination,before,{mode:0o600});}
   });
   await t.test("accepted print due time remains joined to the original requested output",async()=>{
-    const writable=new DatabaseSync(destination),pending=JSON.parse(String(writable.prepare("SELECT pending FROM runs WHERE id=?").get(runId)!.pending)),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id);
+    const writable=new DatabaseSync(destination),pending=writable.prepare("SELECT value FROM run_work_read WHERE run_id=? ORDER BY ordinal").all(runId).map(row=>JSON.parse(String(row.value))),work=pending.find((w:any)=>w.payload.printJobId===outputJob.id);
     assert.ok(work);work.dueTime=new Date(Date.parse(work.dueTime)+1).toISOString();
-    writable.prepare("UPDATE runs SET pending=? WHERE id=?").run(JSON.stringify(pending),runId);
+    registerWorkLedgerScalar(writable);writable.prepare("UPDATE run_work_order SET encoded_input=? WHERE run_id=? AND ordinal=?").run(JSON.stringify(work),runId,pending.indexOf(work));
     writable.prepare("UPDATE accepted_work_dependencies SET interpretation=? WHERE run_id=? AND work_id=?").run(JSON.stringify({id:work.id,kind:work.kind,dueTime:work.dueTime,timeBasis:work.timeBasis,order:work.order,payload:work.payload,workstationId:work.workstationId}),runId,work.id);writable.close();
     const altered={...input,databaseDigest:createHash("sha256").update(await readFile(destination)).digest("hex")};
     try {await assert.rejects(verifySoakEffects(altered),{message:"LTM_SOAK_EFFECT_AUDIT_CONTRADICTION"});}finally{await writeFile(destination,before,{mode:0o600});}
@@ -246,7 +255,7 @@ test("a sealed real CLI bootstrap verifies exact prequiet rows, then rejects a n
 
 function frozenFixtureInput(prepared:DatabaseSync,fixture:Awaited<ReturnType<typeof ltmEnvironmentFixture>>,runId:string,adminAction?:import("@airline/contracts").AgentTaskAction):SoakEffectAuditInput {
   const selected=fixture.resources.workspaces.operations,selectedEnvironment=selected;
-  const input:SoakEffectAuditInput={databasePath:prepared.location()!,databaseDigest:"0".repeat(64),
+  const input:SoakEffectAuditInput={physicalFormat:7,databasePath:prepared.location()!,databaseDigest:"0".repeat(64),
     scope:{tenantId:fixture.resources.tenantId,workspaceId:selected.workspaceId,environmentId:selected.environmentId,runIds:prepared.prepare("SELECT current_run_id FROM synthetic_environments WHERE id=?").get(selected.environmentId)!.current_run_id ? [String(prepared.prepare("SELECT current_run_id FROM synthetic_environments WHERE id=?").get(selected.environmentId)!.current_run_id)] : [],
       provisioningKey:fixture.manifest.key,provisioningDigest:fixture.planDigest,carrier:"LTM",
       actors:fixture.accounts.map(a=>({actorId:a.actorId,role:a.role as SoakEffectAuditInput["scope"]["actors"][number]["role"],
@@ -254,15 +263,16 @@ function frozenFixtureInput(prepared:DatabaseSync,fixture:Awaited<ReturnType<typ
     plannedEffects:{version:1,originals:[],setup:[]},limits};
   const generatedIds=new Set(prepared.prepare("SELECT admission FROM generation_legs WHERE run_id=? AND namespace IS NOT NULL").all(runId).flatMap(row=>JSON.parse(String(row.admission)).work.map((w:any)=>w.id)));
   for(const row of prepared.prepare("SELECT program FROM flight_movement_programs WHERE run_id=?").all(runId))for(const declaration of JSON.parse(String(row.program)).declarations)generatedIds.add(declaration.workId);
-  input.plannedEffects.seedWork=JSON.parse(String(prepared.prepare("SELECT pending FROM runs WHERE id=?").get(runId)!.pending)).filter((w:any)=>!generatedIds.has(w.id)&&!prepared.prepare("SELECT 1 FROM accepted_work_dependencies WHERE run_id=? AND work_id=?").get(runId,w.id)).map((w:any)=>({runId,workId:w.id,operationId:w.operationId,kind:w.kind,dueTime:w.dueTime,timeBasis:w.timeBasis,order:w.order,payloadDigest:digest(w.payload),workstationId:w.workstationId}));
+  input.plannedEffects.seedWork=prepared.prepare('SELECT value FROM run_work_read WHERE run_id=? ORDER BY ordinal').all(runId).map(row=>JSON.parse(String(row.value))).filter((w:any)=>!generatedIds.has(w.id)&&!prepared.prepare("SELECT 1 FROM accepted_work_dependencies WHERE run_id=? AND work_id=?").get(runId,w.id)).map((w:any)=>({runId,workId:w.id,operationId:w.operationId,kind:w.kind,dueTime:w.dueTime,timeBasis:w.timeBasis,order:w.order,payloadDigest:digest(w.payload),workstationId:w.workstationId}));
   for(const {name} of prepared.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()) {
     assert.equal(typeof name,"string");
     const columns=prepared.prepare(`PRAGMA table_info("${name}")`).all(), primary=columns.filter(c=>Number(c.pk)>0).sort((a,b)=>Number(a.pk)-Number(b.pk));
     for(const row of prepared.prepare(`SELECT rowid AS private_rowid,* FROM "${name}" ORDER BY rowid`).all()) {
       const {private_rowid,...record}=row;
+      if(name==="sqlite_sequence"&&record.name==="run_work_values")continue;
       const key=Object.fromEntries((primary.length?primary.map(c=>String(c.name)):["rowid"]).map(k=>[k,k==="rowid"?private_rowid:record[k]]));
-      if(["accepted_work_dependencies","historical_work","generation_legs","generation_progress","generation_work_execution","generation_locators","generation_baggage","flight_movement_programs","runs","run_scopes","scanner_issuances","seat_occupancy","receipts","journal","customer_edit_receipts","customer_contributions","scanner_attempts","agent_tasks","agent_actions","agent_proposals","agent_plans","agent_decisions","agent_reviews","agent_artifacts","agent_activity","agent_attempts","agent_outbox","agent_requests","administration_workflows","administration_plan_requests"].includes(String(name))) {
-        if(name==="runs") {const columns=["id","initial_state","preset","kind","created"];input.plannedEffects.setup.push({domain:"provisioning",originalId:fixture.manifest.key,table:"runs",key:{id:String(record.id)},columns,recordDigest:digest(Object.fromEntries(columns.map(k=>[k,record[k]])))});}
+      if(["run_work_values","run_work_order","run_payloads","accepted_work_dependencies","historical_work","generation_legs","generation_progress","generation_work_execution","generation_locators","generation_baggage","flight_movement_programs","runs","run_scopes","scanner_issuances","seat_occupancy","receipts","journal","customer_edit_receipts","customer_contributions","scanner_attempts","agent_tasks","agent_actions","agent_proposals","agent_plans","agent_decisions","agent_reviews","agent_artifacts","agent_activity","agent_attempts","agent_outbox","agent_requests","administration_workflows","administration_plan_requests"].includes(String(name))) {
+        if(name==="runs") {record.initial_state=prepared.prepare("SELECT value FROM run_payloads WHERE run_id=? AND kind='initial'").get(record.id)!.value;const columns=["id","initial_state","preset","kind","created"];input.plannedEffects.setup.push({domain:"provisioning",originalId:fixture.manifest.key,table:"runs",key:{id:String(record.id)},columns,recordDigest:digest(Object.fromEntries(columns.map(k=>[k,record[k]])))});}
         continue;
       }
       if(adminAction&&(name==="workspace_grants"&&record.actor_id===fixture.accounts.find(a=>a.name==="member")!.actorId&&record.workspace_id===selectedEnvironment.workspaceId || name==="tenant_audit"&&record.actor_id===adminAction.execution.agentActorId || name==="agent_native_authority_epochs"&&record.resource_id===selectedEnvironment.workspaceId&&record.actor_id===fixture.accounts.find(a=>a.name==="member")!.actorId)) {
@@ -286,7 +296,7 @@ function frozenFixtureInput(prepared:DatabaseSync,fixture:Awaited<ReturnType<typ
       } else if(name==="workstations") {
         domain="native";originalId=String(record.id);
       }
-      input.plannedEffects.setup.push({domain,originalId,table:String(name),key:key as Record<string,string|number|null>,recordDigest:digest(record),...(name==="workstations"?{nativeRecordDigest:digest(JSON.parse(String(prepared.prepare("SELECT state FROM runs WHERE id=?").get(record.run_id)!.state)).workstations.find((workstation:any)=>workstation.id===record.id))}:{})});
+      input.plannedEffects.setup.push({domain,originalId,table:String(name),key:key as Record<string,string|number|null>,recordDigest:digest(record),...(name==="workstations"?{nativeRecordDigest:digest(JSON.parse(String(prepared.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state FROM runs WHERE id=?").get(record.run_id)!.state)).workstations.find((workstation:any)=>workstation.id===record.id))}:{})});
     }
   }
   return input;
@@ -375,7 +385,7 @@ test("the approved rolling source snapshot independently joins actual admissions
     const finalResult=await verifySoakEffects(finalInput);phase("final-audit-complete");assert.equal(finalResult.complete,true);assert.ok(finalResult.generationInventory.admissions.length>=actualAdmissions);assert.deepEqual(await readFile(finalPath),finalBytes);
     for(const status of ["cancelled","failed"])await coldT.test(`${status} cold work requires exact terminal chronology`,async()=>{
       const damagedPath=join(fixture.lab.directory,`damaged-${status}.sqlite`);await copyFile(finalPath,damagedPath);await chmod(damagedPath,0o600);
-      const damaged=new DatabaseSync(damagedPath);try{const row=damaged.prepare("SELECT rowid,record FROM historical_work WHERE json_extract(record,'$.status')=? LIMIT 1").get(status)!;
+      const damaged=new DatabaseSync(damagedPath);try{registerWorkLedgerScalar(damaged);const row=damaged.prepare("SELECT rowid,record FROM historical_work WHERE json_extract(record,'$.status')=? LIMIT 1").get(status)!;
         const record=JSON.parse(String(row.record));record.terminalAt="2000-01-01T00:00:00.000Z";
         damaged.prepare("UPDATE historical_work SET record=? WHERE rowid=?").run(JSON.stringify(record),row.rowid!);damaged.exec("VACUUM");}finally{damaged.close();}
       await assert.rejects(verifySoakEffects({...finalInput,databasePath:await realpath(damagedPath),databaseDigest:createHash("sha256").update(await readFile(damagedPath)).digest("hex")}));

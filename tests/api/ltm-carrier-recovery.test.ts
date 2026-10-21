@@ -36,14 +36,14 @@ test("named Station admission, carrier scope and coverage use retained identity 
   // Offline retained-fixture setup. There is no public operation for changing a presentation label.
   const db = new DatabaseSync(lab.databasePath);
   try {
-    const row = db.prepare("SELECT state,initial_state FROM runs WHERE id=?").get(run.body.runId)!;
+    const row = db.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='initial') AS initial_state FROM runs WHERE id=?").get(run.body.runId)!;
     for (const column of ["state", "initial_state"]) {
       const state = JSON.parse(String(row[column]));
       for (const [i, carrier] of ["LTM", "A1", "LAB"].entries()) {
         state.flights[i].operatingCarrier = carrier;
         state.flights[i].displayFlight = i < 2 ? `LAB${state.flights[i].flightNumber}` : "A1308";
       }
-      db.prepare(`UPDATE runs SET ${column}=? WHERE id=?`).run(JSON.stringify(state), run.body.runId);
+      db.prepare('UPDATE run_payloads SET value=? WHERE run_id=? AND kind=?').run(JSON.stringify(state),run.body.runId,column==='state'?'state':'initial');
     }
   } finally { db.close(); }
   for (const reader of actors) {
@@ -110,11 +110,11 @@ test("restart migrates pre-field LAB and training carrier provenance without rew
   const db = new DatabaseSync(lab.databasePath);
   try {
     for (const value of [labOriginal, trainingOriginal]) {
-      const row = db.prepare("SELECT state,initial_state FROM runs WHERE id=?").get(value.runId)!;
+      const row = db.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state,(SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='initial') AS initial_state FROM runs WHERE id=?").get(value.runId)!;
       for (const column of ["state", "initial_state"]) {
         const state = JSON.parse(String(row[column]));
         for (const flight of state.flights) { delete flight.operatingCarrier; flight.displayFlight = "ZZ999"; }
-        db.prepare(`UPDATE runs SET ${column}=? WHERE id=?`).run(JSON.stringify(state), value.runId);
+        db.prepare('UPDATE run_payloads SET value=? WHERE run_id=? AND kind=?').run(JSON.stringify(state),value.runId,column==='state'?'state':'initial');
         assert.ok(state.flights.every((f: any) => !Object.hasOwn(f, "operatingCarrier")), "Retained fixture lacks the new field.");
       }
     }

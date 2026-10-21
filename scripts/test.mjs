@@ -11,5 +11,6 @@ async function collect(directory) {
 }
 const tests = (await Promise.all(['packages', 'apps', 'tests'].map(collect))).flat().sort();
 if (!tests.length) throw new Error('No behavioral tests found.');
-const child = spawn(process.execPath, ['--import', 'tsx', '--test', ...tests], { stdio: 'inherit' });
+// Test files own full service fixtures with real-timer deadlines.
+const child = spawn(process.execPath, ['--import', 'tsx', '--test', '--test-concurrency=1', ...tests], { stdio: 'inherit' });
 child.on('exit', code => { process.exitCode = code ?? 1; });

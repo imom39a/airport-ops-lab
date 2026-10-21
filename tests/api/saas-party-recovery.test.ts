@@ -1,3 +1,4 @@
+import {registerWorkLedgerScalar} from "../../apps/service/src/work-ledger-json.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -222,7 +223,7 @@ test("positive original party evidence keeps a stale not-sent backup fenced when
     await c.request(root + "/party-operations", request);
     await eventually(source.control, (i: any) => i.heldPartyLookups === 1);
     const durable = new DatabaseSync(database);
-    try { durable.exec("VACUUM INTO '" + backup.replaceAll("'", "''") + "'"); } finally { durable.close(); }
+    try { registerWorkLedgerScalar(durable);durable.exec("VACUUM INTO '" + backup.replaceAll("'", "''") + "'"); } finally { durable.close(); }
     await source.control({ releasePartyLookups: true });
     const accepted = await eventually(() => c.request(root + "/party-operations/" + request.operationId), (r) => r.body.items?.[0].status === "externallyaccepted");
     await kill(app.child);

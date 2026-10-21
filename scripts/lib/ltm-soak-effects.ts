@@ -1,3 +1,8 @@
+import {openFormat7Audit,format7AuditPolicy} from './ltm-soak-format7.js';
+import {openFormat6Audit,format6AuditPolicy} from './ltm-soak-format6.js';
+import {independentWorkProjection} from './ltm-soak-work-projection.js';
+import {openFormat5Audit} from './ltm-soak-format5.js';
+import {WorkAuditRefusal} from './ltm-soak-work-audit-catalogue.js';
 import { spawn } from "node:child_process";
 import scenarioProgram from "../../docs/specifications/fixtures/departure-program-v1.json" with {type:"json"};
 import { createHash } from "node:crypto";
@@ -18,7 +23,7 @@ export interface SoakPlannedOriginal {
 }
 export interface SoakSeedWorkOriginal {runId:string;workId:string;operationId:string;kind:string;dueTime:string;timeBasis:"wall"|"simulation";order:number;payloadDigest:string;workstationId:string}
 export interface SoakEffectAuditInput {
-  databasePath:string;databaseDigest:string;
+  databasePath:string;databaseDigest:string;physicalFormat?:2|4|5|6|7;
   scope:{tenantId:string;workspaceId:string;environmentId:string;runIds:string[];provisioningKey:string;provisioningDigest:string;carrier:"LTM";
     actors:{actorId:string;role:"administrator"|"facilitator"|"airport-agent"|"observer";participation?:"facilitator"|"airport-agent"|"observer"}[]};
   plannedEffects:{version:1;originals:SoakPlannedOriginal[];seedWork?:SoakSeedWorkOriginal[];setup:(SoakEffectBinding&{originalId:string;
@@ -92,7 +97,8 @@ function checkedInput(input:unknown) {
       if(entry.actorId!==undefined)text(entry.actorId);if(entry.revision!==undefined)positive(entry.revision);
       if(entry.nativeRecordDigest!==undefined) {hash(entry.nativeRecordDigest);if(entry.domain!=="native"||entry.table!=="workstations")fail("INVALID_INPUT");}}
   }
-  const raw=object(input,["databasePath","databaseDigest","scope","plannedEffects","limits"]);
+  const raw=object(input,["databasePath","databaseDigest","scope","plannedEffects","limits"],["physicalFormat"]);
+  if(raw.physicalFormat!==undefined&&raw.physicalFormat!==2&&raw.physicalFormat!==4&&raw.physicalFormat!==5&&raw.physicalFormat!==6&&raw.physicalFormat!==7)fail("INVALID_INPUT");
   text(raw.databasePath,4096);hash(raw.databaseDigest);
   const caps=object(raw.limits,["maxDatabaseBytes","maxTables","maxRowsPerTable","maxTotalRows","maxCellBytes","maxDecodedRecordBytes","maxDecodedTotalBytes","maxRunIds","maxDurationMs"]);
   for(const [key,value] of Object.entries(caps))positive(value,key==="maxTables"||key==="maxRunIds"?256:key==="maxDurationMs"?300000:Number.MAX_SAFE_INTEGER);
@@ -316,24 +322,29 @@ const requiredColumns:Record<string,string[]>={
   "workspace_invitations":["token_hash","tenant_id","workspace_id","issuer_id","role","airlines","stations","expires","used","capabilities"],
   "workstations":["id","run_id","actor_id","mode","reader_id","fault_delay","lose_reply"],
 };
+export const FORMAT5_AUDIT_POLICY={associations:{"index:administration_workflows_owner":"administration_workflows","index:admissions_key":"admissions","index:agent_installations_target":"agent_installations","index:agent_one_attempt":"agent_attempts","index:agent_tasks_owner":"agent_tasks","index:historical_work_flight":"historical_work","index:product_auth_account_user_id_idx":"product_auth_account","index:product_auth_session_user_id_idx":"product_auth_session","index:product_auth_verification_identifier_idx":"product_auth_verification","index:run_work_identity":"run_work","index:run_work_schedule":"run_work","index:run_work_shape":"run_work","index:scanner_active_gate":"scanner_gates","index:scanner_active_pairing":"scanner_pairings","table:accepted_work_dependencies":"accepted_work_dependencies","table:administration_plan_requests":"administration_plan_requests","table:administration_workflows":"administration_workflows","table:admissions":"admissions","table:agent_actions":"agent_actions","table:agent_activity":"agent_activity","table:agent_artifacts":"agent_artifacts","table:agent_attempts":"agent_attempts","table:agent_authorization_audit":"agent_authorization_audit","table:agent_authorization_requests":"agent_authorization_requests","table:agent_authorizations":"agent_authorizations","table:agent_decisions":"agent_decisions","table:agent_execution_grants":"agent_execution_grants","table:agent_installations":"agent_installations","table:agent_journal_quarantines":"agent_journal_quarantines","table:agent_native_authority_epochs":"agent_native_authority_epochs","table:agent_outbox":"agent_outbox","table:agent_plans":"agent_plans","table:agent_profile_authority_epochs":"agent_profile_authority_epochs","table:agent_proposals":"agent_proposals","table:agent_requests":"agent_requests","table:agent_reviews":"agent_reviews","table:agent_setup_grants":"agent_setup_grants","table:agent_tasks":"agent_tasks","table:archived_entities":"archived_entities","table:archived_typed_entities":"archived_typed_entities","table:customer_contributions":"customer_contributions","table:customer_edit_receipts":"customer_edit_receipts","table:customer_permissions":"customer_permissions","table:customer_query_pages":"customer_query_pages","table:customer_schema_active":"customer_schema_active","table:customer_schema_audit":"customer_schema_audit","table:customer_schema_drafts":"customer_schema_drafts","table:customer_schema_grants":"customer_schema_grants","table:customer_schema_installation_grants":"customer_schema_installation_grants","table:customer_schema_releases":"customer_schema_releases","table:deployment_operator_audit":"deployment_operator_audit","table:deployment_operators":"deployment_operators","table:environment_bindings":"environment_bindings","table:environment_lifecycle_policy":"environment_lifecycle_policy","table:environment_participations":"environment_participations","table:environment_restore_actions":"environment_restore_actions","table:environment_restore_markers":"environment_restore_markers","table:environment_timetables":"environment_timetables","table:external_operations":"external_operations","table:flight_archives":"flight_archives","table:flight_movement_programs":"flight_movement_programs","table:gate_agent_authority_epochs":"gate_agent_authority_epochs","table:generation_baggage":"generation_baggage","table:generation_legs":"generation_legs","table:generation_locators":"generation_locators","table:generation_progress":"generation_progress","table:generation_work_execution":"generation_work_execution","table:historical_work":"historical_work","table:intents":"intents","table:invitations":"invitations","table:journal":"journal","table:login_attempts":"login_attempts","table:ltm_provisioning":"ltm_provisioning","table:ltm_provisioning_pending_access":"ltm_provisioning_pending_access","table:ltm_provisioning_steps":"ltm_provisioning_steps","table:memberships":"memberships","table:metadata":"metadata","table:naming_associations":"naming_associations","table:naming_browser_bindings":"naming_browser_bindings","table:naming_codes":"naming_codes","table:naming_forgets":"naming_forgets","table:naming_locations":"naming_locations","table:naming_mutations":"naming_mutations","table:naming_positions":"naming_positions","table:naming_profiles":"naming_profiles","table:naming_terminals":"naming_terminals","table:operational_client_attribution":"operational_client_attribution","table:operational_workspaces":"operational_workspaces","table:party_groups":"party_groups","table:party_items":"party_items","table:party_operations":"party_operations","table:previews":"previews","table:product_account_audit":"product_account_audit","table:product_actor_directory":"product_actor_directory","table:product_auth_account":"product_auth_account","table:product_auth_rate_limit":"product_auth_rate_limit","table:product_auth_session":"product_auth_session","table:product_auth_user":"product_auth_user","table:product_auth_verification":"product_auth_verification","table:receipts":"receipts","table:run_payloads":"run_payloads","table:run_scopes":"run_scopes","table:run_work":"run_work","table:runs":"runs","table:scanner_attempts":"scanner_attempts","table:scanner_client_contexts":"scanner_client_contexts","table:scanner_fences":"scanner_fences","table:scanner_gates":"scanner_gates","table:scanner_issuances":"scanner_issuances","table:scanner_pairings":"scanner_pairings","table:scanner_slots":"scanner_slots","table:seat_occupancy":"seat_occupancy","table:sessions":"sessions","table:source_audit":"source_audit","table:source_bindings":"source_bindings","table:source_callback_replay":"source_callback_replay","table:source_connections":"source_connections","table:source_current":"source_current","table:source_inventory_publications":"source_inventory_publications","table:source_namespaces":"source_namespaces","table:source_operation_state":"source_operation_state","table:source_operation_transitions":"source_operation_transitions","table:source_party_approvals":"source_party_approvals","table:source_private_attributes":"source_private_attributes","table:source_quarantine":"source_quarantine","table:source_record_routes":"source_record_routes","table:source_records":"source_records","table:source_retention":"source_retention","table:source_tenant_usage_windows":"source_tenant_usage_windows","table:source_usage_windows":"source_usage_windows","table:source_views":"source_views","table:source_workspaces":"source_workspaces","table:sqlite_sequence":"sqlite_sequence","table:station_query_pages":"station_query_pages","table:synthetic_environments":"synthetic_environments","table:tenant_audit":"tenant_audit","table:tenant_memberships":"tenant_memberships","table:tenants":"tenants","table:training_apply_requests":"training_apply_requests","table:training_imports":"training_imports","table:workspace_grants":"workspace_grants","table:workspace_invitations":"workspace_invitations","table:workstations":"workstations","trigger:agent_action_immutable":"agent_actions","trigger:agent_artifact_immutable":"agent_artifacts","trigger:agent_decision_immutable":"agent_decisions","trigger:agent_epoch_deployment_operators_delete":"deployment_operators","trigger:agent_epoch_deployment_operators_insert":"deployment_operators","trigger:agent_epoch_deployment_operators_update":"deployment_operators","trigger:agent_epoch_product_actor_directory_delete":"product_actor_directory","trigger:agent_epoch_product_actor_directory_insert":"product_actor_directory","trigger:agent_epoch_product_actor_directory_update":"product_actor_directory","trigger:agent_epoch_tenant_memberships_delete":"tenant_memberships","trigger:agent_epoch_tenant_memberships_insert":"tenant_memberships","trigger:agent_epoch_tenant_memberships_update":"tenant_memberships","trigger:agent_epoch_workspace_grants_delete":"workspace_grants","trigger:agent_epoch_workspace_grants_insert":"workspace_grants","trigger:agent_epoch_workspace_grants_update":"workspace_grants","trigger:agent_plan_immutable":"agent_plans","trigger:agent_proposal_immutable":"agent_proposals","trigger:agent_receipt_immutable":"agent_actions","trigger:agent_review_immutable":"agent_reviews","trigger:agent_task_identity_immutable":"agent_tasks","trigger:gate_agent_field_delete":"customer_schema_installation_grants","trigger:gate_agent_field_insert":"customer_schema_installation_grants","trigger:gate_agent_field_update":"customer_schema_installation_grants","trigger:gate_agent_run_delete":"memberships","trigger:gate_agent_run_insert":"memberships","trigger:gate_agent_run_update":"memberships"},structural:{...requiredStructuralSchema,...{"index:run_work_identity":"425ac6e1e91f28631bb4749715bce285a4a4d1f8ec4208b2cbb91c9e1cae8da7","index:run_work_schedule":"c4920693f551daffe78ba1583862112d16d2074f84eb85b373b5c3b63ca0453e","index:run_work_shape":"e7242e64ae7e219ecbb4e6eacf04590f383bf84c1d0cd5230fc7c857409d78a8","table:run_payloads":"589a517b959ce6fb6e7ddeaef3c57044c95bc1418dccf30f3e093c4403d88a6b","table:run_work":"4c3df4b0dcd06dabe378414e11a267bc28e36768b1eec39da1cf44852dda9f5b","table:runs":"289bdd6a6657b43341f412b99a9bac527293c7d83a7cecc2aa28bc0ff0f5df28"}},columns:{...requiredColumns,runs:['id','preset','kind','status','replacement','created','activity','retained_until','sequence','clock','work_count'],run_payloads:['run_id','kind','value'],run_work:['run_id','ordinal','value','roundtrip_safe','fast_shape','work_id','status','time_basis','due_time','retry_at','work_order']},autoindexes:[{"name":"sqlite_autoindex_accepted_work_dependencies_1","table":"accepted_work_dependencies"},{"name":"sqlite_autoindex_administration_plan_requests_1","table":"administration_plan_requests"},{"name":"sqlite_autoindex_administration_workflows_1","table":"administration_workflows"},{"name":"sqlite_autoindex_agent_actions_1","table":"agent_actions"},{"name":"sqlite_autoindex_agent_actions_2","table":"agent_actions"},{"name":"sqlite_autoindex_agent_actions_3","table":"agent_actions"},{"name":"sqlite_autoindex_agent_activity_1","table":"agent_activity"},{"name":"sqlite_autoindex_agent_artifacts_1","table":"agent_artifacts"},{"name":"sqlite_autoindex_agent_attempts_1","table":"agent_attempts"},{"name":"sqlite_autoindex_agent_authorization_audit_1","table":"agent_authorization_audit"},{"name":"sqlite_autoindex_agent_authorization_requests_1","table":"agent_authorization_requests"},{"name":"sqlite_autoindex_agent_authorizations_1","table":"agent_authorizations"},{"name":"sqlite_autoindex_agent_decisions_1","table":"agent_decisions"},{"name":"sqlite_autoindex_agent_decisions_2","table":"agent_decisions"},{"name":"sqlite_autoindex_agent_execution_grants_1","table":"agent_execution_grants"},{"name":"sqlite_autoindex_agent_installations_1","table":"agent_installations"},{"name":"sqlite_autoindex_agent_installations_2","table":"agent_installations"},{"name":"sqlite_autoindex_agent_journal_quarantines_1","table":"agent_journal_quarantines"},{"name":"sqlite_autoindex_agent_native_authority_epochs_1","table":"agent_native_authority_epochs"},{"name":"sqlite_autoindex_agent_outbox_1","table":"agent_outbox"},{"name":"sqlite_autoindex_agent_outbox_2","table":"agent_outbox"},{"name":"sqlite_autoindex_agent_plans_1","table":"agent_plans"},{"name":"sqlite_autoindex_agent_profile_authority_epochs_1","table":"agent_profile_authority_epochs"},{"name":"sqlite_autoindex_agent_proposals_1","table":"agent_proposals"},{"name":"sqlite_autoindex_agent_proposals_2","table":"agent_proposals"},{"name":"sqlite_autoindex_agent_proposals_3","table":"agent_proposals"},{"name":"sqlite_autoindex_agent_requests_1","table":"agent_requests"},{"name":"sqlite_autoindex_agent_reviews_1","table":"agent_reviews"},{"name":"sqlite_autoindex_agent_reviews_2","table":"agent_reviews"},{"name":"sqlite_autoindex_agent_reviews_3","table":"agent_reviews"},{"name":"sqlite_autoindex_agent_setup_grants_1","table":"agent_setup_grants"},{"name":"sqlite_autoindex_agent_tasks_1","table":"agent_tasks"},{"name":"sqlite_autoindex_agent_tasks_2","table":"agent_tasks"},{"name":"sqlite_autoindex_archived_entities_1","table":"archived_entities"},{"name":"sqlite_autoindex_archived_typed_entities_1","table":"archived_typed_entities"},{"name":"sqlite_autoindex_customer_contributions_1","table":"customer_contributions"},{"name":"sqlite_autoindex_customer_edit_receipts_1","table":"customer_edit_receipts"},{"name":"sqlite_autoindex_customer_permissions_1","table":"customer_permissions"},{"name":"sqlite_autoindex_customer_query_pages_1","table":"customer_query_pages"},{"name":"sqlite_autoindex_customer_schema_active_1","table":"customer_schema_active"},{"name":"sqlite_autoindex_customer_schema_audit_1","table":"customer_schema_audit"},{"name":"sqlite_autoindex_customer_schema_drafts_1","table":"customer_schema_drafts"},{"name":"sqlite_autoindex_customer_schema_grants_1","table":"customer_schema_grants"},{"name":"sqlite_autoindex_customer_schema_installation_grants_1","table":"customer_schema_installation_grants"},{"name":"sqlite_autoindex_customer_schema_releases_1","table":"customer_schema_releases"},{"name":"sqlite_autoindex_deployment_operator_audit_1","table":"deployment_operator_audit"},{"name":"sqlite_autoindex_deployment_operators_1","table":"deployment_operators"},{"name":"sqlite_autoindex_environment_bindings_1","table":"environment_bindings"},{"name":"sqlite_autoindex_environment_bindings_2","table":"environment_bindings"},{"name":"sqlite_autoindex_environment_lifecycle_policy_1","table":"environment_lifecycle_policy"},{"name":"sqlite_autoindex_environment_participations_1","table":"environment_participations"},{"name":"sqlite_autoindex_environment_restore_actions_1","table":"environment_restore_actions"},{"name":"sqlite_autoindex_environment_restore_markers_1","table":"environment_restore_markers"},{"name":"sqlite_autoindex_environment_timetables_1","table":"environment_timetables"},{"name":"sqlite_autoindex_external_operations_1","table":"external_operations"},{"name":"sqlite_autoindex_flight_archives_1","table":"flight_archives"},{"name":"sqlite_autoindex_flight_movement_programs_1","table":"flight_movement_programs"},{"name":"sqlite_autoindex_gate_agent_authority_epochs_1","table":"gate_agent_authority_epochs"},{"name":"sqlite_autoindex_generation_baggage_1","table":"generation_baggage"},{"name":"sqlite_autoindex_generation_baggage_2","table":"generation_baggage"},{"name":"sqlite_autoindex_generation_legs_1","table":"generation_legs"},{"name":"sqlite_autoindex_generation_legs_2","table":"generation_legs"},{"name":"sqlite_autoindex_generation_locators_1","table":"generation_locators"},{"name":"sqlite_autoindex_generation_progress_1","table":"generation_progress"},{"name":"sqlite_autoindex_generation_work_execution_1","table":"generation_work_execution"},{"name":"sqlite_autoindex_historical_work_1","table":"historical_work"},{"name":"sqlite_autoindex_intents_1","table":"intents"},{"name":"sqlite_autoindex_invitations_1","table":"invitations"},{"name":"sqlite_autoindex_journal_1","table":"journal"},{"name":"sqlite_autoindex_ltm_provisioning_1","table":"ltm_provisioning"},{"name":"sqlite_autoindex_ltm_provisioning_pending_access_1","table":"ltm_provisioning_pending_access"},{"name":"sqlite_autoindex_ltm_provisioning_steps_1","table":"ltm_provisioning_steps"},{"name":"sqlite_autoindex_memberships_1","table":"memberships"},{"name":"sqlite_autoindex_metadata_1","table":"metadata"},{"name":"sqlite_autoindex_naming_associations_1","table":"naming_associations"},{"name":"sqlite_autoindex_naming_browser_bindings_1","table":"naming_browser_bindings"},{"name":"sqlite_autoindex_naming_browser_bindings_2","table":"naming_browser_bindings"},{"name":"sqlite_autoindex_naming_codes_1","table":"naming_codes"},{"name":"sqlite_autoindex_naming_forgets_1","table":"naming_forgets"},{"name":"sqlite_autoindex_naming_locations_1","table":"naming_locations"},{"name":"sqlite_autoindex_naming_locations_2","table":"naming_locations"},{"name":"sqlite_autoindex_naming_mutations_1","table":"naming_mutations"},{"name":"sqlite_autoindex_naming_positions_1","table":"naming_positions"},{"name":"sqlite_autoindex_naming_positions_2","table":"naming_positions"},{"name":"sqlite_autoindex_naming_profiles_1","table":"naming_profiles"},{"name":"sqlite_autoindex_naming_terminals_1","table":"naming_terminals"},{"name":"sqlite_autoindex_naming_terminals_2","table":"naming_terminals"},{"name":"sqlite_autoindex_operational_client_attribution_1","table":"operational_client_attribution"},{"name":"sqlite_autoindex_operational_workspaces_1","table":"operational_workspaces"},{"name":"sqlite_autoindex_party_groups_1","table":"party_groups"},{"name":"sqlite_autoindex_party_items_1","table":"party_items"},{"name":"sqlite_autoindex_party_operations_1","table":"party_operations"},{"name":"sqlite_autoindex_previews_1","table":"previews"},{"name":"sqlite_autoindex_product_account_audit_1","table":"product_account_audit"},{"name":"sqlite_autoindex_product_actor_directory_1","table":"product_actor_directory"},{"name":"sqlite_autoindex_product_actor_directory_2","table":"product_actor_directory"},{"name":"sqlite_autoindex_product_auth_account_1","table":"product_auth_account"},{"name":"sqlite_autoindex_product_auth_rate_limit_1","table":"product_auth_rate_limit"},{"name":"sqlite_autoindex_product_auth_rate_limit_2","table":"product_auth_rate_limit"},{"name":"sqlite_autoindex_product_auth_session_1","table":"product_auth_session"},{"name":"sqlite_autoindex_product_auth_session_2","table":"product_auth_session"},{"name":"sqlite_autoindex_product_auth_user_1","table":"product_auth_user"},{"name":"sqlite_autoindex_product_auth_user_2","table":"product_auth_user"},{"name":"sqlite_autoindex_product_auth_user_3","table":"product_auth_user"},{"name":"sqlite_autoindex_product_auth_verification_1","table":"product_auth_verification"},{"name":"sqlite_autoindex_receipts_1","table":"receipts"},{"name":"sqlite_autoindex_run_payloads_1","table":"run_payloads"},{"name":"sqlite_autoindex_run_scopes_1","table":"run_scopes"},{"name":"sqlite_autoindex_run_work_1","table":"run_work"},{"name":"sqlite_autoindex_runs_1","table":"runs"},{"name":"sqlite_autoindex_scanner_attempts_1","table":"scanner_attempts"},{"name":"sqlite_autoindex_scanner_client_contexts_1","table":"scanner_client_contexts"},{"name":"sqlite_autoindex_scanner_fences_1","table":"scanner_fences"},{"name":"sqlite_autoindex_scanner_gates_1","table":"scanner_gates"},{"name":"sqlite_autoindex_scanner_issuances_1","table":"scanner_issuances"},{"name":"sqlite_autoindex_scanner_issuances_2","table":"scanner_issuances"},{"name":"sqlite_autoindex_scanner_pairings_1","table":"scanner_pairings"},{"name":"sqlite_autoindex_scanner_slots_1","table":"scanner_slots"},{"name":"sqlite_autoindex_seat_occupancy_1","table":"seat_occupancy"},{"name":"sqlite_autoindex_seat_occupancy_2","table":"seat_occupancy"},{"name":"sqlite_autoindex_sessions_1","table":"sessions"},{"name":"sqlite_autoindex_sessions_2","table":"sessions"},{"name":"sqlite_autoindex_source_bindings_1","table":"source_bindings"},{"name":"sqlite_autoindex_source_callback_replay_1","table":"source_callback_replay"},{"name":"sqlite_autoindex_source_connections_1","table":"source_connections"},{"name":"sqlite_autoindex_source_current_1","table":"source_current"},{"name":"sqlite_autoindex_source_inventory_publications_1","table":"source_inventory_publications"},{"name":"sqlite_autoindex_source_namespaces_1","table":"source_namespaces"},{"name":"sqlite_autoindex_source_operation_state_1","table":"source_operation_state"},{"name":"sqlite_autoindex_source_party_approvals_1","table":"source_party_approvals"},{"name":"sqlite_autoindex_source_private_attributes_1","table":"source_private_attributes"},{"name":"sqlite_autoindex_source_record_routes_1","table":"source_record_routes"},{"name":"sqlite_autoindex_source_records_1","table":"source_records"},{"name":"sqlite_autoindex_source_retention_1","table":"source_retention"},{"name":"sqlite_autoindex_source_tenant_usage_windows_1","table":"source_tenant_usage_windows"},{"name":"sqlite_autoindex_source_usage_windows_1","table":"source_usage_windows"},{"name":"sqlite_autoindex_source_views_1","table":"source_views"},{"name":"sqlite_autoindex_source_workspaces_1","table":"source_workspaces"},{"name":"sqlite_autoindex_station_query_pages_1","table":"station_query_pages"},{"name":"sqlite_autoindex_synthetic_environments_1","table":"synthetic_environments"},{"name":"sqlite_autoindex_synthetic_environments_2","table":"synthetic_environments"},{"name":"sqlite_autoindex_tenant_audit_1","table":"tenant_audit"},{"name":"sqlite_autoindex_tenant_memberships_1","table":"tenant_memberships"},{"name":"sqlite_autoindex_tenants_1","table":"tenants"},{"name":"sqlite_autoindex_training_apply_requests_1","table":"training_apply_requests"},{"name":"sqlite_autoindex_training_imports_1","table":"training_imports"},{"name":"sqlite_autoindex_workspace_grants_1","table":"workspace_grants"},{"name":"sqlite_autoindex_workspace_invitations_1","table":"workspace_invitations"},{"name":"sqlite_autoindex_workstations_1","table":"workstations"}]};
 const quote=(name:string)=>`"${name.replaceAll('"','""')}"`;
 
 async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAuditResult> {
-  const initial=await sealedFile(input), database=new DatabaseSync(pathToFileURL(input.databasePath).href+"?immutable=1&mode=ro",{
+  const initial=await sealedFile(input),expected5=input.physicalFormat===5,expected6=input.physicalFormat===6,expected7=input.physicalFormat===7,expectedLedger=expected5||expected6||expected7;
+  const opened=expected7?openFormat7Audit(input.databasePath,input.limits,format7AuditPolicy(FORMAT5_AUDIT_POLICY),{sqlLength:65536,column:64,compoundSelect:16}):expected6?openFormat6Audit(input.databasePath,input.limits,format6AuditPolicy(FORMAT5_AUDIT_POLICY),{sqlLength:65536,column:64,compoundSelect:16}):expected5?openFormat5Audit(input.databasePath,input.limits,FORMAT5_AUDIT_POLICY,{sqlLength:65536,column:64,compoundSelect:16}):undefined;
+  const database=opened?.database??new DatabaseSync(pathToFileURL(input.databasePath).href+"?immutable=1&mode=ro",{
     readOnly:true,timeout:0,allowExtension:false,defensive:true,enableDoubleQuotedStringLiterals:false,
     limits:{length:Math.min(2147483647,Math.max(65536,input.limits.maxDecodedRecordBytes+65536)),sqlLength:65536,column:64,
       exprDepth:64,compoundSelect:16,attach:0,variableNumber:32,triggerDepth:0},
   });
   const lookups=new Map<string,Map<string,Row[]>>();let indexedBytes=0;
+  const normalizedWork=new Map<string,any[]>();
+  function currentWork(run:Row):any[]{if(!expectedLedger)return decode(run.pending);const result=normalizedWork.get(String(run.id));if(!result)fail("INCOMPLETE");return result;}
   const parsedReceipts=new WeakMap<Row,ReturnType<typeof receiptSchema.parse>>();
   const nativeBySequence=new Map<string,Row>(),nativeByWork=new Map<string,Row[]>(),nativeByRun=new Map<string,Row[]>();
-  const tables=new Map<string,Row[]>(), rowids=new WeakMap<Row,number>(), classified=new Set<Row>();let examinedRows=0, decodedBytes=0;
+  const tables=new Map<string,Row[]>(), rowids=new WeakMap<Row,number>(), classified=new Set<Row>();let examinedRows=0, decodedBytes=opened?.catalogueBytes??0;
   const inventory=createHash("sha256"), decoded=new Map<string,unknown>(), {limits,scope,plannedEffects:plan}=input;
   function decode(value:SQLOutputValue|undefined):any {
     if(typeof value!=="string") fail("CONTRADICTION");
     if(decoded.has(value))return decoded.get(value);
     const bytes=Buffer.byteLength(value);decodedBytes+=bytes;
-    if(bytes>limits.maxDecodedRecordBytes || decodedBytes>limits.maxDecodedTotalBytes) fail("LIMIT");
+    if(bytes>limits.maxDecodedRecordBytes || decodedBytes+indexedBytes>limits.maxDecodedTotalBytes) fail("LIMIT");
     // Bound nesting before JSON.parse creates its object graph.
     let depth=0,inString=false,escape=false;
     for(const character of value) {
@@ -389,9 +400,15 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
   }
   function safeRecord(row:Row,column:string) {return decode(row[column]);}
   try {
-    database.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=0;");
+    if(!expectedLedger)database.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=0;");
+    const versions=database.prepare("SELECT value FROM metadata WHERE key='schema' LIMIT 2").all();
+    if(versions.length!==1||(expectedLedger?versions[0]!.value!==String(input.physicalFormat):versions[0]!.value!=='2'&&versions[0]!.value!=='4')||(input.physicalFormat!==undefined&&String(input.physicalFormat)!==versions[0]!.value))fail('UNKNOWN_AUTHORITY');
+    const physical4=versions[0]!.value==='4',physical5=expected5,physical6=expected6,physical7=expected7,splitLedger=physical6||physical7,supportedTables=new Set(knownTables), structural={...requiredStructuralSchema}, physicalColumns={...requiredColumns};
+    if(physical4){supportedTables.add('run_payloads');structural['table:runs']='b87b634f3dab892bb5c172b1c35259ae98ed4ad6e9c7f97664778fc34430db41';structural['table:run_payloads']='1e2d232f9a6791233b908b88bd4c65deb4e554744ded34e725b7c35d87eda8f3';physicalColumns.runs=['id','preset','kind','status','replacement','created','activity','retained_until','sequence','clock'];physicalColumns.run_payloads=['run_id','kind','value'];}
+    if(physical5){supportedTables.add('run_payloads');supportedTables.add('run_work');Object.assign(structural,FORMAT5_AUDIT_POLICY.structural);Object.assign(physicalColumns,FORMAT5_AUDIT_POLICY.columns);}
+    if(splitLedger){const policy=physical7?format7AuditPolicy(FORMAT5_AUDIT_POLICY):format6AuditPolicy(FORMAT5_AUDIT_POLICY);supportedTables.add('run_payloads');supportedTables.add('run_work_values');supportedTables.add('run_work_order');Object.assign(structural,policy.structural);Object.assign(physicalColumns,policy.columns);}
     const structureCount=database.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE sql IS NOT NULL").get()!.n;
-    if(structureCount!==Object.keys(requiredStructuralSchema).length)fail(typeof structureCount==="number"&&structureCount<Object.keys(requiredStructuralSchema).length?"INCOMPLETE":"UNKNOWN_AUTHORITY");
+    if(structureCount!==Object.keys(structural).length)fail(typeof structureCount==="number"&&structureCount<Object.keys(structural).length?"INCOMPLETE":"UNKNOWN_AUTHORITY");
     const structureLengths=database.prepare("SELECT rowid AS id,length(CAST(name AS BLOB)) AS name_bytes,length(CAST(type AS BLOB)) AS type_bytes,length(CAST(sql AS BLOB)) AS sql_bytes FROM sqlite_master WHERE sql IS NOT NULL").all();
     const structuralRow=database.prepare("SELECT name,type,sql FROM sqlite_master WHERE rowid=?");
     for(const entry of structureLengths) {
@@ -400,19 +417,19 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
         ||bytes>limits.maxDecodedRecordBytes||decodedBytes+bytes>limits.maxDecodedTotalBytes)fail("LIMIT");
       const structure=structuralRow.get(entry.id!);if(!structure||typeof structure.sql!=="string")fail("UNKNOWN_AUTHORITY");
       decodedBytes+=bytes;
-      if(createHash("sha256").update(structure.sql).digest("hex")!==requiredStructuralSchema[String(structure.type)+":"+structure.name])fail("UNKNOWN_AUTHORITY");
+      if(createHash("sha256").update(structure.sql).digest("hex")!==structural[String(structure.type)+":"+structure.name])fail("UNKNOWN_AUTHORITY");
     }
     const tableCount=database.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table'").get()!.n;
     if(typeof tableCount!=="number" || tableCount>limits.maxTables)fail("LIMIT");
     const schema=database.prepare("SELECT name,length(CAST(sql AS BLOB)) AS bytes FROM sqlite_master WHERE type='table' ORDER BY name").all();
     for(const entry of schema) {
-      if(typeof entry.name!=="string" || !knownTables.has(entry.name))fail("UNKNOWN_AUTHORITY");
+      if(typeof entry.name!=="string" || !supportedTables.has(entry.name))fail("UNKNOWN_AUTHORITY");
       if(typeof entry.bytes!=="number" || entry.bytes>limits.maxCellBytes || entry.bytes>limits.maxDecodedRecordBytes
         || decodedBytes+entry.bytes>limits.maxDecodedTotalBytes)fail("LIMIT");decodedBytes+=entry.bytes;
-      const table=entry.name, columns=database.prepare(`PRAGMA table_info(${quote(table)})`).all();
+      const table=entry.name, columns=database.prepare(`PRAGMA ${(physical5&&table==='run_work'||splitLedger&&table==='run_work_values')?'table_xinfo':'table_info'}(${quote(table)})`).all();
       if(columns.length===0 || columns.length>64)fail("UNKNOWN_AUTHORITY");
       const names=columns.map(c=>String(c.name));
-      if(requiredColumns[table] && canonical([...names].sort())!==canonical([...requiredColumns[table]!].sort()))fail("UNKNOWN_AUTHORITY");
+      if(physicalColumns[table] && canonical([...names].sort())!==canonical([...physicalColumns[table]!].sort()))fail("UNKNOWN_AUTHORITY");
       const count=database.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${quote(table)} LIMIT ?)`).get(limits.maxRowsPerTable+1)!.n;
       if(typeof count!=="number" || count>limits.maxRowsPerTable || examinedRows+count>limits.maxTotalRows)fail("LIMIT");
       const records:Row[]=[];let cursor:number|null=null;
@@ -433,9 +450,66 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
       }
       tables.set(table,records);
     }
-    for(const name of requiredTables)if(!tables.has(name))fail("INCOMPLETE");
+    for(const name of supportedTables)if(!tables.has(name))fail("INCOMPLETE");
     if(database.prepare("PRAGMA integrity_check(1)").get()?.integrity_check!=="ok"
       || database.prepare("PRAGMA foreign_key_check").get())fail("CONTRADICTION");
+    if(physical4){
+      for(const payload of rows('run_payloads')){
+        if(typeof payload.run_id!=='string'||!['state','initial','pending'].includes(String(payload.kind))||typeof payload.value!=='string')fail('CONTRADICTION');
+        match('runs',{id:payload.run_id});classified.add(payload);
+      }
+      for(const run of rows('runs')){
+        const records=rows('run_payloads').filter(row=>row.run_id===run.id);
+        if(records.length!==3)fail('INCOMPLETE');
+        indexedBytes+=192;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');
+        run.state=match('run_payloads',{run_id:run.id,kind:'state'}).value;
+        run.initial_state=match('run_payloads',{run_id:run.id,kind:'initial'}).value;
+        run.pending=match('run_payloads',{run_id:run.id,kind:'pending'}).value;
+      }
+    }
+    if(physical5||splitLedger){
+      for(const payload of rows('run_payloads')){
+        if(typeof payload.run_id!=='string'||!['state','initial'].includes(String(payload.kind))||typeof payload.value!=='string')fail('CONTRADICTION');
+        match('runs',{id:payload.run_id});classified.add(payload);
+      }
+      const grouped=new Map<string,Row[]>();
+      const add=(row:Row)=>{let group=grouped.get(String(row.run_id));if(!group){indexedBytes+=Buffer.byteLength(String(row.run_id))+64;group=[];grouped.set(String(row.run_id),group);}indexedBytes+=32;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');group.push(row);};
+      const checkValue=(row:Row,table:'run_work'|'run_work_values')=>{
+        if(typeof row.run_id!=='string'||typeof row.value!=='string')fail('CONTRADICTION');
+        match('runs',{id:row.run_id});const parsed=decode(row.value);
+        const valid=database.prepare('SELECT json_valid(value) AS valid FROM '+table+' WHERE rowid=?').get(rowids.get(row)!)!.valid;
+        const expected=independentWorkProjection(row.value,parsed,valid,bytes=>{indexedBytes+=bytes;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');});
+        for(const [key,value]of Object.entries(expected))if(row[key]!==value)fail('CONTRADICTION');
+      };
+      if(physical5)for(const row of rows('run_work')){
+        if(typeof row.ordinal!=='number'||!Number.isSafeInteger(row.ordinal)||row.ordinal<0)fail('CONTRADICTION');
+        checkValue(row,'run_work');add(row);classified.add(row);
+      }
+      else {
+        const values=new Map<number,{row:Row;mapped:boolean}>();let maxOccurrence=0;
+        for(const row of rows('run_work_values')){
+          if(typeof row.occurrence!=='number'||!Number.isSafeInteger(row.occurrence)||row.occurrence<=0||values.has(row.occurrence))fail('CONTRADICTION');
+          checkValue(row,'run_work_values');indexedBytes+=64;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');
+          values.set(row.occurrence,{row,mapped:false});maxOccurrence=Math.max(maxOccurrence,row.occurrence);classified.add(row);
+        }
+        for(const row of rows('run_work_order')){
+          if(typeof row.run_id!=='string'||typeof row.ordinal!=='number'||!Number.isSafeInteger(row.ordinal)||row.ordinal<0||typeof row.occurrence!=='number'||!Number.isSafeInteger(row.occurrence)||row.occurrence<=0||row.encoded_input!==null)fail('CONTRADICTION');
+          const value=values.get(row.occurrence);if(!value||value.mapped||value.row.run_id!==row.run_id)fail('CONTRADICTION');value.mapped=true;
+          indexedBytes+=128;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');add({...value.row,ordinal:row.ordinal});classified.add(row);
+        }
+        if([...values.values()].some(value=>!value.mapped))fail('CONTRADICTION');
+        const sequences=rows('sqlite_sequence').filter(row=>row.name==='run_work_values');
+        if(sequences.length>1||maxOccurrence>0&&sequences.length!==1)fail('CONTRADICTION');
+        for(const row of sequences){if(typeof row.seq!=='number'||!Number.isSafeInteger(row.seq)||row.seq<maxOccurrence||row.seq<0)fail('CONTRADICTION');classified.add(row);}
+      }
+      for(const run of rows('runs')){
+        if(rows('run_payloads').filter(row=>row.run_id===run.id).length!==2||typeof run.work_count!=='number'||!Number.isSafeInteger(run.work_count)||run.work_count<0)fail('CONTRADICTION');
+        indexedBytes+=192+Buffer.byteLength(String(run.id))+64;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');
+        run.state=match('run_payloads',{run_id:run.id,kind:'state'}).value;run.initial_state=match('run_payloads',{run_id:run.id,kind:'initial'}).value;
+        const records=grouped.get(String(run.id))??[];records.sort((a,b)=>Number(a.ordinal)-Number(b.ordinal));if(records.length!==run.work_count)fail('CONTRADICTION');
+        const work:any[]=[];for(let ordinal=0;ordinal<records.length;ordinal++){if(records[ordinal]!.ordinal!==ordinal)fail('CONTRADICTION');indexedBytes+=32;if(decodedBytes+indexedBytes>limits.maxDecodedTotalBytes)fail('LIMIT');work.push(decode(records[ordinal]!.value));}normalizedWork.set(String(run.id),work);
+      }
+    }
     for(const row of rows("receipts")) {
       const receipt=nativeReceipt(row),sequence=String(row.run_id)+":"+receipt.committedCursor.sequence;
       if(nativeBySequence.has(sequence))fail("CONTRADICTION");nativeBySequence.set(sequence,row);
@@ -443,7 +517,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
       const internal=String(row.actor_id).match(/^internal:(.*):(\d+)$/);
       if(internal){const key=run+":"+internal[1],group=nativeByWork.get(key);if(group)group.push(row);else nativeByWork.set(key,[row]);}
     }
-    if(rows("metadata").find(r=>r.key==="schema")?.value!=="2")fail("UNKNOWN_AUTHORITY");
+    if(rows("metadata").filter(r=>r.key==="schema").length!==1)fail("UNKNOWN_AUTHORITY");
     const provisioning=match("ltm_provisioning",{key:scope.provisioningKey});
     const result=decode(provisioning.result), manifest=decode(provisioning.manifest);
     if(provisioning.digest!==scope.provisioningDigest || result.status!=="complete" || result.tenantId!==scope.tenantId
@@ -531,7 +605,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
       clockSchema.parse(decode(row.clock));
       if(!["active","replaced","expired"].includes(String(row.status)) || row.replacement!==null&&!scope.runIds.includes(String(row.replacement)) || !Number.isSafeInteger(row.sequence))fail("INCOMPLETE");
       const state=operationalStateSchema.parse(decode(row.state));assertInvariants(state);graphs.set(run,state);classified.add(row);
-      for(const raw of decode(row.pending)) {
+      for(const raw of currentWork(row)) {
         const work=archivedWorkSchema.parse(raw);
         if(work.status==="failed"&&!work.terminalReason || work.status==="blocked"&&!work.blockedContext)fail("INCOMPLETE");
         if(!["pending","blocked","done","cancelled","failed"].includes(work.status))fail("INCOMPLETE");
@@ -584,7 +658,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
       if(receipt.runId!==row.run_id || receipt.operationId!==row.operation_id || envelope.operationId!==row.operation_id
         || receipt.command!==envelope.command || !scope.runIds.includes(receipt.runId))fail("CONTRADICTION");
       if(!String(row.actor_id).startsWith("internal:"))expected("native",String(row.actor_id),receipt.operationId,receipt.runId,envelope,receipt);
-      else if(![...decode(match("runs",{id:row.run_id}).pending),...rows("historical_work").filter(r=>r.run_id===row.run_id).map(r=>decode(r.record))].some(w=>String(row.actor_id).startsWith(`internal:${w.id}:`))
+      else if(![...currentWork(match("runs",{id:row.run_id})),...rows("historical_work").filter(r=>r.run_id===row.run_id).map(r=>decode(r.record))].some(w=>String(row.actor_id).startsWith(`internal:${w.id}:`))
         && !rows("generation_work_execution").some(r=>r.run_id===row.run_id&&String(row.actor_id).startsWith(`internal:${r.work_id}:`))
         && !rows("accepted_work_dependencies").some(r=>r.run_id===row.run_id&&String(row.actor_id).startsWith(`internal:${r.work_id}:`)))fail("UNKNOWN_AUTHORITY");
       classified.add(row);
@@ -789,7 +863,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
     for(const row of rows("accepted_work_dependencies")) {
       const original=match("receipts",{run_id:row.run_id,actor_id:row.origin_actor_id,operation_id:row.origin_operation_id});
       if(decode(original.receipt).outcome.status!=="committed")fail("CONTRADICTION");
-      const run=match("runs",{id:row.run_id}), retained=decode(run.pending).filter((w:any)=>w.id===row.work_id);
+      const run=match("runs",{id:row.run_id}), retained=currentWork(run).filter((w:any)=>w.id===row.work_id);
       const historical=rows("historical_work").filter(r=>r.run_id===row.run_id&&r.work_id===row.work_id);
       const work=retained.length===1?retained[0]:historical.length===1?decode(historical[0]!.record):undefined;
       if(work && row.interpretation!==JSON.stringify({id:work.id,kind:work.kind,dueTime:work.dueTime,timeBasis:work.timeBasis,order:work.order,payload:work.payload,workstationId:work.workstationId}))fail("CONTRADICTION");
@@ -936,7 +1010,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
       for(const reservation of expectedReservations)mark("generation_locators",{run_id:run,locator:reservation.locator,reservation_id:reservation.id});
     }
     for(const row of rows("generation_work_execution")) {
-      const run=match("runs",{id:row.run_id}),work=decode(run.pending).find((w:any)=>w.id===row.work_id)
+      const run=match("runs",{id:row.run_id}),work=currentWork(run).find((w:any)=>w.id===row.work_id)
         ?? rows("historical_work").filter(r=>r.run_id===row.run_id&&r.work_id===row.work_id).map(r=>decode(r.record))[0];
       if(!work || row.interpretation!==JSON.stringify({operationId:work.operationId,workstationId:work.workstationId,attempt:work.attempt}))fail("CONTRADICTION");classified.add(row);
     }
@@ -949,7 +1023,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
         ||!Array.isArray(program.declarations)||program.declarations.length!==4
         ||new Set(program.declarations.map((d:any)=>d.workId)).size!==4||new Set(program.declarations.map((d:any)=>d.operationId)).size!==4
         ||milestones.some(m=>program.declarations.filter((d:any)=>d.milestone===m).length!==1))fail("CONTRADICTION");
-      const work=[...decode(match("runs",{id:run}).pending),...rows("historical_work").filter(r=>r.run_id===run).map(r=>decode(r.record))];
+      const work=[...currentWork(match("runs",{id:run})),...rows("historical_work").filter(r=>r.run_id===run).map(r=>decode(r.record))];
       for(const declaration of program.declarations)if(work.filter(w=>w.id===declaration.workId&&w.kind==="flight-movement"&&w.payload.flightLegId===row.flight_id&&w.payload.milestone===declaration.milestone).length!==1)fail("INCOMPLETE");classified.add(row);
     }
     const generatedWork=new Map<string,any>(),declaredMovements=new Map<string,any>(),dependencyWork=new Set<string>();
@@ -962,14 +1036,14 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
     for(const row of rows("accepted_work_dependencies"))dependencyWork.add(String(row.run_id)+":"+row.work_id);
     const continuations=new Map<string,SoakSeedWorkOriginal>(),childIds=new Set<string>(),childOperations=new Set<string>();
     const operationCounts=new Map<string,number>();
-    for(const run of scope.runIds)for(const item of [...decode(match("runs",{id:run}).pending),...rows("historical_work").filter(row=>row.run_id===run).map(row=>decode(row.record))]) {
+    for(const run of scope.runIds)for(const item of [...currentWork(match("runs",{id:run})),...rows("historical_work").filter(row=>row.run_id===run).map(row=>decode(row.record))]) {
       if(!operationCounts.has(item.operationId)){const bytes=Buffer.byteLength(String(item.operationId))+64;if(decodedBytes+indexedBytes+bytes>limits.maxDecodedTotalBytes)fail("LIMIT");indexedBytes+=bytes;}
       operationCounts.set(item.operationId,(operationCounts.get(item.operationId)??0)+1);
     }
     for(const run of scope.runIds) {
       const initialState=operationalStateSchema.parse(decode(match("runs",{id:run}).initial_state));
       if(initialState.versions.programId!==scenarioProgram.programId)fail("UNKNOWN_AUTHORITY");
-      const work=[...decode(match("runs",{id:run}).pending),...rows("historical_work").filter(row=>row.run_id===run).map(row=>decode(row.record))];
+      const work=[...currentWork(match("runs",{id:run})),...rows("historical_work").filter(row=>row.run_id===run).map(row=>decode(row.record))];
       const boarding=new Map<string,any[]>();
       const key=(item:any)=>canonical([item.order,item.timeBasis,item.dueTime,item.payload]);
       for(const item of work)if(item.kind==="boarding") {const identity=key(item),group=boarding.get(identity);if(group)group.push(item);else boarding.set(identity,[item]);const bytes=Buffer.byteLength(identity)+64;if(decodedBytes+indexedBytes+bytes>limits.maxDecodedTotalBytes)fail("LIMIT");indexedBytes+=bytes;}
@@ -998,7 +1072,7 @@ async function audit(input:ReturnType<typeof checkedInput>):Promise<SoakEffectAu
     }
     const foundSeed=new Set<string>();
     for(const run of scope.runIds) {
-      const work=[...decode(match("runs",{id:run}).pending),...rows("historical_work").filter(r=>r.run_id===run).map(r=>decode(r.record))];
+      const work=[...currentWork(match("runs",{id:run})),...rows("historical_work").filter(r=>r.run_id===run).map(r=>decode(r.record))];
       const known=new Set<string>();
       for(const raw of work) {
         const item=archivedWorkSchema.parse(raw);
@@ -1091,7 +1165,7 @@ if(process.argv[2]==="--ltm-soak-effects-worker") {
     for await(const chunk of process.stdin) {input+=String(chunk);if(Buffer.byteLength(input)>16777216)fail("INVALID_INPUT");}
     const result=await audit(checkedInput(JSON.parse(input)));process.stdout.write(JSON.stringify(result));
   }catch(error) {
-    const message=(error as {errcode?:number})?.errcode===18?"LTM_SOAK_EFFECT_AUDIT_LIMIT":error instanceof Error&&errors.some(e=>error.message===`LTM_SOAK_EFFECT_AUDIT_${e}`)?error.message:"LTM_SOAK_EFFECT_AUDIT_INCOMPLETE";
+    const message=error instanceof WorkAuditRefusal?`LTM_SOAK_EFFECT_AUDIT_${error.reason}`:(error as {errcode?:number})?.errcode===18?"LTM_SOAK_EFFECT_AUDIT_LIMIT":error instanceof Error&&errors.some(e=>error.message===`LTM_SOAK_EFFECT_AUDIT_${e}`)?error.message:"LTM_SOAK_EFFECT_AUDIT_INCOMPLETE";
     process.stdout.write(JSON.stringify({error:message}));process.exitCode=1;
   }
 }

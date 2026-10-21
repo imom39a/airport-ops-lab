@@ -685,6 +685,7 @@ export async function createService(config: ServiceConfig = {}) {
   const scanner = new ScannerRuntime(store, {
     now,
     snapshot: (runId) => authority.snapshot(runId),
+    withCommitDecisions: (runId, use) => authority.withScannerCommitDecisions(runId, use),
     authorizeFlight: (runId, credential, flightLegId) => {
       operatingApplication.currentAccess(credential, runId);
       const snapshot = authority.snapshot(runId),
@@ -2685,7 +2686,7 @@ export async function createService(config: ServiceConfig = {}) {
   const timer = setInterval(() => {
     if (closing) return;
     config.runtimeTelemetry?.progress(++cycleSequence, authority.queues.size);
-    removeExpiredRuns(store, now());
+    removeExpiredRuns(store, now(), authority);
     store.run("DELETE FROM sessions WHERE expires<=?", now());
     store.run("DELETE FROM previews WHERE run_id NOT IN (SELECT id FROM runs)");
     store.run("DELETE FROM admissions WHERE created<?", now() - 3600000);

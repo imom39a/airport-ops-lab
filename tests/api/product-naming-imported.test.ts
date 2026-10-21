@@ -19,7 +19,7 @@ async function fact(value: unknown) {
 function effects(databasePath: string, runId: string, actorId: string) {
   const db = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    const run = db.prepare("SELECT state FROM runs WHERE id=?").get(runId), imported = db.prepare("SELECT value FROM training_imports WHERE run_id=?").get(runId);
+    const run = db.prepare("SELECT value AS state FROM run_payloads WHERE kind='state' AND run_id=?").get(runId), imported = db.prepare("SELECT value FROM training_imports WHERE run_id=?").get(runId);
     assert.ok(run && imported);
     const savedImport = JSON.parse(String(imported.value));
     return { imported: savedImport, flight: JSON.parse(String(run.state)).flights.find((x: { id: string }) => x.id === savedImport.syntheticFlightId),

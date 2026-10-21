@@ -1,3 +1,7 @@
+import {WorkLedger} from './work-ledger.js';
+import { prepareStoredTransition } from "@airline/domain/stored-node";
+import {RunPersistence} from './run-persistence.js';
+import { CurrentState, type ScannerCommitDecisions } from "./current-state.js";
 import { FlightArchives } from "./flight-archives.js";
 import { randomUUID } from "node:crypto";
 import { setImmediate as yieldToIO } from "node:timers/promises";
@@ -6,7 +10,6 @@ import {
   createInitialState,
   STATION_MOVEMENT_PROGRAM,
   FLIGHT_MOVEMENT_SEQUENCE,
-  transition,
   transitionDelegatedHold,
   chooseBackgroundSeat,
   currentReadiness,
@@ -18,6 +21,7 @@ import type {
   Fixture,
   JournalEvent,
   OperationalState,
+  ReadonlyOperationalState,
   Preset,
   Receipt,
   Role,
@@ -138,15 +142,24 @@ export type RunMetadata = Omit<
   RunRecord,
   "state" | "initial_state" | "clock" | "pending"
 >;
-const metadataColumns =
-  "id,preset,kind,status,replacement,created,activity,retained_until,sequence";
 const iso = (ms: number) => new Date(ms).toISOString();
 const emptyChanges = () => ({ updates: [], tombstones: [] });
 export class Authority {
+  readonly runs: RunPersistence;
+  private readonly ordinaryRunWrites = {
+    write:(change:Extract<Parameters<RunPersistence['write']>[0],{kind:'operation'}>) =>
+      this.runs.write(change),
+  };
+  private readonly archiveRunWrites = {
+    write:(change:Extract<Parameters<RunPersistence['write']>[0],{kind:'operation'}>) =>
+      this.runs.writeArchiveRetirement(change),
+  };
+  private readonly workLedger: WorkLedger;
   private autonomousPulsesStopped = false;
   /** Stop only unaccepted autonomous catch-up, between committed work beats. */
   stopAutonomousPulses() { this.autonomousPulsesStopped = true; }
   readonly archives: FlightArchives;
+  private readonly currentState: CurrentState;
   lifecycle?: {
     prepareWork?(runId:string):void;
     effectsAllowed(runId: string): boolean;
@@ -171,11 +184,11 @@ export class Authority {
     readonly now: () => number = Date.now,
     readonly log: (entry: Record<string, unknown>) => void = () => {},
     readonly options: { captureCommittedClock?: boolean } = {},
-  ) {this.archives=new FlightArchives(store,now);store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
+  ) {this.workLedger=new WorkLedger(store,now);this.runs=new RunPersistence(store);this.currentState=new CurrentState(store);this.archives=new FlightArchives(store,now);store.db.exec("CREATE TABLE IF NOT EXISTS generation_work_execution(run_id TEXT NOT NULL REFERENCES runs(id),work_id TEXT NOT NULL,interpretation TEXT NOT NULL,PRIMARY KEY(run_id,work_id))");}
   /** Backfill from retained provenance, never from a presentation label. */
   backfillNativeCarriers() {
     this.store.transaction(() => {
-      for (const row of this.store.all<RunRecord>("SELECT * FROM runs")) {
+      for (const row of this.runs.read({kind:"records",status:"all"})) {
         const importedRow = this.store.get("SELECT value FROM training_imports WHERE run_id=?", row.id);
         const imported = importedRow ? JSON.parse(importedRow.value) : undefined;
         const current = JSON.parse(row.state) as OperationalState;
@@ -187,13 +200,13 @@ export class Authority {
           if (typeof carrier !== "string" || !/^[A-Z0-9]{2,3}$/.test(carrier)) throw new Error(`Run ${row.id} has invalid retained carrier provenance.`);
           flight.operatingCarrier = carrier; changed = true;
         }
-        if (changed) this.store.run("UPDATE runs SET state=?,initial_state=? WHERE id=?", JSON.stringify(current), JSON.stringify(initial), row.id);
+        if (changed) this.runs.write({kind:"backfill",id:row.id,state:current,initial});
       }
     });
   }
   backfillFixtureSeeds() {
     this.store.transaction(() => {
-      for (const row of this.store.all<RunRecord>("SELECT * FROM runs")) {
+      for (const row of this.runs.read({kind:"records",status:"all"})) {
         const current = JSON.parse(row.state),
           initial = JSON.parse(row.initial_state);
         let changed = false;
@@ -219,12 +232,7 @@ export class Authority {
           changed = true;
         }
         if (changed)
-          this.store.run(
-            "UPDATE runs SET state=?,initial_state=? WHERE id=?",
-            JSON.stringify(current),
-            JSON.stringify(initial),
-            row.id,
-          );
+          this.runs.write({kind:"backfill",id:row.id,state:current,initial});
       }
     });
   }
@@ -255,37 +263,37 @@ export class Authority {
     return result;
   }
   record(id: string): RunRecord {
-    const row = this.store.get<RunRecord>("SELECT * FROM runs WHERE id=?", id);
+    const row = this.runs.read({kind:"record",id});
     if (!row)
       throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     return row;
   }
   metadata(id: string): RunMetadata {
-    const row = this.store.get<RunMetadata>(
-      `SELECT ${metadataColumns} FROM runs WHERE id=?`,
-      id,
-    );
+    const row = this.runs.read({kind:'metadata',id});
     if (!row)
       throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     return row;
   }
   clock(id: string): Clock {
-    const row = this.store.get("SELECT clock FROM runs WHERE id=?", id);
+    const row = this.runs.read({kind:'clock',id});
     if (!row)
       throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     return JSON.parse(row.clock);
   }
   pending(id: string): Work[] {
-    const row = this.store.get("SELECT pending FROM runs WHERE id=?", id);
+    const row = this.runs.read({kind:"pending",id});
     if (!row)
       throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     return JSON.parse(row.pending);
   }
+  private settlePending(id:string,target:number,acceptedOnly:boolean):Work[] {
+    if(acceptedOnly)return this.pending(id);
+    const captured=this.workLedger.capture({kind:'settle',runId:id,target});
+    if(!captured)throw new HttpError(404,'RUN_NOT_FOUND','This run was not found.');
+    return captured.detached ?? JSON.parse(captured.raw);
+  }
   snapshot(id: string): Snapshot {
-    const r = this.store.get<RunRecord>(
-      "SELECT id,preset,kind,status,replacement,sequence,state,clock FROM runs WHERE id=?",
-      id,
-    );
+    const r = this.runs.read({kind:"snapshot",id});
     if (!r)
       throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
     return {
@@ -302,6 +310,9 @@ export class Authority {
         ...(r.replacement ? { replacementRunId: r.replacement } : {}),
       },
     };
+  }
+  withScannerCommitDecisions(id: string, use: (decisions: ScannerCommitDecisions) => void): void {
+    this.currentState.withScannerCommitDecisions(id, use);
   }
   create(
     preset: Preset,
@@ -325,20 +336,7 @@ export class Authority {
       speed: program.clock.defaultSpeed,
     };
     this.store.transaction(() => {
-      this.store.run(
-        "INSERT INTO runs(id,preset,kind,status,created,activity,retained_until,state,initial_state,clock,pending) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        id,
-        preset,
-        kind,
-        "active",
-        now,
-        now,
-        now + (kind === "staff" ? 7 * 86400000 : 86400000),
-        JSON.stringify(state),
-        JSON.stringify(state),
-        JSON.stringify(clock),
-        JSON.stringify(this.seedWork(state, preset)),
-      );
+      this.runs.write({kind:'create',run:{id,preset,kind,status:'active',created:now,activity:now,retained_until:now + (kind === 'staff' ? 7 * 86400000 : 86400000)},state,clock,seedPending:()=>this.seedWork(state,preset)});
       this.store.run(
         "INSERT INTO memberships(run_id,actor_id,role) VALUES(?,?,?)",
         id,
@@ -467,6 +465,29 @@ export class Authority {
     outcome?: JournalEvent["outcome"],
     receipt?: { actorId: string; envelope: CommandEnvelope | DelegatedHoldCommandEnvelope; value: Receipt; admit?: () => void },
   ) {
+    return this.saveUsing(this.ordinaryRunWrites,id,state,clock,pending,eventType,operationId,changes,outcome,receipt);
+  }
+
+  /** One archive event and its pending replacement share an owned rollback boundary. */
+  saveArchiveRetirement(id:string,state:OperationalState,clock:Clock,pending:Work[],changes:JournalEvent["changes"]) {
+    return this.saveUsing(this.archiveRunWrites,id,state,clock,pending,"operation.committed",randomUUID(),changes,{
+      status:"committed",code:"HISTORY_RETAINED",
+      message:"Terminal simulator work and completed aircraft graphs were retained separately.",
+    });
+  }
+
+  private saveUsing(
+    publication:{write(change:Extract<Parameters<RunPersistence['write']>[0],{kind:'operation'}>):void},
+    id: string,
+    state: OperationalState | null,
+    clock: Clock,
+    pending: Work[] | null,
+    eventType: JournalEvent["type"],
+    operationId: string,
+    changes: JournalEvent["changes"],
+    outcome?: JournalEvent["outcome"],
+    receipt?: { actorId: string; envelope: CommandEnvelope | DelegatedHoldCommandEnvelope; value: Receipt; admit?: () => void },
+  ) {
     return this.store.transaction(() => {
       receipt?.admit?.();
       const r = this.metadata(id),
@@ -496,21 +517,9 @@ export class Authority {
           throw new Error(
             "Only clock checkpoints may retain state and pending work.",
           );
-        this.store.run(
-          "UPDATE runs SET clock=?,sequence=? WHERE id=?",
-          JSON.stringify(clock),
-          sequence,
-          id,
-        );
+        this.runs.write({kind:'checkpoint',id,clock,sequence});
       } else
-        this.store.run(
-          "UPDATE runs SET state=?,clock=?,pending=?,sequence=? WHERE id=?",
-          JSON.stringify(state),
-          JSON.stringify(clock),
-          JSON.stringify(pending),
-          sequence,
-          id,
-        );
+        publication.write({kind:'operation',id,state,clock,pending,sequence});
       if (changes.updates.some((update) => update.collection === "seats"))
         this.occupancy(id, state!);
       if (state) this.onPersistedState(id, state, clock.simulationTime);
@@ -657,9 +666,16 @@ export class Authority {
     return this.store.transaction(() => {
       this.assertEffect(id);
       if(envelope.command === "resolveRampWork") return this.archives.resolveRamp(this,id,actorId,role,envelope,actorKind,admit);
-      const snap = this.snapshot(id);
+      const row = this.runs.read({kind:"snapshot",id});
+      if (!row) throw new HttpError(404, "RUN_NOT_FOUND", "This run was not found.");
+      const snap = {
+        schemaVersion: 1, runId: id, cursor: {runId: id, sequence: row.sequence},
+        clock: JSON.parse(row.clock), prepared: prepareStoredTransition(row.state),
+        run: {id, preset: row.preset, kind: row.kind, status: row.status,
+          ...(row.replacement ? {replacementRunId: row.replacement} : {})},
+      };
       const pending = work ?? this.pending(id);
-      const result = transition(snap.state, envelope, {
+      const result = snap.prepared.evaluate(envelope, {
         runId: id,
         actorId,
         role,
@@ -667,7 +683,7 @@ export class Authority {
         workstationId: envelope.workstationId,
         simulationTime: snap.clock.simulationTime,
         wallTime: iso(this.now()),
-        ...(envelope.command === "acceptBag" && snap.state.versions.residentPolicy === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
+        ...(envelope.command === "acceptBag" && snap.prepared.residentPolicy() === "ltm-operations-v1" ? {bagLicensePlate:this.store.get("SELECT license_plate FROM generation_baggage WHERE run_id=? AND passenger_leg_id=?",id,envelope.payload.passengerLegId)?.license_plate} : {}),
       });
       this.addIntents(pending, result.workIntents,id,actorId,envelope.operationId);
       const receipt: Receipt = {
@@ -736,13 +752,13 @@ export class Authority {
       pending = this.pending(id);
     const target = this.currentTarget(id),
       wall = this.now();
-    let generatedState: OperationalState | undefined;
+    let generatedState: ReadonlyOperationalState | undefined;
     const due = pending.some(
       (work) =>
         work.status !== "done" && work.status !== "cancelled" && work.status !== "failed" &&
         (work.status !== "blocked" ||
           (work.retryAt && Date.parse(work.retryAt) <= target) ||
-          ((["check-in","pass-output","bag-accept","flight-movement"].includes(work.kind)||(work.kind==="boarding"&&String(work.payload.flightLegId).startsWith("generated-"))) && (generatedState ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1" && work.blockedContext !== this.workContext(generatedState,clock,work))) &&
+          ((["check-in","pass-output","bag-accept","flight-movement"].includes(work.kind)||(work.kind==="boarding"&&String(work.payload.flightLegId).startsWith("generated-"))) && (generatedState ??= this.currentState.read(id).state).versions.residentPolicy === "ltm-operations-v1" && work.blockedContext !== this.workContext(generatedState,clock,work))) &&
         (work.timeBasis === "wall" ? wall : target) >=
           Date.parse(work.retryAt ?? work.dueTime),
     );
@@ -815,7 +831,7 @@ export class Authority {
       )
     );
   }
-  workContext(state: OperationalState, clock: Clock, w: Work): string {
+  workContext(state: ReadonlyOperationalState, clock: Clock, w: Work): string {
     const passenger = state.passengerLegs.find(
       (p) => p.id === w.payload.passengerLegId,
     );
@@ -895,8 +911,8 @@ export class Authority {
       if(!this.effectsAllowed(id))return outcomes;
       if (mode !== "accepted-dependencies") this.lifecycle?.prepareWork?.(id);
       const clock = this.clock(id),
-        pending = this.pending(id);
-      let state: OperationalState | undefined;
+        pending = this.settlePending(id,target,mode==='accepted-dependencies');
+      let state: ReadonlyOperationalState | undefined;
       const due = pending
         .filter(
           (w) =>
@@ -908,10 +924,10 @@ export class Authority {
                 Date.parse(w.retryAt) > tried.get(w.id)!)) &&
             (w.status !== "blocked" ||
               (w.retryAt && Date.parse(w.retryAt) <= target) ||
-              ((includeBlocked || ((w.kind === "flight-movement" || w.kind === "bag-accept" || w.kind === "pass-output" || w.kind === "check-in" || (w.kind === "boarding" && String(w.payload.flightLegId).startsWith("generated-"))) && (state ??= this.snapshot(id).state).versions.residentPolicy === "ltm-operations-v1")) &&
+              ((includeBlocked || ((w.kind === "flight-movement" || w.kind === "bag-accept" || w.kind === "pass-output" || w.kind === "check-in" || (w.kind === "boarding" && String(w.payload.flightLegId).startsWith("generated-"))) && (state ??= this.currentState.read(id).state).versions.residentPolicy === "ltm-operations-v1")) &&
                 w.blockedContext !==
                   this.workContext(
-                    (state ??= this.snapshot(id).state),
+                    (state ??= this.currentState.read(id).state),
                     clock,
                     w,
                   ))) &&
@@ -982,14 +998,14 @@ export class Authority {
       outcomes.push(beat);
       // Rolling graphs can make a single beat expensive. Release IO after each
       // committed beat so provider deadlines and employee reads remain responsive.
-      if (this.snapshot(id).state.versions.residentPolicy === "ltm-operations-v1" || count % 8 === 7) await yieldToIO();
+      if (this.currentState.read(id).state.versions.residentPolicy === "ltm-operations-v1" || count % 8 === 7) await yieldToIO();
     }
     if (target > Date.parse(this.clock(id).simulationTime))
       this.checkpoint(id, target);
     return outcomes;
   }
   executeWork(id: string, w: Work): string {
-    let s = this.snapshot(id),
+    let s = this.currentState.read(id),
       status: "done" | "blocked" = "done",
       next: Work | undefined,
       issued = false;
@@ -1029,7 +1045,7 @@ export class Authority {
               { passengerLegId: p.id, seat: seat.label },
             );
             w = { ...w, attempt: w.attempt + 1, operationId: randomUUID() };
-            s = this.snapshot(id);
+            s = this.currentState.read(id);
           }
         }
         if (status !== "blocked") {
@@ -1191,7 +1207,11 @@ export class Authority {
         if (r.outcome.status !== "committed") status = "blocked";
       }
     }
-    const pending = this.pending(id);
+    // Blocked context callbacks and issued internal commands may expose earlier
+    // payload aliases to lifecycle hooks. Both use the full original adapter.
+    // A skipped done branch still takes a fresh FULL final read.
+    const finalCapture=status==='done'&&!issued?this.workLedger.capture({kind:'final',runId:id,earlier:w}):undefined;
+    const pending:Work[]=finalCapture?(finalCapture.detached??JSON.parse(finalCapture.raw)):this.pending(id);
     const stored = pending.find((x) => x.id === w.id);
     if (stored) {
       Object.assign(stored, w, { status });
@@ -1238,11 +1258,7 @@ export class Authority {
     if (next) pending.push(next);
     if(stored&&this.store.get("SELECT 1 FROM generation_work_execution WHERE run_id=? AND work_id=?",id,stored.id))this.store.run("UPDATE generation_work_execution SET interpretation=? WHERE run_id=? AND work_id=?",JSON.stringify({operationId:stored.operationId,workstationId:stored.workstationId,attempt:stored.attempt}),id,stored.id);
     this.store.transaction(() =>
-      this.store.run(
-        "UPDATE runs SET pending=? WHERE id=?",
-        JSON.stringify(pending),
-        id,
-      ),
+      finalCapture?.detached?this.workLedger.publish({kind:'finish',runId:id,earlier:w,pending}):this.runs.write({kind:'pending',id,pending}),
     );
     return status === "blocked" ? "blocked" : issued ? "executed" : "skipped";
   }
@@ -1490,18 +1506,11 @@ export class Authority {
     }
     if (changed)
       this.store.transaction(() =>
-        this.store.run(
-          "UPDATE runs SET pending=? WHERE id=?",
-          JSON.stringify(pending),
-          id,
-        ),
+        this.runs.write({kind:'pending',id,pending}),
       );
   }
   async recover() {
-    for (const r of this.store.all<RunRecord>(
-      "SELECT * FROM runs WHERE status=?",
-      "active",
-    )) {
+    for (const r of this.runs.read({kind:'records',status:'active'})) {
       if(!this.effectsAllowed(r.id))continue;
       // Rebuild derived window metadata before queue() resumes an accepted
       // intent, including work saved by versions without check-in retries.

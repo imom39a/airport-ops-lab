@@ -1,3 +1,5 @@
+import {openFormat7Audit,format7AuditPolicy} from './ltm-soak-format7.js';
+import {openFormat6Audit,format6AuditPolicy} from './ltm-soak-format6.js';
 import {spawn} from "node:child_process";
 import {createHash} from "node:crypto";
 import {constants,createReadStream} from "node:fs";
@@ -6,9 +8,13 @@ import {dirname,isAbsolute} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {DatabaseSync,type SQLOutputValue} from "node:sqlite";
 import {environmentSelectionSchema,archivedWorkSchema} from "@airline/contracts";
-import {LTM_SOAK_EFFECT_AUDIT_LIMITS,verifySoakEffects,type SoakEffectAuditInput,type SoakPlannedOriginal} from "./ltm-soak-effects.js";
+import {FORMAT5_AUDIT_POLICY,LTM_SOAK_EFFECT_AUDIT_LIMITS,verifySoakEffects,type SoakEffectAuditInput,type SoakPlannedOriginal} from "./ltm-soak-effects.js";
+
+import {openFormat5Audit} from "./ltm-soak-format5.js";
+import {independentWorkProjection} from "./ltm-soak-work-projection.js";
 
 export interface LtmSoakBaselineInput {
+  physicalFormat?:2|4|5|6|7;
   databasePath:string;databaseDigest:string;manifestJson:string;provisioning:Record<string,unknown>;
   accounts:{actorId:string;userId?:string;username:string;role:SoakEffectAuditInput["scope"]["actors"][number]["role"];participation?:"facilitator"|"airport-agent"|"observer"}[];
   selected:unknown;plannedOriginals:SoakPlannedOriginal[];
@@ -73,7 +79,7 @@ async function seal(input:LtmSoakBaselineInput) {
     return {ino:file.ino,dev:file.dev,size:file.size,ctimeMs:file.ctimeMs,mtimeMs:file.mtimeMs};
   }finally{await handle.close();}
 }
-const intrinsic=new Set(`accepted_work_dependencies historical_work generation_legs generation_progress generation_work_execution generation_locators generation_baggage flight_movement_programs run_scopes scanner_issuances seat_occupancy receipts journal customer_edit_receipts customer_contributions scanner_attempts agent_tasks agent_actions agent_proposals agent_plans agent_decisions agent_reviews agent_artifacts agent_activity agent_attempts agent_outbox agent_requests administration_workflows administration_plan_requests flight_archives archived_entities archived_typed_entities`.split(" "));
+const intrinsic=new Set(`run_payloads run_work run_work_order run_work_values accepted_work_dependencies historical_work generation_legs generation_progress generation_work_execution generation_locators generation_baggage flight_movement_programs run_scopes scanner_issuances seat_occupancy receipts journal customer_edit_receipts customer_contributions scanner_attempts agent_tasks agent_actions agent_proposals agent_plans agent_decisions agent_reviews agent_artifacts agent_activity agent_attempts agent_outbox agent_requests administration_workflows administration_plan_requests flight_archives archived_entities archived_typed_entities`.split(" "));
 async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
   const initial=await seal(input),selection=environmentSelectionSchema.parse(input.selected);
   if(!Array.isArray(input.accounts)||input.accounts.length!==5||!Array.isArray(input.plannedOriginals)||typeof input.manifestJson!=="string"||Buffer.byteLength(input.manifestJson)>1048576)fail("INVALID_INPUT");
@@ -81,17 +87,21 @@ async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
   if(manifest.version!==1||manifest.carrier!=="LTM"||manifest.profile!=="ltm-domestic-adults-v1"||provisioning.status!=="complete"||provisioning.key!==manifest.key||!Array.isArray(manifest.employees)||manifest.employees.length!==5)fail();
   const declared=(provisioning.workspaces as Record<string,{workspaceId:string;environmentId:string}>).operations;
   if(declared.workspaceId!==selection.workspaceId||declared.environmentId!==selection.environmentId)fail();
-  const database=new DatabaseSync(pathToFileURL(input.databasePath).href+"?immutable=1&mode=ro",{readOnly:true,timeout:0,allowExtension:false,defensive:true,enableDoubleQuotedStringLiterals:false,limits:{length:limits.maxDecodedRecordBytes+65536,sqlLength:1048576,column:256,exprDepth:64,attach:0,variableNumber:32,triggerDepth:0}});
+  if(input.physicalFormat!==undefined&&![2,4,5,6,7].includes(input.physicalFormat))fail("INVALID_INPUT");
+  const format5=input.physicalFormat===5,format6=input.physicalFormat===6,format7=input.physicalFormat===7,splitLedger=format6||format7,ledger=format5||splitLedger;
+  const opened=format7?openFormat7Audit(input.databasePath,limits,format7AuditPolicy(FORMAT5_AUDIT_POLICY),{sqlLength:1048576,column:256,compoundSelect:16}):format6?openFormat6Audit(input.databasePath,limits,format6AuditPolicy(FORMAT5_AUDIT_POLICY),{sqlLength:1048576,column:256,compoundSelect:16}):format5?openFormat5Audit(input.databasePath,limits,FORMAT5_AUDIT_POLICY,{sqlLength:1048576,column:256,compoundSelect:16}):undefined;
+  const database=opened?.database??new DatabaseSync(pathToFileURL(input.databasePath).href+"?immutable=1&mode=ro",{readOnly:true,timeout:0,allowExtension:false,defensive:true,enableDoubleQuotedStringLiterals:false,limits:{length:limits.maxDecodedRecordBytes+65536,sqlLength:1048576,column:256,exprDepth:64,attach:0,variableNumber:32,triggerDepth:0}});
   try {
-    database.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
-    const tables=new Map<string,Row[]>(),identities=new WeakMap<Row,number>();let rowsRead=0,decoded=0;
+    if(!ledger)database.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
+    const tables=new Map<string,Row[]>(),identities=new WeakMap<Row,number>();let rowsRead=0,decoded=opened?.catalogueBytes??0;
     if(database.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND length(CAST(name AS BLOB))>128 LIMIT 1").get())fail("LIMIT");
     const names=database.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name LIMIT ?").all(limits.maxTables+1);
     if(names.length>limits.maxTables)fail("LIMIT");
     for(const {name} of names) {
       if(typeof name!=="string"||!/^[a-z_]+$/.test(name))fail();
-      if(database.prepare("SELECT 1 FROM pragma_table_info(?) WHERE length(CAST(name AS BLOB))>128 LIMIT 1").get(name))fail("LIMIT");
-      const columns=database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid LIMIT 257").all(name).map(row=>String(row.name));
+      const info=ledger?database.prepare(`PRAGMA table_xinfo("${name}")`).all():database.prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid LIMIT 257").all(name);
+      if(info.some(row=>typeof row.name!=="string"||Buffer.byteLength(row.name)>128))fail("LIMIT");
+      const columns=info.map(row=>String(row.name));
       if(!columns.length||columns.length>256||columns.some(column=>!/^[A-Za-z_][A-Za-z0-9_]*$/.test(column)))fail("LIMIT");
       const quoted='"'+name+'"',count=Number(database.prepare(`SELECT COUNT(*) AS n FROM ${quoted}`).get()!.n);
       if(!Number.isSafeInteger(count)||count>limits.maxRowsPerTable||rowsRead+count>limits.maxTotalRows)fail("LIMIT");
@@ -109,6 +119,18 @@ async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
     }
     function rows(name:string){const records=tables.get(name);if(!records)fail();return records;}
     function one(name:string,values:Record<string,unknown>){const found=rows(name).filter(row=>Object.entries(values).every(([key,value])=>row[key]===value));if(found.length!==1)fail();return found[0]!;}
+    const versions=rows('metadata').filter(row=>row.key==='schema');
+    if(versions.length!==1||(ledger?versions[0]!.value!==String(input.physicalFormat):versions[0]!.value!=='2'&&versions[0]!.value!=='4')||(input.physicalFormat!==undefined&&String(input.physicalFormat)!==versions[0]!.value))fail();
+    if(versions[0]!.value==='4'){
+      for(const payload of rows('run_payloads')){if(typeof payload.run_id!=='string'||!['state','initial','pending'].includes(String(payload.kind))||typeof payload.value!=='string')fail();one('runs',{id:payload.run_id});}
+      for(const run of rows('runs')){
+        if(rows('run_payloads').filter(row=>row.run_id===run.id).length!==3)fail();
+        decoded+=192;if(decoded>limits.maxDecodedTotalBytes)fail('LIMIT');
+        run.state=one('run_payloads',{run_id:run.id,kind:'state'}).value;
+        run.initial_state=one('run_payloads',{run_id:run.id,kind:'initial'}).value;
+        run.pending=one('run_payloads',{run_id:run.id,kind:'pending'}).value;
+      }
+    }
     const parsed=new Map<string,unknown>();
     function parse(value:SQLOutputValue):any {
       if(typeof value!=="string")fail();if(parsed.has(value))return parsed.get(value);
@@ -116,6 +138,37 @@ async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
       let depth=0,inString=false,escape=false;for(const character of value){if(inString){if(escape)escape=false;else if(character==="\\")escape=true;else if(character==='"')inString=false;}else if(character==='"')inString=true;else if(character==="{"||character==="["){if(++depth>64)fail("LIMIT");}else if(character==="}"||character==="]")depth--;}
       const result=JSON.parse(value);parsed.set(value,result);return result;
     }
+    const normalizedWork=new Map<string,unknown[]>();
+    if(ledger){
+      const reserve=(bytes:number)=>{decoded+=bytes;if(decoded>limits.maxDecodedTotalBytes)fail("LIMIT");};
+      for(const payload of rows("run_payloads")){if(typeof payload.run_id!=="string"||!["state","initial"].includes(String(payload.kind))||typeof payload.value!=="string")fail();one("runs",{id:payload.run_id});}
+      const grouped=new Map<string,Row[]>();
+      let workRows:Row[];
+      if(splitLedger){
+        const values=new Map<unknown,Row>(),seen=new Set<unknown>();
+        for(const value of rows('run_work_values')){if(values.has(value.occurrence))fail();values.set(value.occurrence,value);decoded+=64;if(decoded>limits.maxDecodedTotalBytes)fail('LIMIT');}
+        workRows=rows('run_work_order').map((order):Row=>{
+          const value=values.get(order.occurrence);if(order.encoded_input!==null||!value||value.run_id!==order.run_id||seen.has(order.occurrence))fail();seen.add(order.occurrence);
+          decoded+=192;if(decoded>limits.maxDecodedTotalBytes)fail('LIMIT');return {...value,ordinal:order.ordinal};
+        });
+        if(workRows.length!==values.size)fail();
+      }else workRows=rows('run_work');
+      for(const row of workRows){
+        if(typeof row.run_id!=="string"||typeof row.ordinal!=="number"||!Number.isSafeInteger(row.ordinal)||row.ordinal<0||typeof row.value!=="string")fail();
+        one("runs",{id:row.run_id});const value=parse(row.value);
+        const valid=splitLedger?database.prepare('SELECT json_valid(value) AS valid FROM run_work_values WHERE occurrence=?').get(row.occurrence!)!.valid:database.prepare('SELECT json_valid(value) AS valid FROM run_work WHERE rowid=?').get(identities.get(row)!)!.valid;
+        const expected=independentWorkProjection(row.value,value,valid,reserve);
+        for(const [key,value]of Object.entries(expected))if(row[key]!==value)fail();
+        let group=grouped.get(row.run_id);if(!group){reserve(Buffer.byteLength(row.run_id)+64);group=[];grouped.set(row.run_id,group);}reserve(32);group.push(row);
+      }
+      for(const run of rows("runs")){
+        if(rows("run_payloads").filter(row=>row.run_id===run.id).length!==2||typeof run.work_count!=="number"||!Number.isSafeInteger(run.work_count)||run.work_count<0)fail();
+        reserve(256+Buffer.byteLength(String(run.id)));run.state=one("run_payloads",{run_id:run.id,kind:"state"}).value;run.initial_state=one("run_payloads",{run_id:run.id,kind:"initial"}).value;
+        const records=grouped.get(String(run.id))??[];records.sort((a,b)=>Number(a.ordinal)-Number(b.ordinal));if(records.length!==run.work_count)fail();
+        const work:unknown[]=[];for(let ordinal=0;ordinal<records.length;ordinal++){if(records[ordinal]!.ordinal!==ordinal)fail();reserve(32);work.push(parse(records[ordinal]!.value));}normalizedWork.set(String(run.id),work);
+      }
+    }
+    if(database.prepare("PRAGMA integrity_check(1)").get()?.integrity_check!=="ok"||database.prepare("PRAGMA foreign_key_check").get())fail();
     const sourceProvision=one("ltm_provisioning",{key:manifest.key});
     if(sourceProvision.digest!==provisioning.digest||createHash("sha256").update(String(sourceProvision.manifest)).digest("hex")!==provisioning.digest||canonical(parse(sourceProvision.manifest))!==canonical(manifest)||canonical(parse(sourceProvision.result))!==canonical(provisioning))fail();
     const environment=one("synthetic_environments",{id:selection.environmentId});
@@ -150,7 +203,7 @@ async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
     if(actors.length!==4||roleCounts.get("administrator")!==1||roleCounts.get("facilitator")!==1||roleCounts.get("airport-agent")!==2||roleCounts.get("observer")!==1)fail();
     const runIds=rows("runs").map(row=>String(row.id));if(!runIds.includes(selection.runId)||runIds.length>limits.maxRunIds)fail();
     for(const run of runIds)one("run_scopes",{run_id:run,tenant_id:provisioning.tenantId,workspace_id:selection.workspaceId});
-    const result:SoakEffectAuditInput={databasePath:input.databasePath,databaseDigest:input.databaseDigest,scope:{tenantId:String(provisioning.tenantId),workspaceId:selection.workspaceId,environmentId:selection.environmentId,runIds,provisioningKey:manifest.key,provisioningDigest:String(provisioning.digest),carrier:"LTM",actors},plannedEffects:{version:1,originals:input.plannedOriginals,setup:[],seedWork:[]},limits:{...limits}};
+    const result:SoakEffectAuditInput={...(input.physicalFormat!==undefined?{physicalFormat:input.physicalFormat}:{}),databasePath:input.databasePath,databaseDigest:input.databaseDigest,scope:{tenantId:String(provisioning.tenantId),workspaceId:selection.workspaceId,environmentId:selection.environmentId,runIds,provisioningKey:manifest.key,provisioningDigest:String(provisioning.digest),carrier:"LTM",actors},plannedEffects:{version:1,originals:input.plannedOriginals,setup:[],seedWork:[]},limits:{...limits}};
     const declaredOriginals=new Set(input.plannedOriginals.map(original=>original.domain+":"+original.actorId+":"+original.operationId));
     for(const row of rows("receipts"))if(!String(row.actor_id).startsWith("internal:")&&!declaredOriginals.has("native:"+row.actor_id+":"+row.operation_id))fail("UNPLANNED_ORIGINAL");
     for(const [table,domain,identity] of [["customer_edit_receipts","fields","request_id"],["agent_actions","agent","operation_id"],["scanner_attempts","scanner","scan_id"]])for(const row of rows(table))if(!declaredOriginals.has(domain+":"+row.actor_id+":"+row[identity!]))fail("UNPLANNED_ORIGINAL");
@@ -159,13 +212,13 @@ async function build(input:LtmSoakBaselineInput):Promise<SoakEffectAuditInput> {
     for(const row of rows("generation_legs"))if(row.namespace!==null)for(const work of parse(row.admission).work)retain(generated,String(row.run_id)+":"+work.id);
     for(const row of rows("flight_movement_programs"))for(const work of parse(row.program).declarations)retain(generated,String(row.run_id)+":"+work.workId);
     const dependencies=new Set<string>();for(const row of rows("accepted_work_dependencies"))retain(dependencies,String(row.run_id)+":"+row.work_id);
-    for(const run of rows("runs"))for(const raw of [...parse(run.pending),...rows("historical_work").filter(row=>row.run_id===run.id).map(row=>parse(row.record))]) {
+    for(const run of rows("runs"))for(const raw of [...(ledger?normalizedWork.get(String(run.id))!:parse(run.pending)),...rows("historical_work").filter(row=>row.run_id===run.id).map(row=>parse(row.record))]) {
       const work=archivedWorkSchema.parse(raw),identity=String(run.id)+":"+work.id;if(generated.has(identity)||dependencies.has(identity))continue;
       result.plannedEffects.seedWork!.push({runId:String(run.id),workId:work.id,operationId:work.operationId,kind:work.kind,dueTime:work.dueTime,timeBasis:work.timeBasis,order:work.order,payloadDigest:digest(work.payload),workstationId:work.workstationId});
     }
     const accountAudits=rows("product_account_audit"),authorizationAudits=rows("agent_authorization_audit"),fieldAudits=rows("customer_schema_audit");
     for(const [name,records] of tables)for(const row of records) {
-      if(intrinsic.has(name))continue;
+      if(intrinsic.has(name)||splitLedger&&name==="sqlite_sequence"&&row.name==="run_work_values")continue; // Independently censused mutable allocation bookkeeping, not a frozen setup effect.
       let domain:SoakEffectAuditInput["plannedEffects"]["setup"][number]["domain"]="provisioning",originalId=manifest.key;
       const key={rowid:identities.get(row)!};let columns:string[]|undefined,nativeRecordDigest:string|undefined;
       if(name==="runs")columns=["id","initial_state","preset","kind","created"];

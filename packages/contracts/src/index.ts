@@ -268,6 +268,9 @@ export interface OperationalState {
   workstations: Workstation[];
   audit: Audit[];
 }
+type DeepReadonly<T> = T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+export type ReadonlyOperationalState = DeepReadonly<OperationalState>;
+
 export interface Fixture {
   seed: number;
   fixtureId: string;

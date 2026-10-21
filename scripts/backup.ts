@@ -1,3 +1,4 @@
+import {registerWorkLedgerScalar} from "../apps/service/src/work-ledger-json.js";
 import { DatabaseSync, backup } from 'node:sqlite';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -10,6 +11,7 @@ if (existsSync(destination)) throw new Error('Choose a new backup path; existing
 mkdirSync(dirname(resolve(destination)), { recursive: true });
 const database = new DatabaseSync(source, { readOnly: true });
 try {
+  registerWorkLedgerScalar(database);
   await backup(database, resolve(destination));
   console.log(`Database-consistent backup saved to ${resolve(destination)}`);
 } finally { database.close(); }

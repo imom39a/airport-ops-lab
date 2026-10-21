@@ -6,6 +6,7 @@ import { awaitTask, taskMutation, taskRoot } from "../support/agent-task-fixture
 import { gateReviewRequestPayloadSchema, gateReviewPayloadSchema, FULL_RUN_READ_CAPABILITIES, type AdministrationModelIntent } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { registerWorkLedgerScalar } from "../../apps/service/src/work-ledger-json.js";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ltmEnvironmentFixture, operationsPath as root } from "../support/ltm-environment-fixture.js";
@@ -29,17 +30,23 @@ test("failed native receipt save retains an atomically valid graph through suppo
   const operationId=randomUUID();
   // A disposable storage fault aborts the real receipt write after native transition admission.
   await fixture.lab.stop();
-  const fault=new DatabaseSync(fixture.lab.databasePath);fault.exec(`CREATE TRIGGER owned_receipt_save_fault BEFORE INSERT ON receipts WHEN NEW.operation_id='${operationId}' BEGIN SELECT RAISE(ABORT,'owned receipt save failure'); END`);fault.close();await fixture.restart();
+  const faultDDL=`CREATE TRIGGER owned_receipt_save_fault BEFORE INSERT ON receipts WHEN NEW.operation_id='${operationId}' BEGIN SELECT RAISE(ABORT,'owned receipt save failure'); END`;
+  function storageFault(sql:string){const connection=new DatabaseSync(fixture.lab.databasePath);try{registerWorkLedgerScalar(connection);connection.exec(sql);}finally{connection.close();}}
+  storageFault(faultDDL);
+  await assert.rejects(()=>fixture.restart(),/Unsupported operational schema/,"Startup must continue refusing an unknown core trigger.");
+  storageFault("DROP TRIGGER owned_receipt_save_fault");await fixture.restart();
+  // Install only AFTER normal admission, so the public command reaches the real native receipt boundary.
+  storageFault(faultDDL);
   const failed=await command("reprintDocument",{documentId:document.id,documentKind:"pass",deviceId:printer.id},{documentRevision:document.revision},operationId);assert.equal(failed.status,500,JSON.stringify(failed.body));
   const after=(await facilitator.client.request(path+"/snapshot")).body;
   assert.deepEqual(after.state.passengerLegs.find((p:any)=>p.id===person.id),currentPerson);assert.deepEqual(after.state.printJobs,accepted.state.printJobs);assert.ok(!after.state.audit.some((a:any)=>a.operationId===operationId));
   const history=await facilitator.client.request(path+"/history");assert.equal(history.status,200);assert.ok(!history.body.entries.some((entry:any)=>entry.operationId===operationId));
   const original=await facilitator.client.request(`${root}/originals/runs/${selected.body.runId}/operations/${operationId}`);assert.equal(original.status,404,JSON.stringify(original.body));
   await fixture.lab.stop();
-  const cleared=new DatabaseSync(fixture.lab.databasePath);cleared.exec("DROP TRIGGER owned_receipt_save_fault");cleared.close();
+  storageFault("DROP TRIGGER owned_receipt_save_fault");
   await fixture.lab.stop();assert.equal(identityCommand(fixture.lab.databasePath,"assign-operator",undefined,"ltm.administrator").status,0);
   const backup=join(fixture.lab.directory,"failed-native-supported.sqlite"),saved=spawnSync(process.execPath,["--import","tsx","scripts/backup.ts",backup],{encoding:"utf8",env:{...process.env,OPS_DATABASE_PATH:fixture.lab.databasePath}});assert.equal(saved.status,0,saved.stderr);
-  const db=new DatabaseSync(backup,{readOnly:true}),bindings=db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();db.close();
+  const db=new DatabaseSync(backup,{readOnly:true});let bindings;try{registerWorkLedgerScalar(db);bindings=db.prepare("SELECT environment_id AS environmentId,generation AS bindingGeneration,run_id AS runId FROM environment_bindings ORDER BY environment_id,generation").all();}finally{db.close();}
   const target=join(fixture.lab.directory,"failed-native-restored.sqlite"),restored=spawnSync(process.execPath,["--import","tsx","scripts/restore-ltm.ts",backup,target],{encoding:"utf8",input:JSON.stringify({actorId:admin.actorId,accountRevision:1,operatorVersion:1,bindings})});assert.equal(restored.status,0,restored.stderr);
   const child=await recoveryProcess(fixture.lab.directory,target,Date.now());t.after(()=>child.stop());const operator=new ProductClient(child.base);assert.equal((await operator.login("ltm.administrator")).status,200);
   const verified=await operator.request(`${root}/environments/${environment.environmentId}/restore/verify`,{requestId:randomUUID(),restoreId:JSON.parse(restored.stdout).restoreId,runId:selected.body.runId,bindingGeneration:selected.body.bindingGeneration},{headers:{"X-CSRF-Token":(await operator.session()).body.csrfToken}});

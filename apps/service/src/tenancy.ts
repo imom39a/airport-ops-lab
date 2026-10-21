@@ -1,3 +1,5 @@
+import {RunPersistence} from './run-persistence.js';
+import { inspectOperationalSchema } from "./operational-schema.js";
 import { nativeOperatingCarrier } from "@airline/contracts";
 import type { OperationalState } from "@airline/contracts";
 import { randomUUID } from "node:crypto";
@@ -41,6 +43,11 @@ export class Tenancy {
     private readonly namedActorExists: (actorId: string) => boolean = () => false,
   ) {
     deploymentConfig(deployment);
+    const admitted = inspectOperationalSchema(store.db);
+    if (admitted.empty) throw new Error("Unsupported operational schema.");
+    store.transaction(() => {
+      const locked = inspectOperationalSchema(store.db);
+      if (locked.empty || locked.version !== admitted.version) throw new Error("Unsupported operational schema.");
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS tenants(id TEXT PRIMARY KEY,name TEXT NOT NULL,created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS tenant_memberships(tenant_id TEXT NOT NULL REFERENCES tenants(id),actor_id TEXT NOT NULL,role TEXT NOT NULL,revoked INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(tenant_id,actor_id));
@@ -55,7 +62,6 @@ export class Tenancy {
     for (const table of ["workspace_grants", "workspace_invitations"])
       if (!store.all(`PRAGMA table_info(${table})`).some((column) => column.name === "capabilities"))
         store.db.exec(`ALTER TABLE ${table} ADD COLUMN capabilities TEXT`);
-    store.transaction(() => {
       const identity = deployment.mode === "dedicated" ? `dedicated:${deployment.tenantId}` : "shared";
       const previous = store.get("SELECT value FROM metadata WHERE key='deployment'")?.value;
       if ((previous && previous !== identity) || (!previous && deployment.mode === "dedicated" && store.get("SELECT 1 FROM runs LIMIT 1")))
@@ -65,7 +71,8 @@ export class Tenancy {
         if (store.get("SELECT 1 FROM tenants WHERE id<>? LIMIT 1", deployment.tenantId))
           throw new Error("A dedicated deployment requires a store containing only its customer tenant.");
         store.run("INSERT INTO tenants VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name", deployment.tenantId, deployment.tenantName, now());
-        store.run("UPDATE metadata SET value='2' WHERE key='schema'");
+
+        store.run("UPDATE metadata SET value=? WHERE key='schema'",admitted.version);
         this.pruneTenantHistory(deployment.tenantId);
         return;
       }
@@ -90,7 +97,8 @@ export class Tenancy {
         DEMO_TENANT,
         DEMO_WORKSPACE,
       );
-      store.run("UPDATE metadata SET value='2' WHERE key='schema'");
+
+      store.run("UPDATE metadata SET value=? WHERE key='schema'",admitted.version);
       for (const tenant of store.all("SELECT id FROM tenants"))
         this.pruneTenantHistory(tenant.id);
     });
@@ -700,7 +708,7 @@ export class Tenancy {
   }
   runAccess(runId: string, s: TenantSession, operate = false) {
     const access = this.runMovementAccess(runId, s, operate);
-    const row = this.store.get("SELECT state FROM runs WHERE id=?", runId);
+    const row = new RunPersistence(this.store).read({kind:'state',id:runId});
     this.assertRunStateScope(access, row ? JSON.parse(row.state) : undefined);
     return access;
   }

@@ -7,6 +7,7 @@ import {
   createInitialState,
   encodeNativeBoardingDocument,
   transition,
+  prepareStoredTransition,
   flightCounts,
   windows,
   chooseBackgroundSeat,
@@ -84,17 +85,22 @@ function apply(
   expected: unknown,
   ctx: Partial<TransitionContext> = {},
 ) {
-  return transition(
-    s,
-    {
-      operationId: randomUUID(),
-      workstationId: ctx.workstationId ?? "lobby",
-      command,
-      payload,
-      expected,
-    },
-    context(s, ctx),
-  );
+  const input = {
+    operationId: randomUUID(), workstationId: ctx.workstationId ?? "lobby",
+    command, payload, expected,
+  };
+  const suppliedContext = context(s, ctx), raw = JSON.stringify(s);
+  const jsonInitial: OperationalState = JSON.parse(raw);
+  let reference;
+  try { reference = transition(jsonInitial, input, suppliedContext); }
+  catch (error) {
+    assert.throws(() => prepareStoredTransition(raw).evaluate(input, suppliedContext), other =>
+      error instanceof Error && other instanceof Error && other.constructor === error.constructor && other.message === error.message);
+    throw error;
+  }
+  const stored = prepareStoredTransition(raw).evaluate(input, suppliedContext);
+  assert.deepEqual(stored, reference, `Stored/public JSON-origin parity for ${command}`);
+  return transition(s, input, suppliedContext);
 }
 function success(
   s: OperationalState,

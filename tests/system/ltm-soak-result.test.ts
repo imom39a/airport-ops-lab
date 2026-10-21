@@ -154,3 +154,65 @@ test('shared quiet predicate requires both pending endpoints and actual traffic 
  assert.equal(qualifySoakQuietInterval({...input,previous:{hadTraffic:true}}),false);
  assert.equal(qualifySoakQuietInterval({...input,previousProgress:{...progress,connections:{state:'unavailable'}}}),false);
 });
+
+// Protocol refusal stays selfcontained. Real schema2/4/5 audit compatibility is
+// exercised by the sanctioned sealed baseline fixture, not an hours specimen.
+test('effect claim transport refuses missing or unsupported markers, versions and metadata',async()=>{
+ const {encodeSoakEffectClaim,decodeSoakEffectClaim}=await import('../../scripts/lib/ltm-soak-result.ts');
+ const input={physicalFormat:5 as const,databasePath:'/unused/sealed.sqlite',databaseDigest:hash,
+  scope:{tenantId:'tenant',workspaceId:'workspace',environmentId:'environment',runIds:['run'],provisioningKey:'fixture',provisioningDigest:hash,carrier:'LTM' as const,actors:[{actorId:'observer',role:'observer' as const}]},
+  plannedEffects:{version:1 as const,originals:[],setup:[]},limits:{maxDatabaseBytes:1048576,maxTables:100,maxRowsPerTable:100,maxTotalRows:1000,maxCellBytes:65536,maxDecodedRecordBytes:65536,maxDecodedTotalBytes:1048576,maxRunIds:8,maxDurationMs:1000}};
+ const claim=encodeSoakEffectClaim('sealed.sqlite',input),{physicalFormat:ignored,...missing}=claim;
+ for(const value of [undefined,null,3,8,'5']){
+  assert.throws(()=>encodeSoakEffectClaim('sealed.sqlite',JSON.parse(JSON.stringify({...input,physicalFormat:value}))));
+  await assert.rejects(decodeSoakEffectClaim('/private',{...claim,physicalFormat:value}));
+ }
+ for(const invalid of [missing,{...claim,version:1},{...claim,version:3},{...claim,version:'2'},{...claim,unexpected:true},{...claim,databaseFile:'../authority.sqlite'},{...claim,databaseDigest:'unbound'}])await assert.rejects(decodeSoakEffectClaim('/private',invalid));
+});
+
+
+test('completion claim admission freezes every audit ceiling and preserves stricter positive limits',async()=>{
+ const {encodeSoakEffectClaim,decodeSoakEffectClaim}=await import('../../scripts/lib/ltm-soak-result.ts');
+ const {LTM_SOAK_EFFECT_AUDIT_LIMITS:ceilings}=await import('../../scripts/lib/ltm-soak-effects.ts');
+ const input={physicalFormat:5 as const,databasePath:'/unused/sealed.sqlite',databaseDigest:hash,
+  scope:{tenantId:'tenant',workspaceId:'workspace',environmentId:'environment',runIds:['run'],provisioningKey:'fixture',provisioningDigest:hash,carrier:'LTM' as const,actors:[{actorId:'observer',role:'observer' as const}]},
+  plannedEffects:{version:1 as const,originals:[],setup:[]},limits:{...ceilings}};
+ const claim=encodeSoakEffectClaim('sealed.sqlite',input);
+ const admit=(limits:unknown)=>decodeSoakEffectClaim('/private',{...claim,limits});
+ assert.deepEqual((await admit(claim.limits)).limits,ceilings);
+ const stricter=Object.fromEntries(Object.entries(ceilings).map(([key,value])=>[key,value-1]));
+ assert.deepEqual((await admit(stricter)).limits,stricter);
+ for(const key of Object.keys(ceilings) as (keyof typeof ceilings)[]){
+  const { [key]:ignored,...missing}=claim.limits;
+  await assert.rejects(admit(missing),{message:'Effect claim audit limits refused'});
+  for(const value of [ceilings[key]+1,0,-1,1.5,'1',null,undefined,Number.NaN,Number.POSITIVE_INFINITY]){
+   await assert.rejects(admit({...claim.limits,[key]:value}),{message:'Effect claim audit limits refused'});
+  }
+  assert.equal((await admit({...claim.limits,[key]:1})).limits[key],1);
+ }
+ for(const invalid of [null,[],{},'limits',{...claim.limits,unexpected:1}])await assert.rejects(admit(invalid),{message:'Effect claim audit limits refused'});
+ const supplied={...claim.limits},decoded=await admit(supplied);supplied.maxDatabaseBytes++;
+ assert.notStrictEqual(decoded.limits,supplied);assert.equal(decoded.limits.maxDatabaseBytes,ceilings.maxDatabaseBytes);
+ const {physicalFormat:ignored,...legacy}=claim;
+ await assert.rejects(decodeSoakEffectClaim('/private',{...legacy,version:1,limits:{...claim.limits,maxTables:ceilings.maxTables+1}}),{message:'Effect claim audit limits refused'});
+ // The decoder preserves a stricter duration; completion's existing immediate
+ // monotonic remaining-budget clamp still runs before each actual audit call.
+ assert.equal((await admit({...claim.limits,maxDurationMs:1})).limits.maxDurationMs,1);
+});
+
+test('format6 effect claim carries explicit authority through version3 JSON completion',async()=>{
+ const {encodeSoakEffectClaim,decodeSoakEffectClaim}=await import('../../scripts/lib/ltm-soak-result.ts');
+ const input={physicalFormat:6 as const,databasePath:'/unused/sealed.sqlite',databaseDigest:hash,scope:{tenantId:'tenant',workspaceId:'workspace',environmentId:'environment',runIds:['run'],provisioningKey:'fixture',provisioningDigest:hash,carrier:'LTM' as const,actors:[{actorId:'observer',role:'observer' as const}]},plannedEffects:{version:1 as const,originals:[],setup:[]},limits:{maxDatabaseBytes:1048576,maxTables:100,maxRowsPerTable:100,maxTotalRows:1000,maxCellBytes:65536,maxDecodedRecordBytes:65536,maxDecodedTotalBytes:1048576,maxRunIds:8,maxDurationMs:1000}};
+ const claim=encodeSoakEffectClaim('sealed.sqlite',input);assert.equal(claim.version,3);assert.equal(claim.physicalFormat,6);
+ const decoded=await decodeSoakEffectClaim('/private',JSON.parse(JSON.stringify(claim)));assert.equal(decoded.physicalFormat,6);assert.deepEqual(decoded.limits,input.limits);
+ for(const wrong of [{...claim,version:2},{...claim,version:1},{...claim,physicalFormat:5},{...claim,physicalFormat:undefined},{...claim,extra:true}])await assert.rejects(decodeSoakEffectClaim('/private',wrong));
+});
+
+test('format7 effect claim requires explicit version4 and does not reinterpret historical version3',async()=>{
+ const {encodeSoakEffectClaim,decodeSoakEffectClaim}=await import('../../scripts/lib/ltm-soak-result.ts');
+ const input={physicalFormat:7 as const,databasePath:'/unused/sealed.sqlite',databaseDigest:hash,scope:{tenantId:'tenant',workspaceId:'workspace',environmentId:'environment',runIds:['run'],provisioningKey:'fixture',provisioningDigest:hash,carrier:'LTM' as const,actors:[{actorId:'observer',role:'observer' as const}]},plannedEffects:{version:1 as const,originals:[],setup:[]},limits:{maxDatabaseBytes:1048576,maxTables:100,maxRowsPerTable:100,maxTotalRows:1000,maxCellBytes:65536,maxDecodedRecordBytes:65536,maxDecodedTotalBytes:1048576,maxRunIds:8,maxDurationMs:1000}};
+ const claim=encodeSoakEffectClaim('sealed.sqlite',input);assert.equal(claim.version,4);assert.equal(claim.physicalFormat,7);
+ const decoded=await decodeSoakEffectClaim('/private',JSON.parse(JSON.stringify(claim)));assert.equal(decoded.physicalFormat,7);assert.deepEqual(decoded.limits,input.limits);
+ for(const wrong of [{...claim,version:3},{...claim,version:2},{...claim,version:1},{...claim,physicalFormat:6},{...claim,physicalFormat:undefined},{...claim,extra:true}])await assert.rejects(decodeSoakEffectClaim('/private',wrong));
+ const historical=encodeSoakEffectClaim('sealed6.sqlite',{...input,physicalFormat:6});assert.equal(historical.version,3);assert.equal(historical.physicalFormat,6);assert.equal((await decodeSoakEffectClaim('/private',historical)).physicalFormat,6);
+});

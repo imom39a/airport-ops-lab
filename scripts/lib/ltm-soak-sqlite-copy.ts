@@ -1,3 +1,4 @@
+import {registerWorkLedgerScalar} from "../../apps/service/src/work-ledger-json.js";
 import {spawn} from 'node:child_process';
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,openSync,readSync,realpathSync,writeFileSync,mkdirSync,copyFileSync,readdirSync} from 'node:fs';
 import {join,dirname} from 'node:path';
@@ -43,11 +44,12 @@ async function normalizeWorker(input:LtmSoakCopyInput){
  for(const row of input.sourceFiles)if(row.state==='present')copyFileSync(join(input.rawDirectory,row.name),join(working,row.name),constants.COPYFILE_EXCL);
  const database=new DatabaseSync(join(working,input.sourceFiles[0]!.name),{readOnly:true});
  try{
+  registerWorkLedgerScalar(database);
   const pageSize=Number(database.prepare('PRAGMA page_size').get()!.page_size);if(!Number.isSafeInteger(pageSize)||pageSize<512||pageSize>65536)failure();
   await backup(database,destination,{rate:128,progress:({totalPages})=>{if(!Number.isSafeInteger(totalPages)||totalPages*pageSize>512*1024*1024)failure();}});
  }finally{database.close();}
  const normalized=new DatabaseSync(destination);
- try{normalized.exec('PRAGMA journal_mode=DELETE');
+ try{registerWorkLedgerScalar(normalized);normalized.exec('PRAGMA journal_mode=DELETE');
   if(Number(normalized.prepare("SELECT count(*) AS n FROM pragma_quick_check WHERE quick_check != 'ok'").get()!.n)!==0||Number(normalized.prepare('SELECT count(*) AS n FROM pragma_foreign_key_check').get()!.n)!==0)failure();
  }finally{normalized.close();}
  const fd=openSync(destination,constants.O_RDONLY|constants.O_NOFOLLOW);try{fsyncSync(fd);const header=Buffer.alloc(100);if(readSync(fd,header,0,100,0)!==100||header.subarray(0,16).toString('ascii')!=='SQLite format 3\0'||header[18]!==1||header[19]!==1)failure();}finally{closeSync(fd);}

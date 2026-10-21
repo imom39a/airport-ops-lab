@@ -35,6 +35,38 @@ function monotonic(value: unknown) {if(typeof value!=='string'||!/^(0|[1-9][0-9]
 export class SoakProofError extends Error {
   constructor(readonly reason: 'input'|'ancestry'|'artifacts'|'telemetry'|'coverage'|'readiness'|'functional'|'effects') {super('Completed soak proof refused');}
 }
+type SoakEffectAuditInput = import('./ltm-soak-effects.js').SoakEffectAuditInput;
+export type SoakEffectClaim = {databaseFile:string;databaseDigest:string;scope:SoakEffectAuditInput['scope'];
+ plannedEffects:SoakEffectAuditInput['plannedEffects'];limits:SoakEffectAuditInput['limits'];
+}&({version:2;physicalFormat:2|4|5}|{version:3;physicalFormat:6}|{version:4;physicalFormat:7});
+/** Producer/completion transport only. The independent auditor owns semantics. */
+export function encodeSoakEffectClaim(databaseFile:string,input:SoakEffectAuditInput):SoakEffectClaim {
+ const physicalFormat=input.physicalFormat;
+ if(physicalFormat!==2&&physicalFormat!==4&&physicalFormat!==5&&physicalFormat!==6&&physicalFormat!==7)throw Error('Effect claim physical format refused');
+ const fields={databaseFile,databaseDigest:input.databaseDigest,scope:input.scope,plannedEffects:input.plannedEffects,limits:input.limits};
+ return physicalFormat===7?{version:4,physicalFormat,...fields}:physicalFormat===6?{version:3,physicalFormat,...fields}:{version:2,physicalFormat,...fields};
+}
+export async function decodeSoakEffectClaim(directory:string,input:unknown):Promise<SoakEffectAuditInput> {
+ const version=object(input).version;
+ if(version!==1&&version!==2&&version!==3&&version!==4)throw Error('Effect claim version refused');
+ const claim=exact(input,['version','databaseFile','databaseDigest','scope','plannedEffects','limits',...(version!==1?['physicalFormat']:[])]);
+ const physicalFormat=version!==1?claim.physicalFormat:undefined;
+ if((version===2&&physicalFormat!==2&&physicalFormat!==4&&physicalFormat!==5)||(version===3&&physicalFormat!==6)||(version===4&&physicalFormat!==7))throw Error('Effect claim physical format refused');
+ // Completion qualification owns these ceilings. Load their one frozen source
+ // only when admitting a claim; importing this module does not load the auditor.
+ const {LTM_SOAK_EFFECT_AUDIT_LIMITS:ceilings}=await import('./ltm-soak-effects.js');
+ const limits={...ceilings};
+ try {
+  const supplied=exact(claim.limits,Object.keys(ceilings));
+  for(const key of Object.keys(ceilings) as (keyof typeof ceilings)[]){
+   const value=integer(supplied[key],ceilings[key]);if(value<1)throw Error();limits[key]=value;
+  }
+ }catch{throw Error('Effect claim audit limits refused');}
+ // An exact historical v1 claim deliberately selects only the legacy OFF reader.
+ // Never infer format5/6/7 from a file or retry an unknown authority with ON.
+ return {...(physicalFormat!==undefined?{physicalFormat:physicalFormat as 2|4|5|6|7}:{}),databasePath:join(directory,name(claim.databaseFile)),databaseDigest:digest(claim.databaseDigest),scope:claim.scope as SoakEffectAuditInput['scope'],plannedEffects:claim.plannedEffects as SoakEffectAuditInput['plannedEffects'],limits};
+}
+
 export interface SoakExpectedInputs {sourceFingerprint:string;requirementFingerprint:string;planDigest:string}
 interface Sample {storageLineDigest:string;hostLineDigest:string;emittedAtMs:number;receivedAtMs:number;hostMonotonicNs:string;vmMonotonicNs:string;hostBootId:string;vmBootId:string;sourceLineDigest:string;progressLineDigest:string;processInstanceId:string;hadTraffic:boolean;hostMemoryBytes:number;containerMemoryBytes:number;storageBytes:number;databaseBytes:number}
 /** Read-only completion gate. Never starts a process, collector, HTTP request,
@@ -215,16 +247,16 @@ export async function verifyPreparedSoakClaim(directory:string,inputClaim:unknow
     const functionalReference=object(JSON.parse(privateBytes(join(directory,functionalFile),artifactCap).toString()));
     await functionalModule.verifyLtmPortableReference(functionalReference,{sourceFingerprint:header.sourceFingerprint,requirementFingerprint:header.requirementFingerprint,planDigest:header.planDigest,imageId:header.imageId,configurationHash:digest(readiness.functionalConfigurationHash)});
     refusal='effects';
-    const effects=exact(JSON.parse(privateBytes(join(directory,effectsFile),artifactCap).toString()),['version','databaseFile','databaseDigest','scope','plannedEffects','limits']);if(effects.version!==1)throw Error();
-    const databaseFile=name(effects.databaseFile);if(artifacts.get(databaseFile)?.role!=='database'||artifacts.get(databaseFile)!.digest!==effects.databaseDigest)throw Error();
+    const effects=await decodeSoakEffectClaim(directory,JSON.parse(privateBytes(join(directory,effectsFile),artifactCap).toString()));
+    const databaseFile=basename(effects.databasePath);if(artifacts.get(databaseFile)?.role!=='database'||artifacts.get(databaseFile)!.digest!==effects.databaseDigest)throw Error();
     const effectsModule=await import(new URL('./ltm-soak-effects.ts',import.meta.url).href);
     if(typeof effectsModule.verifySoakEffects!=='function')throw Error();
     const auditLimits=(input:unknown)=>{deadline();const limits=object(input),remaining=Math.floor(verificationMs-Number(process.hrtime.bigint()-verificationStart)/1e6);if(remaining<1)throw Error();return {...limits,maxDurationMs:Math.min(integer(limits.maxDurationMs,120000),remaining)};};
-    const audited=await effectsModule.verifySoakEffects({databasePath:join(directory,databaseFile),databaseDigest:effects.databaseDigest,scope:effects.scope,plannedEffects:effects.plannedEffects,limits:auditLimits(effects.limits)});deadline();
+    const audited=await effectsModule.verifySoakEffects({...effects,limits:auditLimits(effects.limits)});deadline();
     if(!audited.complete||audited.scopeDigest!==header.scopeDigest||audited.scopeDigest!==readiness.effectsScopeDigest||audited.duplicateEffects!==0||audited.invariantViolations!==0||audited.forbiddenEmployeeEffects!==0||audited.unsettledOriginals!==0||audited.unclassifiedRows!==0)throw Error();
-    const baseline=exact(JSON.parse(privateBytes(join(directory,baselineEffectsFile),artifactCap).toString()),['version','databaseFile','databaseDigest','scope','plannedEffects','limits']);if(baseline.version!==1||canonicalSoakClaim(baseline.scope)!==canonicalSoakClaim(effects.scope)||canonicalSoakClaim(baseline.plannedEffects)!==canonicalSoakClaim(effects.plannedEffects))throw Error();
-    const baselineDatabase=name(baseline.databaseFile);if(artifacts.get(baselineDatabase)?.role!=='database'||artifacts.get(baselineDatabase)!.digest!==baseline.databaseDigest)throw Error();
-    const beforeAudit=await effectsModule.verifySoakEffects({databasePath:join(directory,baselineDatabase),databaseDigest:baseline.databaseDigest,scope:baseline.scope,plannedEffects:baseline.plannedEffects,limits:auditLimits(baseline.limits)});deadline();
+    const baseline=await decodeSoakEffectClaim(directory,JSON.parse(privateBytes(join(directory,baselineEffectsFile),artifactCap).toString()));if(canonicalSoakClaim(baseline.scope)!==canonicalSoakClaim(effects.scope)||canonicalSoakClaim(baseline.plannedEffects)!==canonicalSoakClaim(effects.plannedEffects))throw Error();
+    const baselineDatabase=basename(baseline.databasePath);if(artifacts.get(baselineDatabase)?.role!=='database'||artifacts.get(baselineDatabase)!.digest!==baseline.databaseDigest)throw Error();
+    const beforeAudit=await effectsModule.verifySoakEffects({...baseline,limits:auditLimits(baseline.limits)});deadline();
     if(!beforeAudit.complete||beforeAudit.scopeDigest!==header.scopeDigest||beforeAudit.duplicateEffects!==0||beforeAudit.invariantViolations!==0||beforeAudit.forbiddenEmployeeEffects!==0||beforeAudit.unsettledOriginals!==0||beforeAudit.unclassifiedRows!==0)throw Error();
     if(!Array.isArray(witnessNames.sourceCopies)||witnessNames.sourceCopies.length!==2)throw Error();
     const copyFiles=new Set<string>();
@@ -236,8 +268,8 @@ export async function verifyPreparedSoakClaim(directory:string,inputClaim:unknow
     const interruption=exact(phases.interruption,['copyFile','databaseFile','effectsFile']),interruptionCopy=name(interruption.copyFile),interruptionDatabase=name(interruption.databaseFile),interruptionEffects=name(interruption.effectsFile);
     if(artifacts.get(interruptionCopy)?.role!=='source-copy'||artifacts.get(interruptionDatabase)?.role!=='database'||artifacts.get(interruptionEffects)?.role!=='effects')throw Error();
     verifySoakSourceCopyWitness(JSON.parse(privateBytes(join(directory,interruptionCopy),artifactCap).toString()),{prepared:segments.get(String(phases.firstProcessInstanceId))!,terminal:segmentTerminals.get(String(phases.firstProcessInstanceId))!,databaseDigest:artifacts.get(interruptionDatabase)!.digest,databaseBytes:artifacts.get(interruptionDatabase)!.bytes});
-    const interrupted=exact(JSON.parse(privateBytes(join(directory,interruptionEffects),artifactCap).toString()),['version','databaseFile','databaseDigest','scope','plannedEffects','limits']);if(interrupted.version!==1||interrupted.databaseFile!==interruptionDatabase||interrupted.databaseDigest!==artifacts.get(interruptionDatabase)!.digest||canonicalSoakClaim(interrupted.scope)!==canonicalSoakClaim(effects.scope)||canonicalSoakClaim(interrupted.plannedEffects)!==canonicalSoakClaim(effects.plannedEffects))throw Error();
-    const interruptedAudit=await effectsModule.verifySoakEffects({databasePath:join(directory,interruptionDatabase),databaseDigest:interrupted.databaseDigest,scope:interrupted.scope,plannedEffects:interrupted.plannedEffects,limits:auditLimits(interrupted.limits)});deadline();if(!interruptedAudit.complete||interruptedAudit.scopeDigest!==header.scopeDigest)throw Error();
+    const interrupted=await decodeSoakEffectClaim(directory,JSON.parse(privateBytes(join(directory,interruptionEffects),artifactCap).toString()));if(basename(interrupted.databasePath)!==interruptionDatabase||interrupted.databaseDigest!==artifacts.get(interruptionDatabase)!.digest||canonicalSoakClaim(interrupted.scope)!==canonicalSoakClaim(effects.scope)||canonicalSoakClaim(interrupted.plannedEffects)!==canonicalSoakClaim(effects.plannedEffects))throw Error();
+    const interruptedAudit=await effectsModule.verifySoakEffects({...interrupted,limits:auditLimits(interrupted.limits)});deadline();if(!interruptedAudit.complete||interruptedAudit.scopeDigest!==header.scopeDigest)throw Error();
     const firstPrepared=segments.get(String(phases.firstProcessInstanceId))!,quietPrepared=segments.get(String(phases.unattendedProcessInstanceId))!;
     for(const key of ['containerId','volumeName','ownershipId','imageId','configurationHash','environmentDigest','sourceFingerprint','requirementFingerprint','planDigest'])if(firstPrepared[key]!==quietPrepared[key])throw Error();
     if(Date.parse(String(segmentTerminals.get(String(phases.unattendedProcessInstanceId))!.startedAt))<=Date.parse(String(segmentTerminals.get(String(phases.firstProcessInstanceId))!.finishedAt)))throw Error();

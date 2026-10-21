@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "scope": "Qualified host/helper ownership. Historical helper and source-copy RED evidence is not actual qualified entry acceptance.",
+  "inputs": [
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-actual-adoption-v02-selection-and-implementation-release-01/root-minimal-v02-actual-implementation-release.json",
+      "sha256": "95d7722ba26c5b9f67fdad417b7663f87db0af59845652c2e177681dcc2bcefe",
+      "bytes": 7683
+    },
+    {
+      "path": "/private/tmp/ltm09-actual-helper-adoption-proposal-20261017-v02-008c0d91-ed86-4ba8-ac1a-63c8e875b64d/proposal.md",
+      "sha256": "6a78bbf3ac6c0c5cadb7aa12e08c612b07c06776ffd9f744e1c26d355fd3782e",
+      "bytes": 13354
+    },
+    {
+      "path": "/private/tmp/ltm09-actual-helper-adoption-proposal-20261017-v02-008c0d91-ed86-4ba8-ac1a-63c8e875b64d/REQUIRED-calls-and-budget-precision.md",
+      "sha256": "c9977267887d6bb4f7467c9d62a780a7b3a1cd3b114a781bc6effc1e3bff1a3b",
+      "bytes": 1650
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-sourcecopy-baseline01-reconciliation-01/root-native-baseline-preservation-and-disposition.json",
+      "sha256": "d77d0fda535529c298b1aa77fe5b5917ba15b19ffc89a6d6e44e121b3e7d60f9",
+      "bytes": 16932
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-native-helper-all19-evidence-and-adoption-plan-release-01/root-all19-native-case-index-and-private-adoption-proposal-release.json",
+      "sha256": "0b39a0474a3d061d9e4065451d2b9d08bac094f8d3dfebe45374d8373eacb908",
+      "bytes": 33111
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-c19-node-admission-baseline-failure-and-six-repair-release-01/root-six-finding-actual-repair-release.json",
+      "sha256": "dad5cb5f4cdfbb5fd6f351fc8cae1eef2f26626ad777c8fec383514823394494",
+      "bytes": 8094
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-c19-node-admission-baseline-failure-and-six-repair-release-01/root-public-baseline-failure-preservation.json",
+      "sha256": "7ba2eaeed036f445b1cad1573e39cace73d6514b533efed2e428d77689155561",
+      "bytes": 6423
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-sourcecopy-native-green01-reconciliation-01/root-native-green-preservation-and-red-green-disposition.json",
+      "sha256": "129b0c3ca761719627b4c48688ba331925cf762cece3950696917725852b4fab",
+      "bytes": 15744
+    },
+    {
+      "path": "/private/tmp/ltm09-qualified-runtime-proof-advice-df60a714-d0da-4a37-8efa-f5b1f1ad66f6/note.md",
+      "sha256": "a219c762ee690e6133628725bb480fe3ee908449ea41bfde9b7abf857b8c2b28",
+      "bytes": 8565
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate20-whole-review-findings-and-three-repair-release-02/root-three-findings-and-actual-source-repair-release.json",
+      "sha256": "895e70a606f97870b32ce821e70ac2e63ea0a85ccb33fb9de0c6edd0b6285f74",
+      "bytes": 13295
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate21-verification-reviews-and-cid-producer-repair-release-01/root-cid-producer-shape-actual-repair-release.json",
+      "sha256": "7d5833e186f189990f6f47f127c3b6f54461e303bc19620f67c1c0dbdce8438c",
+      "bytes": 190945
+    },
+    {
+      "path": "/private/tmp/ltm09-phase23-native-journal-contract-20261017-v02-7bca2c4b-9ed5-4973-8200-700b36ce4d29/selected-index.json",
+      "sha256": "d5f2091b9491aba49cedb2fcbda0ef86aa4418f7fb1746685ea1faa1fc8cef60",
+      "bytes": 1443
+    },
+    {
+      "path": "/private/tmp/ltm09-phase23-native-journal-contract-20261017-v02-7bca2c4b-9ed5-4973-8200-700b36ce4d29/contract.md",
+      "sha256": "88135773d5e0bade44e409ac10d5f55f84322f9ddac324ae26b092542e30bc52",
+      "bytes": 17746
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-phase23-contract-adoption-and-implementation-release-01/root-v02-adoption-and-phase23-implementation-release.json",
+      "sha256": "b66a7e92db27c2a60ac6b7f70a3c2b630676b0611726b9faa8c30f3bbba420f9",
+      "bytes": 18435
+    },
+    {
+      "path": "/private/tmp/ltm09-phase23-native-journal-contract-20261017-v02-7bca2c4b-9ed5-4973-8200-700b36ce4d29/REQUIRED-source-identity-precision.md",
+      "sha256": "bade9048f5ced609aabfe606b39d7e4ae0fcf00af30c891a7753852178b7e5c1",
+      "bytes": 927
+    },
+    {
+      "path": "/private/tmp/ltm09-phase23-native-journal-contract-20261017-v02-7bca2c4b-9ed5-4973-8200-700b36ce4d29/contract.json",
+      "sha256": "8bb26116e2ff40212b5d51afab84bf19870740a09569517735c6de72b1745f89",
+      "bytes": 9249
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate23-whole-findings-and-two-repair-release-01/root-two-findings-actual-repair-release.json",
+      "sha256": "bd305e91182bc9060aa6c71bb72819da2f6636153a748f24c237ad235cd18273",
+      "bytes": 13778
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate23-whole-findings-and-two-repair-release-01/standards-review.md",
+      "sha256": "08a8a9b949302d6f83833490520a5397e621e36df4e43e91ee6c36bb0920eb4a",
+      "bytes": 2629
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate23-whole-findings-and-two-repair-release-01/spec-review.md",
+      "sha256": "896f68d32ccf195c73b25e03b265ed06193692c1532442506bbf19100d2b2fb0",
+      "bytes": 2717
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate24-whole-findings-and-writer-diagnostic-repair-release-01/root-writer-diagnostic-actual-repair-release.json",
+      "sha256": "88ea096b31a820ffd4af3b7eb0a3699d5b6e49ac50b9ec748dbf50a99c5174bc",
+      "bytes": 10896
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate24-whole-findings-and-writer-diagnostic-repair-release-01/standards-review.md",
+      "sha256": "8761663608ce9676bdb34e85a6995c9a53c5754880e44fa78105e14d8cf2e044",
+      "bytes": 2490
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-candidate24-whole-findings-and-writer-diagnostic-repair-release-01/spec-review.md",
+      "sha256": "4c765aad425c3b5a863529532991edf074e916945da25870a699938b3d0fd3fd",
+      "bytes": 2673
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-selected-current39-expanded-sourcecopy-component-adoption.json",
+      "sha256": "bc9a8a2dd413cdb37cb6beb5500fe80f85edeb0a5305f1f6d59d8826439d9dd9",
+      "bytes": 34562
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-c26-cross-checkout-findings-and-phase27-release-01/root-phase27-source-repair-release.json",
+      "sha256": "4f7e9a3ecaf14ac5c50139c298710995f3167ee97f75bd015f53378c86758a1f",
+      "bytes": 20368
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-selected-current-producer-complete-sourcecopy-component-adoption.json",
+      "sha256": "c61b6a16c14ab3d697d52821572884f069affd76fe85586f173e440d722509d4",
+      "bytes": 35265
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-current-producer-reader-fresh-actual-evidence-two-axis-admission.json",
+      "sha256": "a72d14513b6851312934082794575d56b86870188a4d5c9a671728055954d09d",
+      "bytes": 5429
+    }
+  ],
+  "execution": "No native/runtime authorization is conferred by this binding. Exact future execution release and reviewed fresh evidence are required.",
+  "currentSourcecopySelection": {
+    "adoption": {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-selected-current-producer-complete-sourcecopy-component-adoption.json",
+      "sha256": "c61b6a16c14ab3d697d52821572884f069affd76fe85586f173e440d722509d4",
+      "bytes": 35265
+    },
+    "actualEvidenceAdmission": {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-current-producer-reader-fresh-actual-evidence-two-axis-admission.json",
+      "sha256": "a72d14513b6851312934082794575d56b86870188a4d5c9a671728055954d09d",
+      "bytes": 5429
+    },
+    "completeBoundComponents": 60,
+    "textualPotential": 57,
+    "semanticParentRoots": 7,
+    "actualParentWorkspaceLoads": 43,
+    "oldSelections": "Immutable historical provenance only; old59 and14 are ineligible for current source.",
+    "scope": "Reader/first-inspect containment prerequisite only; unknown loader/wait limits retained; no current public3s or qualification claim."
+  }
+}

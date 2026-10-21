@@ -158,7 +158,9 @@ export function measurementDockerImmutableDigest(value:unknown){
 
 /** Docker is an external authority. Its configured CLI output is evidence, not
  * elapsed coverage. Only the separately verified collector can count time. */
-export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
+export function createMeasurementDockerOwner(input: MeasurementDockerInput, processOwnership: "isolated" | "reserved-supervisor" = "isolated") {
+  if (processOwnership !== "isolated" && processOwnership !== "reserved-supervisor" || processOwnership === "reserved-supervisor" && process.platform === "win32") refuse("input");
+  const isolated = process.platform !== "win32" && processOwnership === "isolated";
   const i = Object.freeze({ ...input, limits: Object.freeze({ ...input.limits }) });
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(i.ownershipId)
     || !/^sha256:[a-f0-9]{64}$/.test(i.imageId)
@@ -232,12 +234,12 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput) {
   async function execute(args: string[]) {
     await pinCommand();
     return new Promise<Buffer>((accept, reject) => {
-      const child = spawn(command, args, { cwd: i.directory, env: environment, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(command, args, { cwd: i.directory, env: environment, detached: isolated, stdio: ["ignore", "pipe", "pipe"] });
       const output: Buffer[] = [];
       let size = 0, outputBytes = 0, reason: MeasurementDockerError["reason"] | undefined, finished = false;
       let killTimer: ReturnType<typeof setTimeout> | undefined, drainTimer: ReturnType<typeof setTimeout> | undefined;
       const kill = (signal: NodeJS.Signals) => {
-        try { if (process.platform !== "win32" && child.pid) process.kill(-child.pid, signal); else child.kill(signal); } catch {}
+        try { if (isolated && child.pid) process.kill(-child.pid, signal); else child.kill(signal); } catch {}
       };
       const end = (error?: MeasurementDockerError) => {
         if (finished) return; finished = true; clearTimeout(deadline); clearTimeout(killTimer); clearTimeout(drainTimer);

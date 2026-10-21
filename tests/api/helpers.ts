@@ -129,6 +129,6 @@ export function counts(snapshot: Snapshot, flightLegId = 'leg-102-20261004') {
 
 export function storedState(databasePath: string, runId: string): Snapshot['state'] {
   const database = new DatabaseSync(databasePath, { readOnly: true });
-  try { return JSON.parse((database.prepare('SELECT state FROM runs WHERE id=?').get(runId) as { state: string }).state); }
+  try { return JSON.parse((database.prepare("SELECT (SELECT value FROM run_payloads WHERE run_id=runs.id AND kind='state') AS state FROM runs WHERE id=?").get(runId) as { state: string }).state); }
   finally { database.close(); }
 }
