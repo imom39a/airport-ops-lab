@@ -512,7 +512,7 @@ try {
   passed('packaging-context', { staleCatalogExcluded: true, localDraftAbsent: true, freshCatalogBuilt: true });
 
   currentStep = 'disposable-configuration';
-  secretDirectory = await mkdtemp(join(tmpdir(), `${prefix}-`));
+  secretDirectory = await realpath(await mkdtemp(join(tmpdir(), `${prefix}-`)));
   environmentPath = join(secretDirectory, 'container.env');
   const configurationDirectory = join(secretDirectory, 'configuration');
   await mkdir(configurationDirectory, { mode: 0o755 });
