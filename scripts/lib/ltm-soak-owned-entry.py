@@ -365,6 +365,10 @@ try:
   docker=data['docker']
   if docker.get('dockerExecutable')!=profile['dockerExecutable'] or docker.get('dockerConfig')!=profile['dockerConfig'] or docker.get('dockerHost')!=profile['dockerHost'] or docker['limits']['operationMs']!=30000 or docker['limits']['stopGraceSeconds']!=30:raise RuntimeError('docker-owner-binding-refused')
  directory=pathlib.Path(release['outputDirectory'])
+ if entry=='resume':
+  expected_receipt=str(directory/'resume-result.json')
+  if not directory.is_absolute() or directory.resolve()!=directory or data.get('receiptPath')!=expected_receipt or release['capsulePath']!=expected_receipt:raise RuntimeError('resume-result-binding-refused')
+  if os.path.lexists(directory):raise RuntimeError('fresh-ownership-output-required')
  if directory.exists():raise RuntimeError('fresh-ownership-output-required')
  directory.mkdir(mode=0o700)
  # The caller supplies only exact independently bound prior evidence, never an

@@ -1,10 +1,10 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readSync,realpathSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join,resolve,dirname,basename,isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {environmentHealthSchema,environmentSelectionSchema,snapshotSchema,syntheticEnvironmentsSchema} from '@airline/contracts';
-import {createMeasurementDockerOwner,MeasurementDockerError,measurementDockerStatsFailure,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
+import {createMeasurementDockerOwner,MeasurementDockerError,measurementDockerStatsFailure,measurementStoppedStats,type MeasurementDockerInput} from './lib/ltm-soak-docker-owner.ts';
 import {runLtmPrequietOperations,createLtmPrequietPublicClient} from './lib/ltm-soak-prequiet.ts';
 import {collectOwnedSoakContainer,observeOwnedSoakResources} from './lib/ltm-soak-process.ts';
 import {prepareDarwinHostProbe} from './lib/ltm-soak-host-owner.ts';
@@ -42,14 +42,29 @@ const refuse=():never=>{throw Error('Soak controller refused');};
 /** Phase-local observation coordination. This receipt is admitted by the owned
  * collector, never by source EOF or an interrupt intent alone. */
 export function createLtmSoakNativeSampler(input:{processInstanceId:string;current:()=>unknown;sourceFailed:()=>boolean}) {
- let terminalAdmitted=false;const normalStop=Object.freeze({kind:"admitted-phase-terminal"});
+ let terminalAdmitted=false,admittedTerminal:Record<string,unknown>|undefined;const normalStop=Object.freeze({kind:"admitted-phase-terminal"});
  return {
   stopAfterTerminal(value:unknown,expected:boolean){
    const result=object(value),transport=object(result.transport),terminal=object(result.terminal),capture=object(transport.capture);
    if(expected!==true||result.sourceProcessInstanceId!==input.processInstanceId||capture.status!=='captured'||transport.exitCode!==0||transport.signal!==null||transport.stdoutDrained!==true||transport.stderrDrained!==true||transport.transportComplete!==true||terminal.containerExitCode!==0||terminal.oomKilled!==false||terminal.transportComplete!==true||terminal.commandDigest!==transport.commandDigest||terminal.transportProcessId!==transport.processId||terminal.shutdownCompleteDigest!==result.shutdownCompleteDigest||typeof result.shutdownCompleteDigest!=='string'||!/^[a-f0-9]{64}$/.test(result.shutdownCompleteDigest))return refuse();
-   terminalAdmitted=true;
+   admittedTerminal=terminal;terminalAdmitted=true;
   },
-  async observe<T>(operation:()=>Promise<T>):Promise<T|undefined>{try{return await operation();}catch(error){if(error===normalStop&&terminalAdmitted)return undefined;throw error;}},
+  async observe<T>(operation:()=>Promise<T>,signal?:AbortSignal):Promise<T|undefined>{
+   let externalAbort=signal?.aborted===true;const aborted=()=>{if(!terminalAdmitted)externalAbort=true;};signal?.addEventListener('abort',aborted,{once:true});
+   try{return await operation();}catch(error){
+    if(error===normalStop&&terminalAdmitted){if(externalAbort)return refuse();return undefined;}
+    const stopped=measurementStoppedStats(error);if(!stopped)throw error;
+    const deadline=performance.now()+1500;
+    for(;;){
+     if(input.sourceFailed()||externalAbort||performance.now()>=deadline)return refuse();
+     if(terminalAdmitted){
+      for(const key of ['ownershipId','containerId','imageId','immutableInspectionDigest','terminalInspectionDigest','startedAt','finishedAt'])if(typeof stopped[key]!=='string'||stopped[key]!==admittedTerminal?.[key])return refuse();
+      return undefined;
+     }
+     await delay(5);
+    }
+   }finally{signal?.removeEventListener('abort',aborted);}
+  },
   async wait(signal:AbortSignal){const prior=input.current(),deadline=performance.now()+1500;for(;;){if(input.sourceFailed()||performance.now()>=deadline)return refuse();if(terminalAdmitted)throw normalStop;if(signal.aborted)return refuse();if(input.current()!==prior)return;await delay(5);}},
  };
 }
@@ -189,7 +204,7 @@ export async function runLtmSoakController(input:unknown,processOwnership:"isola
   let phase=1;const sourceSegments=[baselineTerminal];const subscriberReceipts:unknown[]=[];
   stage='restart';interrupt=new AbortController();await startSource(join(directory,'telemetry-after-baseline'));
   stage='passive';let samplerInterrupt=new AbortController();let nativeSampler=createLtmSoakNativeSampler({processInstanceId:String(progressLine!.row.processInstanceId),current:()=>nativeRows.get(digest(selected.runId)),sourceFailed:()=>sourceFailed});const resourceWriter=openLtmSoakResourceWriter({directory:resourceDirectory,maxSegmentBytes:8*1024*1024,maxTotalBytes:2*1024*1024*1024,maxSegments:1000,maxObservations:200000});let sampleCount=0,sampling:Promise<void>|undefined,resourceFailed=false,previousHostObservation:{raw:string;digest:string}|undefined;sampleWriter=openLtmSoakSampleWriter({path:join(directory,'samples.json'),measurementId:prepared.ownershipId,maxBytes:128*1024*1024,maxSamples:200000});const hostRawPath=join(directory,'host.raw'),hostFd=openSync(hostRawPath,'wx',0o600);openHostFd=hostFd;
-  const sample=()=>{const sampleStarted=performance.now();sampling=failureBoundary.run('resource-observe',async()=>{if(!owner||sampleCount>=(production?200000:300))return refuse();const resource=await nativeSampler.observe(()=>observeOwnedSoakResources(owner!,hostPins,()=>nativeSampler.wait(samplerInterrupt.signal),failureBoundary.note));if(!resource)return;failureBoundary.note('resource-decode');const admitted=await decodeSoakResourceObservation(resource,{ownershipId:prepared.ownershipId,containerId:prepared.containerId,containerName:prepared.containerName,helperBinaryDigest:hostPins.binarySha256,writerProcessId:process.pid});failureBoundary.note('resource-write');resourceWriter.append(resource);sampleCount++;failureSampleCount=sampleCount;failureBoundary.note('sample-context');
+  const sample=()=>{const sampleStarted=performance.now();sampling=failureBoundary.run('resource-observe',async()=>{if(!owner||sampleCount>=(production?200000:300))return refuse();const resource=await nativeSampler.observe(()=>observeOwnedSoakResources(owner!,hostPins,()=>nativeSampler.wait(samplerInterrupt.signal),failureBoundary.note),samplerInterrupt.signal);if(!resource)return;failureBoundary.note('resource-decode');const admitted=await decodeSoakResourceObservation(resource,{ownershipId:prepared.ownershipId,containerId:prepared.containerId,containerName:prepared.containerName,helperBinaryDigest:hostPins.binarySha256,writerProcessId:process.pid});failureBoundary.note('resource-write');resourceWriter.append(resource);sampleCount++;failureSampleCount=sampleCount;failureBoundary.note('sample-context');
     const native=nativeRows.get(digest(selected.runId));if(!native||!progressLine||!storageLine||!hostLine)return refuse();
     const storage=object(storageLine.row.body),host=object(hostLine.row.body),receivedAtMs=Date.now();
     const vmMonotonicNs=native.row.monotonicNs,processInstanceId=native.row.processInstanceId,databaseBytes=storage.databaseBytes;if(typeof vmMonotonicNs!=='string'||typeof processInstanceId!=='string'||typeof databaseBytes!=='number')return refuse();
@@ -250,15 +265,25 @@ export async function runLtmSoakController(input:unknown,processOwnership:"isola
 /** Operational resume proof. It never salvages a lost prefix or adds measured
  * time; the production pilot handles its planned interruption within its writer. */
 export async function runLtmOwnedResume(input:unknown,processOwnership:"isolated"|"reserved-supervisor"="isolated"){
- process.umask(0o077);const row=object(input);if(Object.keys(row).sort().join(',')!=='checkpointPath,directory,docker,header,hostPins,prefix,previousPrepared,unfinished,writerStartPath,writerTerminalPath')return refuse();
+ process.umask(0o077);const row=object(input),keys=Object.keys(row).sort().join(',');if(keys!=='checkpointPath,directory,docker,header,hostPins,prefix,previousPrepared,unfinished,writerStartPath,writerTerminalPath'&&keys!=='checkpointPath,directory,docker,header,hostPins,prefix,previousPrepared,receiptPath,unfinished,writerStartPath,writerTerminalPath')return refuse();
  const directory=String(row.directory),header=object(row.header) as unknown as SoakLedgerHeader,docker=object(row.docker) as unknown as MeasurementDockerInput;
+ const receiptPath=row.receiptPath,receiptParent=typeof receiptPath==='string'?dirname(receiptPath):undefined;
+ const checkReceipt=()=>{
+  if(typeof receiptPath!=='string'||!isAbsolute(receiptPath)||resolve(receiptPath)!==receiptPath||basename(receiptPath)!=='resume-result.json'||!receiptParent||receiptParent===directory||receiptParent.startsWith(directory+'/'))return refuse();
+  const parent=lstatSync(receiptParent);if(realpathSync(receiptParent)!==receiptParent||!parent.isDirectory()||parent.uid!==process.getuid?.()||(parent.mode&0o777)!==0o700)return refuse();
+  if(lstatExists(receiptPath))return refuse();return parent;
+ };
+ const receiptIdentity=Object.hasOwn(row,'receiptPath')?checkReceipt():undefined;
  if(directory!==docker.directory)return refuse();const planBytes=privateOrTrackedPlan(resolve('docs/agents/acceptance/ltm-airlines.json')),plan=object(JSON.parse(planBytes.toString())),module=await import(new URL('./lib/acceptance-store.mjs',import.meta.url).href),store=module.evidenceStore(process.cwd()),[source,requirements]=await Promise.all([store.fingerprint(plan.sourceInputs),store.fingerprint(plan.requirementInputs)]);
  if(header.sourceFingerprint!==source.fingerprint||header.requirementFingerprint!==requirements.fingerprint||header.planDigest!==digest(planBytes))return refuse();
  const owner=createMeasurementDockerOwner(docker,processOwnership),resumed=await resumeOwnedSoakAttempt({...row,owner} as unknown as OwnedSoakResumeInput);
- const name='resume-'+randomUUID();try{
+ const name='resume-'+randomUUID();let receipt;
+ try{
   const segment=await collectOwnedSoakContainer({owner,directory:join(directory,name),maxDurationMs:120000,maxSilenceMs:60000,maxDrainMs:10000,stopAfterMs:60000,limits:{maxLineBytes:8192,maxSegmentBytes:8*1024*1024,maxTotalBytes:64*1024*1024,maxSegments:128}});
-  const receipt={version:1,kind:'verified-owned-source-resume',segment,currentHost:{raw:resumed.host.raw.toString('utf8'),digest:resumed.host.rawSha256},productionCoverageMs:0};const artifact=publish(directory,name+'.json',receipt),now=Date.now();resumed.ledger.append({kind:'observation',emittedAtMs:now,receivedAtMs:now,artifactDigest:artifact.digest});return receipt;
+  receipt={version:1,kind:'verified-owned-source-resume',segment,currentHost:{raw:resumed.host.raw.toString('utf8'),digest:resumed.host.rawSha256},productionCoverageMs:0};const artifact=publish(directory,name+'.json',receipt),now=Date.now();resumed.ledger.append({kind:'observation',emittedAtMs:now,receivedAtMs:now,artifactDigest:artifact.digest});
  }finally{resumed.ledger.close();}
+ if(receiptIdentity){const current=checkReceipt();if(current.dev!==receiptIdentity.dev||current.ino!==receiptIdentity.ino)return refuse();publish(receiptParent!,'resume-result.json',receipt);}
+ return receipt;
 }
 
 function lstatExists(path:string){try{lstatSync(path);return true;}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error;}}

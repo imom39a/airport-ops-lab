@@ -147,6 +147,16 @@
     {
       "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v02.json",
       "sha256": "a46a442ee56cdc9f3325312dc1767f679e25121890188ccbcde5f6758a5b45b1"
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v03.json",
+      "sha256": "802f1dfb447019da92a0af62c9555b3c05d7f4616ae7ed7eec60ca18a4be451e",
+      "bytes": 6341
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v03.json",
+      "sha256": "345a0b12590fe1778b4b8a851e6bb7e60970ebc7ab387ebf0865fa00b25c0d42",
+      "bytes": 38208
     }
   ],
   "execution": "No native/runtime authorization is conferred by this binding. Exact future execution release and reviewed fresh evidence are required.",
@@ -172,12 +182,30 @@
     "version": 1,
     "kind": "root-selected-format7-sourcecopy-successor",
     "adoption": {
-      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v02.json",
-      "sha256": "b0e0489d684ffd91100345b2af490147851bf668ac35e3023b502c84e3b27ba1"
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v03.json",
+      "sha256": "345a0b12590fe1778b4b8a851e6bb7e60970ebc7ab387ebf0865fa00b25c0d42"
     },
     "actualEvidenceAdmission": {
-      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v02.json",
-      "sha256": "a46a442ee56cdc9f3325312dc1767f679e25121890188ccbcde5f6758a5b45b1"
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v03.json",
+      "sha256": "802f1dfb447019da92a0af62c9555b3c05d7f4616ae7ed7eec60ca18a4be451e"
     }
-  }
+  },
+  "historicalSourcecopySuccessorSelections": [
+    {
+      "selection": {
+        "version": 1,
+        "kind": "root-selected-format7-sourcecopy-successor",
+        "adoption": {
+          "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v02.json",
+          "sha256": "b0e0489d684ffd91100345b2af490147851bf668ac35e3023b502c84e3b27ba1"
+        },
+        "actualEvidenceAdmission": {
+          "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v02.json",
+          "sha256": "a46a442ee56cdc9f3325312dc1767f679e25121890188ccbcde5f6758a5b45b1"
+        }
+      },
+      "supersededAt": "2026-10-24T16:39:55.554174+00:00",
+      "reason": "C3 component repair requires fresh actual proof; original C2 selection preserved."
+    }
+  ]
 }

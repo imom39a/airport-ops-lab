@@ -100,6 +100,22 @@ const fingerprints = ["configurationHash", "sourceFingerprint", "requirementFing
     return Object.freeze({ display, lowerBytes: Number(lower), upperBytes: Number(upper) });
   }
 
+const stoppedStats = new WeakMap<Error, Readonly<Record<string, unknown>>>();
+/** Private owner provenance only; a stopped observation is never a resource. */
+export function measurementStoppedStats(error:unknown):Readonly<Record<string,unknown>>|undefined {
+ return error instanceof Error ? stoppedStats.get(error) : undefined;
+}
+function stoppedStatsError(terminal:Readonly<Record<string,unknown>>,raw?:string):Error {
+ const error=new Error('Owned statistics ended after container stop');
+ stoppedStats.set(error,Object.freeze({...terminal,...(raw===undefined?{}:{statsRawDigest:hash(raw),statsRawBytes:Buffer.byteLength(raw)})}));return error;
+}
+function exactStoppedStats(raw:string,containerId:string,name:string):boolean {
+ if(Buffer.byteLength(raw)>8192||!raw.endsWith('\n')||raw.indexOf('\n')!==raw.length-1)return false;
+ try{const actual=JSON.parse(raw),expected={BlockIO:'0B / 0B',CPUPerc:'0.00%',Container:containerId,ID:containerId,MemPerc:'0.00%',MemUsage:'0B / 0B',Name:name,NetIO:'0B / 0B',PIDs:'0'};
+ return JSON.stringify(actual)+'\n'===raw&&actual!==null&&typeof actual==='object'&&same(Object.keys(actual).sort(),Object.keys(expected).sort())&&Object.entries(expected).every(([key,value])=>actual[key]===value);
+ }catch{return false;}
+}
+
 /** One strict original-byte parser for live and read-only resource joins.
  * Rounded Linux CLI memory remains an explicitly qualified approximation. */
 export function decodeMeasurementDockerStats(raw:string,containerId:string,name:string,configuredMemoryBytes:number){
@@ -426,11 +442,17 @@ export function createMeasurementDockerOwner(input: MeasurementDockerInput, proc
       if (!prepared || !containerId) refuse("not-prepared");
       const before = await inspect();
       if (immutableInspection(before) !== immutableInspectionDigest) refuse("ownership");
-      if (before.State?.Status !== "running" || before.State.Running !== true) throw new MeasurementDockerError('stats',{boundary:'running-state'});
+      if (before.State?.Status !== "running" || before.State.Running !== true) {
+        if(before.State?.Status==='exited'&&before.State.Running===false){const end=await terminal();if(end.containerExitCode!==0||end.oomKilled)refuse('terminal');throw stoppedStatsError(end);}
+        throw new MeasurementDockerError('stats',{boundary:'running-state'});
+      }
       const startedAt = new Date().toISOString(), startMonotonicNs = process.hrtime.bigint().toString();
       const bytes = await execute(["stats", "--no-stream", "--no-trunc", "--format", "{{json .}}", containerId]);
       const receivedAt = new Date().toISOString(), receivedMonotonicNs = process.hrtime.bigint().toString();
       let raw:string;try{raw=new TextDecoder("utf-8", { fatal: true }).decode(bytes);}catch{throw new MeasurementDockerError('stats',{boundary:'utf8'});}
+      if(exactStoppedStats(raw,containerId,name)){
+        const end=await terminal();if(end.containerExitCode!==0||end.oomKilled)refuse('terminal');throw stoppedStatsError(end,raw);
+      }
       const facts=decodeMeasurementDockerStats(raw,containerId,name,i.memoryBytes);
       return Object.freeze({...facts,ownershipId:i.ownershipId,startedAt,receivedAt,startMonotonicNs,receivedMonotonicNs});
     },

@@ -38,6 +38,10 @@ else if(command==='volume'&&args[1]==='inspect') console.log(JSON.stringify([{Na
 else if(command==='volume'&&args[1]==='ls') console.log('');
 else if(command==='volume'&&args[1]==='create') console.log(args.at(-1));
 else if(command==='stats'&&fs.existsSync(root+'/invalid-stats-utf8')) process.stdout.write(Buffer.from([255]));
+else if(command==='stats'&&fs.existsSync(root+'/defer-stats')) {
+ fs.writeFileSync(root+'/stats-entered','1');const deadline=Date.now()+3000;
+ const timer=setInterval(()=>{if(fs.existsSync(root+'/release-stats')){clearInterval(timer);console.log(fs.readFileSync(root+'/stats.json','utf8'));}else if(Date.now()>=deadline){clearInterval(timer);process.exitCode=1;}},5);
+}
 else if(command==='stats') console.log(fs.readFileSync(root+'/stats.json','utf8'));
 else if(command==='stop') { fs.writeFileSync(root+'/state.json', JSON.stringify({Status:'exited',Running:false,ExitCode:0,Pid:0,OOMKilled:false,Error:'',StartedAt:'2026-10-12T00:00:00Z',FinishedAt:'2026-10-12T00:01:00Z'})); console.log(id); }
 else if(command==='ps') console.log('');
@@ -302,4 +306,67 @@ test('publication projects mutated Docker diagnostics and never evaluates diagno
   assert.equal(JSON.stringify(witness).includes('SECRET'),false);assert.equal(JSON.stringify(witness).includes('999'),false);
   if('value' in properties)assert.deepEqual(witness?.statsFailure,{boundary:'decoder',field:'block-io',rawBytes:1,rawDigest:'a'.repeat(64)});else assert.equal(witness?.statsFailure,undefined);
  }
+});
+
+
+test('expected owned stop crossing an in-flight stats response ends observation without accepting zero PIDs',async()=>{
+ const {createLtmSoakNativeSampler}=await import('../../scripts/measure-ltm-soak.ts');
+ const f=await fixture();let pending:Promise<unknown>|undefined;
+ try{
+  const owner=createMeasurementDockerOwner(f.input);await owner.prepare();
+  await writeFile(join(f.directory,'state.json'),JSON.stringify({Status:'running',Running:true,ExitCode:0,Pid:431,OOMKilled:false,Error:''}));
+  await writeFile(join(f.directory,'stats.json'),JSON.stringify({BlockIO:'0B / 0B',CPUPerc:'0.00%',Container:containerId,ID:containerId,MemPerc:'0.00%',MemUsage:'0B / 0B',Name:`airline-ltm-soak-${ownershipId}-service`,NetIO:'0B / 0B',PIDs:'0'}));
+  await writeFile(join(f.directory,'defer-stats'),'1');
+  const id='a0000000-0000-4000-8000-000000000001',hash='f'.repeat(64),frame={};
+  const sampler=createLtmSoakNativeSampler({processInstanceId:id,current:()=>frame,sourceFailed:()=>false});
+  let acceptedSamples=0;
+  const observed=sampler.observe(async()=>{const stats=await owner.observeStats();await sampler.wait(new AbortController().signal);acceptedSamples++;return stats;});
+  // Attach the rejection handler before releasing the external fixture barrier.
+  pending=observed.then(value=>({value}),error=>({error}));
+  const deadline=performance.now()+2000;
+  for(;;){try{await readFile(join(f.directory,'stats-entered'));break;}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}assert.ok(performance.now()<deadline,'External stats fixture entered within its finite budget');await new Promise(resolve=>setTimeout(resolve,5));}
+  const terminal=await owner.stop();assert.equal(terminal.containerExitCode,0);assert.equal(terminal.oomKilled,false);
+  sampler.stopAfterTerminal({sourceProcessInstanceId:id,shutdownCompleteDigest:hash,transport:{capture:{status:'captured'},exitCode:0,signal:null,stdoutDrained:true,stderrDrained:true,transportComplete:true,commandDigest:hash,processId:99},terminal:{...terminal,transportComplete:true,commandDigest:hash,transportProcessId:99,shutdownCompleteDigest:hash}},true);
+  await writeFile(join(f.directory,'release-stats'),'1');
+  const result=await pending;
+  assert.equal(acceptedSamples,0,'Stopped-boundary stats never become an admitted resource sample');
+  assert.deepEqual(result,{value:undefined},'A matching admitted expected terminal ends the pending observation without admitting zero PIDs');
+ }finally{await writeFile(join(f.directory,'release-stats'),'1');if(pending)await pending;await f.cleanup();}
+});
+
+
+test('stopped stats require the exact native zero row and matching successful owned inspection',async t=>{
+ const {decodeMeasurementDockerStats,measurementStoppedStats}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const zero={BlockIO:'0B / 0B',CPUPerc:'0.00%',Container:containerId,ID:containerId,MemPerc:'0.00%',MemUsage:'0B / 0B',Name:`airline-ltm-soak-${ownershipId}-service`,NetIO:'0B / 0B',PIDs:'0'};
+ assert.throws(()=>decodeMeasurementDockerStats(JSON.stringify(zero)+'\n',containerId,zero.Name,2147483648),MeasurementDockerError);
+ for(const [label,change,state]of [
+  ['live-zero',{},'running'],['noncanonical-pids',{PIDs:'00'},'exited'],['wrong-identity',{ID:'c'.repeat(64)},'exited'],['wrong-memory',{MemUsage:'0B / 2GiB'},'exited'],['wrong-io',{BlockIO:'1B / 0B'},'exited'],['extra-field',{extra:'0'},'exited'],['nonzero-exit',{},'failed'],['oom',{},'oom'],
+ ] as const)await t.test(label,async()=>{
+  const f=await fixture();try{const owner=createMeasurementDockerOwner(f.input);await owner.prepare();
+   await writeFile(join(f.directory,'state.json'),JSON.stringify({Status:'running',Running:true,ExitCode:0,Pid:431,OOMKilled:false,Error:''}));
+   await writeFile(join(f.directory,'stats.json'),JSON.stringify({...zero,...change}));await writeFile(join(f.directory,'defer-stats'),'1');
+   const pending=owner.observeStats().then(value=>({value}),error=>({error}));const deadline=performance.now()+2000;
+   for(;;){try{await readFile(join(f.directory,'stats-entered'));break;}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}assert.ok(performance.now()<deadline);await new Promise(resolve=>setTimeout(resolve,5));}
+   if(state!=='running'){await owner.stop();if(state==='failed'||state==='oom'){const saved=JSON.parse(await readFile(join(f.directory,'state.json'),'utf8'));saved.ExitCode=state==='failed'?1:0;saved.OOMKilled=state==='oom';await writeFile(join(f.directory,'state.json'),JSON.stringify(saved));}}
+   await writeFile(join(f.directory,'release-stats'),'1');const result=await pending;assert.ok('error' in result);assert.equal(measurementStoppedStats(result.error),undefined,'Invalid live or malformed stats never gain stopped provenance');
+  }finally{await f.cleanup();}
+ });
+});
+
+test('owned stopped observation waits for matching Source admission and preserves abort failure and deadline',async()=>{
+ const {createLtmSoakNativeSampler}=await import('../../scripts/measure-ltm-soak.ts');
+ const {measurementStoppedStats}=await import('../../scripts/lib/ltm-soak-docker-owner.ts');
+ const f=await fixture();try{
+  const owner=createMeasurementDockerOwner(f.input);await owner.prepare();await writeFile(join(f.directory,'state.json'),JSON.stringify({Status:'running',Running:true,ExitCode:0,Pid:431,OOMKilled:false,Error:''}));const terminal=await owner.stop();
+  const stopped=await owner.observeStats().catch(error=>error);assert.ok(measurementStoppedStats(stopped));
+  const id='a0000000-0000-4000-8000-000000000001',hash='f'.repeat(64),frame={};
+  const sourceTerminal={sourceProcessInstanceId:id,shutdownCompleteDigest:hash,transport:{capture:{status:'captured'},exitCode:0,signal:null,stdoutDrained:true,stderrDrained:true,transportComplete:true,commandDigest:hash,processId:99},terminal:{...terminal,transportComplete:true,commandDigest:hash,transportProcessId:99,shutdownCompleteDigest:hash}};
+  const make=(sourceFailed=()=>false)=>createLtmSoakNativeSampler({processInstanceId:id,current:()=>frame,sourceFailed});
+  const pendingSampler=make(),pending=pendingSampler.observe(async()=>{throw stopped;});await Promise.resolve();pendingSampler.stopAfterTerminal(sourceTerminal,true);assert.equal(await pending,undefined);
+  const foreign=make();foreign.stopAfterTerminal({...sourceTerminal,terminal:{...sourceTerminal.terminal,containerId:'c'.repeat(64)}},true);await assert.rejects(foreign.observe(async()=>{throw stopped;}),/Soak controller refused/);
+  const failed=make(()=>true);failed.stopAfterTerminal(sourceTerminal,true);await assert.rejects(failed.observe(async()=>{throw stopped;}),/Soak controller refused/);
+  const abort=new AbortController(),aborted=make(),cancelled=assert.rejects(aborted.observe(async()=>{throw stopped;},abort.signal),/Soak controller refused/);abort.abort();await cancelled;
+  const late=make();await assert.rejects(late.observe(async()=>{throw stopped;}),/Soak controller refused/);
+  const forged=make();forged.stopAfterTerminal(sourceTerminal,true);const error=new MeasurementDockerError('stats',{boundary:'decoder',field:'pids'});await assert.rejects(forged.observe(async()=>{throw error;}),value=>value===error);
+ }finally{await f.cleanup();}
 });

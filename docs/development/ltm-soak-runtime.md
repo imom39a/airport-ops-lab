@@ -281,6 +281,10 @@ Production preflight requires the exact qualified portable result referenced by
 its readiness approval. Qualified resume first joins the prior guardian evidence
 to the exact pause checkpoint, then retains the existing stopped-Source, ledger
 and lock admission. Unknown ownership never grants reclamation authority.
+Qualified resume requires input `receiptPath` and release `capsulePath` to equal
+its fresh `outputDirectory/resume-result.json`. The original random receipt and
+ledger history remain unchanged. The identical actual receipt is published at
+that fixed path only after ledger closure and earns zero production coverage.
 
 Qualified portable cleanup uses actual creation CIDs and exact image/label/name
 inspection. A pre-registered name grants no deletion authority. Volume collisions
