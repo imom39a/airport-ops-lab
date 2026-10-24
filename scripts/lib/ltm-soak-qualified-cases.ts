@@ -61,13 +61,47 @@ export function decodeSourceCopyOriginalToolFrames(input:SourceCopyOriginalToolF
  if(terminal.guardianExit!==0&&terminal.guardianExit!==1||typeof terminal.elapsedMs!=='number'||!Number.isFinite(terminal.elapsedMs)||terminal.elapsedMs<0||terminal.elapsedMs>600000||typeof terminal.worker!=='number'||!Number.isSafeInteger(terminal.worker)||terminal.worker<1)fail();
  return {start:start as unknown as SourceCopyStartFrame,terminal:terminal as unknown as SourceCopyGuardianFrame};
 }
-function scopedSourceCopy(document:Record<string,unknown>,role:string){
+// Root selection is requirement authority, not a source literal or caller/env input.
+// This fixed tracked binding is already in the whole plan requirementInputs.
+async function trustedSourceCopySelection(expected:Context):Promise<{adoption:Ref;actualEvidenceAdmission:Ref}>{
+ const planPath=resolve('docs/agents/acceptance/ltm-airlines.json'),bindingRelative='docs/agents/acceptance/ltm-qualified-owner-input-bindings.json';
+ const planBytes=readFileSync(planPath);if(hash(planBytes)!==expected.planDigest)fail();
+ const plan=rec(JSON.parse(planBytes.toString('utf8')));
+ if(!array(plan.requirementInputs).includes(bindingRelative))fail();
+ const acceptanceStorePath='./acceptance-store.mjs';const {evidenceStore}=await import(acceptanceStorePath);
+ const store=evidenceStore(process.cwd());
+ const fingerprintRefusal=(error:unknown):never=>{if(error&&typeof error==='object'&&'code'in error&&error.code==='ENOENT')return fail();throw error;};
+ const source=await store.fingerprint(array(plan.sourceInputs).map(text)).catch(fingerprintRefusal),requirements=await store.fingerprint(array(plan.requirementInputs).map(text)).catch(fingerprintRefusal);
+ if(source.fingerprint!==expected.sourceFingerprint||requirements.fingerprint!==expected.requirementFingerprint)fail();
+ const bindingPath=resolve(bindingRelative),before=lstatSync(bindingPath);
+ if(!before.isFile()||before.isSymbolicLink()||before.size<1||before.size>1048576||realpathSync(bindingPath)!==bindingPath)fail();
+ const raw=readFileSync(bindingPath),after=lstatSync(bindingPath);
+ if(before.dev!==after.dev||before.ino!==after.ino||before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs||hash(raw)!==requirements.files[bindingRelative])fail();
+ const bindings=rec(JSON.parse(raw.toString('utf8')));if(bindings.version!==1)fail();
+ const selected=rec(bindings.currentSourcecopySuccessorSelection);
+ keys(selected,['version','kind','adoption','actualEvidenceAdmission']);
+ if(selected.version!==1||selected.kind!=='root-selected-format7-sourcecopy-successor')fail();
+ const adoption=ref(selected.adoption),audit=ref(selected.actualEvidenceAdmission);
+ // Both exact refs must also be independently listed by this requirements binding.
+ const inputs=array(bindings.inputs).map(rec);
+ for(const chosen of [adoption,audit]){if(inputs.filter(input=>input.path===chosen.path&&input.sha256===chosen.sha256).length!==1)fail();bytes(chosen);}
+ json(audit);return {adoption,actualEvidenceAdmission:audit};
+}
+async function scopedSourceCopy(document:Record<string,unknown>,role:string,expectedContext:Context){
  keys(document,['version','sourceFingerprint','requirementFingerprint','planDigest','role','disposition','adoptedSource','raw','initialTool','actualTool']);
  // This exact Root selection retains original producer context and DTOs. The
  // caller's current whole context is checked separately by the public gate.
- if(ref(document.adoptedSource).sha256!=='c61b6a16c14ab3d697d52821572884f069affd76fe85586f173e440d722509d4')fail();
+ const selection=ref(document.adoptedSource),successor=selection.sha256!=='c61b6a16c14ab3d697d52821572884f069affd76fe85586f173e440d722509d4';
+ let successorAudit:Ref|undefined;
+ if(successor){const trusted=await trustedSourceCopySelection(expectedContext);if(selection.path!==trusted.adoption.path||selection.sha256!==trusted.adoption.sha256)fail();successorAudit=trusted.actualEvidenceAdmission;}
  const adopted=json(document.adoptedSource);
- if(adopted.version!==1||adopted.kind!=='root-selected-current-producer-complete-sourcecopy-component-adoption')fail();
+ if(successorAudit){const joined=retainedRef(adopted.pairAuditDisposition);if(joined.path!==successorAudit.path||joined.sha256!==successorAudit.sha256)fail();}
+ if(adopted.version!==1||adopted.kind!==(successor?'root-selected-format7-sourcecopy-successor-adoption':'root-selected-current-producer-complete-sourcecopy-component-adoption'))fail();
+ const expected=successor?rec(adopted.readerExpectations):{physicalFormat:6,examinedRows:409,boundComponentCount:60,potentialClosureCount:57,loadedCount:43,rootCount:7,runtimeStaticFiles:965,readerDirectory:'reader6',readerStage:'expected6-reader-prelude-admitted',openCall:'openFormat6Audit'};
+ keys(expected,['physicalFormat','examinedRows','boundComponentCount','potentialClosureCount','loadedCount','rootCount','runtimeStaticFiles','readerDirectory','readerStage','openCall']);
+ if(successor&&(expected.physicalFormat!==7||expected.readerDirectory!=='reader7'||expected.readerStage!=='expected7-reader-prelude-admitted'||expected.openCall!=='openFormat7Audit'))fail();
+ for(const key of ['examinedRows','boundComponentCount','potentialClosureCount','loadedCount','rootCount','runtimeStaticFiles']){const n=expected[key];if(typeof n!=='number'||!Number.isSafeInteger(n)||n<1)fail();}
+ if(Number(expected.loadedCount)>Number(expected.potentialClosureCount)||Number(expected.rootCount)>Number(expected.loadedCount)||Number(expected.potentialClosureCount)>Number(expected.boundComponentCount))fail();
  const selected=rec(rec(adopted.proofPair)[role]),proofContext=rec(adopted.proofContext),closure=rec(adopted.componentClosure);
  const sameRef=(actual:unknown,expected:unknown)=>{const a=retainedRef(actual),b=retainedRef(expected);if(a.path!==b.path||a.sha256!==b.sha256)fail();};
  sameRef(document.disposition,selected.disposition);sameRef(document.raw,selected.raw);
@@ -95,7 +129,7 @@ function scopedSourceCopy(document:Record<string,unknown>,role:string){
  json(retainedRef(proofContext.candidate));json(retainedRef(proofContext.sourceMaps));
  // All60 bound authority files must still match at the current checkout.
  // Historical proofcontext and later whole context remain separate.
- if(adopted.boundComponentCount!==60||descriptor.boundComponentCount!==60||Object.keys(closure).length!==60||Object.keys(rec(descriptor.boundComponents)).sort().join()!==Object.keys(closure).sort().join())fail();
+ if(adopted.boundComponentCount!==expected.boundComponentCount||descriptor.boundComponentCount!==expected.boundComponentCount||Object.keys(closure).length!==expected.boundComponentCount||Object.keys(rec(descriptor.boundComponents)).sort().join()!==Object.keys(closure).sort().join())fail();
  for(const [relative,item] of Object.entries(closure)){
   const retained=retainedRef(item);sameRef(rec(descriptor.boundComponents)[relative],item);
   if(isAbsolute(relative)||relative.split('/').some(part=>!part||part==='.'||part==='..'))fail();
@@ -104,7 +138,7 @@ function scopedSourceCopy(document:Record<string,unknown>,role:string){
  json(retainedRef(adopted.runtimeClosureMap));json(retainedRef(adopted.pairAuditDisposition));json(retainedRef(adopted.rootTransportReconstruction));
  sameRef(descriptor.componentContract,adopted.componentContract);sameRef(descriptor.captureContract,adopted.captureContract);
  const componentContract=json(retainedRef(adopted.componentContract)),contract=rec(componentContract.boundComponents);
- if(componentContract.boundComponentCount!==60||Object.keys(contract).length!==60||Object.keys(contract).sort().join()!==Object.keys(closure).sort().join())fail();
+ if(componentContract.boundComponentCount!==expected.boundComponentCount||Object.keys(contract).length!==expected.boundComponentCount||Object.keys(contract).sort().join()!==Object.keys(closure).sort().join())fail();
  for(const [relative,item]of Object.entries(closure))sameRef(contract[relative],item);
  const scope=rec(adopted.scope);
  if(scope.statusEOF!==false||scope.orphanCLIActualExit!=='UNATTESTED'||!text(scope.canaryFinalWaitAndEOF).startsWith('UNATTESTED')||raw.statusEOF!==false||disposition.statusPipeEOFFlag!==false||!text(disposition.orphanCLIExit).startsWith('UNATTESTED')||!text(disposition.canaryFinalExitCodeAndEOF).startsWith('UNATTESTED'))fail();
@@ -127,16 +161,17 @@ function scopedSourceCopy(document:Record<string,unknown>,role:string){
  sameRef(readerContract.checkpoint,proofContext.candidate);sameRef(readerContract.maps,componentContract.currentMaps);sameRef(componentContract.currentCheckpoint,proofContext.candidate);
  if(disposition.sourceFingerprint!==proofContext.sourceFingerprint||disposition.requirementFingerprint!==proofContext.requirementFingerprint||JSON.stringify(disposition.planDigests)!==JSON.stringify(proofPlans)||rootReceipt.sourceMapsOriginalPostExact!==true)fail();
  const readerRole=role==='source-copy:baseline'?'baseline':'candidate-reserved';
- if(reader.version!==1||reader.role!==readerRole||reader.physicalFormat!==6||reader.complete!==true||reader.examinedRows!==409||reader.countersZero!==true||reader.qualificationHours!==0||readerContract.executionAuthorized!==false||readerContract.physicalFormat!==6||captureContract.executionAuthorized!==false)fail();
+ if(reader.version!==1||reader.role!==readerRole||reader.physicalFormat!==expected.physicalFormat||reader.complete!==true||reader.examinedRows!==expected.examinedRows||reader.countersZero!==true||reader.qualificationHours!==0||readerContract.executionAuthorized!==false||readerContract.physicalFormat!==expected.physicalFormat||captureContract.executionAuthorized!==false)fail();
  for(const key of ['physicalFormat','complete','scopeDigest','inventoryDigest','examinedRows','countersZero','fixtureDigest','wrongTag','readonly','extension','projectionControl','elapsedMs'])if(reader[key]!==observed[key])fail();
+ if(successor&&(reader.malformedControl!==true||reader.capControl!==true))fail();
  if(reader.wrongTag!==true||reader.readonly!==true||reader.extension!==true||reader.projectionControl!==true||rec(reader.oldReader).reason!=='UNKNOWN_AUTHORITY'||rec(reader.oldAudit).message!=='LTM_SOAK_EFFECT_AUDIT_UNKNOWN_AUTHORITY')fail();
  const fixture=rec(readerContract.fixture);if(reader.fixtureDigest!==retainedRef(fixture.database).sha256)fail();bytes(retainedRef(fixture.input));
  const manifest=json(retainedRef(selected.outputManifest)),manifestFiles=rec(manifest.files);
  if(manifest.outputDirectory!==disposition.output)fail();
- for(const [name,value]of [['result.json',selected.raw],['controller-transport.jsonl',selected.controllerTransport],['status-raw.bin',selected.statusRaw],['fixture/reader6/reader6-admission.json',selected.readerAdmission]])sameRef(manifestFiles[name as string],value);
- sameRef(manifestFiles['fixture/reader6/sealed.sqlite'],{path:resolve(text(disposition.output),'fixture/reader6/sealed.sqlite'),sha256:reader.fixtureDigest});
+ for(const [name,value]of [['result.json',selected.raw],['controller-transport.jsonl',selected.controllerTransport],['status-raw.bin',selected.statusRaw],[`fixture/${expected.readerDirectory}/${expected.readerDirectory}-admission.json`,selected.readerAdmission]])sameRef(manifestFiles[name as string],value);
+ sameRef(manifestFiles[`fixture/${expected.readerDirectory}/sealed.sqlite`],{path:resolve(text(disposition.output),`fixture/${expected.readerDirectory}/sealed.sqlite`),sha256:reader.fixtureDigest});
  const roots=array(readerContract.readerRoots).map(text),potential=rec(readerContract.potentialClosure),locations=array(reader.locations).map(rec),parents=array(reader.parents).map(rec),events=array(reader.events).map(rec);
- if(roots.length!==7||JSON.stringify(roots)!==JSON.stringify(componentContract.readerSemanticRoots7)||Object.keys(potential).length!==57||locations.length!==43||parents.length>512||events.length>512)fail();
+ if(roots.length!==expected.rootCount||JSON.stringify(roots)!==JSON.stringify(componentContract[successor?'readerSemanticRoots':'readerSemanticRoots7'])||Object.keys(potential).length!==expected.potentialClosureCount||locations.length!==expected.loadedCount||parents.length>512||events.length>512)fail();
  for(const [relative,pin]of Object.entries(potential))sameRef(closure[relative],pin);
  const historicalRoot=text(reader.sourceRealpathBase),sourceURLBase=text(reader.sourceURLBase);
  if(sourceURLBase!==pathToFileURL(historicalRoot+'/').href||!isAbsolute(historicalRoot)||resolve(historicalRoot)!==historicalRoot)fail();
@@ -153,15 +188,15 @@ function scopedSourceCopy(document:Record<string,unknown>,role:string){
   else if(event.event==='captured-export-reference'){keys(event,['event','location','name','functionTextDigest']);if(!roots.includes(relative)||!text(event.name)||!/^[a-f0-9]{64}$/.test(text(event.functionTextDigest)))fail();}
   else fail();
  }
- if(eventBytes!==reader.eventBytes||eventBytes>65536||eventBytes!==observedCapture.eventBytes||readerBytes.length!==observedCapture.fullPublicationBytes||events.length!==observedCapture.events||loaded.size!==43||sameURL.size!==7||roots.some(root=>!loaded.has(root)||!sameURL.has(root))||JSON.stringify([...loaded].sort())!==JSON.stringify(array(observedCapture.actualLoadedWorkspaceSubset).map(text).sort()))fail();
- const calls=array(reader.calls).map(rec),names=['freezeLtmSoakBaseline','encodeSoakEffectClaim','decodeSoakEffectClaim','verifySoakEffects','openFormat6Audit'],elapsed=reader.elapsedMs;let previous=0;
+ if(eventBytes!==reader.eventBytes||eventBytes>65536||eventBytes!==observedCapture.eventBytes||readerBytes.length!==observedCapture.fullPublicationBytes||events.length!==observedCapture.events||loaded.size!==expected.loadedCount||sameURL.size!==expected.rootCount||roots.some(root=>!loaded.has(root)||!sameURL.has(root))||JSON.stringify([...loaded].sort())!==JSON.stringify(array(observedCapture.actualLoadedWorkspaceSubset).map(text).sort()))fail();
+ const calls=array(reader.calls).map(rec),names=['freezeLtmSoakBaseline','encodeSoakEffectClaim','decodeSoakEffectClaim','verifySoakEffects',expected.openCall],elapsed=reader.elapsedMs;let previous=0;
  if(calls.length!==names.length||typeof elapsed!=='number'||!Number.isFinite(elapsed)||elapsed<0||elapsed>=10000)return fail();
  for(const [i,call]of calls.entries()){keys(call,['name','beginMs']);const begin=call.beginMs;if(call.name!==names[i]||typeof begin!=='number'||!Number.isFinite(begin)||begin<previous||begin>elapsed)return fail();previous=begin;}
- if(reader.captureScope!=='PINNED_WORKSPACE_POTENTIAL_CLOSURE_ONLY'||reader.installedRuntimeLoaderProvenance!=='UNATTESTED_NOT_DETAILED'||reader.workerLoaderCache!=='UNATTESTED_PUBLIC_WORKER_ENV_DOES_NOT_PROPAGATE_PARENT_HOOK'||reader.workerEachStreamEOF!=='UNATTESTED_PUBLIC_AUDITOR_IGNORES_STDERR'||scope.installedRuntimeLoaderProvenance!==reader.installedRuntimeLoaderProvenance||scope.childWorkerLoaderCacheIgnoredStderrEOF!=='UNATTESTED'||scope.allBoundOrRuntimeLoadedClaim!==false||scope.boundComponents!==60||scope.runtimeStaticFiles!==965)fail();
+ if(reader.captureScope!=='PINNED_WORKSPACE_POTENTIAL_CLOSURE_ONLY'||reader.installedRuntimeLoaderProvenance!=='UNATTESTED_NOT_DETAILED'||reader.workerLoaderCache!=='UNATTESTED_PUBLIC_WORKER_ENV_DOES_NOT_PROPAGATE_PARENT_HOOK'||reader.workerEachStreamEOF!=='UNATTESTED_PUBLIC_AUDITOR_IGNORES_STDERR'||scope.installedRuntimeLoaderProvenance!==reader.installedRuntimeLoaderProvenance||scope.childWorkerLoaderCacheIgnoredStderrEOF!=='UNATTESTED'||scope.allBoundOrRuntimeLoadedClaim!==false||scope.boundComponents!==expected.boundComponentCount||scope.runtimeStaticFiles!==expected.runtimeStaticFiles)fail();
  const stdout=text(node.stdout);if(!stdout.endsWith('\n')||node.stderr!=='')fail();const lines=stdout.slice(0,-1).split('\n');if(lines.length!==2||lines.some(line=>!line||line!==line.trim()))fail();
  const admitted=rec(JSON.parse(lines[0]!)),exported=rec(JSON.parse(lines[1]!));keys(admitted,['stage','role','physicalFormat','inventoryDigest','elapsedMs']);keys(exported,['stage','family','flavour','control','pid']);
  const nodeStart=array(raw.allLeaderStatusEvents).map(rec).find(event=>event.event==='node-start');
- if(admitted.stage!=='expected6-reader-prelude-admitted'||admitted.role!==readerRole||admitted.physicalFormat!==6||admitted.inventoryDigest!==reader.inventoryDigest||typeof admitted.elapsedMs!=='number'||!Number.isFinite(admitted.elapsedMs)||admitted.elapsedMs<elapsed||admitted.elapsedMs>=10000||exported.stage!=='exported-call-begin'||exported.family!=='source-copy'||exported.flavour!==readerRole||exported.control!=='owner-death'||exported.pid!==nodeStart?.pid)fail();
+ if(admitted.stage!==expected.readerStage||admitted.role!==readerRole||admitted.physicalFormat!==expected.physicalFormat||admitted.inventoryDigest!==reader.inventoryDigest||typeof admitted.elapsedMs!=='number'||!Number.isFinite(admitted.elapsedMs)||admitted.elapsedMs<elapsed||admitted.elapsedMs>=10000||exported.stage!=='exported-call-begin'||exported.family!=='source-copy'||exported.flavour!==readerRole||exported.control!=='owner-death'||exported.pid!==nodeStart?.pid)fail();
 }
 function admissionControl(document:Record<string,unknown>,control:string){
  const raw=json(document.raw);context(raw,{sourceFingerprint:text(document.sourceFingerprint),requirementFingerprint:text(document.requirementFingerprint),planDigest:text(document.planDigest)});
@@ -236,7 +271,7 @@ function internalOwnerSource(document:Record<string,unknown>,raw:Record<string,u
  for(const name of ['state','put','publish','forward_term','collect_node','signal_owned','step_census','kill_census','census_record','fixed_census'])if(routine(original,name)!==routine(current,name))fail();
 }
 function nativeControl(document:Record<string,unknown>,role:string){
- if(role.startsWith('source-copy:'))return scopedSourceCopy(document,role);
+ if(role.startsWith('source-copy:'))return fail(); // async public path performs trusted requirement admission
  const control=role.slice('native:'.length);
  if(['changed-executable','changed-config','remote-context'].includes(control))return admissionControl(document,control);
  if(['source-terminal-unknown','attach-terminal-unknown','container-collision','volume-collision','image-collision','unrelated-resource','unknown-cid'].includes(control))return resourceControl(document,control);
@@ -444,6 +479,7 @@ export async function verifyQualifiedCaseWitness(role:string,witnessReference:un
      try{verifyQualifiedOwnership(admittedPaths,valid.expected);}catch(error){if(error instanceof Error&&error.message==='Qualified ownership evidence refused')refused=true;else if(error&&typeof error==='object'&&'code' in error&&error.code==='ENOENT'&&['missing','guardian-missing','portable-missing'].includes(text(witness.control)))refused=true;else throw error;}
     }
     if(!refused)fail();
-   }else if(role.startsWith('source-copy:')||role.startsWith('native:'))nativeControl(witness,role);
+   }else if(role.startsWith('source-copy:'))await scopedSourceCopy(witness,role,expected);
+   else if(role.startsWith('native:'))nativeControl(witness,role);
    else if(role.startsWith('route:'))route(witness,role);else fail();
 }

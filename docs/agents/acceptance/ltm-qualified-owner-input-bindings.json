@@ -131,6 +131,22 @@
       "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-current-producer-reader-fresh-actual-evidence-two-axis-admission.json",
       "sha256": "a72d14513b6851312934082794575d56b86870188a4d5c9a671728055954d09d",
       "bytes": 5429
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v01.json",
+      "sha256": "f09de6447ae9f0f7b8bae8ae3990486870b4aa2d1020e533d07d02fd06411cab"
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v01.json",
+      "sha256": "0b9e2af11425718b11f8a4470291d1fd5957f020345ae6a126efb4c127c87e87"
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v02.json",
+      "sha256": "b0e0489d684ffd91100345b2af490147851bf668ac35e3023b502c84e3b27ba1"
+    },
+    {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v02.json",
+      "sha256": "a46a442ee56cdc9f3325312dc1767f679e25121890188ccbcde5f6758a5b45b1"
     }
   ],
   "execution": "No native/runtime authorization is conferred by this binding. Exact future execution release and reviewed fresh evidence are required.",
@@ -151,5 +167,17 @@
     "actualParentWorkspaceLoads": 43,
     "oldSelections": "Immutable historical provenance only; old59 and14 are ineligible for current source.",
     "scope": "Reader/first-inspect containment prerequisite only; unknown loader/wait limits retained; no current public3s or qualification claim."
+  },
+  "currentSourcecopySuccessorSelection": {
+    "version": 1,
+    "kind": "root-selected-format7-sourcecopy-successor",
+    "adoption": {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-selected-current-format7-sourcecopy-adoption-v02.json",
+      "sha256": "b0e0489d684ffd91100345b2af490147851bf668ac35e3023b502c84e3b27ba1"
+    },
+    "actualEvidenceAdmission": {
+      "path": "/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/resume-20261024/root-current-format7-sourcecopy-actual-evidence-admission-v02.json",
+      "sha256": "a46a442ee56cdc9f3325312dc1767f679e25121890188ccbcde5f6758a5b45b1"
+    }
   }
 }

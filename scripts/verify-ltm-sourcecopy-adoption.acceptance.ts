@@ -8,14 +8,23 @@ import {createHash} from 'node:crypto';
 const hash='a'.repeat(64);
 const sha=(raw:Uint8Array)=>createHash('sha256').update(raw).digest('hex');
 // Exact retained native artifacts are read here; this file gate launches no child.
-const currentProducerSourceCopyAdoption={path:'/Users/vinothshanmugam/code/airline-ops-lab/.scratch/ltm-airlines-synthetic-operations/implementation-09/production-binding-595ffe2a-9d71-419b-bbbc-ae227eb60aff/root-current33-source-verification-and-whole-reviews-01/root-selected-current-producer-complete-sourcecopy-component-adoption.json',sha256:'c61b6a16c14ab3d697d52821572884f069affd76fe85586f173e440d722509d4'};
+// Same fixed requirement authority as production; no environment selection.
+const rootPlanBytes=readFileSync(resolve('docs/agents/acceptance/ltm-airlines.json'));
+const rootPlan=JSON.parse(rootPlanBytes.toString('utf8'));
+const acceptanceStorePath='./lib/acceptance-store.mjs';const {evidenceStore}=await import(acceptanceStorePath);
+const rootStore=evidenceStore(process.cwd());
+const sourceAuthority=await rootStore.fingerprint(rootPlan.sourceInputs),requirementAuthority=await rootStore.fingerprint(rootPlan.requirementInputs);
+const currentContext={sourceFingerprint:sourceAuthority.fingerprint,requirementFingerprint:requirementAuthority.fingerprint,planDigest:sha(rootPlanBytes)};
+const rootBindings=JSON.parse(readFileSync(resolve('docs/agents/acceptance/ltm-qualified-owner-input-bindings.json'),'utf8'));
+const currentProducerSourceCopyAdoption=rootBindings.currentSourcecopySuccessorSelection.adoption;
+assert.equal(rootBindings.currentSourcecopySuccessorSelection.kind,'root-selected-format7-sourcecopy-successor');
 for(const role of ['source-copy:baseline','source-copy:reserved'] as const){
- test(`selected complete60 ${role} original native witness remains admissible at a new whole context`,async()=>{
+ test(`selected current-format7 successor ${role} original native witness remains admissible at a new whole context`,async()=>{
   const {verifyQualifiedCaseWitness}=await import('./lib/ltm-soak-qualified-cases.ts');
   const adoption=JSON.parse(readFileSync(currentProducerSourceCopyAdoption.path,'utf8')),pair=adoption.proofPair[role];
   const directory=mkdtempSync(join(tmpdir(),'ltm-sourcecopy-adoption-'));
   try{
-   const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash};
+   const context={...currentContext};
    const raw=Buffer.from(JSON.stringify({version:1,...context,role,disposition:{path:pair.disposition.path,sha256:pair.disposition.sha256},adoptedSource:currentProducerSourceCopyAdoption,raw:{path:pair.raw.path,sha256:pair.raw.sha256},initialTool:{path:pair.initialTool.path,sha256:pair.initialTool.sha256},actualTool:{path:pair.actualTool.path,sha256:pair.actualTool.sha256}}));
    const path=join(directory,'witness.json');writeFileSync(path,raw,{mode:0o600});
    await verifyQualifiedCaseWitness(role,{path,sha256:sha(raw)},context);
@@ -29,7 +38,7 @@ test('selected Sourcecopy adoption rejects altered or mixed originals and curren
  const directory=mkdtempSync(join(tmpdir(),'ltm-sourcecopy-negative-'));let i=0;
  try{
   const put=(value:unknown)=>{const path=join(directory,String(i++)+'.json'),raw=Buffer.from(JSON.stringify(value));writeFileSync(path,raw,{mode:0o600});return {path,sha256:sha(raw)};};
-  const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash};
+  const context={...currentContext};
   const witness={version:1,...context,role:'source-copy:reserved',disposition:{path:pair.disposition.path,sha256:pair.disposition.sha256},adoptedSource:currentProducerSourceCopyAdoption,raw:{path:pair.raw.path,sha256:pair.raw.sha256},initialTool:{path:pair.initialTool.path,sha256:pair.initialTool.sha256},actualTool:{path:pair.actualTool.path,sha256:pair.actualTool.sha256}};
   const clone=()=>JSON.parse(JSON.stringify(adoption));
   const component=clone();component.componentClosure['scripts/lib/ltm-qualified-native-journal.mjs'].sha256=hash;
@@ -55,7 +64,7 @@ test('selected Sourcecopy adoption rejects altered or mixed originals and curren
 });
 
 for(const role of ['source-copy:baseline','source-copy:reserved'] as const){
- test(`selected complete60 ${role} rejects changed, missing and mixed split tool refs`,async t=>{
+ test(`selected current-format7 successor ${role} rejects changed, missing and mixed split tool refs`,async t=>{
   const {verifyQualifiedCaseWitness}=await import('./lib/ltm-soak-qualified-cases.ts');
   const adoption=JSON.parse(readFileSync(currentProducerSourceCopyAdoption.path,'utf8')),pair=adoption.proofPair[role];
   const other=adoption.proofPair[role==='source-copy:baseline'?'source-copy:reserved':'source-copy:baseline'];
@@ -63,7 +72,7 @@ for(const role of ['source-copy:baseline','source-copy:reserved'] as const){
   try{
    const put=(value:unknown)=>{const path=join(directory,String(i++)+'.json'),raw=Buffer.from(JSON.stringify(value));writeFileSync(path,raw,{mode:0o600});return {path,sha256:sha(raw)};};
    const selected=(value:{path:string;sha256:string})=>({path:value.path,sha256:value.sha256});
-   const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash};
+   const context={...currentContext};
    const witness={version:1,...context,role,disposition:selected(pair.disposition),adoptedSource:currentProducerSourceCopyAdoption,raw:selected(pair.raw),initialTool:selected(pair.initialTool),actualTool:selected(pair.actualTool)};
    const initial=JSON.parse(readFileSync(pair.initialTool.path,'utf8')),final=JSON.parse(readFileSync(pair.actualTool.path,'utf8'));
    const {initialTool:ignoredInitial,...missingInitial}=witness;
@@ -86,7 +95,7 @@ test('complete Sourcecopy admission refuses historical59 and historical14 select
  const {verifyQualifiedCaseWitness}=await import('./lib/ltm-soak-qualified-cases.ts');
  const adoption=JSON.parse(readFileSync(currentProducerSourceCopyAdoption.path,'utf8')),directory=mkdtempSync(join(tmpdir(),'ltm-expanded-sourcecopy-refs-'));
  try{let serial=0;const put=(value:unknown)=>{const path=join(directory,String(serial++)+'.json'),raw=Buffer.from(JSON.stringify(value));writeFileSync(path,raw,{mode:0o600,flag:'wx'});return {path,sha256:sha(raw)};};
-  const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash};
+  const context={...currentContext};
   for(const role of ['source-copy:baseline','source-copy:reserved'] as const){
    const pair=adoption.proofPair[role],other=adoption.proofPair[role==='source-copy:baseline'?'source-copy:reserved':'source-copy:baseline'];
    const selected=(value:{path:string;sha256:string})=>({path:value.path,sha256:value.sha256});
@@ -104,15 +113,20 @@ test('complete Sourcecopy admission refuses historical59 and historical14 select
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
 
-test('expanded Sourcecopy same witnesses require all60 current bytes across checkouts',async t=>{
+test('expanded Sourcecopy same witnesses require all selected current bytes across checkouts',async t=>{
  const {verifyQualifiedCaseWitness}=await import('./lib/ltm-soak-qualified-cases.ts');
  const adoption=JSON.parse(readFileSync(currentProducerSourceCopyAdoption.path,'utf8')),directory=mkdtempSync(join(tmpdir(),'ltm-expanded-sourcecopy-current-')),source=join(directory,'source'),originalCwd=process.cwd();
  mkdirSync(source,{mode:0o700});
  try{
-  const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash},files=new Map<string,Buffer>(),witnesses=new Map<string,{path:string;sha256:string}>();
-  assert.equal(Object.keys(adoption.componentClosure).length,60);
+  const context={...currentContext},files=new Map<string,Buffer>(),witnesses=new Map<string,{path:string;sha256:string}>();
+  // Whole-context trust gate requires a complete independently copied source and
+  // requirement tree. Keep all closure-member byte-tamper/missing loops below.
+  const authorityFiles={...sourceAuthority.files,...requirementAuthority.files,'docs/agents/acceptance/ltm-airlines.json':currentContext.planDigest};
+  for(const [relative,expectedDigest]of Object.entries(authorityFiles)){const raw=readFileSync(resolve(originalCwd,relative));assert.equal(sha(raw),expectedDigest);mkdirSync(dirname(join(source,relative)),{recursive:true,mode:0o700});writeFileSync(join(source,relative),raw,{mode:0o600,flag:'wx'});}
+
+  assert.equal(adoption.readerExpectations.physicalFormat,7);assert.equal(adoption.readerExpectations.openCall,'openFormat7Audit');assert.equal(Object.keys(adoption.componentClosure).length,adoption.readerExpectations.boundComponentCount);assert.ok(Number.isSafeInteger(adoption.readerExpectations.boundComponentCount)&&adoption.readerExpectations.boundComponentCount>0);
   for(const [relative,pin]of Object.entries(adoption.componentClosure) as [string,{sha256:string}][]){
-   const raw=readFileSync(resolve(originalCwd,relative));assert.equal(sha(raw),pin.sha256);files.set(relative,raw);mkdirSync(dirname(join(source,relative)),{recursive:true,mode:0o700});writeFileSync(join(source,relative),raw,{mode:0o600,flag:'wx'});
+   const raw=readFileSync(resolve(originalCwd,relative));assert.equal(sha(raw),pin.sha256);files.set(relative,raw);assert.equal(sha(readFileSync(join(source,relative))),pin.sha256);
   }
   for(const role of ['source-copy:baseline','source-copy:reserved'] as const){
    const pair=adoption.proofPair[role],selected=(value:{path:string;sha256:string})=>({path:value.path,sha256:value.sha256});
@@ -121,7 +135,15 @@ test('expanded Sourcecopy same witnesses require all60 current bytes across chec
   // The real gate was imported from its unchanged worker module before chdir.
   // No missing/tampered copied authority can turn these into import failures.
   process.chdir(source);
-  for(const [role,witness]of witnesses)await t.test(role+' accepts identical current60 in an independent source root',async()=>{await verifyQualifiedCaseWitness(role,witness,context);});
+  await t.test('trusted requirement selection refuses stale context and tampered fixed binding',async()=>{
+   const witness=witnesses.get('source-copy:reserved')!;
+   await assert.rejects(verifyQualifiedCaseWitness('source-copy:reserved',witness,{...context,requirementFingerprint:hash}));
+   const path=resolve('docs/agents/acceptance/ltm-qualified-owner-input-bindings.json'),original=readFileSync(path);
+   try{writeFileSync(path,Buffer.concat([original,Buffer.from('\n ')]),{mode:0o600});await assert.rejects(verifyQualifiedCaseWitness('source-copy:reserved',witness,context));}
+   finally{writeFileSync(path,original,{mode:0o600});}
+  });
+
+  for(const [role,witness]of witnesses)await t.test(role+' accepts identical selected current closure in an independent source root',async()=>{await verifyQualifiedCaseWitness(role,witness,context);});
   for(const [relative,raw]of files){const path=join(source,relative);
    for(const mutation of ['tampered','missing']){
     unlinkSync(path);if(mutation==='tampered')writeFileSync(path,Buffer.concat([raw,Buffer.from('\nchanged-current-byte')]),{mode:0o600,flag:'wx'});
@@ -129,7 +151,7 @@ test('expanded Sourcecopy same witnesses require all60 current bytes across chec
     finally{if(mutation==='tampered')unlinkSync(path);writeFileSync(path,raw,{mode:0o600,flag:'wx'});}
    }
   }
-  for(const [role,witness]of witnesses)console.log(JSON.stringify({stage:'same-witness-current60-controls',role,witnessSHA256:witness.sha256,identicalSourceAccepted:true,tamperedRefused:60,missingRefused:60,gateImportedFromWorkerBeforeCwdChange:true}));
+  for(const [role,witness]of witnesses)console.log(JSON.stringify({stage:'same-witness-current-closure-controls',role,witnessSHA256:witness.sha256,identicalSourceAccepted:true,tamperedRefused:files.size,missingRefused:files.size,gateImportedFromWorkerBeforeCwdChange:true}));
  }finally{process.chdir(originalCwd);rmSync(directory,{recursive:true,force:true});}
 });
 
@@ -139,7 +161,7 @@ test('complete Sourcecopy inventory admits both selected roles before refusing a
  const adoption=JSON.parse(readFileSync(currentProducerSourceCopyAdoption.path,'utf8')),directory=mkdtempSync(join(tmpdir(),'ltm-complete-sourcecopy-inventory-'));
  try{
   let serial=0;const put=(value:unknown)=>{const path=join(directory,String(serial++)+'.json'),raw=Buffer.from(JSON.stringify(value));writeFileSync(path,raw,{mode:0o600,flag:'wx'});return {path,sha256:sha(raw)};};
-  const context={sourceFingerprint:hash,requirementFingerprint:hash,planDigest:hash},id='ltm.09.soak.qualified-source-copy',missingPath=join(directory,'unrelated-entry-missing.json'),missing={path:missingPath,sha256:hash};
+  const context={...currentContext},id='ltm.09.soak.qualified-source-copy',missingPath=join(directory,'unrelated-entry-missing.json'),missing={path:missingPath,sha256:hash};
   const selected=(value:{path:string;sha256:string})=>({path:value.path,sha256:value.sha256});
   const proofs=['source-copy:baseline','source-copy:reserved'].map(role=>{const pair=adoption.proofPair[role];return {role,witness:put({version:1,...context,role,disposition:selected(pair.disposition),adoptedSource:currentProducerSourceCopyAdoption,raw:selected(pair.raw),initialTool:selected(pair.initialTool),actualTool:selected(pair.actualTool)})};});
   const remaining=QUALIFIED_CASE_ROLES[id].filter(role=>!role.startsWith('source-copy:')).map(role=>({role,witness:missing}));
