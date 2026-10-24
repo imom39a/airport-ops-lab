@@ -143,3 +143,81 @@ test('pending reads retain escaped summary statement modes after prepare restora
     store.close();
   }
 });
+
+// Functional boundaries for same-write observation reuse. The public native
+// request timeout remains the independent performance oracle.
+test('pending writes retain committed statement prefixes outside an owning transaction', () => {
+  const store=new Store(':memory:');
+  try {
+    const {runId}=new Authority(store).create('normal','staff','pending-write-prefix');
+    const runs=new RunPersistence(store),before=JSON.parse(runs.read({kind:'pending',id:runId})!.pending);
+    assert.ok(before.length>1);
+    const pending=structuredClone(before);
+    pending[0].payload={marker:'first-committed'};
+    pending[1].payload={marker:'second-not-issued'};
+    const sentinel=new Error('first statement notification');
+    let calls=0;
+    const release=store.onCommit(()=>{calls++;throw sentinel;});
+    try{assert.throws(()=>runs.write({kind:'pending',id:runId,pending}),error=>error===sentinel);}
+    finally{release();}
+    const after=JSON.parse(runs.read({kind:'pending',id:runId})!.pending);
+    assert.equal(calls,1);
+    assert.deepEqual(after,[pending[0],...before.slice(1)]);
+  }finally{store.close();}
+});
+
+test('pending writes observe serializer canonical DML before the metadata header and roll it back', () => {
+  const store=new Store(':memory:');
+  try {
+    const {runId}=new Authority(store).create('normal','staff','pending-write-serializer');
+    const runs=new RunPersistence(store),before=runs.read({kind:'pending',id:runId})!.pending;
+    let serialized=0;
+    const pending=JSON.parse(before);
+    pending[0].toJSON=()=>{
+      serialized++;
+      store.run('DELETE FROM run_work_order WHERE run_id=? AND ordinal=(SELECT max(ordinal) FROM run_work_order WHERE run_id=?)',runId,runId);
+      return {...pending[0],toJSON:undefined};
+    };
+    assert.throws(()=>store.transaction(()=>runs.write({kind:'pending',id:runId,pending})),
+      error=>error instanceof Error&&error.message==='Unsupported operational payload.');
+    assert.equal(serialized,1);
+    assert.equal(runs.read({kind:'pending',id:runId})!.pending,before);
+  }finally{store.close();}
+});
+
+test('pending writes retain a metadata interceptor canonical mutation and original capture refusal', () => {
+  const store=new Store(':memory:');
+  try {
+    const {runId}=new Authority(store).create('normal','staff','pending-write-header');
+    const runs=new RunPersistence(store),before=runs.read({kind:'pending',id:runId})!.pending;
+    const get=store.get;
+    let mutated=0;
+    Object.defineProperty(store,'get',{configurable:true,value:function(this:Store,sql:string,...args:unknown[]){
+      const row=get.call(this,sql,...args);
+      if(sql.startsWith('SELECT r.id,r.preset,r.kind,r.status')&&sql.includes('WHERE r.id=?')){
+        mutated++;
+        this.db.prepare('DELETE FROM run_work_order WHERE run_id=? AND ordinal=(SELECT max(ordinal) FROM run_work_order WHERE run_id=?)').run(runId,runId);
+      }
+      return row;
+    }});
+    try{assert.throws(()=>store.transaction(()=>runs.write({kind:'pending',id:runId,pending:JSON.parse(before)})),
+      error=>error instanceof Error&&error.message==='Unsupported WorkLedger record.');}
+    finally{Reflect.deleteProperty(store,'get');}
+    assert.equal(mutated,1);
+    assert.equal(runs.read({kind:'pending',id:runId})!.pending,before);
+  }finally{store.close();}
+});
+
+test('pending writes in a native owning transaction publish the encoded original once', () => {
+  const store=new Store(':memory:');
+  try {
+    const {runId}=new Authority(store).create('normal','staff','pending-write-original');
+    const runs=new RunPersistence(store),pending=JSON.parse(runs.read({kind:'pending',id:runId})!.pending);
+    pending[0].payload={marker:'encoded-original'};
+    let commits=0;
+    const release=store.onCommit(()=>{commits++;});
+    try{store.transaction(()=>runs.write({kind:'pending',id:runId,pending}));}finally{release();}
+    assert.deepEqual(JSON.parse(runs.read({kind:'pending',id:runId})!.pending),pending);
+    assert.equal(commits,1);
+  }finally{store.close();}
+});

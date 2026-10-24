@@ -1,8 +1,10 @@
+import {types as pendingWriteTypes} from 'node:util';
+import {ledgerNativesUnchanged} from './work-ledger-bootstrap.js';
 import {WorkLedger,tryReadOwnedPending,type PendingWorkPublication} from './work-ledger.js';
 import {meta,joins,integrity,workIntegrity,checked,type PhysicalRow} from './run-read-admission.js';
 import type {Clock, OperationalState} from '@airline/contracts';
 import type {RunMetadata, RunRecord, Work} from './authority.js';
-import {Store} from './store.js';
+import {Store,ownedPendingReadStore} from './store.js';
 type RunStatus = 'active'|'replaced'|'expired';
 export type RunRead = {kind:'metadata';id:string}|{kind:'clock';id:string}|{kind:'snapshot';id:string}|{kind:'state';id:string}|{kind:'initial';id:string}|{kind:'pending';id:string}|{kind:'record';id:string}|{kind:'records';status:'all'|RunStatus};
 type SnapshotRow = Pick<RunRecord,'id'|'preset'|'kind'|'status'|'replacement'|'sequence'|'state'|'clock'>;
@@ -81,9 +83,26 @@ export class RunPersistence {
   }
   else if(change.kind==='checkpoint')clock=JSON.stringify(change.clock);
   else if(change.kind==='pending'){
-   return WorkLedger.withPendingSerialization(()=>this.store,id,change,(encoded,publication)=>{pending=encoded;finish(publication);});
+   return WorkLedger.withPendingSerialization(()=>this.store,id,change,(encoded,publication)=>{pending=encoded;if(pendingWriteDefault(this)&&publication.tryPending())return;finish(publication);});
   }
   else {state=JSON.stringify(change.state);initial=JSON.stringify(change.initial);}
   finish();
  }
+}
+
+const pendingWritePrototype=RunPersistence.prototype,pendingWriteDescriptor=Object.getOwnPropertyDescriptor,pendingWriteProxy=pendingWriteTypes.isProxy;
+const pendingWriteMethods=['read','write','writeUpdate'] as const;
+const pendingWriteSlots=pendingWriteMethods.map(key=>pendingWriteDescriptor(pendingWritePrototype,key));
+const pendingWriteProducer=pendingWriteDescriptor(WorkLedger,'withPendingSerialization');
+function pendingWriteDefault(owner:RunPersistence):boolean {
+  if(!ledgerNativesUnchanged()||!ownedPendingReadStore(owner)||pendingWriteProxy(owner)||Object.getPrototypeOf(owner)!==pendingWritePrototype)return false;
+  const same=(a:PropertyDescriptor|undefined,b:PropertyDescriptor|undefined)=>{
+    if(!a||!b)return a===b;
+    const fields=['value','writable','get','set','enumerable','configurable'];
+    for(let i=0;i<fields.length;i++)if(a[fields[i] as keyof PropertyDescriptor]!==b[fields[i] as keyof PropertyDescriptor])return false;
+    return true;
+  };
+  if(!same(pendingWriteDescriptor(WorkLedger,'withPendingSerialization'),pendingWriteProducer))return false;
+  for(let i=0;i<pendingWriteMethods.length;i++)if(pendingWriteDescriptor(owner,pendingWriteMethods[i]!)||!same(pendingWriteDescriptor(pendingWritePrototype,pendingWriteMethods[i]!),pendingWriteSlots[i]))return false;
+  return true;
 }

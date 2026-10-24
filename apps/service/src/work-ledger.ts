@@ -1,13 +1,14 @@
+import {types as pendingWriteTypes} from 'node:util';
 import {ledgerFastTarget,ledgerNativesUnchanged,ledgerNativeNow} from './work-ledger-bootstrap.js';
 import type {Work} from './authority.js';
-import {ownedWorkRowsEligible,acquireOwnedWorkRows,ownedPendingReadStore,ownedPendingReadEligible,stageOwnedPendingQuery,type Store} from './store.js';
-import {checked,pendingHeaderSql,type PhysicalRow} from './run-read-admission.js';
+import {ownedWorkRowsEligible,acquireOwnedWorkRows,ownedPendingReadStore,ownedPendingReadEligible,stageOwnedPendingQuery,ownedPendingWriteEligible,publishOwnedArchiveMapping,ownedDirectFactsEligible,acquireOwnedDirectFacts,type Store} from './store.js';
+import {checked,pendingHeaderSql,metadataHeaderSql,type PhysicalRow} from './run-read-admission.js';
 import {splitWorkArray,withSerializedWorkArray} from './work-ledger-json.js';
 
 export type WorkCaptureDemand = {kind:'public-all'|'pulse'|'accepted'|'archive';runId:string} | {kind:'settle';runId:string;target:number} | {kind:'final';runId:string;earlier:Work};
 export type WorkCapture = Readonly<{mode:'legacy'|'cohort';raw:string;count:number;detached?:Work[]}>;
 type WorkPublication = {kind:'import-all';runId:string;encoded:string} | {kind:'finish';runId:string;earlier:Work;pending:Work[]};
-export type PendingWorkPublication = {publish(encoded:string):void;publishArchiveRetirement(encoded:string):void};
+export type PendingWorkPublication = {publish(encoded:string):void;publishArchiveRetirement(encoded:string):void;tryPending():boolean};
 type FinishFrame={runId:string;earlier:Work;count:number;ordinal:number|undefined;consumed:boolean};
 const WeakMapConstructor=WeakMap,WeakSetConstructor=WeakSet,weakGet=WeakMap.prototype.get,weakSet=WeakMap.prototype.set,weakHas=WeakSet.prototype.has,weakAdd=WeakSet.prototype.add;
 const stringify=JSON.stringify;
@@ -31,6 +32,7 @@ export class WorkLedger {
   constructor(private readonly store:Store, private readonly now:()=>number=ledgerNativeNow) {}
   capture(demand:WorkCaptureDemand):WorkCapture|undefined {
     const pendingAdmission=apply(weakHas,pendingAdmissions,[this]);
+    const directFactsEntry=!pendingAdmission&&directFactsCapture(this,demand)&&ownedDirectFactsEligible(this);
     const fast=demand.kind==='settle'&&ledgerFastTarget(this.now,demand.target);
     const target=fast&&demand.kind==='settle'?new Date(demand.target).toISOString():undefined;
     const db=this.store.db;
@@ -49,7 +51,11 @@ export class WorkLedger {
       }
       // The generated bit is canonical, not an independently writable hint.
       // Unknown records still force a complete capture before any callback.
-      const facts=this.store.get<{uncertain:number;duplicate:number}>('SELECT EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=0 LIMIT 1) AS uncertain,EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=1 GROUP BY work_id HAVING count(*)>1 LIMIT 1) AS duplicate',demand.runId,demand.runId)!;
+      const factsStore=this.store,factsGet=factsStore.get;
+      const factsSql='SELECT EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=0 LIMIT 1) AS uncertain,EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=1 GROUP BY work_id HAVING count(*)>1 LIMIT 1) AS duplicate';
+      const firstFactsId=demand.runId,secondFactsId=demand.runId;
+      const acquiredFacts=directFactsEntry&&directFactsCapture(this,demand)&&ownedDirectFactsEligible(this)?acquireOwnedDirectFacts(factsStore,factsGet,factsSql,firstFactsId,secondFactsId):{handled:false as const};
+      const facts=(acquiredFacts.handled?acquiredFacts.value:apply(factsGet,factsStore,[factsSql,firstFactsId,secondFactsId])) as {uncertain:number;duplicate:number};
       const uncertain=!!facts.uncertain,duplicate=!!facts.duplicate;
       let cohort=fast&&!uncertain&&!duplicate;
       let fullTuples:readonly (readonly [unknown,unknown,unknown])[]|undefined;
@@ -106,6 +112,31 @@ export class WorkLedger {
     let open=true;
     const checkOpen=()=>{if(!open)throw new Error('Work array encoding scope closed.');};
     try{return withSerializedWorkArray(change,(encoded,split)=>use(encoded,{
+      tryPending:()=>{
+        checkOpen();
+        const store=readStore(),owner={store};
+        // The serializer and splitter are lexical producers. An arbitrary caller
+        // cannot hand this operation a header receipt or a skipped-check flag.
+        if(typeof encoded!=='string'||!pendingWriteChange(change,runId)||!ledgerNativesUnchanged()||!pendingCaptureUnchanged()||!ownedPendingWriteEligible(owner,metadataHeaderSql))return false;
+        const db=store.db;db.exec('SAVEPOINT owned_run_read');
+        try {
+          const row=store.get<PhysicalRow>(metadataHeaderSql,runId,runId);
+          if(!row){new WorkLedger(store).capture({kind:'public-all',runId});db.exec('RELEASE SAVEPOINT owned_run_read');return true;}
+          const value=checked(row),id=typeof value.id==='string'?value.id:runId;
+          if(pendingOwnDescriptor(value,'pending')){
+            const work=new WorkLedger(store).capture({kind:'public-all',runId:id});
+            if(!work)throw Error('Unsupported operational payload.');value.pending=work.raw;
+          }
+          db.exec('RELEASE SAVEPOINT owned_run_read');
+        }catch(error){try{db.exec('ROLLBACK TO SAVEPOINT owned_run_read');}catch{}try{db.exec('RELEASE SAVEPOINT owned_run_read');}catch{}throw error;}
+        const values=split(),ledger=new WorkLedger(store);
+        // Continue from the checked original header on a failed endpoint fence.
+        // The full capture is still fresh; only two redundant executions reuse it.
+        const closed=pendingWriteChange(change,runId)&&ledgerNativesUnchanged()&&pendingCaptureUnchanged()&&ownedPendingWriteEligible(owner,metadataHeaderSql);
+        if(closed)apply(weakAdd,pendingAdmissions,[ledger]);
+        try{ledger.replaceEncodedRows({runId},values);}finally{if(closed)apply(weakDelete,pendingAdmissions,[ledger]);}
+        return true;
+      },
       publish:actual=>{checkOpen();const ledger=new WorkLedger(readStore());if(actual===encoded)ledger.replaceSerialized(runId,split);else ledger.publish({kind:'import-all',runId,encoded:actual});},
       publishArchiveRetirement:actual=>{checkOpen();const ledger=new WorkLedger(readStore());if(actual===encoded)ledger.replaceArchiveSerialized(runId,split);else ledger.publishArchiveRetirement(runId,actual);},
     }));}finally{open=false;}
@@ -173,6 +204,7 @@ export class WorkLedger {
     });
   }
   private replaceArchiveRows(runId:string,values:string[]):void {
+      const archiveClosed=ledgerNativesUnchanged()&&archivePublicationUnchanged(this);
       const current=this.capture({kind:'public-all',runId});
       if(!current)return;
       const prior:string[]=apply(weakGet,this.rawFrames,[current]);
@@ -195,6 +227,9 @@ export class WorkLedger {
         if(oldOrdinal!==undefined)apply(mapSet,retained,[oldOrdinal,true]);
         apply(push,plan,[{ordinal,oldOrdinal,value}]);
       }
+      const removed:number[]=[];setPrototype(removed,null);
+      for(let i=0;i<current.count;i++)if(!apply(mapGet,retained,[i]))apply(push,removed,[occurrences[i]!]);
+      if(archiveClosed&&ledgerNativesUnchanged()&&archivePublicationUnchanged(this)&&publishOwnedArchiveMapping(this,runId,offset,values.length,removed,plan))return;
       // No supported callback/serializer sees this synchronous transient layout.
       this.store.run('UPDATE run_work_order SET ordinal=ordinal+? WHERE run_id=?',offset,runId);
       for(let i=0;i<current.count;i++)if(!apply(mapGet,retained,[i]))this.store.run('DELETE FROM run_work_order WHERE run_id=? AND occurrence=?',runId,occurrences[i]);
@@ -241,4 +276,36 @@ export function tryReadOwnedPending(owner:object,demand:unknown,sql:string):{han
     }
     db.exec('RELEASE SAVEPOINT owned_run_read');return {handled:true,value};
   }catch(error){try{db.exec('ROLLBACK TO SAVEPOINT owned_run_read');}catch{}try{db.exec('RELEASE SAVEPOINT owned_run_read');}catch{}throw error;}
+}
+
+const pendingWritePrototype=Object.prototype,pendingWriteKeys=Reflect.ownKeys,pendingWriteProxy=pendingWriteTypes.isProxy,pendingWriteGetPrototype=Object.getPrototypeOf;
+function pendingWriteChange(change:object,runId:string):boolean {
+  if(pendingWriteProxy(change)||pendingWriteGetPrototype(change)!==pendingWritePrototype)return false;
+  const keys=pendingWriteKeys(change),kind=pendingOwnDescriptor(change,'kind'),id=pendingOwnDescriptor(change,'id'),pending=pendingOwnDescriptor(change,'pending');
+  return keys.length===3&&!!kind&&!!pendingOwnDescriptor(kind,'value')&&kind.value==='pending'&&!!id&&!!pendingOwnDescriptor(id,'value')&&id.value===runId&&!!pending&&!!pendingOwnDescriptor(pending,'value');
+}
+
+
+const archiveLedgerPrototype=WorkLedger.prototype;
+const archiveLedgerSlots=['capture','publishArchiveRetirement','replaceArchiveRows','replaceArchiveSerialized'];
+const archiveLedgerDescriptors=archiveLedgerSlots.map(key=>pendingOwnDescriptor(archiveLedgerPrototype,key));
+function archivePublicationUnchanged(ledger:WorkLedger):boolean {
+  if(pendingWriteProxy(ledger)||pendingWriteGetPrototype(ledger)!==archiveLedgerPrototype)return false;
+  for(let i=0;i<archiveLedgerSlots.length;i++){
+    const key=archiveLedgerSlots[i]!;
+    if(pendingOwnDescriptor(ledger,key))return false;
+    const actual=pendingOwnDescriptor(archiveLedgerPrototype,key),expected=archiveLedgerDescriptors[i];
+    if(!actual||!expected)return false;
+    for(const field of ['value','get','set','writable','enumerable','configurable'])if(pendingOwnDescriptor(actual,field)?.value!==pendingOwnDescriptor(expected,field)?.value)return false;
+  }
+  return true;
+}
+
+
+/** No ordinary Get on demand/ledger during this metadata-only proof. */
+function directFactsCapture(ledger:WorkLedger,demand:WorkCaptureDemand):boolean {
+ if(pendingWriteProxy(ledger)||pendingWriteGetPrototype(ledger)!==archiveLedgerPrototype||pendingOwnDescriptor(ledger,'capture')||!pendingCaptureUnchanged())return false;
+ if(!demand||typeof demand!=='object'||pendingWriteProxy(demand)||pendingWriteGetPrototype(demand)!==pendingWritePrototype)return false;
+ const keys=pendingWriteKeys(demand),kind=pendingOwnDescriptor(demand,'kind'),id=pendingOwnDescriptor(demand,'runId');
+ return keys.length===2&&!!kind&&!!pendingOwnDescriptor(kind,'value')&&kind.value==='public-all'&&!!id&&!!pendingOwnDescriptor(id,'value')&&typeof id.value==='string';
 }

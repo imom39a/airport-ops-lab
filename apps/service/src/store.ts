@@ -1,3 +1,4 @@
+import {ledgerNativesUnchanged} from './work-ledger-bootstrap.js';
 import {registerWorkLedgerScalar} from './work-ledger-json.js';
 import { inspectOperationalSchema, initializeOperationalSchema } from "./operational-schema.js";
 import { DatabaseSync, backup, StatementSync } from "node:sqlite";
@@ -13,7 +14,7 @@ const tupleWeakGet=WeakMap.prototype.get,tupleWeakSet=WeakMap.prototype.set;
 const tupleWeakDelete=WeakMap.prototype.delete,tupleMapGet=Map.prototype.get;
 const tupleOwners=new WeakMap<object,TupleOwner>();
 const tupleSql="SELECT o.ordinal,o.occurrence,v.value FROM run_work_order o JOIN run_work_values v ON v.run_id=o.run_id AND v.occurrence=o.occurrence WHERE o.run_id=? ORDER BY o.ordinal";
-type TupleOwner={db:DatabaseSync;statements:Map<string,StatementSync>;tuple?:StatementSync;pendingSafe:boolean};
+type TupleOwner={db:DatabaseSync;statements:Map<string,StatementSync>;tuple?:StatementSync;pendingSafe:boolean;archiveSafe:boolean;archiveRange?:StatementSync;directFacts?:StatementSync;nativeTransaction?:PropertyDescriptor};
 type NamedWorkRow={ordinal:unknown;ordinal_type?:unknown;occurrence:unknown;value:unknown;value_type?:unknown};
 type OwnedWorkTuple=readonly [unknown,unknown,unknown];
 type TupleAcquisition={tuple:false;rows:NamedWorkRow[]}|{tuple:true;rows:OwnedWorkTuple[]};
@@ -142,6 +143,22 @@ export function ownedPendingReadEligible(owner:object,demand:unknown,sql:string)
   const store=ownedPendingReadStore(owner);
   return !!store&&!!pendingStoreState(store,sql);
 }
+/** A fresh header may outlive its read savepoint only inside an existing
+ * native transaction. No transaction or callable validity token is created. */
+export function ownedPendingWriteEligible(owner:object,sql:string):boolean {
+  const store=ownedPendingReadStore(owner);
+  if(!store||tupleDescriptor(pendingObjectPrototype,'id')||!pendingStoreState(store,sql)||
+    tupleDescriptor(store,'transaction')||!tupleSameSlot(tupleDescriptor(tupleStorePrototype,'transaction'),pendingTransactionSlot)||
+    !tupleSameSlot(tupleDescriptor(tupleDbPrototype,'isTransaction'),pendingNativeTransactionSlot))return false;
+  const owned=tupleApply(tupleWeakGet,tupleOwners,[store]) as TupleOwner;
+  // Node 24 installs the native getter on each owned connection, not its
+  // prototype. Keep that original accessor private and require its exact slot.
+  const native=owned.nativeTransaction;
+  if(!native||!tupleSameSlot(tupleDescriptor(owned.db,'isTransaction'),native))return false;
+  const depth=tupleOwnData(store,'depth');
+  if(!depth||typeof depth.value!=='number'||!Number.isSafeInteger(depth.value)||depth.value<=0)return false;
+  try{return tupleApply(native.get!,owned.db,[])===true;}catch{return false;}
+}
 /** Closed caller has already established default ownership; preserve cache history. */
 export function stageOwnedPendingQuery(store:Store,sql:string,..._args:unknown[]):void {
   notePendingStatementUse(store,sql);
@@ -173,6 +190,7 @@ export class Store {
     const pendingConstructionDefault=pendingConstructionStagesUnchanged();
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
+    const nativeTransaction=tupleDescriptor(this.db,'isTransaction');
     try {
       registerWorkLedgerScalar(this.db);
       inspectOperationalSchema(this.db);
@@ -182,7 +200,7 @@ export class Store {
     // Subclasses and borrowed receivers are not tuple owners.
     if(tuplePrototype(this)===Store.prototype){
       const db=tupleOwnData(this,'db'),cache=tupleOwnData(this,'statements');
-      if(db&&cache)tupleApply(tupleWeakSet,tupleOwners,[this,{db:db.value,statements:cache.value,pendingSafe:pendingConstructionDefault&&pendingConstructionStagesUnchanged()&&!tupleDescriptor(db.value,'prepare')&&!tupleDescriptor(db.value,'exec')}]);
+      if(db&&cache)tupleApply(tupleWeakSet,tupleOwners,[this,{db:db.value,statements:cache.value,archiveSafe:true,pendingSafe:pendingConstructionDefault&&pendingConstructionStagesUnchanged()&&!tupleDescriptor(db.value,'prepare')&&!tupleDescriptor(db.value,'exec'),nativeTransaction:nativeTransaction&&typeof nativeTransaction.get==='function'&&nativeTransaction.set===undefined&&nativeTransaction.configurable===false&&nativeTransaction.enumerable===true?nativeTransaction:undefined}]);
     }
   }
 
@@ -295,3 +313,106 @@ const tupleDefaultStatement:(this:Store,sql:string)=>StatementSync=tupleStatemen
 
 const pendingStoreGetSlot=tupleDescriptor(tupleStorePrototype,'get');
 const pendingStoreRunSlot=tupleDescriptor(tupleStorePrototype,'run');
+
+const pendingTransactionSlot=tupleDescriptor(tupleStorePrototype,'transaction');
+const pendingNativeTransactionSlot=tupleDescriptor(tupleDbPrototype,'isTransaction');
+
+
+// Archive grouping bypasses only closed default statement/cache/native stages.
+const archivePointSql='UPDATE run_work_order SET ordinal=? WHERE run_id=? AND ordinal=?';
+const archiveShiftSql='UPDATE run_work_order SET ordinal=ordinal+? WHERE run_id=?';
+const archiveDeleteSql='DELETE FROM run_work_order WHERE run_id=? AND occurrence=?';
+const archiveInsertSql='INSERT INTO run_work_order(run_id,ordinal,encoded_input) VALUES(?,?,?)';
+const archiveCountSql='UPDATE runs SET work_count=? WHERE id=?';
+const archiveRangeSql='UPDATE run_work_order SET ordinal=ordinal+? WHERE run_id=? AND ordinal BETWEEN ? AND ?';
+const archiveNativeRun=StatementSync.prototype.run;
+export type ArchiveMappingRow={ordinal:number;oldOrdinal:number|undefined;value:string};
+/** Entire synchronous operation; false means no mapping DML was attempted.
+ * Inputs are lexical WorkLedger products, never caller-provided admission flags. */
+export function publishOwnedArchiveMapping(owner:object,runId:string,offset:number,count:number,removed:readonly number[],plan:readonly ArchiveMappingRow[]):boolean {
+  if(typeof runId!=='string'||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(count)||count<0||!ledgerNativesUnchanged())return false;
+  const store=ownedPendingReadStore(owner);
+  if(!store)return false;
+  const owned=tupleApply(tupleWeakGet,tupleOwners,[store]) as TupleOwner|undefined;
+  if(!owned||!owned.archiveSafe)return false;
+  const sqls=[archiveShiftSql,archiveDeleteSql,archiveInsertSql,archivePointSql,archiveCountSql];
+  for(let i=0;i<sqls.length;i++)if(!ownedPendingWriteEligible(owner,sqls[i]!)){owned.archiveSafe=false;return false;}
+  // Plan data is private, but reject uncertain records without ordinary Gets.
+  if(tupleIsProxy(plan)||tuplePrototype(plan)!==null||tupleIsProxy(removed)||tuplePrototype(removed)!==null)return false;
+  const planLength=tupleOwnData(plan,'length'),removedLength=tupleOwnData(removed,'length');
+  if(!planLength||planLength.value!==count||!Number.isSafeInteger(planLength.value)||planLength.value<0||!removedLength||!Number.isSafeInteger(removedLength.value)||removedLength.value<0)return false;
+  for(let i=0;i<removedLength.value;i++){
+    const item=tupleOwnData(removed,String(i));
+    if(!item||!Number.isSafeInteger(item.value)||item.value<=0)return false;
+  }
+  const groups:{start:number;end:number;lo:number;hi:number;delta:number}[]=[];
+  Object.setPrototypeOf(groups,null);
+  for(let i=0;i<planLength.value;i++){
+    const item=tupleOwnData(plan,String(i));
+    if(!item)return false;
+    const row=item.value;
+    if(!row||typeof row!=='object')return false;
+    if(tupleIsProxy(row)||tuplePrototype(row)!==pendingObjectPrototype)return false;
+    const ordinal=tupleOwnData(row,'ordinal'),old=tupleOwnData(row,'oldOrdinal'),value=tupleOwnData(row,'value');
+    if(!ordinal||ordinal.value!==i||!old||!value||typeof value.value!=='string')return false;
+    if(old.value!==undefined&&(!Number.isSafeInteger(old.value)||old.value<0))return false;
+  }
+  for(let i=0;i<plan.length;i++){
+    const row=plan[i]!;
+    if(row.oldOrdinal===undefined)continue;
+    let end=i;
+    while(end+1<plan.length&&plan[end+1]!.oldOrdinal===row.oldOrdinal+end+1-i)end++;
+    const lo=row.oldOrdinal+offset,hi=lo+end-i,delta=i-lo;
+    if(!Number.isSafeInteger(lo)||!Number.isSafeInteger(hi)||!Number.isSafeInteger(delta)||hi<lo||lo<=plan.length)return false;
+    groups[groups.length]={start:i,end,lo,hi,delta};i=end;
+  }
+  // All eligibility and arithmetic checks precede even the staging shift.
+  store.run(archiveShiftSql,offset,runId);
+  for(let i=0;i<removed.length;i++)store.run(archiveDeleteSql,runId,removed[i]);
+  let groupIndex=0;
+  for(let i=0;i<plan.length;i++){
+    const row=plan[i]!;
+    if(row.oldOrdinal===undefined){store.run(archiveInsertSql,runId,row.ordinal,row.value);continue;}
+    const group=groups[groupIndex++]!;
+    if(group.end===i)store.run(archivePointSql,row.ordinal,runId,row.oldOrdinal+offset);
+    else {
+      // Preserve the first original cache miss/insertion/eviction. Later same-key
+      // native Map.get warm hits neither mutate cache order nor call user code.
+      tupleApply(tupleDefaultStatement,store,[archivePointSql]);
+      const statement=owned.archiveRange??(owned.archiveRange=tupleApply(tuplePrepare,owned.db,[archiveRangeSql]) as StatementSync);
+      tupleApply(archiveNativeRun,statement,[group.delta,runId,group.lo,group.hi]);
+      i=group.end;
+    }
+  }
+  store.run(archiveCountSql,count,runId);
+  return true;
+}
+
+
+const directFactsOriginalSql="SELECT EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=0 LIMIT 1) AS uncertain,EXISTS(SELECT 1 FROM run_work_read WHERE run_id=? AND fast_shape=1 GROUP BY work_id HAVING count(*)>1 LIMIT 1) AS duplicate";
+const directFactsSql="SELECT EXISTS(SELECT 1 FROM run_work_values WHERE run_id=? AND fast_shape=0 LIMIT 1) AS uncertain,EXISTS(SELECT 1 FROM run_work_values WHERE run_id=? AND fast_shape=1 GROUP BY work_id HAVING count(*)>1 LIMIT 1) AS duplicate";
+const directFactsGet=pendingGetSlot!.value as StatementSync['get'];
+const directFactsProofSqls=[
+ "WITH input AS MATERIALIZED (SELECT ? AS forward_id,? AS reverse_id),selected AS MATERIALIZED (SELECT i.forward_id,i.reverse_id,rp.id IS NULL AS forward_missing,rv.id IS NULL AS reverse_missing FROM input i LEFT JOIN runs rp ON rp.id=i.forward_id LEFT JOIN runs rv ON rv.id=i.reverse_id) SELECT 1 FROM selected s CROSS JOIN run_work_order o LEFT JOIN run_work_values v ON v.run_id=o.run_id AND v.occurrence=o.occurrence WHERE o.run_id=s.forward_id AND (s.forward_missing OR v.occurrence IS NULL OR typeof(o.ordinal)<>'integer' OR o.ordinal<0 OR typeof(o.occurrence)<>'integer' OR o.occurrence<=0 OR o.encoded_input IS NOT NULL) UNION ALL SELECT 1 FROM selected s CROSS JOIN run_work_values v LEFT JOIN run_work_order o ON o.occurrence=v.occurrence WHERE v.run_id=s.reverse_id AND (s.reverse_missing OR o.occurrence IS NULL OR o.run_id IS NOT v.run_id OR typeof(v.occurrence)<>'integer' OR v.occurrence<=0 OR typeof(v.value)<>'text') LIMIT 1",
+ 'SELECT 1 FROM run_work_order WHERE run_id=? AND occurrence IS NULL GROUP BY occurrence HAVING count(*)<>1 LIMIT 1',
+ 'SELECT work_count,typeof(work_count) AS count_type FROM runs WHERE id=?',
+ "SELECT count(*) AS count,min(ordinal) AS lo,max(ordinal) AS hi,sum(CASE WHEN typeof(ordinal)<>'integer' OR ordinal<0 THEN 1 ELSE 0 END) AS bad_ordinal FROM run_work_order WHERE run_id=?",
+ directFactsOriginalSql,
+];
+/** Metadata-only inventory of every default stage between local census and facts.
+ * This establishes ownership, not a physical validation receipt. */
+export function ownedDirectFactsEligible(owner:object):boolean {
+ const store=ownedPendingReadStore(owner);
+ if(!store)return false;
+ for(let i=0;i<directFactsProofSqls.length;i++)if(!pendingStoreState(store,directFactsProofSqls[i]!))return false;
+ return true;
+}
+/** The full capture keeps its fresh proof locally. This helper only acquires a
+ * fixed raw row after original receiver/callable/argument evaluation. */
+export function acquireOwnedDirectFacts(store:Store,get:Store['get'],sql:string,first:unknown,second:unknown):{handled:false}|{handled:true;value:Record<string,unknown>|undefined} {
+ if(sql!==directFactsOriginalSql||get!==pendingStoreGetSlot!.value||typeof first!=='string'||first!==second||!ownedDirectFactsEligible({store}))return {handled:false};
+ const owned=tupleApply(tupleWeakGet,tupleOwners,[store]) as TupleOwner;
+ tupleApply(tupleDefaultStatement,store,[sql]);
+ const statement=owned.directFacts??(owned.directFacts=tupleApply(tuplePrepare,owned.db,[directFactsSql]) as StatementSync);
+ return {handled:true,value:tupleApply(directFactsGet,statement,[first,second]) as Record<string,unknown>|undefined};
+}

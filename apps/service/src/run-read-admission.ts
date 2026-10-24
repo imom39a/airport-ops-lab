@@ -9,3 +9,6 @@ export function checked(row:PhysicalRow){
 }
 // Exact pending-only query admitted by the closed owner; no caller SQL proof flag.
 export const pendingHeaderSql=`SELECT NULL AS pending,${integrity},${workIntegrity} AS work_valid,0 AS physical_orphan FROM runs r${joins} WHERE r.id=? UNION ALL SELECT NULL,NULL,NULL,NULL,NULL,NULL,NULL,1 WHERE EXISTS(SELECT 1 FROM run_payloads x LEFT JOIN runs parent ON parent.id=x.run_id WHERE parent.id IS NULL AND x.run_id=?)`;
+
+// Exact ordinary metadata read. It retains its original cache stage and row checks.
+export const metadataHeaderSql=`SELECT ${meta},${integrity},${workIntegrity} AS work_valid,0 AS physical_orphan FROM runs r${joins} WHERE r.id=? UNION ALL SELECT ${Array(meta.split(',').length+6).fill('NULL').join(',')},1 WHERE EXISTS(SELECT 1 FROM run_payloads x LEFT JOIN runs parent ON parent.id=x.run_id WHERE parent.id IS NULL AND x.run_id=?)`;

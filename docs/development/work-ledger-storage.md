@@ -132,6 +132,27 @@ hidden native state or arbitrary pre-import configuration. Direct callers that
 retain and reconfigure application-cache handles through unsupported private
 access are outside the closed default-cache premise.
 
+A pending-only RunPersistence write can reuse the metadata header within one
+closed synchronous write. This requires the default receiver and serialization
+producer, own-data pending change, closed Store/cache/native stages, positive
+Store transaction depth and the captured native connection transaction getter.
+Pinned Node 24 installs that getter on each connection. Store captures its
+nonconfigurable own accessor during owned construction and checks the exact
+descriptor before invoking it. Prototype presence does not prove admission.
+The header stays in the existing transaction snapshot after its original read
+savepoint releases. No transaction or callback scope is added to an ordinary
+write. Autocommit and operation/state/clock paths retain their original behavior.
+
+The producer performs its own fresh exact metadata read; callers cannot provide
+an observation or validity flag. The lexical splitter runs after that header and
+before the complete current capture. Only the duplicate census and density
+executions reuse admission, with their ordinary cache stages retained. Every
+other capture check and current row acquisition remains. A failed endpoint guard
+continues from the checked original header with a full capture. Interceptors,
+inherited callbacks and escaped statement modes keep conservative fallback.
+Serialization and supported direct canonical DML before the header remain fresh.
+This candidate has no established latency gain or qualification credit.
+
 Final acquisition remains fresh and FULL after inner effects, addIntents and hooks.
 Its argument carries the earlier Work only as provenance. It is not write authority.
 The first current strict-ID match receives the original Object.assign semantics.
@@ -269,3 +290,36 @@ import is forbidden; old selected proof is stale once any component byte changes
 The acceptance plans bind this document and the exact external technical phase
 inputs in `docs/agents/acceptance/phase15-input-bindings.json`. Those bindings are
 requirements provenance, not executed acceptance or permission to launch.
+
+
+Closed archive mapping may group adjacent retained rows whose old and final
+ordinals both advance by one. A private Store-owned range statement changes only
+ordinals inside the existing archive transaction. Exact token FIFO matching,
+full capture, deletes, inserted values and final count keep their original stages.
+The first point-statement cache lookup in each group preserves misses, insertion
+and eviction. Omitted same-key warm native Map.get hits cannot mutate cache order.
+Inserts end a group. The private range handle never enters the ordinary cache.
+
+This path shares the closed default bootstrap and unsupported private-handle
+access premise above. Default Store, connection, cache, native methods and an
+existing owned native transaction are required. Uncertain or observed intercepted
+stages choose the complete original loop before mapping DML. An SQL failure
+propagates through the owning rollback scope without retry. Ordinary imports and
+separate business effects keep their existing statement and commit boundaries.
+Range activation alone does not establish public response-time qualification.
+
+
+An exact default `public-all` capture may acquire uncertain/duplicate facts from
+`run_work_values` directly after its own executed census, null-occurrence,
+parent/count and density checks in the same savepoint. The fresh bijection makes
+the value-table predicates equivalent to the original view predicates. Captures
+that reused pending admission checks keep the original view query. No validation
+receipt or facts survive the capture.
+
+Entry and endpoint metadata guards require default owned ledger, demand, Store,
+connection, cache and native query stages. Original receiver, get callable and
+both runId reads retain their order. The original facts SQL still occupies its
+original ordinary-cache stage; one private default-mode get statement stays
+outside that cache. An uncertain endpoint uses the exact original callable and
+bindings. No census/header replay or error retry occurs. This uses the existing
+closed bootstrap/private-handle premise and provides no timing qualification.
