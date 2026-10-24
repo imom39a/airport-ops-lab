@@ -8,6 +8,11 @@ No receipt asserts its own future exit. This does not own Docker daemon resource
 import os, sys, time, signal, mmap, struct, select
 START=time.monotonic();ORIGINAL_OBSERVER=os.getpid()
 signal.signal(signal.SIGCHLD,signal.SIG_DFL)
+TERM_REQUESTED=False
+def request_termination(_signal,_frame):
+ global TERM_REQUESTED
+ TERM_REQUESTED=True
+signal.signal(signal.SIGTERM,request_termination)
 # phase, selected budget ms, node pid, worker status, close-spawn barrier
 STATE=mmap.mmap(-1,56);STATE[:]=struct.pack('qqqqqqq',0,433821000,0,0,0,0,0)
 def state():return struct.unpack('qqqqqqq',STATE[:])
@@ -34,8 +39,13 @@ if guardian:
  os.close(out_write);os.close(err_write)
  pipes={out_read:'stdout',err_read:'stderr'};captured={'stdout':bytearray(),'stderr':bytearray()};eof=set()
  for fd in pipes:os.set_blocking(fd,False)
- deadline=START+433821;abort_sent=False
+ deadline=START+433821;abort_sent=False;term_forwarded=False;term_forward_error=None;guardian_waited=False
  while True:
+  if TERM_REQUESTED and not term_forwarded and not guardian_waited:
+   # O alone reaps G. Consume the request while this original child is reserved.
+   term_forwarded=True
+   try:os.kill(guardian,signal.SIGTERM)
+   except OSError as error:term_forward_error={'errorType':type(error).__name__,'errno':error.errno,'reason':str(error)[:256]}
   phase,budget,node,status,barrier,post_start,attempts=state();deadline=min(START+budget/1000,START+300 if phase==0 else post_start/1e9+300 if phase==2 else START+budget/1000)
   for fd in select.select(list(pipes),[],[],.01)[0]:
    chunk=os.read(fd,65536)
@@ -45,8 +55,11 @@ if guardian:
     if sum(map(len,captured.values()))>8388608:os.kill(guardian,signal.SIGKILL);os.waitpid(guardian,0);os._exit(1)
   got,wait=os.waitpid(guardian,os.WNOHANG) if not pipes else (0,0)
   if got:
+   guardian_waited=True
    # The terminal belongs to the actually waited guardian, not this observer.
    code=os.waitstatus_to_exitcode(wait)
+   if term_forward_error is not None:
+    os.write(2,(json.dumps({'kind':'qualified-termination-forward-refused',**term_forward_error})+'\n').encode())
    summary=(json.dumps({'kind':'actual-guardian-wait','processId':guardian,'exitCode':code,'actualWait':True,'bothEOF':len(eof)==2,'stdout':bytes(captured['stdout']).decode('utf8',errors='replace'),'stderr':bytes(captured['stderr']).decode('utf8',errors='replace')})+'\n').encode()
    offset=0
    while offset<len(summary):offset+=os.write(1,summary[offset:])
@@ -57,7 +70,7 @@ if guardian:
     try:
      sidecar_bytes=owned_file(directory+'/ownership-sidecar.json',1048576)
     except FileNotFoundError:sidecar_bytes=None
-    terminal={'version':1,'kind':'independent-guardian-tool-terminal','invocationId':release['invocationId'],'releaseDigest':hashlib.sha256(release_bytes).hexdigest(),'sidecarDigest':hashlib.sha256(sidecar_bytes).hexdigest() if sidecar_bytes is not None else None,'processId':guardian,'observerProcessId':os.getpid(),'exitCode':code,'signal':None if code>=0 else -code,'bothEOF':len(eof)==2,'actualWait':True,'forced':False,'unknown':code!=0 or sidecar_bytes is None}
+    terminal={'version':1,'kind':'independent-guardian-tool-terminal','invocationId':release['invocationId'],'releaseDigest':hashlib.sha256(release_bytes).hexdigest(),'sidecarDigest':hashlib.sha256(sidecar_bytes).hexdigest() if sidecar_bytes is not None else None,'processId':guardian,'observerProcessId':os.getpid(),'exitCode':code,'signal':None if code>=0 else -code,'bothEOF':len(eof)==2,'actualWait':True,'forced':False,'unknown':code!=0 or sidecar_bytes is None or term_forward_error is not None}
 
     for label,data_bytes in captured.items():
      fd=os.open(directory+'/guardian-'+label+'.log',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);offset=0
@@ -66,7 +79,7 @@ if guardian:
     raw=(json.dumps(terminal,sort_keys=True)+'\n').encode();fd=os.open(directory+'/guardian-tool-terminal.json',os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600);os.write(fd,raw);os.close(fd)
    except BaseException:
     os.write(2,b'Qualified guardian terminal publication refused\n');os._exit(1)
-   os._exit(0 if code==0 else 1)
+   os._exit(0 if code==0 and term_forward_error is None else 1)
   if time.monotonic()>=deadline-.25 and not abort_sent:
    try:os.kill(guardian,signal.SIGUSR1)
    except ProcessLookupError:pass
@@ -197,8 +210,12 @@ if leader:
    if os.getppid()!=ORIGINAL_OBSERVER:raise RuntimeError('independent-observer-lost')
    phase,budget,node,status,barrier,post_start,attempts=state();elapsed=(time.monotonic()-START)*1000
    cutoff=min(budget,300000 if phase==0 else (post_start/1e9-START)*1000+300000 if phase==2 else budget)
-   if elapsed>=cutoff-70000 and node!=0 and not term_requested:
-    signal_owned(leader,'owned-reserved-leader',signal.SIGTERM);term_requested=True
+   graceful_request=TERM_REQUESTED and reserved and leader_wait is None and phase==1 and node>0 and status==0 and barrier==0
+   if not term_requested and (graceful_request or elapsed>=cutoff-70000 and node!=0):
+    # G alone reaps R. Preflight/construction requests wait for its main Node.
+    term_requested=True
+    forwarded=signal_owned(leader,'owned-reserved-leader',signal.SIGTERM)
+    if not forwarded['sent']:raise RuntimeError('termination-forward-refused')
    if elapsed>=cutoff-10000:raise RuntimeError('qualified-hard-deadline')
    if status==1 and barrier==1:break
    if status<0:raise RuntimeError('qualified-worker-refused')
