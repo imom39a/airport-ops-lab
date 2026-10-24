@@ -259,9 +259,32 @@ function internalOwnerSource(document:Record<string,unknown>,raw:Record<string,u
  const receiptDigest=raw.case==='closed-output-live'?'467432a2c7c733e8d4f23f2b71aa17f5b935982855a6ff9748ddb82120a5989e':raw.case==='census-held-output'?'4cec6d89b7255a54b9f93938af70ca67e8fd9f5cc0ad88fb02cc989b0b97fafe':null;
  if(!receiptDigest||ref(document.disposition).sha256!==receiptDigest)fail();
  const receipt=json(document.disposition);if(receipt.actualToolExitCode!==0)fail();
- const retained=array(receipt.artifacts).flatMap(value=>{const item=rec(value);return [retainedRef(item.original),retainedRef(item.copy)];});
- for(const observed of [ref(document.raw),ref(document.toolTerminal)])if(!retained.some(item=>item.sha256===observed.sha256))fail();
- bytes(retainedRef(receipt.actualTool));
+ // Only these immutable receipts select a historical schema. Generic terminal
+ // admission remains strict; missing flags are never filled or normalized.
+ const copyKey=raw.case==='closed-output-live'?'preserved':'copy';
+ const retained=array(receipt.artifacts).map(value=>{const item=rec(value),original=retainedRef(item.original),copy=retainedRef(item[copyKey]);if(original.sha256!==copy.sha256)fail();return {original,copy};});
+ const same=(a:unknown,b:unknown):boolean=>{if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((value,index)=>same(value,b[index]));const left=rec(a),right=rec(b),names=Object.keys(left);return names.length===Object.keys(right).length&&names.every(key=>Object.hasOwn(right,key)&&same(left[key],right[key]));};
+ const selected=(suffix:string)=>{const matches=retained.filter(item=>item.original.path.endsWith(suffix));if(matches.length!==1)fail();return matches[0]!.copy;};
+ for(const observed of [ref(document.raw),ref(document.toolTerminal),ref(document.componentSource)])if(!retained.some(item=>item.copy.path===observed.path&&item.copy.sha256===observed.sha256))fail();
+ const outerTerminal=json(selected('/terminal.json')),census=json(selected('/final-census.json')),start=json(selected('/start.json'));
+ const tool=json(retainedRef(receipt.actualTool));let output:unknown;
+ if(raw.case==='closed-output-live'){
+  if(tool.kind!=='Root-observed-actual-tool-result'||tool.exit_code!==0||Object.hasOwn(tool,'session_id'))fail();output=JSON.parse(text(tool.output));
+ }else{
+  if(tool.kind!=='Root-observed-actual-exec-session-terminal'||tool.actualExitCode!==0)fail();const initial=rec(tool.initialToolResult),last=rec(tool.terminalToolResult);
+  if(initial.session_id!==tool.sessionId||!Number.isSafeInteger(tool.sessionId)||last.exit_code!==0||Object.hasOwn(last,'session_id')||text(initial.output)+text(last.output)!==tool.combinedOutput)fail();output=JSON.parse(text(tool.combinedOutput));
+ }
+ const outer=rec(output);
+ if(!same(outer,receipt.outer)||outer.kind!=='actual-private-control-owner'||outer.actualWait!==true||outer.exitCode!==0||outer.authorityDisarmed!==true||outer.transportEOF!==true||outer.softSent!==false||outer.hardSent!==false||outer.unknown!==false||array(outer.signalErrors).length||!Number.isSafeInteger(outer.leaderProcessId))fail();
+ if(outerTerminal.actualChildWait!==true||outerTerminal.childExitCode!==0||outerTerminal.bothEOF!==true||rec(outerTerminal.eof).stdout!==true||rec(outerTerminal.eof).stderr!==true||outerTerminal.spawnAdmissionClosed!==true||outerTerminal.failure!==null||outerTerminal.childProcessId!==raw.processId||start.childPid!==raw.processId||start.reservedLeaderPid!==outer.leaderProcessId||start.reservedGroup!==outer.leaderProcessId||raw.groupId!==outer.leaderProcessId||!same(outerTerminal.census,census))fail();
+ if(census.constructionAttempted!==true||census.exitCode!==0||census.actualWait!==true||census.bothEOF!==true||census.stdoutEOF!==true||census.stderrEOF!==true||census.killed!==false||census.spawnAdmissionClosed!==true||census.error!==null||census.admitted!==true||census.unknown!==false||array(census.unexpected).length||!same(census.command,['/bin/ps','-axo','pid=,pgid='])||!Number.isSafeInteger(census.processId)||census.processId===outer.leaderProcessId||text(census.stderrHex)!=='')fail();
+ const hex=text(census.stdoutHex);if(!/^(?:[a-f0-9]{2})+$/.test(hex))fail();const native=Buffer.from(hex,'hex');if(native.length!==census.bytes)fail();const members:number[]=[];
+ for(const line of native.toString('ascii').trimEnd().split('\n')){if(!/^\s*\d+\s+\d+\s*$/.test(line))fail();const [pid,group]=line.trim().split(/\s+/).map(Number);if(group===outer.leaderProcessId)members.push(pid!);}
+ if(!same(members,census.members)||!same(members,[outer.leaderProcessId,census.processId]))fail();
+ const observed=json(document.toolTerminal);
+ if(raw.case==='closed-output-live'){
+  if(!same(observed,raw.node)||observed.actualWait!==true||observed.bothEOF!==true||observed.stdoutEOF!==true||observed.stderrEOF!==true||observed.exitCode!==0||observed.returnCode!==0||observed.signal!==null||!Number.isSafeInteger(observed.processId)||Number(observed.processId)<1||observed.termRequestsSent!==0)fail();
+ }else if(!same(observed,outerTerminal))fail();
 
  const original=bytes(document.componentSource).toString('utf8'),current=readFileSync(resolve('scripts/lib/ltm-soak-owned-entry.py'),'utf8');
  // Compare the complete Python function source, including nested bodies. The
@@ -275,10 +298,10 @@ function nativeControl(document:Record<string,unknown>,role:string){
  const control=role.slice('native:'.length);
  if(['changed-executable','changed-config','remote-context'].includes(control))return admissionControl(document,control);
  if(['source-terminal-unknown','attach-terminal-unknown','container-collision','volume-collision','image-collision','unrelated-resource','unknown-cid'].includes(control))return resourceControl(document,control);
- const raw=json(document.raw);terminal(json(document.toolTerminal),Number(document.expectedExit));
+ const raw=json(document.raw);
  if(document.expectedExit!==0&&document.expectedExit!==1)fail();
  if(document.kind==='qualified-internal-owner-control'){
-  internalOwnerSource(document,raw);
+  if(document.expectedExit!==0)fail();internalOwnerSource(document,raw);
   if(raw.kind!=='private-source-bound-internal-owner-control'||raw.failure!==null)fail();
   if(control==='census-timeout'){
    const refused=rec(raw.atAdmissionDeadline),cleanup=rec(raw.cleanup);if(refused.actualWait!==true||refused.bothEOF!==false||refused.unknown!==true||refused.admitted!==false||cleanup.actualWait!==true||cleanup.bothEOF!==true)fail();
@@ -289,6 +312,7 @@ function nativeControl(document:Record<string,unknown>,role:string){
    const node=rec(raw.node);if(raw.case!=='closed-output-live'||node.actualWait!==true||node.bothEOF!==true||node.returnCode!==0||typeof raw.elapsedMs!=='number'||raw.elapsedMs<400)fail();
   }else fail();return;
  }
+ terminal(json(document.toolTerminal),Number(document.expectedExit));
  if(raw.failure!==null)fail();const result=rec(raw.result),node=rec(result.node),census=rec(result.finalCensus),native=rec(census.native);
  if(!Number.isSafeInteger(result.leaderActualExit)||node.event!=='node-closed'||node.bothEOF!==true||!Number.isSafeInteger(node.code)||result.canaryAliveAfterCleanup!==true||census.admissionRefusal!==null||native.exit!==0||native.bothEOF!==true||native.refusal!==null||native.cleanupTerminalUnknown!==false||array(census.unexpected).length!==0)fail();
  const expectedControl=control==='constructor-refusal'?'constructor':control==='held-pipes'?'missing-eof':control==='self-detach'?'selfdetach':control;

@@ -11,6 +11,7 @@ import { hashStaffPassword } from '../apps/service/src/auth.ts';
 import { evidenceStore } from './lib/acceptance-store.mjs';
 import { pathToFileURL } from 'node:url';
 import {createQualifiedNativeJournal,QUALIFIED_INSPECT_FORMATS} from './lib/ltm-qualified-native-journal.mjs';
+import {createQualifiedResourceGuard} from './lib/ltm-qualified-resource-guard.mjs';
 
 /** Isolated by default. Reserved-supervisor mode delegates descendant lifetime
  * to an external unreaped session/group owner, not this direct-child receipt. */
@@ -268,6 +269,8 @@ async function nativeCommand(argv, options = {}) {
 }
 
 
+const resourceGuard=qualified?createQualifiedResourceGuard({command:(argv,options)=>argv[0]==='image'?command(argv,options):nativeCommand(argv,options),containers:qualifiedContainers,currentImageId:()=>imageId,producerId:id}):undefined;
+
 async function command(argv, options = {}) {
   let tracked, actualArgv = argv;
   if (qualified && ['run', 'create'].includes(argv[0])) {
@@ -278,20 +281,14 @@ async function command(argv, options = {}) {
     tracked={name,cidFile,autoRemove:argv.includes('--rm'),commandDigest:createHash('sha256').update(JSON.stringify(actualArgv)).digest('hex'),attempted:false};qualifiedCreationAttempts.push(tracked);
   }
   if(qualified && argv[0]==='volume' && argv[1]==='create') {
-    const name=argv.at(-1), collision=await nativeCommand(['volume','inspect',name],options);
-    if(collision.code===0 || !/no such volume/i.test(collision.stderr)) throw Error('Qualified volume collision or unknown ownership');
+    const name=argv.at(-1);await resourceGuard.assertVolumeAbsent(name,options);
     actualArgv=['volume','create','--label',`airline-ops-lab.qualification=${id}`,name];
   }
   let removedOwned=[];
   if(qualified && !tracked && !['build','volume','image'].includes(argv[0])) {
     actualArgv=actualArgv.map(value=>{for(const [name,owned]of qualifiedContainers){if(value===name)return owned.cid;if(typeof value==='string'&&value.startsWith(name+':'))return owned.cid+value.slice(name.length);}return value;});
     if(argv[0]==='rm'&&!options.cleanup){
-      for(const target of actualArgv.slice(1).filter(value=>!value.startsWith('-'))){
-        const owned=[...qualifiedContainers.values()].find(value=>value.cid===target);if(!owned)throw Error('Qualified removal has no creation identity');
-        const inspected=await nativeCommand(['inspect',owned.cid],options),rows=JSON.parse(inspected.stdout);
-        if(inspected.code!==0||rows.length!==1||rows[0].Id!==owned.cid||rows[0].Name!=='/'+owned.name||rows[0].Image!==imageId||rows[0].Config?.Labels?.['airline-ops-lab.qualification']!==id)throw Error('Qualified removal identity refused');
-        removedOwned.push(owned);
-      }
+      removedOwned=await resourceGuard.admitRemoval(actualArgv.slice(1).filter(value=>!value.startsWith('-')),options);
     }
   }
   let result,primary;
@@ -493,7 +490,7 @@ try {
   await writeFile(join(contextProbe, 'storybook-static/context-marker.txt'), 'Stale synthetic catalog context marker\n');
   currentStep = 'build-current-image';
   console.info('Building one current-source image under a disposable UUID tag.');
-  if(qualified){const collision=await command(['image','inspect',imageTag]);if(collision.code===0||!/No such (object|image)/i.test(collision.stderr))throw Error('Qualified image tag collision or unknown ownership');}
+  if(qualified)await resourceGuard.assertImageAbsent(imageTag);
   await docker(['build', '--tag', imageTag, '.'], { timeout: 600000, stream: true });
   imageId = await docker(['image', 'inspect', '--format', '{{.Id}}', imageTag]);
   assert.match(imageId, /^sha256:[a-f0-9]{64}$/);
