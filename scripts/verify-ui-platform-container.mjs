@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { constants } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { chmod, lstat, realpath, open, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, realpath, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -10,8 +9,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { hashStaffPassword } from '../apps/service/src/auth.ts';
 import { evidenceStore } from './lib/acceptance-store.mjs';
 import { pathToFileURL } from 'node:url';
-import {createQualifiedNativeJournal,QUALIFIED_INSPECT_FORMATS} from './lib/ltm-qualified-native-journal.mjs';
-import {createQualifiedResourceGuard} from './lib/ltm-qualified-resource-guard.mjs';
 
 /** Isolated by default. Reserved-supervisor mode delegates descendant lifetime
  * to an external unreaped session/group owner, not this direct-child receipt. */
@@ -125,68 +122,13 @@ export function runOwnedProcess(executable, argv, { cwd = process.cwd(), input, 
   });
 }
 
-async function createdCID(path) {
-  const handle=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
-  try{
-    const before=await handle.stat();
-    if(!before.isFile()||before.nlink!==1||before.uid!==process.getuid?.()||(before.mode&0o777)!==0o600||before.size<64||before.size>65)throw Error('Qualified CID file refused');
-    const bytes=Buffer.alloc(65),read=await handle.read(bytes,0,65,0),after=await handle.stat();
-    if(before.ino!==after.ino||before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs||read.bytesRead!==before.size)throw Error('Qualified CID file changed');
-    const cid=bytes.subarray(0,read.bytesRead).toString('ascii').trim();if(!/^[a-f0-9]{64}$/.test(cid))throw Error('Qualified CID refused');return {cid,reference:{path,sha256:createHash('sha256').update(bytes.subarray(0,read.bytesRead)).digest('hex'),bytes:read.bytesRead}};
-  }finally{await handle.close();}
-}
-/** Register a securely observed CID before surfacing any recorder refusal.
- * This has no spawn callback and cannot grant ownership from a name alone. */
-export async function settleQualifiedCreation(tracked,registry,{result,error,observation},journal,cleanup=false){
- let identityError;
- if(tracked?.attempted){
-  tracked.captureSequence=observation?.sequence??null;
-  try{const discovered=await createdCID(tracked.cidFile);tracked.identityOutcome='present';tracked.cid=discovered.cid;tracked.cidFileReference=discovered.reference;registry.set(tracked.name,{...tracked});}
-  catch{tracked.identityOutcome='missing-or-invalid';identityError=Error('Qualified container creation identity unknown');journal?.refuse('creation-identity-unknown');}
- }else if(tracked)tracked.identityOutcome='not-attempted';
- if(error)throw error;
- if(identityError)throw identityError;
- if(journal?.failed&&!cleanup)throw Error('Qualified native recording refused after CID registration');
- return result;
-}
-
-export function qualifiedNativeCapture(argv,options,{id,prefix,imageId,qualifiedContainers,qualifiedVolumes,configurationPath}){
-  const empty={kind:'empty'},either=(a,b)=>({kind:'one-of',choices:[a,b]});
-  const target=argv.at(-1),notFound={kind:'not-found',values:[`Error: No such object: ${target}`,`Error: No such container: ${target}`,`Error response from daemon: No such container: ${target}`,`Error response from daemon: No such volume: ${target}`,`Error: No such image: ${target}`,`Error response from daemon: No such image: ${target}`,`Error: No such volume: ${target}`]};
-  let actual=[...argv],output=options.captureOutput;
-  const projection=kind=>({kind:'projection',projection:kind,producerId:id,prefix,imageId,id:qualifiedContainers.get(target)?.cid??(/^[a-f0-9]{64}$/.test(String(target))?target:undefined),name:target,paths:configurationPath?[dirname(configurationPath)]:[],volumes:[...qualifiedVolumes]});
-  if(argv[0]==='inspect'&&!argv.includes('--format')){actual=['inspect','--format',QUALIFIED_INSPECT_FORMATS['container-v1'],...argv.slice(1)];output=projection('container-v1');output.projection='container-v1';}
-  else if(argv[0]==='volume'&&argv[1]==='inspect'){actual=['volume','inspect','--format',QUALIFIED_INSPECT_FORMATS['volume-v1'],...argv.slice(2)];output=projection('volume-v1');output.projection='volume-v1';}
-  else if(argv[0]==='image'&&argv[1]==='inspect'&&!argv.includes('--format')){actual=['image','inspect','--format',QUALIFIED_INSPECT_FORMATS['image-v1'],...argv.slice(2)];output=projection('image-v1');output.projection='image-v1';}
-  if(!output){
-   if(['build','logs'].includes(argv[0]))output={kind:'digest-only',stderr:{kind:'digest-only'}};
-   else if(argv[0]==='image'&&argv[1]==='inspect')output={kind:'image-id'};
-   else if(argv[0]==='inspect'&&argv.includes('--format'))output={kind:'tokens',values:argv.includes('{{.State.Status}}')?['created']:argv.includes('{{.Image}}')?[imageId]:['0']};
-   else if(argv[0]==='create')output={kind:'container-id'};
-   else if(argv[0]==='volume'&&['create','rm'].includes(argv[1]))output={kind:'tokens',values:[target]};
-   else if(['start','stop','kill','rm'].includes(argv[0]))output={kind:'tokens',values:[...qualifiedContainers.values()].flatMap(row=>[row.cid,row.name])};
-   else if(argv[0]==='image'&&argv[1]==='rm')output={kind:'digest-only'};
-   else if(argv[0]==='exec'&&argv.includes('scripts/backup.ts'))output={kind:'tokens',values:[`Database-consistent backup saved to ${target}`]};
-   else if(argv[0]==='exec'&&argv.includes('du'))output={kind:'number',suffix:'/data'};
-   else if(argv[0]==='exec'&&argv.includes('id'))output={kind:'number'};
-   else if(argv[0]==='exec'&&argv.includes('-e'))output={kind:'empty',stderr:either(empty,{kind:'tokens',values:['ENOENT','EACCES','SyntaxError']})};
-   else if(argv[0]==='run'&&String(argv[argv.indexOf('--name')+1]).endsWith('-second-writer'))output={kind:'empty',stderr:{kind:'writer-service-refusal'}};
-   else if(argv[0]==='run'&&String(argv[argv.indexOf('--name')+1]).endsWith('-context'))output={kind:'empty',stderr:either(empty,{kind:'tokens',values:['Stale generated catalog entered the image context','Unrelated local draft entered the image context','Fresh image catalog was not built']})};
-  }
-  if(!output)return null;
-  const inspected=argv[0]==='inspect'?'container':['image','volume'].includes(argv[0])&&argv[1]==='inspect'?argv[0]:null;
-  if(inspected){
-    if(typeof target!=='string'||!([...qualifiedContainers.values()].some(row=>row.cid===target)||target.startsWith(prefix))||!/^[A-Za-z0-9_.:-]+$/.test(target))return null;
-    output={kind:'native-inspect',resource:inspected,target,success:output,projection:output.projection??null};
-  }else output={...output,stderr:output.stderr??either(empty,notFound)};
-  return {argv:actual,output};
-}
-
 // Public packaging, CLI and HTTP proof. It never opens an existing lab store or
 // loads .env. Every Docker resource and secret belongs to this invocation.
-export async function verifyUIPlatformContainer({ planPath = 'docs/agents/acceptance/ui-platform.json', receiptFile = '.scratch/ui-platform-first-slice/container/receipt.json', platformModules = false, verifyAdditional, portableScenario } = {}, qualification) {
-const qualified = qualification !== undefined;
-if (qualified && (qualification.processOwnership !== 'reserved-supervisor' || !qualification.dockerExecutable?.startsWith('/') || !qualification.dockerHost?.startsWith('unix:///') || !qualification.dockerConfig?.startsWith('/') || !portableScenario)) throw Error('Qualified portable policy refused');
+// deadlineMs bounds the whole invocation. requestBudget bounds portable
+// functional requests and every recovery journal stream; Infinity disables it.
+export async function verifyUIPlatformContainer({ planPath = 'docs/agents/acceptance/ui-platform.json', receiptFile = '.scratch/ui-platform-first-slice/container/receipt.json', platformModules = false, verifyAdditional, portableScenario, deadlineMs = 1200000, requestBudget = 1000 } = {}) {
+if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 2147483647) throw Error('Container verification deadline must be a positive integer of milliseconds within the timer range.');
+if (!(requestBudget === Infinity || Number.isSafeInteger(requestBudget) && requestBudget >= 1)) throw Error('Container verification request budget must be a positive integer or Infinity.');
 const root = process.cwd();
 const receiptPath = resolve(receiptFile);
 const id = randomUUID();
@@ -195,14 +137,11 @@ const imageTag = `${prefix}:current`;
 const volume = `${prefix}-data`;
 let serviceName = `${prefix}-service`;
 const containers = new Set();
-const qualifiedContainers = new Map();
-const qualifiedCreationAttempts=[];
-const qualifiedVolumes = new Set();
 const volumes = new Set();
 let activeVolume = volume;
 const secrets = new Set();
 const interrupted = new AbortController();
-const deadline = setTimeout(() => interrupted.abort(Error('Container verification exceeded 20 minutes.')), 1200000);
+const deadline = setTimeout(() => interrupted.abort(Error(`Container verification exceeded ${deadlineMs / 60000} minutes.`)), deadlineMs);
 let httpRequests = 0;
 const store = evidenceStore(root);
 const receipt = {
@@ -212,9 +151,6 @@ const receipt = {
 };
 let secretDirectory, contextProbe, environmentPath, configurationPath;
 let failureProof;
-let nativeJournal;
-const nativeObservations=new WeakMap();
-const knownActors=new Map();
 let imageId, base, currentStep = 'setup', signal;
 const onSignal = value => {
   signal ??= value;
@@ -242,64 +178,8 @@ function passed(name, details = {}) {
   receipt.checks.push({ id: name, status: 'passed', ...details });
   console.info(`Passed: ${name}`);
 }
-function nativeCapture(argv,options){return qualifiedNativeCapture(argv,options,{id,prefix,imageId,qualifiedContainers,qualifiedVolumes,configurationPath});}
-
-async function nativeCommand(argv, options = {}) {
-  const {input,timeout=30000,stream=false,cleanup=false}=options;
-  let observation,actualArgv=argv;
-  if(qualified){
-    if(!nativeJournal||nativeJournal.failed&&!cleanup)throw Error('Qualified native capture admission refused');
-    const capture=nativeCapture(argv,options);if(!capture&&!cleanup){nativeJournal.refuse('unclassified-command');throw Error('Qualified native command class refused');}
-    const cli=qualification.dockerExecutable,before=await lstat(cli);
-    if(await realpath(cli)!==cli||!before.isFile()||![0,process.getuid?.()].includes(before.uid)||(before.mode&0o022)||before.size>64*1024*1024)throw Error('Qualified CLI identity refused');
-    const digest=createHash('sha256').update(await readFile(cli)).digest('hex'),after=await lstat(cli);
-    if(digest!==qualification.dockerDigest||before.ino!==after.ino||before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs)throw Error('Qualified CLI changed');
-    actualArgv=capture?.argv??argv;
-    observation=nativeJournal.begin({executable:cli,argv:['--host',qualification.dockerHost,'--config',qualification.dockerConfig,...actualArgv],stage:currentStep??'setup',cleanup,output:capture?.output??{kind:'digest-only',stderr:{kind:'digest-only'}}});
-    if(!observation.admitted&&!cleanup)throw Error('Qualified native capture capacity refused');
-  }
-  if(options.creation)options.creation.attempted=true;
-  try{
-   const result=await runOwnedProcess(qualified?qualification.dockerExecutable:'docker',qualified?['--host',qualification.dockerHost,'--config',qualification.dockerConfig,...actualArgv]:actualArgv,{cwd:root,input,timeout,stream:qualified?false:stream,...(!cleanup?{signal:interrupted.signal}:{})},qualified?'reserved-supervisor':'isolated',observation?.admitted?observation:undefined);
-   if(observation)nativeObservations.set(result,observation);
-   observation?.complete();
-   if(qualified&&nativeJournal.failed&&!cleanup&&!options.deferRecordingFailure)throw Error('Qualified native recording refused');
-   return result;
-  }catch(error){if(observation&&error&&typeof error==='object')nativeObservations.set(error,observation);observation?.complete();throw error;}
-}
-
-
-const resourceGuard=qualified?createQualifiedResourceGuard({command:(argv,options)=>argv[0]==='image'?command(argv,options):nativeCommand(argv,options),containers:qualifiedContainers,currentImageId:()=>imageId,producerId:id}):undefined;
-
-async function command(argv, options = {}) {
-  let tracked, actualArgv = argv;
-  if (qualified && ['run', 'create'].includes(argv[0])) {
-    const nameIndex=argv.indexOf('--name'), name=argv[nameIndex+1];
-    if(nameIndex<0 || typeof name!=='string' || !name.startsWith(prefix) || qualifiedContainers.has(name)) throw Error('Qualified container creation refused');
-    const cidFile=join(dirname(receiptPath),`owned-${randomUUID()}.cid`);
-    actualArgv=[argv[0],'--cidfile',cidFile,'--label',`airline-ops-lab.qualification=${id}`,...argv.slice(1)];
-    tracked={name,cidFile,autoRemove:argv.includes('--rm'),commandDigest:createHash('sha256').update(JSON.stringify(actualArgv)).digest('hex'),attempted:false};qualifiedCreationAttempts.push(tracked);
-  }
-  if(qualified && argv[0]==='volume' && argv[1]==='create') {
-    const name=argv.at(-1);await resourceGuard.assertVolumeAbsent(name,options);
-    actualArgv=['volume','create','--label',`airline-ops-lab.qualification=${id}`,name];
-  }
-  let removedOwned=[];
-  if(qualified && !tracked && !['build','volume','image'].includes(argv[0])) {
-    actualArgv=actualArgv.map(value=>{for(const [name,owned]of qualifiedContainers){if(value===name)return owned.cid;if(typeof value==='string'&&value.startsWith(name+':'))return owned.cid+value.slice(name.length);}return value;});
-    if(argv[0]==='rm'&&!options.cleanup){
-      removedOwned=await resourceGuard.admitRemoval(actualArgv.slice(1).filter(value=>!value.startsWith('-')),options);
-    }
-  }
-  let result,primary;
-  try {result=await nativeCommand(actualArgv,{...options,creation:tracked,deferRecordingFailure:true});}
-  catch(error){primary=error;}
-  // This finally-style boundary registers a positive CID even when the native
-  // owner or recorder failed. Never throw capture failure before discovery.
-  const observed=nativeObservations.get(result??primary);
-  if(result?.code===0)for(const owned of removedOwned)owned.removedExplicit=true;
-  if(qualified&&argv[0]==='volume'&&argv[1]==='create'&&result?.code===0)qualifiedVolumes.add(argv.at(-1));
-  return settleQualifiedCreation(tracked,qualifiedContainers,{result,error:primary,observation:observed},qualified?nativeJournal:null,options.cleanup===true);
+async function command(argv, { input, timeout = 30000, stream = false, cleanup = false } = {}) {
+  return runOwnedProcess('docker', argv, { cwd: root, input, timeout, stream, ...(!cleanup ? { signal: interrupted.signal } : {}) });
 }
 async function docker(argv, options) {
   const result = await command(argv, options);
@@ -339,7 +219,7 @@ async function identity(action, extra = [], input, username = 'station.reader') 
   containers.add(name);
   return command(['run', '--rm', '-i', '--name', name, ...mounts(), imageId,
     'node', '--import', 'tsx', 'scripts/product-identity.ts', action, '--username', username, ...extra], {
-    input: input === undefined ? undefined : JSON.stringify(input),...(qualified?{captureOutput:{kind:'empty',stderr:{kind:'writer-cli-refusal'}}}:{}),
+    input: input === undefined ? undefined : JSON.stringify(input),
   });
 }
 async function offline(action, extra = [], input) {
@@ -371,7 +251,7 @@ class Client {
     const requestStarted = performance.now();
     httpRequests++;
     if (portableScenario) { receipt.requestInFlight = { path, method: method ?? (body === undefined ? 'GET' : 'POST'), startedAt: new Date().toISOString() }; }
-    assert.ok(!portableScenario || httpRequests <= 1000, 'Portable functional request budget exceeded.');
+    assert.ok(!portableScenario || httpRequests <= requestBudget, 'Portable functional request budget exceeded.');
     const response = await fetch(base + path, {
       method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: { Origin: base, Cookie: this.cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf },
@@ -403,7 +283,7 @@ class Client {
     return { status: response.status, body: JSON.parse(raw), retryAfter: response.headers.get('retry-after') };
   }
   async journal(path, throughSequence) {
-    httpRequests++; assert.ok(httpRequests <= 1000);
+    httpRequests++; assert.ok(httpRequests <= requestBudget);
     const closed = new AbortController();
     const response = await fetch(base + path, { headers: { Origin: base, Cookie: this.cookie },
       signal: AbortSignal.any([interrupted.signal, closed.signal, AbortSignal.timeout(15000)]) });
@@ -482,7 +362,6 @@ try {
   const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
   assert.equal(head.status, 0);
   receipt.source = { head: head.stdout.trim(), fingerprint: before.fingerprint, requirementFingerprint: requirements.fingerprint, planDigest };
-  if(qualified)nativeJournal=createQualifiedNativeJournal({directory:join(dirname(receiptPath),'native-journal-'+id),producerId:id,context:{sourceFingerprint:before.fingerprint,requirementFingerprint:requirements.fingerprint,planDigest},profile:{executable:qualification.dockerExecutable,sha256:qualification.dockerDigest,dockerHost:qualification.dockerHost,dockerConfigPath:qualification.dockerConfig}});
   // An owned stale generated catalog proves Docker's context exclusion. The
   // source collector already excludes storybook-static directories.
   contextProbe = join(root, 'packages/ui', `.container-context-${id}`);
@@ -490,7 +369,6 @@ try {
   await writeFile(join(contextProbe, 'storybook-static/context-marker.txt'), 'Stale synthetic catalog context marker\n');
   currentStep = 'build-current-image';
   console.info('Building one current-source image under a disposable UUID tag.');
-  if(qualified)await resourceGuard.assertImageAbsent(imageTag);
   await docker(['build', '--tag', imageTag, '.'], { timeout: 600000, stream: true });
   imageId = await docker(['image', 'inspect', '--format', '{{.Id}}', imageTag]);
   assert.match(imageId, /^sha256:[a-f0-9]{64}$/);
@@ -556,16 +434,8 @@ try {
     async function cli(script, args = [], input, extraMounts = []) {
       assert.equal(serviceRunning, false, 'Offline writer CLI requires the owned service stopped.');
       const name = `${prefix}-offline-${randomUUID()}`; containers.add(name);
-      let captureOutput;
-      if(qualified){
-       if(script==='scripts/product-identity.ts'&&args[0]==='create')captureOutput={kind:'identity-create',username:args[2]};
-       else if(script==='scripts/product-identity.ts'&&args[0]==='assign-operator')captureOutput={kind:'assign-operator',actorId:knownActors.get(args[2])};
-       else if(script==='scripts/provision-ltm.ts')captureOutput={kind:args[0]==='plan'?'provision-plan':'provision-apply',manifest:{...input,digest:args[0]==='apply'?args[2]:undefined}};
-       else if(script==='scripts/restore-ltm.ts')captureOutput={kind:'restore-marker',bindings:input.bindings};
-      }
       const result=await command(['run', '--rm', '-i', '--name', name, '--cpus', '2', '--memory', '2g', ...mounts(), ...extraMounts,
-        imageId, 'node', '--import', 'tsx', script, ...args], { input: input === undefined ? undefined : JSON.stringify(input),captureOutput });
-      if(qualified&&script==='scripts/product-identity.ts'&&args[0]==='create'&&result.code===0){const account=JSON.parse(result.stdout);knownActors.set(account.username,account.actorId);}
+        imageId, 'node', '--import', 'tsx', script, ...args], { input: input === undefined ? undefined : JSON.stringify(input) });
       return result;
     }
     async function stoppedRestore(manifest) {
@@ -585,7 +455,7 @@ try {
       volumes.add(activeVolume); await docker(['volume', 'create', activeVolume]);
       const copyName = `${prefix}-backup-copy`; containers.add(copyName);
       const copied = JSON.parse(await docker(['run', '--rm', '--name', copyName, '--cpus', '2', '--memory', '2g', ...mounts(), '-v', `${sourceVolume}:/backup:ro`, imageId,
-        'node', '-e', 'const fs=require("node:fs"),crypto=require("node:crypto");const hash=p=>crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");const source="/backup/portable-backup.sqlite",copy="/data/supported-backup.sqlite";const bytes=fs.statSync(source).size;if(bytes>512*1024*1024)throw Error("Owned backup exceeds disk bound");const sourceSha256=hash(source);fs.copyFileSync(source,copy,fs.constants.COPYFILE_EXCL);console.log(JSON.stringify({bytes,sourceSha256,copiedSha256:hash(copy),originalAfterSha256:hash(source)}))'],{captureOutput:{kind:'backup-copy'}}));
+        'node', '-e', 'const fs=require("node:fs"),crypto=require("node:crypto");const hash=p=>crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");const source="/backup/portable-backup.sqlite",copy="/data/supported-backup.sqlite";const bytes=fs.statSync(source).size;if(bytes>512*1024*1024)throw Error("Owned backup exceeds disk bound");const sourceSha256=hash(source);fs.copyFileSync(source,copy,fs.constants.COPYFILE_EXCL);console.log(JSON.stringify({bytes,sourceSha256,copiedSha256:hash(copy),originalAfterSha256:hash(source)}))']));
       assert.equal(copied.copiedSha256, copied.sourceSha256); assert.equal(copied.originalAfterSha256, copied.sourceSha256);
       // SQLite may need WAL sidecars even for a read-only connection. Its source
       // remains a byte-identical supported backup in a writable, owned clone dir.
@@ -789,43 +659,19 @@ try {
   currentStep = 'cleanup';
   const cleanup = [];
   for (const name of containers) {
-    if(qualified) {
-      const owned=qualifiedContainers.get(name);
-      if(!owned){cleanup.push({resource:name,removed:false,reason:'no-positive-creation-identity'});continue;}
-      const inspected=await command(['inspect',owned.cid],{cleanup:true}).catch(()=>null);
-      let admitted=false,alreadyRemoved=false;
-      if(inspected?.code===0) {
-        try {const rows=JSON.parse(inspected.stdout),row=rows[0];admitted=rows.length===1&&row.Id===owned.cid&&row.Name==='/'+name&&row.Image===imageId&&row.Config?.Labels?.['airline-ops-lab.qualification']===id; }catch{}
-      } else if(inspected && /No such (object|container)/i.test(inspected.stderr)) alreadyRemoved=owned.autoRemove||owned.removedExplicit===true;
-      if(!admitted){cleanup.push({resource:name,containerId:owned.cid,removed:alreadyRemoved,reason:alreadyRemoved?'exact-owned-prior-removal':'identity-refused'});continue;}
-      const result=await command(['rm','-f',owned.cid],{cleanup:true}).catch(()=>null);
-      cleanup.push({resource:name,containerId:owned.cid,removed:result?.code===0});continue;
-    }
     const result = await command(['rm', '-f', name], { cleanup: true }).catch(error => ({ code: -1, stderr: safe(error.message) }));
     cleanup.push({ resource: name, removed: result.code === 0 || /No such container/.test(result.stderr) });
   }
   for (const ownedVolume of volumes) {
-    if(qualified){
-      const inspected=qualifiedVolumes.has(ownedVolume)?await command(['volume','inspect',ownedVolume],{cleanup:true}).catch(()=>null):null;
-      let admitted=false;try{const rows=JSON.parse(inspected?.stdout??'null');admitted=inspected?.code===0&&rows.length===1&&rows[0].Name===ownedVolume&&rows[0].Labels?.['airline-ops-lab.qualification']===id;}catch{}
-      if(!admitted){cleanup.push({resource:ownedVolume,removed:false,reason:'volume-identity-refused'});continue;}
-    }
     const result = await command(['volume', 'rm', ownedVolume], { cleanup: true }).catch(() => ({ code: -1 }));
     cleanup.push({ resource: ownedVolume, removed: result.code === 0 || /no such volume/i.test(result.stderr ?? '') });
   }
   // Remove only our tag. The underlying image ID may have other owners.
-  let imageAdmitted=!qualified;
-  if(qualified&&imageId){try{const inspected=await command(['image','inspect','--format','{{.Id}}',imageTag],{cleanup:true});imageAdmitted=inspected.code===0&&inspected.stdout.trim()===imageId;}catch{}}
-  const imageRemoval = imageAdmitted ? await command(['image', 'rm', imageTag], { cleanup: true }).catch(error => ({ code: -1, stderr: safe(error.message) })) : {code:-1,stderr:'Qualified image identity refused'};
+  const imageRemoval = await command(['image', 'rm', imageTag], { cleanup: true }).catch(error => ({ code: -1, stderr: safe(error.message) }));
   cleanup.push({ resource: imageTag, removed: imageRemoval.code === 0 || /No such image/.test(imageRemoval.stderr) });
   for (const path of [secretDirectory, contextProbe].filter(Boolean)) {
     try { await rm(path, { recursive: true, force: true }); cleanup.push({ resource: path === secretDirectory ? 'temporary-secret-directory' : 'owned-context-probe', removed: true }); }
     catch { cleanup.push({ resource: path === secretDirectory ? 'temporary-secret-directory' : 'owned-context-probe', removed: false }); }
-  }
-  if(qualified){
-    const nativeJournalReference=nativeJournal?.close({imageId})??null;
-    receipt.qualifiedOwnership={schemaVersion:2,processOwnership:'reserved-supervisor',containers:[...qualifiedContainers.values()],creationAttempts:qualifiedCreationAttempts,volumes:[...qualifiedVolumes],imageTag,imageId,dockerCLI:{path:qualification.dockerExecutable,sha256:qualification.dockerDigest},dockerHost:qualification.dockerHost,dockerConfigPath:qualification.dockerConfig,nativeJournal:nativeJournalReference};
-    if(!nativeJournalReference||nativeJournal.failed){receipt.result='failed';receipt.nativeCapture={complete:false,reason:'native-journal-refused'};process.exitCode=1;}
   }
   receipt.cleanup = { result: cleanup.every(item => item.removed) ? 'passed' : 'failed', resources: cleanup };
   if (receipt.cleanup.result !== 'passed') { receipt.result = 'failed'; process.exitCode = 1; }

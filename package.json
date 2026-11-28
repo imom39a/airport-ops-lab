@@ -36,7 +36,8 @@
     "acceptance:validate": "node scripts/acceptance.mjs validate",
     "check": "node scripts/check.mjs",
     "ui:boundaries": "node scripts/check-ui-boundaries.mjs",
-    "hooks:install": "node scripts/install-hooks.mjs"
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "soak:ltm": "node --import tsx scripts/soak-ltm.ts"
   },
   "devDependencies": {
     "@airline/contracts": "workspace:*",

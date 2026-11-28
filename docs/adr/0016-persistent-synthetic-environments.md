@@ -73,6 +73,8 @@ rates. Environment health reports the clock, horizon, generation progress,
 cursor, backlog and failures separately from process readiness. Acceptance
 requires transition probes, two desks and the reader, portable packaging and
 an actual 72-hour soak. Controlled time checks supplement elapsed evidence.
+[ADR 0017](0017-rescope-ltm-pilot-soak.md) replaces the 72-hour soak with an
+8-hour soak and loose timing gates (2026-11-23).
 
 This decision adds to [run isolation](0001-isolated-demo-runs.md),
 [portable persistence](0002-portable-persistent-service.md) and

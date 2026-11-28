@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Store} from '../../apps/service/src/store.ts';
 import {RuntimeTelemetry} from '../../apps/service/src/runtime-telemetry.ts';
-import {decodeSoakTelemetryLine} from '../../scripts/lib/ltm-soak-telemetry.ts';
+import {decodeSoakTelemetryLine} from '../../apps/service/src/runtime-telemetry-wire.ts';
 test('passive storage facts bind the actual SQLite authority location and exact file sizes',async t=>{
   const directory=await realpath(await mkdtemp(join(tmpdir(),'ltm-storage-')));await chmod(directory,0o700);
   const path=join(directory,'authority.sqlite'),store=new Store(path);t.after(async()=>{store.close();await rm(directory,{recursive:true,force:true});});

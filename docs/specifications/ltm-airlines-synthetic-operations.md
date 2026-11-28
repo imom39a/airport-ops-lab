@@ -141,7 +141,7 @@ are invented, and the application identifies their synthetic context.
 84. As a platform operator, I want a second authority writer rejected, so that two processes cannot independently own the same operation.
 85. As a platform operator, I want environment health separate from process readiness, so that a running service cannot hide a paused, empty or failing feed.
 86. As a platform operator, I want backlog, data horizon, generation errors and storage growth observable, so that I can diagnose deterioration before a demonstration fails.
-87. As a platform operator, I want a measured multi-day soak with disconnect and recovery cases, so that stable operation has evidence beyond a short smoke test.
+87. As a platform operator, I want a measured eight-hour soak with disconnect and recovery cases, so that stable real-time operation has evidence beyond a short smoke test. Multi-day behaviour relies on controlled-clock tests ([re-scope decision](../adr/0017-rescope-ltm-pilot-soak.md)).
 88. As a presenter, I want public Demo and existing staff exercises to retain their current isolation and clock behavior, so that the LTM environment does not change established demonstrations.
 
 ## Implementation Decisions
@@ -350,15 +350,17 @@ are invented, and the application identifies their synthetic context.
   the declared operational choices. Invalid scope, identities, dates, locators,
   capacity and incompatible output must reject atomically and preserve the
   previously accessible environment and original receipts.
-- Run a real 72-hour bounded pilot soak at the declared timetable and profile
-  limits, including subscriber disconnects, slow delivery and a process
-  interruption. Include an entirely unattended multi-day case: observe actual
-  movements, terminate blocked simulator servicing intent, retain incomplete
-  passenger closeout and retire completed movement graphs safely. Report
-  backlog, horizon, effect counts, event/response latency,
-  memory and storage growth. Require zero duplicate effects, zero invariant
-  violations and restored healthy horizon after supported recovery. Controlled
-  time tests supplement this evidence; they do not replace elapsed soak time.
+- Run a real 8-hour bounded pilot soak at the declared timetable and profile
+  limits, including subscriber disconnects, slow delivery and one process
+  interruption. Everything after setup is unattended: observe actual movements,
+  terminate blocked simulator servicing intent, retain incomplete passenger
+  closeout and retire completed movement graphs safely. Report backlog,
+  horizon, effect counts, event/response latency and memory growth. Require
+  zero duplicate effects, zero invariant violations, restored healthy horizon
+  after recovery, cumulative clock drift within 1% and no sampler gap over two
+  minutes. Controlled-clock tests own multi-day behaviour. The
+  [re-scope decision](../adr/0017-rescope-ltm-pilot-soak.md) of 2026-11-23
+  replaces the earlier 72-hour requirement.
 - Use one prepared production browser build per acceptance invocation and
   fresh scenario databases. Bind story criteria to checked command logs and
   proof artifacts. Complete separate Standards and Spec reviews before any

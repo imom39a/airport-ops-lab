@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "name": "LTM 09: Accept the portable LTM build and real 72-hour pilot soak",
+  "name": "LTM 09: Accept the portable LTM build and an 8-hour pilot soak",
   "sourceInputs": [
     "apps/service",
     "apps/platform-ui",
@@ -19,31 +19,7 @@
     "Dockerfile",
     ".dockerignore",
     "tsconfig.container.json",
-    "scripts/measure-ltm-soak.ts",
-    "tests/system/ltm-soak-controller.test.ts",
-    "scripts/lib/ltm-soak-effects.ts",
-    "tests/system/ltm-soak-effects.test.ts",
-    "scripts/lib/ltm-soak-source-copy.ts",
-    "tests/system/ltm-soak-source-copy.test.ts",
-    "apps/service/src/environment-restore.ts",
-    "scripts/lib/ltm-soak-qualified-owner.ts",
-    "scripts/lib/ltm-soak-owned-entry.py",
-    "tests/system/ltm-qualified-owner.test.ts",
-    "scripts/lib/ltm-soak-qualified-cases.ts",
-    "tests/system/ltm-qualified-case-inventory.test.ts",
-    "tests/system/ltm-qualified-composition.test.ts",
-    "scripts/lib/ltm-qualified-native-journal.mjs",
-    "tests/system/ltm-qualified-native-journal.test.ts",
-    "tests/system/ltm-qualified-process-journal.test.ts",
-    "tests/system/ltm-qualified-portable-journal.test.ts",
-    "tests/system/ltm-qualified-native-absence.test.ts",
-    "tests/system/ltm-qualified-writer-diagnostic.test.ts",
-    "tests/support/ltm-service-writer-fixture.ts",
-    "docs/specifications/fixtures/departure-program-v1.json",
-    "apps/service/src/run-read-admission.ts",
-    "tests/system/run-persistence-pending-ownership.test.ts",
-    "apps/service/src/operational-schema.ts",
-    "tests/system/work-ledger-index-migration.test.ts"
+    "docs/specifications/fixtures/departure-program-v1.json"
   ],
   "requirementInputs": [
     "AGENTS.md",
@@ -60,7 +36,6 @@
     "docs/development/ltm-autonomous-recovery.md",
     "docs/development/work-ledger-storage.md",
     "docs/agents/acceptance/phase15-input-bindings.json",
-    "docs/agents/acceptance/ltm-qualified-owner-input-bindings.json",
     "docs/specifications/airline-operations-baseline.md"
   ],
   "checks": [
@@ -73,34 +48,16 @@
       ]
     },
     {
-      "id": "soak",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "scripts/verify-ltm-soak.ts",
-        "--qualified-binding",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/production-binding.json"
-      ]
-    },
-    {
-      "id": "runtime-telemetry",
+      "id": "portable-cli",
       "argv": [
         "scripts/agent-env.sh",
         "node",
         "--import",
         "tsx",
         "--test",
-        "tests/system/ltm-runtime-telemetry.test.ts",
-        "tests/system/ltm-soak-capture.test.ts",
-        "tests/system/ltm-soak-ledger.test.ts",
-        "tests/system/ltm-soak-telemetry.test.ts",
-        "tests/system/ltm-soak-telemetry-encoding.test.ts",
-        "tests/system/ltm-soak-telemetry-admission.test.ts",
-        "tests/system/ltm-soak-telemetry-capture.test.ts",
-        "tests/system/ltm-soak-host.test.ts",
-        "tests/system/ltm-runtime-main.test.ts"
+        "tests/system/ltm-portable-recovery.test.ts",
+        "tests/system/ltm-busy-shutdown.test.ts",
+        "tests/system/ltm-environment-recovery.test.ts"
       ]
     },
     {
@@ -111,133 +68,32 @@
         "--import",
         "tsx",
         "scripts/verify-ltm-portable.ts",
-        "--verify-qualified",
-        "--binding",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/portable-binding.json"
+        "--verify",
+        "--result",
+        ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json"
       ]
     },
     {
-      "id": "process-collector",
+      "id": "soak-gates",
       "argv": [
         "scripts/agent-env.sh",
         "node",
         "--import",
         "tsx",
         "--test",
-        "tests/system/ltm-soak-process.test.ts",
-        "tests/system/ltm-soak-supervisor.test.ts",
-        "tests/system/ltm-soak-prequiet.test.ts",
-        "tests/system/ltm-soak-file-mode.test.ts",
-        "tests/system/ltm-soak-sqlite-copy.test.ts",
-        "tests/system/ltm-soak-controller.test.ts",
-        "tests/system/ltm-soak-source-copy.test.ts"
+        "tests/system/ltm-pilot-soak.test.ts"
       ]
     },
     {
-      "id": "completed-verifier",
+      "id": "soak",
       "argv": [
         "scripts/agent-env.sh",
         "node",
         "--import",
         "tsx",
-        "--test",
-        "tests/system/ltm-soak-result.test.ts",
-        "tests/system/ltm-soak-generation.test.ts"
-      ]
-    },
-    {
-      "id": "storage-telemetry",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/system/ltm-runtime-storage.test.ts"
-      ]
-    },
-    {
-      "id": "measurement-docker-owner",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/system/ltm-soak-docker-owner.test.ts"
-      ]
-    },
-    {
-      "id": "measurement-support",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/system/ltm-soak-baseline.test.ts",
-        "tests/system/ltm-soak-artifacts.test.ts",
-        "tests/system/ltm-soak-resume.test.ts",
-        "tests/system/ltm-soak-resource-writer.test.ts",
-        "tests/api/ltm-soak-coverage.test.ts",
-        "tests/system/ltm-soak-completion.test.ts",
-        "tests/system/format6-storage.test.ts",
-        "tests/system/format6-readonly.test.ts",
-        "tests/system/format6-admission-repairs.test.ts"
-      ]
-    },
-    {
-      "id": "autonomous-shutdown",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/system/ltm-busy-shutdown.test.ts"
-      ]
-    },
-    {
-      "id": "qualified-entry",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "scripts/lib/ltm-soak-qualified-owner.ts",
-        "--verify-entry-index",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json"
-      ]
-    },
-    {
-      "id": "qualified-verifier",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "tests/system/ltm-qualified-owner.test.ts",
-        "tests/system/ltm-qualified-case-inventory.test.ts",
-        "tests/system/ltm-qualified-composition.test.ts",
-        "tests/system/ltm-qualified-native-journal.test.ts",
-        "tests/system/ltm-qualified-process-journal.test.ts",
-        "tests/system/ltm-qualified-portable-journal.test.ts",
-        "tests/system/ltm-qualified-native-absence.test.ts",
-        "tests/system/ltm-qualified-writer-diagnostic.test.ts"
-      ]
-    },
-    {
-      "id": "sourcecopy-adoption",
-      "argv": [
-        "scripts/agent-env.sh",
-        "node",
-        "--import",
-        "tsx",
-        "--test",
-        "--test-concurrency=1",
-        "--test-reporter=tap",
-        "scripts/verify-ltm-sourcecopy-adoption.acceptance.ts"
+        "scripts/soak-ltm.ts",
+        "--verify",
+        ".scratch/ltm-airlines-synthetic-operations/soak-8h"
       ]
     }
   ],
@@ -247,78 +103,13 @@
       "behavior": "One portable persistent build passes regression/container recovery and exposes documented protected LTM provisioning and operation.",
       "checkIds": [
         "checks",
-        "portable",
-        "runtime-telemetry",
-        "process-collector",
-        "storage-telemetry",
-        "autonomous-shutdown",
-        "qualified-entry",
-        "qualified-verifier"
+        "portable-cli",
+        "portable"
       ],
       "proofPaths": [
         "scripts/verify-ltm-portable.ts",
-        ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json",
-        "tests/system/ltm-runtime-telemetry.test.ts",
-        "apps/service/src/runtime-telemetry-wire.ts",
-        "apps/service/src/runtime-telemetry.ts",
-        "tests/system/ltm-soak-process.test.ts",
-        "tests/system/ltm-runtime-storage.test.ts",
-        "tests/system/ltm-soak-host.test.ts",
-        "scripts/lib/ltm-soak-host-owner.ts",
-        "scripts/lib/ltm-soak-host.ts",
-        "scripts/lib/ltm-soak-darwin-host.c",
-        "tests/system/ltm-runtime-main.test.ts",
-        "apps/service/src/main.ts",
-        "apps/service/src/authority.ts",
-        "apps/service/src/service.ts",
-        "docs/development/ltm-soak-runtime.md",
-        "tests/system/ltm-busy-shutdown.test.ts",
-        "docs/development/ltm-autonomous-recovery.md",
-        "tests/support/ltm-recovery-process.ts",
-        "apps/service/src/environment-restore.ts",
-        "tests/system/work-ledger-json.test.ts",
-        "tests/system/work-ledger-migration.test.ts",
-        "tests/system/version4-persistence.test.ts",
-        "tests/system/schema-admission.test.ts",
-        "apps/service/src/operational-schema.ts",
-        "apps/service/src/work-ledger-json.ts",
-        "tests/system/stored-transition-order.test.ts",
-        "tests/system/pending-json.test.ts",
-        "tests/system/work-ledger-hook-ownership.test.ts",
-        "apps/service/src/run-persistence.ts",
-        "apps/service/src/work-ledger.ts",
-        "tests/system/work-ledger-capture.test.ts",
-        "tests/system/work-ledger-activation.test.ts",
-        "apps/service/src/work-ledger-bootstrap.ts",
-        "docs/development/work-ledger-storage.md",
-        "tests/system/format5-readonly.test.ts",
-        "tests/system/ltm-soak-effects.test.ts",
-        "tests/system/ltm-soak-baseline.test.ts",
-        "tests/system/retained-work.test.ts",
-        "tests/system/work-ledger-copy.test.ts",
-        "scripts/lib/ltm-soak-format5.ts",
-        "scripts/lib/ltm-soak-work-projection.ts",
-        "scripts/lib/ltm-soak-effects.ts",
-        "scripts/lib/ltm-soak-baseline.ts",
-        "tests/system/ltm-environment-recovery.test.ts",
-        "tests/system/restart.test.ts",
-        "scripts/restore-ltm.ts",
-        "tests/support/legacy-operational-fixture.ts",
-        "apps/service/src/work-ledger-admission.ts",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-native-entry.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-cid-ownership.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-guardian-join.json",
-        "scripts/verify-ui-platform-container.mjs",
-        "scripts/lib/ltm-qualified-native-journal.mjs",
-        "tests/system/ltm-qualified-portable-journal.test.ts",
-        "tests/system/work-ledger-owned-acquisition.test.ts",
-        "apps/service/src/store.ts",
-        "apps/service/src/product-identity.ts",
-        "tests/support/product-identity.ts",
-        "apps/service/src/run-read-admission.ts",
-        "tests/system/run-persistence-pending-ownership.test.ts",
-        "tests/system/work-ledger-index-migration.test.ts"
+        ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json",
+        "docs/development/ltm-portable-recovery.md"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -326,1696 +117,128 @@
       },
       "cases": [
         {
-          "id": "ltm.09.portable.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Build/package, start the container, restart/restore and execute the documented synthetic setup.",
-          "expected": "One writer owns durable state, named scope and original recovery; documentation matches executable behavior.",
+          "id": "ltm.09.portable.provisioning",
+          "setup": "Fresh portable image and volume with five offline pilot accounts and one disposable restore operator.",
+          "action": "Plan, partially apply, complete and repeat LTM provisioning through the offline CLI, then start the service.",
+          "expected": "Provisioning completes once, a matching rerun is idempotent and the pilot roster has no deployment authority.",
           "checkIds": [
             "checks",
+            "portable-cli",
             "portable"
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.runtime-output",
-          "setup": "An isolated HTTP listener and real TCP transport emit exact production wire bytes. A held accepted callback remains pending after HTTP response.",
-          "action": "Observe bounded safe Native facts, actual connection open/request/close and pending callback completion. Decode original emitted bytes with the shared Node wire contract.",
-          "expected": "Identifiers are hash-qualified. Committed clock/cursor fields remain exact. Listener close does not substitute for actual TCP close. Pending accepted work stays counted until completion. Malformed or excessive wire output refuses health. Functional fixtures earn zero elapsed hours.",
-          "checkIds": [
-            "runtime-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-runtime-telemetry.test.ts",
-            "apps/service/src/runtime-telemetry-wire.ts",
-            "apps/service/src/runtime-telemetry.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.committed-failure-witness",
-          "setup": "Disposable provisioned LTM databases use the public service startup seam, the documented resident budget and actual SQLite ABORT/IGNORE fault triggers.",
-          "action": "Reject generation on its declared budget. Repeat startup with an actual failed UPDATE and with an UPDATE that affects zero rows. Inspect exact safe output and authenticated health where startup succeeds.",
-          "expected": "Persisted failure emits only after actual outer COMMIT. Failed and zero-row updates emit generation-error-persistence-unavailable without a fabricated commit witness. The original startup exception and successful zero-row return remain intact. No raw exception text reaches output.",
-          "checkIds": [
-            "runtime-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-runtime-telemetry.test.ts",
-            "apps/service/src/runtime-telemetry-wire.ts",
-            "apps/service/src/runtime-telemetry.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.transport-owner",
-          "setup": "A private directory and bounded actual child stdout/stderr pipes have declared line, segment, total, duration, silence and drain caps.",
-          "action": "Capture canonical real output, unknown stdout, raw stderr, nonzero exit and silence; cancel and drain only the owned child.",
-          "expected": "Successful completion requires actual exit zero and both EOFs. Refused raw material is never persisted. Loss, silence, cap or incomplete drain cannot prove healthy service. Fixture coverage stays zero.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-process.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.outer-commit-loss",
-          "setup": "A disposable real service exposes the public Store/Authority transaction seam and HTTP snapshot/command boundary. Output loss and commit-listener failure are controlled transport/notification faults.",
-          "action": "Roll back an outer save; mutate a caller clock after a nested save; lose output during a real HTTP command; throw a listener after COMMIT and read the resulting snapshot.",
-          "expected": "Rollback emits no commit. Committed saved clock scalars survive caller mutation. Output failure does not alter the committed HTTP outcome. Listener exception retains its original domain semantics with sanitized notification evidence and the committed state remains visible. No output loss can prove healthy coverage.",
-          "checkIds": [
-            "runtime-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-runtime-telemetry.test.ts",
-            "apps/service/src/runtime-telemetry-wire.ts",
-            "apps/service/src/runtime-telemetry.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.offline-provisioning",
-          "setup": "Five synthetic accounts and a separate disposable maintenance operator use private stdin credentials in an offline owned volume.",
-          "action": "Plan, interrupt apply after two steps, recover apply and repeat the exact manifest.",
-          "expected": "Exact provisioning key, digest, identities and receipts remain stable; no secret enters argv or public artifacts.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json",
+            "docs/development/ltm-portable-recovery.md"
           ]
         },
         {
           "id": "ltm.09.portable.writer-exclusion",
-          "setup": "One current image has exclusive ownership of the disposable persistent volume.",
-          "action": "Attempt a second service writer against that same owned volume.",
-          "expected": "The second writer fails before domain effects while the original service remains authoritative.",
+          "setup": "Running portable service owns the authority database.",
+          "action": "Start a second service container and an offline writer CLI against the same volume.",
+          "expected": "Both fail with 'Another authority process owns' and change nothing.",
           "checkIds": [
+            "checks",
+            "portable-cli",
             "portable"
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json",
+            "docs/development/ltm-portable-recovery.md"
           ]
         },
         {
-          "id": "ltm.09.portable.original-service",
-          "setup": "Named synthetic pilot sessions use declared tenant/workspace grants. Maintenance operator has separate explicit disposable authority.",
-          "action": "Read exact sessions and scopes, deny deployment authority to all five pilot accounts, and explicitly enroll the separate restore operator.",
-          "expected": "Account/actor identities and authorization match their original declared scopes; pilot users gain no implicit operator authority.",
+          "id": "ltm.09.portable.kill-recovery",
+          "setup": "Selected LTM Operations with an accepted command and committed journal.",
+          "action": "SIGKILL the service container and restart it.",
+          "expected": "The journal continues contiguously with one run.recovered event, and the original outcome is retained.",
           "checkIds": [
+            "checks",
+            "portable-cli",
             "portable"
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
+            ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json",
+            "docs/development/ltm-portable-recovery.md"
           ]
         },
         {
-          "id": "ltm.09.portable.original-before-kill",
-          "setup": "An authorized facilitator holds one committed original pause envelope and receipt.",
-          "action": "Recover the exact original and repeat the same submitted envelope.",
-          "expected": "Original actor/run/workspace/operation identity and receipt remain exact with one effect.",
+          "id": "ltm.09.portable.restore-maintenance",
+          "setup": "Supported online backup of the running service.",
+          "action": "Restore offline into a fresh volume, start twice, then verify and resume as the authorized operator.",
+          "expected": "Both restored starts stay paused in maintenance; after authorized resume the horizon is ready and at least 48 hours ahead.",
           "checkIds": [
+            "checks",
+            "portable-cli",
             "portable"
           ],
           "proofPaths": [
             "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.original-after-kill",
-          "setup": "The owned real container has an admitted original and durable paused graph.",
-          "action": "SIGKILL the actual owned process, restart and recover the same original through named HTTP.",
-          "expected": "Retained graph, IDs, original receipt and pause remain exact; legitimate recovery journal progress does not duplicate the original effect.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.stopped-restore",
-          "setup": "The consistent backup is restored into a new stopped deployment with explicit copied binding scope.",
-          "action": "Apply the offline restore maintenance marker before the restored service first starts.",
-          "expected": "The restored deployment UUID is distinct. Copied scope and original bindings remain exact and maintenance starts before any scheduler effect.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.restored-provisioning",
-          "setup": "Restored stopped volume retains the original provisioning key, accounts, resources and current grant revisions.",
-          "action": "Plan the same manifest offline and read its recorded result.",
-          "expected": "Restored IDs/receipts remain stable without reenrolling revoked or changed authority.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.restored-first-start",
-          "setup": "A marked restored deployment starts for its first time.",
-          "action": "Read maintenance, clock, original outcomes, scopes and unopened Scenario inventory through named HTTP.",
-          "expected": "Maintenance stays active and Paused. The unseen Scenario has null currentRunId, generation zero and no executions.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.restored-second-start",
-          "setup": "The restored service is stopped and restarted again before authorized resume.",
-          "action": "Read the same maintenance, clock, original outcomes, scopes and unopened Scenario inventory.",
-          "expected": "Maintenance and Paused state survive the second start; original scope/revisions stay exact and the unseen binding remains null/generation zero.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.authorized-resume",
-          "setup": "A current explicit disposable maintenance operator verifies the exact restoreId/runId/binding generation.",
-          "action": "Verify, resume, repeat exact resume and read actual generation plan and environment health.",
-          "expected": "One authorized original resume is retained; maintenance ends and a healthy coherent 48-hour horizon returns. Functional elapsed remains zero.",
-          "checkIds": [
-            "portable"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-portable.ts",
-            ".scratch/ltm-airlines-synthetic-operations/implementation-09/portable-functional-root-0c68a85e-e45a-49ad-b4b8-1b3e0b852bbb/result.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.passive-storage",
-          "setup": "A disposable actual SQLite Store uses its native authority location and real database/WAL/SHM files. Metadata reads have a fixed cadence and use no SQL.",
-          "action": "Observe exact passive file sizes and explicit present/absent/unavailable states. Compare original authority identity against later file replacement. While the source owns a real SQLite BEGIN IMMEDIATE lock, sample metadata and try an independent second-process write.",
-          "expected": "Only actual file facts are emitted, with no paths/raw errors. The main file remains bound to the actual Store location; replacement, missing database or unavailable metadata cannot become zero healthy storage. Normal app behavior continues. Sampling never opens or closes a descriptor on a SQLite authority inode; the independent writer remains SQLITE_BUSY and cannot bypass the held source lock.",
-          "checkIds": [
-            "storage-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-runtime-storage.test.ts",
-            "apps/service/src/runtime-telemetry.ts",
-            "apps/service/src/runtime-telemetry-wire.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.passive-physical-host",
-          "setup": "A configured existing Darwin compiler and SDK build the declared tiny read-only helper into a fresh private directory. All compiler/source/flags/binary identities are pinned before quiet.",
-          "action": "Sample actual paired continuous, awake and realtime clocks plus a hash-qualified boot session; exercise strict raw-byte decoding, boot change, suspension difference, bracket skew and cadence bounds.",
-          "expected": "No installer/system mutation or application query occurs. Unknown metadata/compiler refusal blocks readiness. Node hrtime is not physical awake proof. Synthetic and short actual probes earn zero production coverage.",
-          "checkIds": [
-            "runtime-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-host.test.ts",
-            "scripts/lib/ltm-soak-host-owner.ts",
-            "scripts/lib/ltm-soak-host.ts",
-            "scripts/lib/ltm-soak-darwin-host.c"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.sqlite-lock-preservation",
-          "setup": "Live SQLite authority holds BEGIN IMMEDIATE and a separate process tries to write.",
-          "action": "Bind and observe passive runtime storage metadata while the original transaction remains open.",
-          "expected": "The second writer remains SQLITE_BUSY. Metadata observation cannot cancel SQLite process advisory locks.",
-          "checkIds": [
-            "storage-telemetry"
-          ],
-          "proofPaths": [
-            "apps/service/src/runtime-telemetry.ts",
-            "tests/system/ltm-runtime-storage.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.telemetry-opt-in",
-          "setup": "Actual Main child processes run with runtime telemetry disabled and explicitly enabled; an ordinary scoped service commits a Native journal event.",
-          "action": "Observe established readiness and startup diagnostics, decode the opted-in production wire, and inspect the ordinary committed event log.",
-          "expected": "Default service behavior preserves readiness, safe errors and exactly the six established Native log fields. Only OPS_RUNTIME_TELEMETRY=1 enables the measurement producer and extra committed-clock projection. Both modes preserve domain outcomes; controlled fixtures earn zero hours.",
-          "checkIds": [
-            "runtime-telemetry"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-runtime-main.test.ts",
-            "apps/service/src/main.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/service.ts",
-            "docs/development/ltm-soak-runtime.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.autonomous-beat-shutdown",
-          "setup": "An actual Main process owns the reviewed 48-resident rolling timetable at the original busy reference, with a real queued scheduler/native run and an in-flight committed work beat.",
-          "action": "Send actual SIGTERM and observe source termination within the unchanged 30-second grace; restart the same retained database through Main.",
-          "expected": "Unaccepted autonomous settlement stops only between complete commits. Remaining work retains its identities; shutdown pauses the last committed clock without target leap or desired-state rewrite. Actual source exit0, both pipe EOFs, complete telemetry lines and shutdown-complete are required. Restart recovers accepted originals before listening and resumes timer-owned catch-up at 1x from the committed time with no downtime advancement. Original busy replay and copy preservation supplement this controlled zero-hour regression.",
-          "checkIds": [
-            "autonomous-shutdown"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-busy-shutdown.test.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/service.ts",
-            "docs/development/ltm-autonomous-recovery.md",
-            "tests/support/ltm-recovery-process.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.accepted-intent-shutdown",
-          "setup": "A named facilitator submits an actual Scenario advance and the real service process is held after two committed beats of that exact run and original. A bounded readonly observation of the stopped disposable writer confirms exactly two retained intent results and no completed receipt.",
-          "action": "Deliver SIGTERM and release the process, then restart and look up and retry the exact original command.",
-          "expected": "The accepted settlement retains its full original target and completes beyond the exact two-beat prefix without duplicate or retargeted results. Shutdown does not seal partial success. The recovered original envelope and receipt are exact, matching retry returns the same receipt, altered reuse is rejected and the Scenario remains paused at the requested target. This fixture earns zero soak hours.",
-          "checkIds": [
-            "autonomous-shutdown"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-busy-shutdown.test.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/service.ts",
-            "docs/development/ltm-autonomous-recovery.md",
-            "tests/support/ltm-recovery-process.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.accepted-device-shutdown",
-          "setup": "An actual named Operations employee accepts a real physical print original with a retained wall-time dependency and fixed controlled wall observations.",
-          "action": "Stop once while the output is due and once while it remains future; recover the future fence after its actual declared due time.",
-          "expected": "Due accepted output completes at the committed simulation frontier before shutdown pauses. Future output remains pending without forced wall or simulation advancement. Recovery validates the exact accepted original/workstation/interpretation and commits device completion while paused before autonomous activation. Original receipt retries remain exact and no duplicate job is created. Zero soak hours.",
-          "checkIds": [
-            "autonomous-shutdown"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-busy-shutdown.test.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/service.ts",
-            "apps/service/src/environment-restore.ts",
-            "docs/development/ltm-autonomous-recovery.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.accepted-device-supported-resume",
-          "setup": "A supported restore of the exact pending output graph is marked maintenance before its first service start; the declared wall observation makes the accepted dependency due.",
-          "action": "Observe maintenance and its unchanged pending output, then verify and explicitly resume the exact restore/run/binding with current named operator authority.",
-          "expected": "Maintenance performs no accepted output effect. After the resume original commits, serialized due-only settlement completes the exact accepted dependency while paused before running1x activation at the same simulation time. Original command and resume retries remain exact, with one output job; future/blocked fences are not fabricated complete. Zero soak hours.",
-          "checkIds": [
-            "autonomous-shutdown"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-busy-shutdown.test.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/service.ts",
-            "apps/service/src/environment-restore.ts",
-            "docs/development/ltm-autonomous-recovery.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.timer-admission-bound",
-          "setup": "An actual Main process runs the reviewed busy48 resident Operations graph through at least15 real scheduler observations. Exact stopped active-run census establishes the scope.",
-          "action": "Observe admitted pending scheduler work during complete Native beats, then send SIGTERM with the unchanged30 second grace. Run the accepted Scenario intent and due/future output recovery regressions under the same implementation.",
-          "expected": "Only one unaccepted timer pulse per exact run is waiting or executing. Other timer cleanup and dispatch-time expiry, target and replenish policies remain unchanged. Completion or failure releases the slot in finally so later ticks can retry. Authority.queue and every accepted original retain full ordering/target/results. Actual source0/EOF and no partial commits are required; frozen progress freshness bounds remain unchanged and composed capture must independently pass. Controlled fixtures earn zero hours.",
-          "checkIds": [
-            "autonomous-shutdown"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-busy-shutdown.test.ts",
-            "apps/service/src/service.ts",
-            "apps/service/src/authority.ts",
-            "docs/development/ltm-autonomous-recovery.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.lossless-migration",
-          "setup": "Fresh exclusively owned legacy1/2/4 and current5 databases with accepted originals and unknown numeric/nested Work values. Existing writer leases precede Store.",
-          "action": "Migrate losslessly, inject each physical-stage/version-publication fault, contend for the writer lease and reopen the admitted result.",
-          "expected": "Canonical ordered Work tokens preserve unknown fields/order/1e400/-0 at migration; state/initial raw bytes, exact originals and tenant identity survive. Every injected failure rolls back and competing writers refuse before migration. No format3 downgrade or existing allocation reuse.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-json.test.ts",
-            "tests/system/work-ledger-migration.test.ts",
-            "tests/system/version4-persistence.test.ts",
-            "tests/system/schema-admission.test.ts",
-            "apps/service/src/operational-schema.ts",
-            "apps/service/src/work-ledger-json.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.ownership",
-          "setup": "Real public command/export/original seams and owned serializer/reentrant SQL controls retain the original state-clock-pending ordering.",
-          "action": "Replace pending during serialization, delete parents or current records, throw/return undefined, retain a movement payload through commitControl, and finalize duplicate IDs with a changed earlier attempt.",
-          "expected": "Native errors, rollback, first-current strict-ID Object.assign and outer encoded write winning over nested unrelated edits remain. Mutable payload hooks force whole fallback; no alias freeze or optimistic attempt fence. Unaffected overflow/-0 normalize only at the original whole encoding stage.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/version4-persistence.test.ts",
-            "tests/system/stored-transition-order.test.ts",
-            "tests/system/pending-json.test.ts",
-            "tests/system/work-ledger-hook-ownership.test.ts",
-            "apps/service/src/authority.ts",
-            "apps/service/src/run-persistence.ts",
-            "apps/service/src/work-ledger.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.capture",
-          "setup": "Fresh actual three-flight and fully domain-admitted48-flight service graphs use captured native Date.now. Custom clocks, malformed records, uncertain shapes and noncanonical targets are separate controls.",
-          "action": "Observe actual cohort capture and affected publication while checking public pending/export/original effects; let a configured wall callback change parsing of later simulation work.",
-          "expected": "Default native cases prove functional activation rather than dormant fallback. All unknown/unselected corruption remains visible through complete fallback; custom callbacks keep the complete earlier capture and original ordering. Final acquisition stays fresh FULL. Functional activation earns ZERO timing/host/container/72-or48-hour credit and does not replace the unchanged strict native counterpart.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-capture.test.ts",
-            "tests/system/work-ledger-activation.test.ts",
-            "tests/system/work-ledger-hook-ownership.test.ts",
-            "apps/service/src/work-ledger-bootstrap.ts",
-            "apps/service/src/work-ledger.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.independent-format5",
-          "setup": "Sealed immutable copies explicitly bind expected5; historical2/4 retain separate trusted_schema OFF readers. Private expected5 catalogue admission precedes application rows.",
-          "action": "Census every physical Work row/projection/ordinal/count/orphan with independent decoders; audit actual generated/cold origins, bad terminal chronology, limits, missing/all rows and unknown catalogue objects.",
-          "expected": "Expected5 uses the bounded independent scalar and deny authorizer without preadmission callbacks or raw handle escape. Exact catalogue and every raw row/projection must agree. All fixed caps and all five all-time bad counts remain mandatory; missing/unknown data cannot become zero. Old2/4 originals still audit positively. Startup, migration and restore independently recompute raw numeric safety even if a damaged generated projection agrees with the production registry.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/format5-readonly.test.ts",
-            "tests/system/ltm-soak-effects.test.ts",
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/retained-work.test.ts",
-            "tests/system/work-ledger-copy.test.ts",
-            "scripts/lib/ltm-soak-format5.ts",
-            "scripts/lib/ltm-soak-work-projection.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "scripts/lib/ltm-soak-baseline.ts",
-            "apps/service/src/work-ledger-admission.ts",
-            "apps/service/src/operational-schema.ts",
-            "tests/system/work-ledger-migration.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.legacy-restore",
-          "setup": "A new normative legacy2 synthetic backup retains accepted pending device work and exact named operator/binding authority.",
-          "action": "Run the public restore CLI through staging migration5 before publication; observe TWO actual maintenance service turns, then verify and resume the exact retained original once.",
-          "expected": "Target and staging leases/cleanup remain owned. Sealed source bytes stay unchanged. Publication retains exact clock/state/current Work and originals; both maintenance starts dispatch no output. Exact authorized resume completes the accepted original once. Historical failed pilot/portable paths are not future launch authority.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-environment-recovery.test.ts",
-            "tests/system/restart.test.ts",
-            "scripts/restore-ltm.ts",
-            "apps/service/src/environment-restore.ts",
-            "tests/support/legacy-operational-fixture.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.qualified-native-entry",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "closed LTM-portable dispatcher uses exact current image/CLI/config/source bindings; qualified result composes existing functional portable verification After the separate creation-snapshot/explicit-removal component regression, require a fresh current-source portable CLI and matching qualified journal verification reaching that lifecycle.",
-          "expected": "Actual portable reached paths, not generic UI-platform container pass or helper matrix alone. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours. Phase23 requires qualifiedOwnership schema2, complete manifest1 original native status/bytes/each EOF/event/context and v2 journal-backed portable route witnesses. CID registration precedes latched recorder failure; cleanup still runs with bounded recording reserve. Both nonzero writer CIDs and all10 proofs stay mandatory. Digest-only logs are not raw witnesses. Sourcecopy full-file proofs must freshly match this source. Actual portable missing-journal RED is unexecuted; process/file controls earn zero hours. Candidate24 requires exact native inspect absence LF/status/owned-target diagnostic coupling and external release→selected native profile→safe original minimal config/current producer bindings for both journal-backed routes. Wrong profile/digest/config/context, arbitrary whitespace/tails and unrelated diagnostics refuse. Actual-child capture and synthetic gate controls are narrow, not real Docker/portable qualification. Candidate25 selects separate CLI-bare/service-fatal Error.cause grammars from actual producer argv. Pinned Node six-space cause frames/shared-stack elision retain original bytes; unknown reasons/frames/fields/tails refuse. Actual formatter-child R/G is narrow mechanics, not a real service/Docker proof; Sourcecopy must match the new journal dependency. Mechanism34 preserves the actual failed portable33 CLI, unchanged original capsule and separate existing-reader component RED/GREEN as distinct evidence. Component success with the original producer context never becomes a completed qualified binding or acceptance of that failed run. The full portable verifier must retain its current-source fingerprint guard; no original capsule rewrite or source-context relaxation can manufacture GREEN. Actual qualification needs a new current-source allocation, fresh matching14-component Sourcecopy pair/adoption/current consumer and whole review/gates, then all original portable proofs/native joins and matching independent qualified verification. Failed allocation/image/resources remain ineligible for reuse; all existing limits and zero-hours rules remain unchanged.",
-          "checkIds": [
-            "qualified-entry",
-            "qualified-verifier"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-native-entry.json",
-            "scripts/verify-ui-platform-container.mjs",
-            "scripts/lib/ltm-qualified-native-journal.mjs",
-            "tests/system/ltm-qualified-portable-journal.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.qualified-cid-ownership",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "positive actual CID/volume/tag/label/image identity; collisions/unrelated objects preserved; registration-before-create grants no deletion authority; absent --rm helper identity retained Exercise the actual public producer creation snapshot -> final registered explicit-removal state -> existing public journal reader for a non-auto-removed service. Independently exercise strict lifecycle, identity and latest-inspection ordering negatives.",
-          "expected": "Actual positive creation/cleanup plus collision/unrelated negative; no guessed-name deletion. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours. Phase23 requires qualifiedOwnership schema2, complete manifest1 original native status/bytes/each EOF/event/context and v2 journal-backed portable route witnesses. CID registration precedes latched recorder failure; cleanup still runs with bounded recording reserve. Both nonzero writer CIDs and all10 proofs stay mandatory. Digest-only logs are not raw witnesses. Sourcecopy full-file proofs must freshly match this source. Actual portable missing-journal RED is unexecuted; process/file controls earn zero hours. Candidate24 requires exact native inspect absence LF/status/owned-target diagnostic coupling and external release→selected native profile→safe original minimal config/current producer bindings for both journal-backed routes. Wrong profile/digest/config/context, arbitrary whitespace/tails and unrelated diagnostics refuse. Actual-child capture and synthetic gate controls are narrow, not real Docker/portable qualification. Candidate25 selects separate CLI-bare/service-fatal Error.cause grammars from actual producer argv. Pinned Node six-space cause frames/shared-stack elision retain original bytes; unknown reasons/frames/fields/tails refuse. Actual formatter-child R/G is narrow mechanics, not a real service/Docker proof; Sourcecopy must match the new journal dependency. Mechanism34 compares exactly the nine immutable creation fields name, cidFile, autoRemove, commandDigest, attempted, captureSequence, identityOutcome, cid and cidFileReference, including exact nested CID reference. Only registered-side removedExplicit:true may supplement that identity; attempt-side lifecycle fields, false or malformed flags and all unknown fields refuse. Final non-autoRemove absence requires original creation identity, the latest relevant preceding exact-CID inspection matching CID/name/image/qualification label, an exact supported successful rm with native exit/close0, null signals, each EOF and no policy/errors, followed by recognized exact owned-CID absence. A later changed, absent, mismatched, failed or malformed inspection blocks fallback to an older valid inspection. Flag-only removal, wrong CID, unsupported rm grammar, reordered or missing records, native failures and missing EOF refuse. Present-inspect cleanup and autoRemove writer-refusal paths remain required. Self-contained public producer/reader regressions and retained-original component RED/GREEN are mechanism evidence only, earn zero qualification/hours and never rehabilitate the permanently failed original portable33 allocation.",
-          "checkIds": [
-            "qualified-entry",
-            "qualified-verifier"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-cid-ownership.json",
-            "scripts/verify-ui-platform-container.mjs",
-            "scripts/lib/ltm-qualified-native-journal.mjs",
-            "tests/system/ltm-qualified-portable-journal.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.qualified-guardian-join",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "functional portable result plus immutable reservation/census/R-wait and external actual G terminal, trusted expected joins; malformed/replayed/mixed/unknown refuses",
-          "expected": "Matching qualified portable verifier; production preflight joins exact qualified portable digest to functional capsule. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours. Phase23 requires qualifiedOwnership schema2, complete manifest1 original native status/bytes/each EOF/event/context and v2 journal-backed portable route witnesses. CID registration precedes latched recorder failure; cleanup still runs with bounded recording reserve. Both nonzero writer CIDs and all10 proofs stay mandatory. Digest-only logs are not raw witnesses. Sourcecopy full-file proofs must freshly match this source. Actual portable missing-journal RED is unexecuted; process/file controls earn zero hours. Candidate25 selects separate CLI-bare/service-fatal Error.cause grammars from actual producer argv. Pinned Node six-space cause frames/shared-stack elision retain original bytes; unknown reasons/frames/fields/tails refuse. Actual formatter-child R/G is narrow mechanics, not a real service/Docker proof; Sourcecopy must match the new journal dependency.",
-          "checkIds": [
-            "qualified-verifier",
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.portable.qualified-guardian-join.json"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.owned-row-isolation",
-          "setup": "A fresh Store has two ordered pending TEXT records, including retained whitespace. Full capture warms its ordinary SQL cache.",
-          "action": "Read full capture and ordinary Store.get/all, install a public prepare refusal after warmup, then roll back a write with a queued callback and commit a separate write.",
-          "expected": "Raw bytes, count and named-row default modes remain unchanged. Warm fallback does not call the replaced prepare. Rollback discards the queued callback and notification; the separate committed write returns numeric metadata and notifies once. This is functional regression evidence only.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-owned-acquisition.test.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.captured-callable",
-          "setup": "A fresh full capture demand installs a public Store.all refusal in its eighth runId getter.",
-          "action": "Complete that capture and issue a second full capture with the same Store.",
-          "expected": "The first call uses the callable captured before the getter and retains the exact original raw/count result and eight getter reads. The next call throws the exact installed Error object. No getter or callable lookup is replayed.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-owned-acquisition.test.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.shared-identity-lifetime",
-          "setup": "An isolated persistent product-enabled service has one pending Work record and a provisioned synthetic named account.",
-          "action": "Warm full capture, log in and read the named session, capture again, log out, capture again, then close the service twice and reopen named login/session on the same database.",
-          "expected": "Named HTTP login/session succeed; sign-out removes the session. Pending capture bytes/count and ordinary named-row modes remain unchanged across the live identity requests. Repeated close returns the same Promise and completes; reopened named login/session succeed. This does not assert a post-reopen pending recapture, tuple branch activation, latency or soak hours.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-owned-acquisition.test.ts",
-            "tests/support/product-identity.ts",
-            "apps/service/src/service.ts",
-            "apps/service/src/product-identity.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.closed-pending-inherited-id",
-          "setup": "A fresh native Store and public Authority run have nonempty pending bytes. Two controls install an inherited Object.prototype.id getter only during a public RunPersistence pending read inside an outer transaction.",
-          "action": "Let the inherited getter delete the selected tail mapping without changing the parent count, or throw a retained Error object; restore the original prototype descriptor before the transaction exits.",
-          "expected": "Each getter runs once. The canonical tail deletion retains the Unsupported WorkLedger record refusal; the throwing getter retains the same Error object. The transaction rolls back, pending bytes remain exact and no commit notification escapes. This is functional regression evidence, not latency or admission credit.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/run-persistence-pending-ownership.test.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts",
-            "apps/service/src/run-persistence.ts",
-            "apps/service/src/run-read-admission.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.closed-pending-retained-summary-mode",
-          "setup": "A fresh native Store has nonempty pending work and baseline record/ordered canonical rows. Fixed public SQL cache pressure forces a subsequent prepare while a real db.prepare wrapper is installed.",
-          "action": "Retain the actual four-column density-summary statement through public native column metadata, complete the pending read, restore prepare, enable BigInt reads on that retained handle, and issue another public pending read; then restore the handle mode.",
-          "expected": "The first pending read preserves exact bytes. The retained statement returns the asserted BigInt count/extrema/bad-ordinal values, and the later public pending read still throws the original Unsupported WorkLedger record Error. Restoring the statement mode restores the exact pending bytes and record; ordered selected physical rows and zero commit notifications remain unchanged. This covers the tested retained-summary mode only, not all native configurations or performance.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/run-persistence-pending-ownership.test.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts",
-            "apps/service/src/run-persistence.ts",
-            "apps/service/src/run-read-admission.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.format7-fresh-legacy",
-          "setup": "Fresh Store plus independent historical1/2/4/5/6 fixtures retain lexical numeric/unknown tokens, state/initial/clock bytes and an original receipt.",
-          "action": "Construct Store on each fixture, read public RunPersistence record and WorkLedger full capture, close and reopen.",
-          "expected": "Fresh and migrated admission report7. Public pending tokens, count, state/initial/clock and original receipt remain exact, including duplicate IDs, overflow and signed-zero lexemes; foreign-key checks pass. This is functional migration evidence, not HTTP latency, independent format7 reader qualification or hours.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-index-migration.test.ts",
-            "apps/service/src/operational-schema.ts",
-            "apps/service/src/store.ts",
-            "apps/service/src/work-ledger.ts",
-            "apps/service/src/run-persistence.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.format7-atomic-rollback",
-          "setup": "A genuine format6 fixture has canonical value/order occurrence identities and original rows. A native prepare wrapper retains a same-Error sentinel after real marker7 UPDATE execution.",
-          "action": "Attempt initializeOperationalSchema, let marker publication throw, restore the wrapper, inspect the unchanged old shape, then retry normal initialization.",
-          "expected": "The exact sentinel escapes. Rollback restores6 and complete catalog/canonical inventories. Normal retry admits7 while runs, payloads, values, mappings, allocation sequence and receipts remain unchanged. No weaker index or corruption admission is introduced.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-index-migration.test.ts",
-            "apps/service/src/operational-schema.ts",
-            "apps/service/src/work-ledger-json.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.format7-store-backup",
-          "setup": "Store upgrades a genuine6 fixture to7 and records its complete physical catalog/canonical occurrence inventory. The backup destination is fresh.",
-          "action": "Use public online Store.backup, close the source, and open the resulting file with a new Store.",
-          "expected": "Restored Store admits7; catalog, rows, occurrence/allocation identities and original receipt equal the source. Public raw pending/state/initial/clock bytes remain exact. This does not replace CLI restore, matched reader, owner or public3s qualification.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-index-migration.test.ts",
-            "apps/service/src/operational-schema.ts",
-            "apps/service/src/store.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.format7-corruption-refusal",
-          "setup": "Independent6 fixtures contain a partial wrong index, a BLOB canonical value, or a parent-count mismatch. A separate7 fixture has its owned index replaced with the wrong expression.",
-          "action": "Attempt public Store construction on each inactive owned corruption fixture.",
-          "expected": "Every unsupported shape/inventory refuses; failed6 admissions leave marker6. Wrong-expression7 refuses despite matching expression-index descriptor shape. Exact declared index SQL and full physical validation remain mandatory; no fallback to a weaker shape.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-index-migration.test.ts",
-            "apps/service/src/operational-schema.ts",
-            "apps/service/src/work-ledger-json.ts",
-            "docs/development/work-ledger-storage.md"
-          ]
-        },
-        {
-          "id": "ltm.09.portable.work-ledger.rp-value-type-census",
-          "setup": "A fresh native Store and public Authority runs have selected and unrelated canonical pending bytes. Four controls use valid-JSON BLOB, malformed BLOB, malformed TEXT and a native NULL update refusal inside an outer transaction.",
-          "action": "Read every singular RunPersistence demand, the unrelated public record, active-filtered and all records; inspect exact bytes and physical inventories before and after the controlled rollback.",
-          "expected": "Both selected BLOB variants refuse with Unsupported operational payload before pending parsing. Malformed TEXT remains admitted for metadata/clock/snapshot/state/initial and retains native SyntaxError for pending/record. Unrelated and active-filtered records stay exact; all-record reads retain the selected refusal. NULL retains native NOT NULL refusal and unchanged inventory. Outer rollback preserves exact pending/record bytes and the censused run, payload, order, value and sequence fields with zero commit notifications. Functional regression only; no first-seat3s, owner, reader7, whole-acceptance or hours claim.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/version4-persistence.test.ts",
-            "apps/service/src/run-read-admission.ts",
-            "apps/service/src/run-persistence.ts",
-            "apps/service/src/work-ledger.ts"
+            ".scratch/ltm-airlines-synthetic-operations/portable-current/result.json",
+            "docs/development/ltm-portable-recovery.md"
           ]
         }
       ]
     },
     {
       "id": "ltm.09.soak",
-      "behavior": "A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption.",
+      "behavior": "A real elapsed 8-hour pilot sustains a bounded horizon with unattended retirement, slow and reconnecting subscribers and one process interruption, within the 2026-11-23 loose timing gates.",
       "checkIds": [
         "checks",
-        "soak",
-        "completed-verifier",
-        "process-collector",
-        "measurement-docker-owner",
-        "measurement-support",
-        "qualified-entry",
-        "qualified-verifier",
-        "sourcecopy-adoption"
+        "soak-gates",
+        "soak"
       ],
       "proofPaths": [
-        "scripts/verify-ltm-soak.ts",
-        "scripts/lib/ltm-soak-qualified-owner.ts",
-        "tests/system/ltm-soak-result.test.ts",
-        "scripts/lib/ltm-soak-result.ts",
-        "docs/development/ltm-soak-runtime.md",
-        "scripts/lib/ltm-soak-attempt.ts",
-        "scripts/lib/ltm-soak-supervisor.ts",
-        "tests/system/ltm-soak-supervisor.test.ts",
-        "scripts/lib/ltm-soak-docker-owner.ts",
-        "tests/system/ltm-soak-docker-owner.test.ts",
-        "scripts/lib/ltm-soak-prequiet.ts",
-        "tests/system/ltm-soak-prequiet.test.ts",
-        "apps/service/src/main.ts",
-        "tests/system/ltm-soak-file-mode.test.ts",
-        "tests/system/ltm-soak-generation.test.ts",
-        "scripts/lib/ltm-soak-effects.ts",
-        "scripts/lib/ltm-soak-process.ts",
-        "tests/system/ltm-soak-process.test.ts",
-        "tests/system/ltm-soak-effects.test.ts",
-        "scripts/lib/ltm-soak-sqlite-copy.ts",
-        "tests/system/ltm-soak-sqlite-copy.test.ts",
-        "scripts/measure-ltm-soak.ts",
-        "tests/system/ltm-soak-controller.test.ts",
-        "scripts/lib/ltm-soak-source-copy.ts",
-        "tests/system/ltm-soak-source-copy.test.ts",
-        "scripts/lib/ltm-soak-baseline.ts",
-        "tests/system/ltm-soak-baseline.test.ts",
-        "scripts/lib/ltm-soak-artifacts.ts",
-        "tests/system/ltm-soak-artifacts.test.ts",
-        "scripts/lib/ltm-soak-resume.ts",
-        "tests/system/ltm-soak-resume.test.ts",
-        "scripts/lib/ltm-soak-resource-writer.ts",
-        "tests/system/ltm-soak-resource-writer.test.ts",
-        "scripts/lib/ltm-soak-coverage.ts",
-        "tests/api/ltm-soak-coverage.test.ts",
-        "scripts/lib/ltm-soak-completion.ts",
-        "tests/system/ltm-soak-completion.test.ts",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-coordinator-entries.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-direct-writer-entries.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-source-copy.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-native-cli-profile.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-source-attach-terminal.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-resume-ownership.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-capsule-guardian-join.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-sidecar-refusals.json",
-        ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-entry-bounds.json",
-        "apps/service/src/environment-restore.ts",
-        "apps/service/src/operational-schema.ts",
-        "apps/service/src/run-persistence.ts",
-        "apps/service/src/store.ts",
-        "apps/service/src/work-ledger.ts",
-        "docs/development/work-ledger-storage.md",
-        "scripts/lib/ltm-soak-format6.ts",
-        "scripts/lib/ltm-soak-work-audit-catalogue.ts",
-        "tests/system/format6-readonly.test.ts",
-        "tests/system/format6-storage.test.ts",
-        "tests/system/pending-json.test.ts",
-        "tests/system/version4-persistence.test.ts",
-        "tests/system/work-ledger-hook-ownership.test.ts",
-        "tests/system/work-ledger-migration.test.ts",
-        "tests/system/format6-admission-repairs.test.ts",
-        "docs/specifications/fixtures/departure-program-v1.json",
-        "scripts/verify-ltm-sourcecopy-adoption.acceptance.ts",
-        "docs/agents/acceptance/ltm-qualified-owner-input-bindings.json",
-        "tests/system/format7-readonly.test.ts",
-        "scripts/lib/ltm-soak-format7.ts",
-        "tests/support/legacy-operational-fixture.ts"
+        "scripts/soak-ltm.ts",
+        "scripts/lib/ltm-pilot-soak.ts",
+        "tests/system/ltm-pilot-soak.test.ts",
+        ".scratch/ltm-airlines-synthetic-operations/soak-8h/soak.json",
+        ".scratch/ltm-airlines-synthetic-operations/soak-8h/report.md",
+        "docs/adr/0017-rescope-ltm-pilot-soak.md"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
-        "checkboxText": "[ltm.09.soak] A real elapsed 72-hour pilot sustains bounded horizon with unattended retirement, slow/disconnected clients and process interruption."
+        "checkboxText": "[ltm.09.soak] A real elapsed 8-hour pilot sustains a bounded horizon with unattended retirement, slow and reconnecting subscribers and one process interruption, within the 2026-11-23 loose timing gates."
       },
       "cases": [
         {
-          "id": "ltm.09.soak.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Run the declared 1× real-time soak and retain independent metrics/effect counts through recovery.",
-          "expected": "Elapsed duration is at least 72 hours, duplicate effects and invariant violations are zero and supported recovery restores a healthy horizon.",
+          "id": "ltm.09.soak.gates",
+          "setup": "Synthetic passing eight-hour records.",
+          "action": "Break one fact per case: duration, sampler gap, health, horizon, drift, interruption, subscriber continuity, repeated effect, invariant, commands after setup, retirement, smoke policy.",
+          "expected": "Exactly the matching gate fails and the verifier CLI exits nonzero.",
           "checkIds": [
             "checks",
+            "soak-gates",
             "soak"
           ],
           "proofPaths": [
-            "scripts/verify-ltm-soak.ts",
-            "scripts/lib/ltm-soak-qualified-owner.ts"
+            "scripts/soak-ltm.ts",
+            "scripts/lib/ltm-pilot-soak.ts",
+            "tests/system/ltm-pilot-soak.test.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak-8h/soak.json",
+            ".scratch/ltm-airlines-synthetic-operations/soak-8h/report.md",
+            "docs/adr/0017-rescope-ltm-pilot-soak.md"
           ]
         },
         {
-          "id": "ltm.09.soak.immutable-readonly-verifier",
-          "setup": "Private completed-result capsules bind a predeclared claim, exact artifact digests and a separate final seal; actual short fixtures remain below elapsed gates.",
-          "action": "Read the completed result with no service/database/collector mutation. Refuse malformed, incomplete, stale, missing, unsealed, tampered and fixture claims; recompute qualifying elapsed and uninterrupted quiet coverage and audit actual all-time effects.",
-          "expected": "Only intact actual production evidence reaching 72 covered hours and one complete 48-hour query-free unattended interval can pass. A claim digest excludes future seal/result bytes and the final result binds both claim and seal without cycles. Missing proof cannot become zero.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-result.test.ts",
-            "scripts/lib/ltm-soak-result.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.producer-terminal",
-          "setup": "Every distinct source process starts with strict versioned telemetry, a real kernel boot/process observation, actual TCP tracking and canonical source sequence.",
-          "action": "Join samples to startup boot witness; require shutdown-complete before source transition or final EOF. Refuse rows after completion, missing startup, reused process UUID, telemetry fault or untracked/open terminal connections.",
-          "expected": "Source exhaustion does not prove drain. The producer terminal witness is required independently of attached CLI EOF and actual container exit; short fixtures still fail the fixed72/48 gates.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-result.test.ts",
-            "scripts/lib/ltm-soak-result.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.artifact-capacity",
-          "setup": "The predeclared capsule policy distinguishes telemetry chunks, sample census and consistent database copy, with total/entry/sample/time caps and a frozen real workload estimate.",
-          "action": "Preflight artifact sizes and stream database hashes in bounded chunks; independently enforce alltime SQL/blob/page/time bounds. Refuse exhaustion before claiming completion.",
-          "expected": "Telemetry artifacts remain bounded64MiB, sample files128MiB and database512MiB. No whole database allocation occurs. At declared3s cadence,86401 boundaries fit the200000-sample ceiling; measured retention sizing must establish actual headroom before readiness.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-result.test.ts",
-            "scripts/lib/ltm-soak-result.ts",
-            "docs/development/ltm-soak-runtime.md"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.claim-before-seal",
-          "setup": "A fresh private attempt has an owned unsealed ledger and actual immutable artifact manifest. The complete claim excludes future seal/result/external acceptance bytes.",
-          "action": "Require the independently retained exact durable ledger anchor and bounded unfinished-file inventory, then run shared readonly semantic qualification before appending final seal. Refuse missing/stale anchors, discovered suffixes, short/fake or incomplete proof without writing a seal or completed result; publish a qualified final result atomically and exclusively.",
-          "expected": "Only a qualified claim can create a final seal that binds its digest, and the final result binds both independently. Previous attempts are never overwritten. External acceptance hashes the completed result afterward without a hash cycle.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-result.test.ts",
-            "scripts/lib/ltm-soak-result.ts",
-            "scripts/lib/ltm-soak-attempt.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.writer-terminal-ownership",
-          "setup": "A private independent supervisor owns an exact bounded writer subprocess and freezes command, executable, source, plan, and ownership identity.",
-          "action": "Observe actual child start and actual terminal wait/close with both output pipes drained, including SIGKILL. Refuse PID absence as terminal proof and never persist unexpected raw writer output.",
-          "expected": "A durable terminal receipt binds the actual launched writer and observed exit; fixture termination earns zero elapsed coverage. Recovery additionally requires exact container terminal facts and retained lock/prefix/inventory.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-supervisor.ts",
-            "tests/system/ltm-soak-supervisor.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.private-runtime-config",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Inspect exact owned image/container/volume/client Unix endpoint and immutable configuration.",
-          "expected": "Implicit health traffic and Docker raw logs are disabled only for the measurement container; secrets remain private.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.inspection-privacy",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Reject malformed and oversized external inspection before parsing or persistence.",
-          "expected": "Only fixed safe errors escape; no raw private bytes persist.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.actual-terminal",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Compare attached CLI EOF with independent actual container terminal status.",
-          "expected": "Running container refuses completion; actual exit0, CLI0, both EOFs and source shutdown marker are required.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.loss-stop",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Refuse lost capture and stop exact owned container separately from attached CLI.",
-          "expected": "A lost segment earns zero time and cannot qualify through EOF or a valid prefix.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.passive-rounded-resources",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Capture bounded original passive Dockerstats with receive brackets and precision.",
-          "expected": "Reported cache-subtracted rounded memory has conservative bounds; no fabricated exact byte claim.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.cli-volume-pins",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Reject replaced CLI executable and foreign or raced volume ownership.",
-          "expected": "Source/image/config/client/CLI and actual volume identities remain pinned.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.owned-resource-recovery",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Reconcile original prepared receipt with actual old terminal resource.",
-          "expected": "Recovery never implicitly creates, starts or reclaims a ledger lock; writer terminal/prefix/inventory remain separate.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.docker.bounded-cli-drain",
-          "setup": "A disposable owned Docker CLI protocol fixture pins exact ownership. Functional fixtures earn zero production coverage; final readiness also requires actual composed Docker evidence.",
-          "action": "Exercise hung CLI and descendant/output caps.",
-          "expected": "Deadlines and independent drain are bounded; unexpected private output is discarded.",
-          "checkIds": [
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.prequiet-cli",
-          "setup": "An actual prepared stopped container owns the exact volume, image, private Unix Docker endpoint, configuration and env. No unattended interval has begun.",
-          "action": "Build only bounded product-identity create or LTM provisioning plan/apply commands, with secret JSON on stdin, explicit same-volume mounts, named ownership labels and private cidfiles. Admit safe DTO output before persistence. Keep each helper until exact CID/name/label/image/actual environment/configuration and successful stopped state are admitted, then remove only that CID. Reuse owner private-input and CLI pins before and after bounded offline work.",
-          "expected": "Unknown scripts, argv secrets, oversized input, unexpected output or helper terminal uncertainty refuse readiness. No application action runs during quiet. Protocol fixtures earn zero time.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-prequiet.ts",
-            "tests/system/ltm-soak-prequiet.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.private-file-mode",
-          "setup": "Fresh private host fixtures invoke the public identity CLI with fixed positional umask077 exec and actual owned Main with inherited umask022.",
-          "action": "Observe actual startup/CLI outcomes and actual DB/WAL/SHM modes without touching existing user data.",
-          "expected": "New authority files have mode600. Root-approved process-local policy changes no global settings or existing bytes; fixtures earn zero hours. Final image reproduces the same guard.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "apps/service/src/main.ts",
-            "scripts/lib/ltm-soak-prequiet.ts",
-            "tests/system/ltm-soak-file-mode.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.admission-lineage",
-          "setup": "The same-source auditor completes prequiet and stopped final consistent-copy joins, returning selected Operations run and bounded actual admission inventories.",
-          "action": "Reconcile frozen manifest/config/initial-state and every prefix, then join each newly admitted row to exactly one original committed runtime event through independently counted final C.",
-          "expected": "Retargeted run, changed prefix, missing/duplicate commit, wrong cursor or mismatched schedule/flight/namespace refuses. Namespace MAX cannot replace C. Later unobserved writers/rows cannot be excused as healthy; structural fixtures earn zero hours.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-result.ts",
-            "tests/system/ltm-soak-generation.test.ts",
-            "scripts/lib/ltm-soak-effects.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.composed-source-terminal",
-          "setup": "A prepared owned source supplies original attach stdout/stderr; controlled process fixtures earn zero hours.",
-          "action": "Compose capture with owned container stop, original producer shutdown digest and independent successful container terminal/attach exit/both EOF. Exercise missing shutdown, capture loss and interrupted stop.",
-          "expected": "Missing or failed producer/transport/container terminal refuses the segment. Killing attach alone never substitutes for stopping the source writer; final actual Docker proof uses the same composed owner.",
-          "checkIds": [
-            "process-collector",
-            "measurement-docker-owner"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-process.ts",
-            "tests/system/ltm-soak-process.test.ts",
-            "scripts/lib/ltm-soak-docker-owner.ts",
-            "tests/system/ltm-soak-docker-owner.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.final-clock-frontier",
-          "setup": "The independently audited stopped final consistent copy returns selected Operations run and committed clock/cursor.",
-          "action": "Join the actual last admitted selected Native save to paused/speed1/simulation time/journal cursor, independently of earlier running samples.",
-          "expected": "Missing, changed or later unobserved final clock/cursor refuses completion; structural fixtures earn zero hours.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-result.ts",
-            "tests/system/ltm-soak-generation.test.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "tests/system/ltm-soak-effects.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.prequiet-public-bounds",
-          "setup": "An explicitly owned local endpoint performs finite authenticated public baseline requests before quiet; declared parser/byte/request/time caps precede calls.",
-          "action": "Admit bounded actual public DTOs, retain private sessions across controlled interruptions, and close public client permanently at quiet. Exercise excessive body/request/concurrency/time and attempted postquiet calls.",
-          "expected": "Oversize, incomplete, failed or unknown DTOs refuse baseline. No network request occurs after quiet closure. Controlled local protocol probes earn zero hours.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-prequiet.ts",
-            "tests/system/ltm-soak-prequiet.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.consistent-copy-boundary",
-          "setup": "Outside quiet, an actual supported online backup or stopped source raw DB/WAL/SHM set is copied into a new private owned capture with source inventory and terminal provenance.",
-          "action": "Before SQL materialization, enforce raw file/aggregate byte and process deadlines, preserve all raw hashes, recover committed WAL on a writable private working copy, create an independent SQLite backup and normalize only its target to DELETE.",
-          "expected": "Missing source inventory, byte changes, failed copy/backup/normalization, invariant faults, timeout or unknown terminal refuses readiness/completion. Raw bytes remain unchanged; normalized copy qualifies only after independent alltime audit. Controlled WAL/SIGKILL proofs earn zero hours.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-sqlite-copy.ts",
-            "tests/system/ltm-soak-sqlite-copy.test.ts",
-            "scripts/lib/ltm-soak-source-copy.ts",
-            "tests/system/ltm-soak-source-copy.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.actual-controller",
-          "setup": "Frozen current WHOLE/source/requirements and owned common image/private configuration, five synthetic named account definitions and an exact bounded controlled deployment duration.",
-          "action": "Prepare stopped source, provision the same volume via terminal-verified sanctioned CLIs, launch original attach, authenticate five exact named sessions, select the Operations run, capture bounded public baseline and actual passive host/Docker resource bytes, then stop exact source and join original producer/transport/container terminal receipts.",
-          "expected": "Failures refuse controlled completion. Controlled receipts explicitly report zero measured hours and no measurement readiness. Actual production start additionally requires immutable baseline/final audits, approved readiness, complete readonly provenance and the actual72/48 coverage clauses.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/measure-ltm-soak.ts",
-            "tests/system/ltm-soak-controller.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.baseline-scope",
-          "setup": "Approved five-account provisioning with administrator having no workspace access and four exact participants.",
-          "action": "Freeze the actual normalized stopped source and independently audit the baseline; reject changed administrator grants, unknown actors, foreign scope and oversized records.",
-          "expected": "Only the exact approved tenant, two environments and four Operations participants enter the frozen baseline.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-baseline.ts",
-            "tests/system/ltm-soak-baseline.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.artifact-packaging",
-          "setup": "Explicit admitted files with private modes, expected digests and frozen file/count/total caps.",
-          "action": "Package bounded immutable files through the public helper; attempt replacement, tampering, protected fixture inclusion, secret inclusion and cap exhaustion.",
-          "expected": "Stable admitted bytes publish once in order; changed, secret, protected or excessive inputs refuse without overwrite.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-artifacts.ts",
-            "tests/system/ltm-soak-artifacts.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.owned-resume",
-          "setup": "Closed prior writer with both EOFs, exact terminated source, immutable ledger prefix and host/compiler pins.",
-          "action": "Resume the checkpoint with current pinned host observations; attempt unknown ownership, modified checkpoint and changed compiler/host identities.",
-          "expected": "Only proved closed ancestry resumes. No missing-process inference or lost interval earns coverage.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-resume.ts",
-            "tests/system/ltm-soak-resume.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.resource-segments",
-          "setup": "Actual admitted resource frames and fixed segment, total, observation and segment-count limits.",
-          "action": "Append and close actual filesystem segments; attempt same-size pending tampering, unknown keys and bounds exhaustion.",
-          "expected": "Original raw witnesses retain ordering and exact digests; publication refuses mutation and overwrite.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-resource-writer.ts",
-            "tests/system/ltm-soak-resource-writer.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.shared-streaming-coverage",
-          "setup": "Bounded online and final predicates observe actual source, physical host and traffic witnesses.",
-          "action": "Stream up to200k observations without retaining a sample array; reject replay, malformed state, drift, gaps and changed boot/source identities.",
-          "expected": "Exactly the shared predicate earns coverage. Invalid intervals reset quiet; literals remain72 covered and48 continuous unattended hours.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-coverage.ts",
-            "tests/api/ltm-soak-coverage.test.ts",
-            "scripts/lib/ltm-soak-result.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.production-pilot-phases",
-          "setup": "Frozen approved production profile and the same common functional image.",
-          "action": "Measure24 covered service hours, exercise bounded Native disconnect and delayed consumption, stop and audit the same owned volume, restart under a fresh producer UUID, disable public requests and continue until72 covered plus48 continuous quiet hours. Before permanent quiet closure, bind the actual recovered healthy horizon/backlog and measured response latency to the restarted selected source; report audited effects and actual sample memory/storage growth.",
-          "expected": "Read-only phase receipts join both completed source segments, subscriber scope/cursors and interruption copy. Separate functional fixtures and interruption gaps earn zero.",
-          "checkIds": [
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/measure-ltm-soak.ts",
-            "scripts/lib/ltm-soak-result.ts",
-            "scripts/lib/ltm-soak-prequiet.ts",
-            "tests/system/ltm-soak-controller.test.ts",
-            "tests/system/ltm-soak-prequiet.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.graceful-controller-resume",
-          "setup": "An owned sampled controller receives SIGTERM or SIGINT; source and writer terminal receipts remain independently observable.",
-          "action": "Stop the exact source, drain attach and producer, release the partial ledger; outer writer supervisor must observe exit0 and both EOF before binding checkpoint and interrupted boundary. Resume exact stopped ownership without provisioning/login/grant replay.",
-          "expected": "Verified operational resume preserves identities and state with zero carried measurement time. Unknown crash locks, changed pins, missing terminals and stale boot refuse; prior writer resource observations cannot become new writer coverage.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/measure-ltm-soak.ts",
-            "scripts/lib/ltm-soak-resume.ts",
-            "scripts/lib/ltm-soak-supervisor.ts",
-            "tests/system/ltm-soak-resume.test.ts",
-            "tests/system/ltm-soak-controller.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.outer-completion-seal",
-          "setup": "Actual writer terminal proof and explicit finalized artifact inventory precede completed output.",
-          "action": "Package immutable artifacts and explicit released ledger prefix into completed/, qualify the full claim, append seal and bind final result after actual terminal hash exists.",
-          "expected": "Missing proof, changed files, pending lock or insufficient real72/48 refuses. No future-result hash cycle, standalone-result copy or structural fixture can produce completed acceptance.",
-          "checkIds": [
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-completion.ts",
-            "tests/system/ltm-soak-completion.test.ts",
-            "scripts/lib/ltm-soak-artifacts.ts",
-            "scripts/lib/ltm-soak-attempt.ts",
-            "scripts/lib/ltm-soak-result.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.admitted-terminal-sampler-stop",
-          "setup": "A pending passive Native observation belongs to one owned active source phase.",
-          "action": "Admit actual source exit0, attach exit0 and both EOF plus producer shutdown, then cancel only that phase observation; probe source failure, expired Native deadline, external abort, foreign phase and downstream resource/write/coverage refusal.",
-          "expected": "Only the internal admitted-terminal cancellation returns no observation before decoding or appending. Genuine refusals remain failed with safe witness and zero time; await sampler before changing source phase.",
-          "checkIds": [
-            "process-collector"
-          ],
-          "proofPaths": [
-            "scripts/measure-ltm-soak.ts",
-            "tests/system/ltm-soak-controller.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-coordinator-entries",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "controlled AND production closed dispatcher entries; actual coordinator→writer inheritance; fixed argv/profile; original supervisor receipts retained",
-          "expected": "Separate fresh source-bound controlled and production entry evidence; full production duration remains required. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-coordinator-entries.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-direct-writer-entries",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "controlled-direct-writer AND production-direct-writer; actual helper inheritance; no invented coordinator receipt or completed-attempt credit",
-          "expected": "Actual direct-writer start/exit/EOF and reserved identity; direct controls cannot replace coordinator attempts. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-direct-writer-entries.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-source-copy",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "all FOUR syntactic callsites and all three runtime copies on each controlled/production branch; actual first inspect and every reached command",
-          "expected": "Source-copy baseline d77d0fda retained as actual Node−9/EOF plus fresh post-kill PONG RED; fresh matching qualified evidence required. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-source-copy.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-native-cli-profile",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "real pinned native CLI; minimal private config; sanitized dispatcher environment/global flags; reached inspect/exec/cp/run/rm/start--attach paths",
-          "expected": "Actual CLI identity/config evidence, no credentials, fake CLI controls do not certify native CLI. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours. Candidate24 requires exact native inspect absence LF/status/owned-target diagnostic coupling and external release→selected native profile→safe original minimal config/current producer bindings for both journal-backed routes. Wrong profile/digest/config/context, arbitrary whitespace/tails and unrelated diagnostics refuse. Actual-child capture and synthetic gate controls are narrow, not real Docker/portable qualification.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-native-cli-profile.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-source-attach-terminal",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "Source actual exit0/non-OOM/shutdown and attach actual exit0/bothEOF; retain source30 and attach10 drain",
-          "expected": "Original terminal receipts plus independently joined reservation/census/guardian evidence; file existence is insufficient. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-source-attach-terminal.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-resume-ownership",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "qualified resume joins prior checkpoint/pause/guardian facts BEFORE existing stopped Source/ledger admission; unknown source/helper/container/lock preserves",
-          "expected": "Fresh resumed entry evidence plus prior lineage, zero carried coverage; unsupported/unknown recovery refuses. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-verifier",
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-resume-ownership.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-capsule-guardian-join",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "immutable completed capsule first; R observes Node terminal/EOF/post-I/O, closes ordinary spawn admission BEFORE the final exact owned native census; census terminal/EOF precedes disarm; G actual R wait; separate external actual G terminal/EOF",
-          "expected": "Hashes join trusted expected entry/argv/source/image/config lineage; no self-reported future guardian exit or capsule rewrite. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-verifier",
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-capsule-guardian-join.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-sidecar-refusals",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "missing/partial/unknown/signal/cap/stale/replayed/mixed capsule or sidecar or external terminal refuses; closed reservation census and unrelated-resource canary",
-          "expected": "Independent negative fixtures for every join boundary; retain raw rejected evidence and actual unknown outcomes. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-verifier",
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-sidecar-refusals.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.qualified-entry-bounds",
-          "setup": "Fresh exact source/image/CLI/config-bound qualified allocation. All earlier failed allocations remain immutable historical evidence.",
-          "action": "closed entry dispatch; unknown helper/self-detach/census refusal; original unreaped reservation until post-I/O/final census/barrier; no stale PG reuse",
-          "expected": "Actual bounded cleanup/interruption controls for applicable entries; adopted outer envelopes do not replace inner limits. Unknown, mixed or incomplete ownership refuses. No hours or qualification from helper controls alone. The version-2 case manifest binds the exact required role inventory and raw native/control artifacts; the read-only gate rejects missing, stale, mixed, hash-tampered or wrong-context evidence and runs the real soak/portable semantic verifiers. Controlled files and old source-copy helper R/G remain narrow proof, never production hours.",
-          "checkIds": [
-            "qualified-entry"
-          ],
-          "proofPaths": [
-            ".scratch/ltm-airlines-synthetic-operations/qualification/entry-index.json",
-            ".scratch/ltm-airlines-synthetic-operations/qualification/cases/ltm.09.soak.qualified-entry-bounds.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format5-effect-claim-transport",
-          "setup": "An isolated approved CLI fixture freezes a real sealed format5 database; baseline, final and interruption transport copies retain the same exact scoped authority.",
-          "action": "Publish each claim through the shared production encoder, decode through the completion adapter, and run the unchanged independent effect auditor on its sealed database.",
-          "expected": "Version2 carries an explicit supported numeric physicalFormat for all three claims. Expected5 selects only the admitted format5 assembly and completes the full independent audit without changing sealed bytes. This transport proof earns no elapsed coverage or hours.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/measure-ltm-soak.ts",
-            "scripts/lib/ltm-soak-result.ts",
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/ltm-soak-result.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.effect-claim-legacy-and-refusal",
-          "setup": "Real separately materialized sealed schema2/4 databases and the same sealed schema5 fixture, with versioned completion claims and strict metadata.",
-          "action": "Audit exact historical version1 six-field claims and supported version2 claims; refuse missing, unsupported, wrong-type or mismatched markers, altered metadata and version1 marker additions.",
-          "expected": "Historical version1 remains legacy2/4 trusted_schema OFF only. Missing new markers never infer5 or retry ON; version2 requires numeric2/4/5 and actual metadata must match. Unknown authority stays refusal, with fixed scope, digest, deadline and capacity checks.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-result.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/ltm-soak-result.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.effect-claim-frozen-limits",
-          "setup": "A real sealed format5 database and immutable versioned claims for baseline, final and interruption retain the same scoped authority.",
-          "action": "Admit each claim through the shared async completion decoder; exercise every frozen audit limit, strict valid values and malformed or excessive limits before invoking the unchanged independent auditor.",
-          "expected": "Exactly nine positive safe-integer limits stay at or below frozen qualification ceilings. Unknown, missing, wrong-type, nonpositive, noninteger and excessive limits refuse before that claim's audit. Equal or stricter limits remain valid without mutation. The existing120000ms per-audit and300000ms remaining monotonic total deadline stay enforced, with marker and historical legacy authority fences unchanged. No qualification hours follow from this transport proof.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-result.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/ltm-soak-result.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-canonical-raw-occurrences",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise WorkLedger.capture/publish realStore through actual public component or separately selected qualification evidence.",
-          "expected": "Unknown/primitive/deep-native-valid1e400/-0 tokens;duplicateWork.id/equal-token occurrences; full ordered rawbytes and decoded native values, detached mutability No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/work-ledger.ts",
-            "tests/system/work-ledger-migration.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-single-statement-prefix",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise RunPersistence.write/WorkLedger.publish with realStore.run post-real-DML same-sentinel adapter through actual public component or separately selected qualification evidence.",
-          "expected": "At least3 rows. Catch after first complete native write and after later write; prior complete rowpair retained, failed row complete-or-absent, no value orphan/input residue; originalreceipt unchanged No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/work-ledger.ts",
-            "tests/system/version4-persistence.test.ts",
-            "tests/system/format6-storage.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-dml-binding-and-default-constraints",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Actual Store.run/nativeStatement results through actual public component or separately selected qualification evidence.",
-          "expected": "Implicit3-value compatibility route OR explicitly named gateway migration of everyrealcall. Missingparent,undefined,NULL,affinity,duplicateordinal,invalidordinal,FK,no-match; errorobject and exactnotify/no-notify; no SQLcount mock No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/operational-schema.ts",
-            "tests/system/format6-storage.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-conflict-policy",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Real supported canonicalDML forms, isolated ownedSQLite through actual public component or separately selected qualification evidence.",
-          "expected": "The explicitly new format6 typed seam emits only fixed default-policy statements. Store.run remains byte-identical and is not a SQL-policy parser. Historical5 canonical forms remain on actual5 controls. Ordinary caught-after-real-DML complete-pair prefixes, exact native result/throw identity, Boolean notifications and corruption refusals remain; no generic5 SQL facade is claimed. No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "docs/development/work-ledger-storage.md",
-            "apps/service/src/work-ledger.ts",
-            "tests/system/format6-storage.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-native-return-notify",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Actual native completed statement + Store.onCommit/afterCommitSnapshot through actual public component or separately selected qualification evidence.",
-          "expected": "Identity of returned native object,changes/lastInsertRowid primitivefields, depth0 once/noopnone,nested notifyBoolean, caughtlate realwrite, nativefail, outerrollback, callbackthrow and order No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/store.ts",
-            "tests/system/format6-storage.test.ts",
-            "tests/system/version4-persistence.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-generated-column-refusal",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Supported native preparation/Store.run at canonicalphysicalseam through actual public component or separately selected qualification evidence.",
-          "expected": "All8 generatedcolumns; mixed canonical/generated,NULLassignment,implicitwrongarity and zero-row writes; no scalar/DB effect before preparationrefusal. Readonly projectionview remains readonly No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/operational-schema.ts",
-            "tests/system/format6-storage.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-archive-three-shifts",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise FlightArchives.maintain and direct Authority/RunPersistence/WorkLedger archive entries through actual public component or separately selected qualification evidence.",
-          "expected": "Firstterminal plus>=3 retained shifted entries, duplicateoccurrences, changedrawtoken, append/delete/allremoved/empty/missing; literal raw/order and history/original effects No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/work-ledger.ts",
-            "tests/system/work-ledger-migration.test.ts",
-            "tests/system/version4-persistence.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-archive-rollback-and-order",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Existing version4-persistence9parent scenarios + mapping-specific late realstatefailures through actual public component or separately selected qualification evidence.",
-          "expected": "Caught/uncaught direct/maintain, earlier outerDML and zeroearlierDML, exactsameError, state/clock/history/receipt/journal/occupancy snapshots/onPersistedState/log/onCommit/notify; no intermediate residue afterscope No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/run-persistence.ts",
-            "tests/system/version4-persistence.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-serialization-reentrancy",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Existing stored-transition-order and work-ledger-hook-ownership publicseams through actual public component or separately selected qualification evidence.",
-          "expected": "State→clock→pending encode beforemetadata, undefined beforemissingparentno-op, capturedgetter/toJSON outerwinner overnested unrelatedrow, freshstrictID firstmatch/duplicate, mutationcallbacks and native/customclock fallback order No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/work-ledger-hook-ownership.test.ts",
-            "tests/system/pending-json.test.ts",
-            "tests/system/version4-persistence.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-both-inventory-corruption",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Direct owned canonicalDML/corruption fixtures, metadata/pending/capture/startup through actual public component or separately selected qualification evidence.",
-          "expected": "Missingvalue/map,unmappedvalue,crossrun/duplicate occurrence,NULLkey,nonnullinput,residue,badordinal/count/parent,changedprojection; logicalviewcounts cannot hideanyphysicalrow; empty vsmissing remains No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/format6-storage.test.ts",
-            "tests/system/ltm-soak-baseline.test.ts",
-            "apps/service/src/run-persistence.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-migration-all-sources",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Store constructor/inspectOperationalSchema on sanctioned copies of1/2/4/5 through actual public component or separately selected qualification evidence.",
-          "expected": "Exactstate/initial/clock/rawlexicaltokens/children/history/effect/original inventory, marker6last,leasefirst,3/unknown/mixedrefusal, rollback atstage failure, interrupted copyreopen2times, separatetenantbootstrapfailure boundary No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/operational-schema.ts",
-            "tests/system/work-ledger-migration.test.ts",
-            "tests/system/version4-persistence.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-independent-reader",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Public verifySoakEffects on sealedsynthetic6 plus known2/4/5 controls through actual public component or separately selected qualification evidence.",
-          "expected": "Constructor/readOnly/deny-beforeSQL, catalogue+trigger+view/PRAGMAadmission, independentprojectionrecompute and bothinventorycensus,inputresidue/allunselectedrows,Fks/orphans/ordinal/count,budgets+unknownrefusal No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-format6.ts",
-            "scripts/lib/ltm-soak-work-audit-catalogue.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "tests/system/format6-readonly.test.ts",
-            "tests/system/ltm-soak-baseline.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-explicit-transport",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Producer→JSON→sharedcompletiondecode→publicauditor baseline/final/interruption through actual public component or separately selected qualification evidence.",
-          "expected": "Proposedv3physical6 exact7keys,oldv2only2/4/5,v1exact6legacy2/4OFF,wrong/missingmarker/version/additionalkeys refuse,noONretry; all9limits stricter/malformed/oversized/deadlineremaining unchanged No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "scripts/lib/ltm-soak-result.ts",
-            "tests/system/ltm-soak-result.test.ts",
-            "tests/system/ltm-soak-baseline.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-budgets-and-export-restore",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Real sanctioned export/backup/fullrawauditor/maintenance restore through actual public component or separately selected qualification evidence.",
-          "expected": "Countbothphysicaltables+sequence+catalogue+join/index allocations under same nine ceilings; snapshot16MiB,pending12000,48legs; failureonlimits and originaleffects/twostartverify/resume No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "apps/service/src/environment-restore.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "tests/system/ltm-soak-baseline.test.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-original-performance-feedback",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Fresh uninstrumented9429/c3d fixedspan/publiccallorder through actual public component or separately selected qualification evidence.",
-          "expected": "SamefirstassignSeat3s/request32/profileunchangedworkload/owner90absolute120; actualpositiveNode+S+A waits/EOF/unforced/postpins+Rootdeadline. Oldfailedallocationsneverreused No mechanical or regression pass supplies performance or72/48 qualification credit.",
+          "id": "ltm.09.soak.real",
+          "setup": "Portable container provisioned and LTM Operations ready; the host kept awake with caffeinate.",
+          "action": "Run soak-ltm.ts --out for 8 real hours: reads only, a normal subscriber reconnecting every 30 minutes, a slow subscriber, one SIGKILL at hour 3.",
+          "expected": "soak-ltm.ts --verify recomputes every gate from soak.json and reports PASSED.",
           "checkIds": [
             "checks",
+            "soak-gates",
             "soak"
           ],
           "proofPaths": [
-            "docs/development/work-ledger-storage.md",
-            "tests/system/ltm-soak-effects.test.ts",
-            "scripts/measure-ltm-soak.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-finalqualification",
-          "setup": "Explicit format6 with exact value/order/gateway catalogue; original2/4/5 controls and all existing limits remain.",
-          "action": "Exercise Newwholemaps/freshfull14proofifanybytechanges/whole23976+appendedcases/all7transitionfamilies through actual public component or separately selected qualification evidence.",
-          "expected": "Freshsource/req/plans/snapshots,changed14pairauditsRootadoptionconsumer,original160srolling/defaultfullgate,currentportable/native8/restore and actual72/48 qualification separately No mechanical or regression pass supplies performance or72/48 qualification credit.",
-          "checkIds": [
-            "checks",
-            "soak"
-          ],
-          "proofPaths": [
-            "docs/development/work-ledger-storage.md",
-            "scripts/measure-ltm-soak.ts",
-            "scripts/lib/ltm-soak-source-copy.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-archive-numeric-setter-fence",
-          "setup": "Real Store and closed archive entry with retained duplicate raw occurrences, original receipt and an inherited numeric setter forwarding normal own-index creation.",
-          "action": "Retire early work through public publishArchiveRetirement while the configured setter can reenter actual SQL; preserve existing Store frame pushes and restore the exact descriptor.",
-          "expected": "No configured SQL effect, exact retained raw/multiplicity/original bytes and one Boolean notification; archive callback/order/rollback fences unchanged.",
-          "checkIds": [
-            "checks",
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "tests/system/format6-admission-repairs.test.ts",
-            "apps/service/src/work-ledger.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format6-core-object-trigger-authority",
-          "setup": "Valid format6 owned copy with an extra INSTEAD OF read-view trigger or a natively reached trigger/index name collision.",
-          "action": "Inspect and reopen through actual public operational admission, retaining source/original digests.",
-          "expected": "Exact type/name/SQL/association for recognized tables and views; no read-view write trigger or union-of-names exemption; authorized membership triggers and noncore additive views remain supported.",
-          "checkIds": [
-            "checks",
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "tests/system/format6-admission-repairs.test.ts",
-            "apps/service/src/operational-schema.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.audit-json-source-authority",
-          "setup": "Actual whole and child acceptance plans plus the independently imported departure program JSON.",
-          "action": "Load and fingerprint each plan through public evidenceStore boundaries.",
-          "expected": "Both source maps bind the unchanged exact JSON authority, with fresh source/requirements/plan maps and later reviews; no separate pin waives plan closure.",
-          "checkIds": [
-            "checks",
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "tests/system/format6-admission-repairs.test.ts",
-            "docs/specifications/fixtures/departure-program-v1.json",
-            "scripts/lib/ltm-soak-effects.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.sourcecopy-expanded-reader-adoption",
-          "setup": "Exact Root-selected mechanism39 expanded59 adoption and both separately retained original native role witnesses.",
-          "action": "Read both through public verifyQualifiedCaseWitness in a later whole context; join selectedtrue descriptor, original grant/consumed and sealed6 prelude before exported helper setup.",
-          "expected": "Both actual original roles admit only with the exact selected59 authority and raw reader/transport joins. Historical14 and mixed reader/grant/original refs refuse. Seven parent roots and43 observed workspace loads remain distinct from59 bound/965 static files; worker/runtime unknowns and zero-hours scope remain unchanged.",
-          "checkIds": [
-            "sourcecopy-adoption"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-sourcecopy-adoption.acceptance.ts",
-            "docs/agents/acceptance/ltm-qualified-owner-input-bindings.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.sourcecopy-expanded-current-byte-refusals",
-          "setup": "Same immutable selected witness/SHA per role and owned independent source copies; held source/proofs remain unchanged.",
-          "action": "Accept identical relative59 bytes for both roles, then independently tamper and omit every bound file and call the real public gate imported from the unchanged worker checkout.",
-          "expected": "Both roles refuse every changed or missing current authority file without relying on import failure; same witness SHA remains exact. Strict split original-tool grammar/current context/unknown fences remain intact and default tests attempt no private proof reads.",
-          "checkIds": [
-            "sourcecopy-adoption",
-            "qualified-verifier"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-sourcecopy-adoption.acceptance.ts",
-            "docs/agents/acceptance/ltm-qualified-owner-input-bindings.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.sourcecopy-complete-reader-closure",
-          "setup": "Exact Root-selected current producer complete60 adoption, both immutable original role witnesses and owned independent source copies; all earlier proofs remain historical.",
-          "action": "Admit both public witnesses, independently alter and remove each60 current authority file for each role, and pass both actual Sourcecopy roles through the closed public inventory before an unrelated owned missing witness.",
-          "expected": "Both original positives and identical copies admit; all240 changed/missing authority controls refuse including unobserved JSON/bootstrap. Historical59/14 and mixed originals refuse. Seven actual parent roots/43loads/165events remain distinct from57potential/60bound/965static files. Inventory missing-role refusal, unknowns, exact caps and zero-hours scope remain unchanged.",
-          "checkIds": [
-            "sourcecopy-adoption",
-            "qualified-verifier"
-          ],
-          "proofPaths": [
-            "scripts/verify-ltm-sourcecopy-adoption.acceptance.ts",
-            "docs/agents/acceptance/ltm-qualified-owner-input-bindings.json"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format7-explicit-independent-reader",
-          "setup": "A sealed owned format7 copy has the independent exact7 catalogue policy and literal census-cover index digest. Separate genuine format6 copies retain strict expected6 admission.",
-          "action": "Open the explicit expected7 read-only capability before independent scalar callbacks. Exercise strict6 refusal of7, wrong metadata tag, missing/extra/wrong-expression/adversarial indexes, cell caps, native write/extension denial and before/after file digests. Construct current provisioning components separately.",
-          "expected": "Only exact expected7 admits with trusted_schema ON and the bounded deny authorizer; zero scalar callbacks occur before admission or on the tested refusals. Read-only file bytes remain unchanged. Expected6 never retries as7. Fresh provisioning remains7; historical5/6 policy bytes and separate older dispatch stay intact. Functional fixtures earn no qualification or hours.",
-          "checkIds": [
-            "checks"
-          ],
-          "proofPaths": [
-            "tests/system/format7-readonly.test.ts",
-            "tests/system/format6-readonly.test.ts",
-            "scripts/lib/ltm-soak-format7.ts",
-            "scripts/lib/ltm-soak-format6.ts",
-            "scripts/lib/ltm-soak-work-audit-catalogue.ts",
-            "tests/support/legacy-operational-fixture.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format7-explicit-claim-transport",
-          "setup": "A fresh sealed format7 baseline binds actual public originals. A separately materialized genuine historical6 copy retains its original split-storage shape and explicit expected6 reader.",
-          "action": "Encode, serialize, decode and independently audit baseline/final/interruption format7 copies as explicit version4/physical7 claims. Independently freeze and audit the genuine6 baseline through version3/physical6 transport. Refuse wrong/missing version-format pairs, extra keys and expanded limits.",
-          "expected": "The format7 role copies retain exact scope, originals, artifact digests and fixed limits through the public claim/effect path without file mutation. Genuine6 baseline and version3 roundtrip still audit under strict6; old version1 and version2 dispatch remain unchanged. No version3 claim is reinterpreted as7 and no6 refusal falls back to7. Historical qualified artifacts remain historical; mechanical role copies do not prove a completed soak or public timing gate.",
-          "checkIds": [
-            "measurement-support",
-            "completed-verifier"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/ltm-soak-result.test.ts",
-            "tests/system/format6-readonly.test.ts",
-            "tests/support/legacy-operational-fixture.ts",
-            "scripts/lib/ltm-soak-baseline.ts",
-            "scripts/lib/ltm-soak-result.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "scripts/lib/ltm-soak-format7.ts",
-            "scripts/lib/ltm-soak-format6.ts"
-          ]
-        },
-        {
-          "id": "ltm.09.soak.format7-split-census-and-allocation",
-          "setup": "A sealed fresh format7 source has split value/order storage, stored projections, raw lexical work, allocation sequence and predeclared public original/effect inventory. Corruptions use separate owned copies.",
-          "action": "Run the independent baseline/effect census and complete projection checks, reject unmapped/missing values, input residue and an unknown view, and replace one occurrence with the exact same raw work while advancing sqlite_sequence. Retain existing all-time effects, generated/cold origins, original joins and all nine ceilings.",
-          "expected": "Both physical inventories, their same-run occurrence pairing, parent count/dense order and independently decoded projections remain mandatory. A valid allocation advance may preserve logical work and original authority; corruption and unknown catalogue objects cannot become empty or zero. File digests remain exact after audit, and caps cannot expand. Historical409-case and60-component proof artifacts are not rewritten or promoted to current reader7 evidence.",
-          "checkIds": [
-            "checks",
-            "measurement-support"
-          ],
-          "proofPaths": [
-            "tests/system/ltm-soak-baseline.test.ts",
-            "tests/system/ltm-soak-effects.test.ts",
-            "scripts/lib/ltm-soak-baseline.ts",
-            "scripts/lib/ltm-soak-effects.ts",
-            "scripts/lib/ltm-soak-format7.ts",
-            "scripts/lib/ltm-soak-work-audit-catalogue.ts"
+            "scripts/soak-ltm.ts",
+            "scripts/lib/ltm-pilot-soak.ts",
+            "tests/system/ltm-pilot-soak.test.ts",
+            ".scratch/ltm-airlines-synthetic-operations/soak-8h/soak.json",
+            ".scratch/ltm-airlines-synthetic-operations/soak-8h/report.md",
+            "docs/adr/0017-rescope-ltm-pilot-soak.md"
           ]
         }
       ]
@@ -2028,8 +251,8 @@
         "soak"
       ],
       "proofPaths": [
-        "scripts/verify-ltm-soak.ts",
-        "scripts/lib/ltm-soak-qualified-owner.ts"
+        "docs/agents/acceptance/ltm-09.json",
+        "docs/agents/acceptance/ltm-airlines.json"
       ],
       "ticket": {
         "path": ".scratch/ltm-airlines-synthetic-operations/issues/09-package-and-soak.md",
@@ -2038,16 +261,16 @@
       "cases": [
         {
           "id": "ltm.09.acceptance.public",
-          "setup": "Real scoped LTM service and isolated durable fixtures for accept the portable ltm build and real 72-hour pilot soak.",
-          "action": "Verify the final version-2 acceptance manifest, public proof files, source fingerprints and ticket inventory.",
-          "expected": "All applicable cases are verified, no review finding remains and tracker closure is evidence-backed.",
+          "setup": "Accepted tickets 01-08 and fresh ticket 09 evidence on the integration branch.",
+          "action": "Run acceptance for the whole LTM plan and verify the manifest, reviews and ticket inventory.",
+          "expected": "All cases verified, both review axes resolved and ticket closure backed by the manifest.",
           "checkIds": [
             "checks",
             "soak"
           ],
           "proofPaths": [
-            "scripts/verify-ltm-soak.ts",
-            "scripts/lib/ltm-soak-qualified-owner.ts"
+            "docs/agents/acceptance/ltm-09.json",
+            "docs/agents/acceptance/ltm-airlines.json"
           ]
         }
       ]

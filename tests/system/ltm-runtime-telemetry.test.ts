@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RuntimeTelemetry } from '../../apps/service/src/runtime-telemetry.ts';
-import { decodeSoakTelemetryLine } from '../../scripts/lib/ltm-soak-telemetry.ts';
+import { decodeSoakTelemetryLine } from '../../apps/service/src/runtime-telemetry-wire.ts';
 
 test('runtime output admits only bounded safe committed facts', () => {
   const output: Buffer[] = [];

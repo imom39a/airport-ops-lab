@@ -18,7 +18,7 @@ test('explicit measurement Main emits only admitted v1 stdout without raw readin
  t.after(async()=>{await service.stop();await rm(directory,{recursive:true,force:true});});
  assert.match(service.output(),/"schema":"ltm-runtime-telemetry"/);
  assert.doesNotMatch(service.output(),/Airline operations service ready/);
- const {decodeSoakTelemetryLine}=await import('../../scripts/lib/ltm-soak-telemetry.ts');
+ const {decodeSoakTelemetryLine}=await import('../../apps/service/src/runtime-telemetry-wire.ts');
  for(const line of service.output().split('\n').filter(Boolean))decodeSoakTelemetryLine(Buffer.from(line+'\n'),'stdout');
 });
 test('ordinary Native logging retains the established fields without measured clock projections',async t=>{

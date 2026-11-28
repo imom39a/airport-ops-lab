@@ -1,4 +1,3 @@
-import {readQualifiedBinding} from './lib/ltm-soak-qualified-owner.ts';
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
@@ -305,14 +304,6 @@ export async function verifyLtmPortableResult(resultPath: string, expected: Port
     assert.equal(information.mode & 0o077, 0);
     assert.equal(createHash("sha256").update(await readFile(proof.path)).digest("hex"), proof.sha256);
   }
-  if (result.qualifiedOwnership) {
-    const nativeJournalModule = "./lib/ltm-qualified-native-journal.mjs";
-    const {verifyQualifiedPortableNativeJournal} = await import(nativeJournalModule);
-    verifyQualifiedPortableNativeJournal(result, canonicalResult, {
-      sourceFingerprint: result.source.fingerprint,
-      requirementFingerprint: result.source.requirementFingerprint, planDigest: result.source.planDigest,
-    });
-  }
   return { result: "passed", planPath: resolve(result.planPath), kind: result.portable.kind, actualSoakHours: 0, imageId: result.image.id, sourceFingerprint: result.source.fingerprint, requirementFingerprint: result.source.requirementFingerprint, planDigest: result.source.planDigest, configurationHash: result.configuration.sha256, provisioningDigest: result.portable.provisioningDigest, datasetId: result.portable.datasetId };
 }
 
@@ -347,20 +338,6 @@ export async function verifyLtmPortableReference(reference: LtmPortableReference
 
 async function main() {
   const args = process.argv.slice(2);
-  if(args[0]==='--verify-qualified'&&args.length===3&&args[1]==='--binding'){
-    const binding=readQualifiedBinding(resolve(args[2]!));assert.equal(binding.expected.entry,'portable');
-    const functional=await verifyLtmPortableResult(binding.paths.capsule,{sourceFingerprint:binding.expected.sourceFingerprint,requirementFingerprint:binding.expected.requirementFingerprint,planDigest:binding.expected.planDigest});
-    console.info(JSON.stringify({functional,ownership:binding.ownership}));return;
-  }
-  let qualification: {processOwnership:'reserved-supervisor';dockerExecutable:string;dockerDigest:string;dockerHost:string;dockerConfig:string}|undefined;
-  if(args[0]==='--qualified-out'){
-    assert.equal(args.length,4);assert.equal(args[2],'--docker-profile');
-    const profilePath=await privateEvidence(resolve(args[3]!),65536),profile=JSON.parse(await readFile(profilePath,'utf8'));
-    assert.deepEqual(Object.keys(profile).sort(),['dockerConfig','dockerDigest','dockerExecutable','dockerHost']);
-    assert.equal(typeof profile.dockerExecutable,'string');assert.equal(typeof profile.dockerHost,'string');assert.equal(typeof profile.dockerConfig,'string');
-    qualification={processOwnership:'reserved-supervisor',dockerExecutable:profile.dockerExecutable,dockerDigest:profile.dockerDigest,dockerHost:profile.dockerHost,dockerConfig:profile.dockerConfig};
-    args.splice(0,4,'--out',args[1]!);
-  }
   if (args.length === 1 && args[0] === "--help") {
     console.info("Usage: verify-ltm-portable.ts --out <fresh-private-directory> [--plan <whole-plan>] | --verify --result <completed-result.json> [--plan <whole-plan>]"); return;
   }
@@ -377,7 +354,7 @@ async function main() {
   const out = resolve(args[1]!); await mkdir(out, { mode: 0o700 });
   const modulePath = "./verify-ui-platform-container.mjs";
   const { verifyUIPlatformContainer } = await import(modulePath);
-  const receipt = await verifyUIPlatformContainer({ planPath, receiptFile: join(out, "result.json"), platformModules: true, portableScenario: portableRecovery },qualification);
+  const receipt = await verifyUIPlatformContainer({ planPath, receiptFile: join(out, "result.json"), platformModules: true, portableScenario: portableRecovery });
   assert.equal(receipt.result, "passed");
   await verifyLtmPortableResult(join(out, "result.json"), { planPath });
 }

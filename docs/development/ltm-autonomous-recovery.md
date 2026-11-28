@@ -157,7 +157,7 @@ explicitly unverified until rolling generation is implemented and tested.
 
 Controlled Date tests use real timers and real service processes. Separate
 ordinary wall-clock probes measure actual SIGKILL/SIGTERM downtime and checkpoint
-restart. These checks supplement the future real 72-hour pilot soak; they do not
+restart. These checks supplement the real 8-hour pilot soak; they do not
 claim that elapsed soak has occurred.
 
 Verification includes the environment's workspace grants and participation, its

@@ -166,4 +166,5 @@ Complete product parity, actual tenant setup and packaging remain
 pending.
 The [full plan](../agents/acceptance/ltm-airlines.json) requires fresh evidence
 after later source changes. Historical slice acceptance does not replace that
-final verification. The elapsed soak requires an actual 72-hour run.
+final verification. The elapsed soak requires an actual 8-hour run
+([re-scope decision](../adr/0017-rescope-ltm-pilot-soak.md)).
