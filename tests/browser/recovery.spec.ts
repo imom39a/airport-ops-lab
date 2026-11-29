@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { MAIN, start, snapshot, openPnr, seat, control, openGate, ready, scan, invite } from './helpers';
 
 async function prepareSeat(page: Page, passenger: string) {
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await page.getByRole('button', { name: passenger, exact: true }).click();
   await page.getByRole('tab', { name: 'Seats', exact: true }).click();
   await page.getByRole('button', { name: 'Seat 20A, free', exact: true }).click();
@@ -51,7 +51,7 @@ test('two Lobby desks race for one seat and the losing desk can choose another',
 test('Core recovery keeps acceptance through failed output and recovers a live gate and delay change', async ({ page: lobby, browser }, info) => {
   await start(lobby, true, 'core-recovery'); const second = await invite(lobby, browser); const gate = second.page;
   try {
-    await openGate(gate); await openPnr(lobby, 'LAB100'); await seat(lobby, 'Maya Rios', '20A');
+    await openGate(gate); await openPnr(lobby, 'D8RS5C'); await seat(lobby, 'Maya Rios', '20A');
     await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
     await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
     await expect.poll(async () => (await snapshot(lobby)).state.passengerLegs.find(p => p.id === 'pax-001-leg-102')!.accepted).toBe(true);
@@ -107,7 +107,7 @@ test('an uncertain reply survives reload, delayed delivery catches up, and reset
     await waitCommand(lobby, 'delayLiveDelivery', 'Delay live delivery 5 seconds');
     await expect(gate.getByText('Catching up', { exact: true }).first()).toBeVisible();
     await lobby.getByRole('button', { name: 'Close run controls' }).click();
-    await openPnr(lobby, 'LAB100'); await seat(lobby, 'Maya Rios', '20B');
+    await openPnr(lobby, 'D8RS5C'); await seat(lobby, 'Maya Rios', '20B');
     await expect(scanner).toHaveValue('draft retained during recovery');
     await expect.poll(async () => gate.getByRole('row').filter({ has: gate.getByText('Maya Rios', { exact: true }) }).getByRole('cell', { name: '20B', exact: true }).count()).toBe(1);
     await expect(gate.getByText('Current', { exact: true }).first()).toBeVisible();

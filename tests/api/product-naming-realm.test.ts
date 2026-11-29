@@ -225,3 +225,36 @@ test("a valid native principal cannot clear a legacy owner's browser binding usi
   const nativeStill = await value.client.request(prefix + "/current");
   assert.equal(nativeStill.status, 200); assert.deepEqual(nativeStill.body, unbound.body);
 });
+
+test("a browser reference this workspace does not hold is replaced in one request and a held reference is left unchanged", async t => {
+  const native = await nativeDeskFixture(t, [], namingRollout);
+  const prefix = `${platform}/workspaces/${native.workspaceId}/client-naming`;
+  const first = await native.client.request(prefix + "/current");
+  assert.equal(first.status, 200); assert.equal(first.body.state, "unnamed");
+  const held = first.body.reference.browserReferenceId;
+  const reference = () => native.client.cookie.split(";").map(pair => pair.trim()).find(pair => pair.startsWith("ops_product_client_reference_"))!.split("=")[1];
+  assert.equal(reference(), held);
+  // A held reference is current. The reset refuses and nothing changes.
+  const refused = await native.client.request(prefix + "/browser-reference/reset", {}, { headers: native.headers });
+  assert.equal(refused.status, 409); assert.equal(refused.body.error.code, "NAMING_BROWSER_REFERENCE_CURRENT");
+  assert.equal(reference(), held);
+  assert.equal((await native.client.request(prefix + "/current")).body.reference.browserReferenceId, held);
+  // The browser keeps a reference from another database.
+  const stale = "STALE" + randomUUID().replaceAll("-", "");
+  native.client.cookie = native.client.cookie.split(";").map(pair => { const value = pair.trim(); return value.startsWith("ops_product_client_reference_") ? value.slice(0, value.indexOf("=") + 1) + stale : value; }).join("; ");
+  const blocked = await native.client.request(prefix + "/current");
+  assert.equal(blocked.status, 403); assert.equal(blocked.body.error.code, "NAMING_BROWSER_REFERENCE_UNKNOWN");
+  // The reset is a mutation. It needs the CSRF header.
+  assert.notEqual((await native.client.request(prefix + "/browser-reference/reset", {})).status, 200);
+  assert.equal(reference(), stale);
+  const reset = await native.client.request(prefix + "/browser-reference/reset", {}, { headers: native.headers });
+  assert.equal(reset.status, 200, JSON.stringify(reset.body));
+  assert.notEqual(reset.body.browserReferenceId, stale); assert.equal(reference(), reset.body.browserReferenceId);
+  const recovered = await native.client.request(prefix + "/current");
+  assert.equal(recovered.status, 200); assert.equal(recovered.body.state, "unnamed");
+  // The next write succeeds.
+  const profile = await native.client.request(prefix + "/profiles", { operationId: randomUUID(), kind: "portable", friendlyLabel: "Recovered desk", stations: ["JFK"] }, { headers: native.headers });
+  assert.equal(profile.status, 201, JSON.stringify(profile.body));
+  const attached = await native.client.request(prefix + "/associations", { operationId: randomUUID(), profileId: profile.body.value.id, station: "JFK", expectedBrowserRevision: recovered.body.reference.bindingRevision }, { headers: native.headers });
+  assert.equal(attached.status, 201, JSON.stringify(attached.body));
+});

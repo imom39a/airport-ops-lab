@@ -69,3 +69,6 @@ export const ExactOrderedPlan: Story = { render: () => <Preview variant="plan" /
 export const UnknownPlan: Story = { render: () => <Preview variant="unknown-plan" /> };
 export const Completed: Story = { render: () => <Preview variant="completed" /> };
 export const ReconciliationRequired: Story = { render: () => <Preview variant="reconciling" /> };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const ExactOrderedPlanDeveloperMode: Story = { ...ExactOrderedPlan, parameters: { ...ExactOrderedPlan.parameters, developerMode: "on" } };

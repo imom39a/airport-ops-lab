@@ -1,6 +1,6 @@
-import type { OperationalState, Passenger, Reservation, Role } from "@airline/contracts";
+import type { OperationalState, Passenger, Reservation } from "@airline/contracts";
 
-export const roleLabels: Record<Role, string> = { facilitator: "Facilitator", observer: "Observer", "airport-agent": "Airport agent", "visitor-agent": "Visitor airport agent" };
+export { roleLabels } from "../../runtime/operating-role";
 
 export { presetLabel } from "../../run-presentation";
 

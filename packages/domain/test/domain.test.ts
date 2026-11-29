@@ -29,7 +29,7 @@ import {
 const fixture = JSON.parse(
   readFileSync(
     new URL(
-      "../../../docs/specifications/fixtures/domestic-departure-v1.json",
+      "../../../docs/specifications/fixtures/domestic-departure-v2.json",
       import.meta.url,
     ),
     "utf8",
@@ -1380,7 +1380,7 @@ test("source fixture, policy, and scenario identities agree with observable doma
         "utf8",
       ),
     );
-  const sourceFixture = load("domestic-departure-v1");
+  const sourceFixture = load("domestic-departure-v2");
   const policy = load("demo-domestic-v1");
   const program = load("departure-program-v1");
   const initial = setup();

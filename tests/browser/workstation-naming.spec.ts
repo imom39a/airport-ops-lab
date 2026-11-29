@@ -13,7 +13,7 @@ test('portable client setup confirms a durable name across Home, Lobby, Gate and
   expect(name).toMatch(/^NOMAD[0-9A-HJKMNP-TV-Z]{9}$/);
   expect(name).toHaveLength(14);
   await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
   await openGate(page);
   await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText(name);
@@ -235,7 +235,7 @@ test('tenant admin maps fixed positions, reassigns a profile and moves a NOMAD a
   await page.getByRole('button', { name: 'Start workspace simulation', exact: true }).click();
   await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
   await expect(page.getByLabel('Current client', { exact: true })).toContainText('Terminal 4 · Gate B12');
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
   await openGate(page);
   await expect(page.getByLabel('Current client', { exact: true }).locator('code')).toHaveText('JFKT04B12XXP01');
@@ -699,7 +699,7 @@ test('an explicit forget detaches only this browser and leaves the profile reser
   await expect(page.getByRole('table', { name: 'Permitted client profiles' })).toContainText(name);
   await page.reload();
   await expect(page.getByLabel('Current client', { exact: true })).toContainText('Unregistered client');
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await expect(page.getByRole('heading', { name: 'Lobby', exact: true })).toBeVisible();
 });
 
@@ -794,7 +794,7 @@ test('a held fresh command retains its submitted capture and is fenced after ano
   await registerPortable(page, 'Original command client');
   await associatePortable(page);
   await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await page.getByRole('button', { name: 'Maya Rios', exact: true }).click();
   await page.getByRole('tab', { name: 'Seats', exact: true }).click();
   await page.getByRole('button', { name: 'Seat 20A, free', exact: true }).click();
@@ -923,7 +923,7 @@ test('lost simulator reply recovers original attribution after profile replaceme
   const originalCode = await registerPortable(page, 'Original history client');
   await associatePortable(page);
   await page.getByRole('button', { name: 'Close client setup', exact: true }).click();
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await page.getByRole('button', { name: 'Maya Rios', exact: true }).click();
   await page.getByRole('tab', { name: 'Seats', exact: true }).click();
   await page.getByRole('button', { name: 'Seat 20A, free', exact: true }).click();
@@ -956,7 +956,7 @@ test('lost simulator reply recovers original attribution after profile replaceme
     expect(sidecar.clientAttribution.friendlyLabel).toBe('Original history client');
     const receipt = await (await page.request.get(`/api/v1/runs/${current.runId}/operations/${original.operationId}`)).json();
     expect(receipt).not.toHaveProperty('clientAttribution');
-    await openPnr(page, 'LAB100');
+    await openPnr(page, 'D8RS5C');
     await page.getByRole('tab', { name: 'History', exact: true }).click();
     const history = page.getByRole('row').filter({ hasText: 'assign Seat' });
     await expect(history).toContainText(originalCode);

@@ -1,0 +1,15 @@
+.timeline { font-size: .8125rem; }
+.tasks { display: grid; gap: .375rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.task { display: grid; grid-template-columns: 1.75rem minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface); }
+.task[aria-current="step"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.order { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border: 1px solid var(--border); border-radius: 999px; font-size: .75rem; font-weight: 600; color: var(--subtle); }
+.task[data-state="done"] .order { border-color: var(--success); color: var(--success); }
+.task[data-state="blocked"] .order { border-color: var(--warning); color: var(--warning); }
+.body { display: grid; gap: .125rem; min-width: 0; }
+.body p { margin: 0; color: var(--subtle); }
+.task[data-state="upcoming"] .body strong, .task[data-state="done"] .body strong { font-weight: 500; }
+.state { font-size: .6875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; color: var(--subtle); }
+.task[data-state="current"] .state { color: var(--accent); }
+.task[data-state="blocked"] .state { color: var(--warning); }
+.task[data-state="done"] .state { color: var(--success); }
+@media (max-width: 640px) { .task { grid-template-columns: 1.5rem minmax(0, 1fr) auto; } .task button { grid-column: 2 / -1; justify-self: start; } }

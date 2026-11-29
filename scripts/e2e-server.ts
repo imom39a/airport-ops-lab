@@ -154,6 +154,16 @@ await service.close();
 assignStationFixture(databasePath, origin, stationFixture.runs);
 service = await createService({ ...serviceConfig, legacyAdministrationTestMode: !(agentCohort || administrationCohort || ltmCohort) });
 const closeTransport = process.env.OPS_E2E_LTM_PARITY_FIXTURE === "1" ? await ltmBrowserTransport(service.server, directory) : undefined;
+if (ltmCohort) {
+  // Autonomous LTM runs settle their initial graph in timer pulses after
+  // activation. Browser cohorts start from the settled graph, so wait for
+  // the run queues to stay empty before accepting requests.
+  const settleDeadline = performance.now() + 180_000;
+  for (let quiet = 0; quiet < 6 && performance.now() < settleDeadline; ) {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    quiet = service.authority.queues.size === 0 ? quiet + 1 : 0;
+  }
+}
 service.server.listen(port, "127.0.0.1", () =>
   console.info(`Browser acceptance service ready at ${origin}`),
 );

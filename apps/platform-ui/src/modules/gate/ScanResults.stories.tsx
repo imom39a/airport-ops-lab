@@ -24,3 +24,7 @@ export const Outdated: Story = { render: () => <Preview code="DOCUMENT_OUTDATED"
 export const Malformed: Story = { render: () => <Preview code="MALFORMED_TOKEN" message="This virtual token is malformed. Review the original input before scanning again." /> };
 export const Completed: Story = { render: () => <Preview code="BOARDED" message="Boarding completed for this traveller." /> };
 export const Unconfirmed: Story = { render: () => <Preview uncertain /> };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const CompletedDeveloperMode: Story = { ...Completed, parameters: { ...Completed.parameters, developerMode: "on" } };
+export const UnconfirmedDeveloperMode: Story = { ...Unconfirmed, parameters: { ...Unconfirmed.parameters, developerMode: "on" } };

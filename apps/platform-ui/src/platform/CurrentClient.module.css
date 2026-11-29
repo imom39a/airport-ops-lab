@@ -12,3 +12,5 @@
 
 .actions button { min-height: 1.75rem; padding: .125rem .5rem; font-size: .75rem; }
 .strip { flex-shrink: 0; max-height: 25%; overflow: auto; overscroll-behavior: contain; }
+
+.stale { border-bottom-color: var(--warning); background: var(--warning-soft); font-size: .8125rem; padding-block: .5rem; }

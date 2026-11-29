@@ -79,10 +79,10 @@ test("two distinct named airport desks service one exact LTM Operations departur
       await viewer.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true }).fill(reservation.locator);
       await viewer.getByRole("button", { name: "Search", exact: true }).click();
       await viewer.getByRole("button", { name: `Open PNR ${reservation.locator}`, exact: true }).click();
-      await expect(viewer).toHaveURL(new RegExp(`/home/reservations/${reservation.id}/lobby`));
+      await expect(viewer).toHaveURL(new RegExp(`/passenger-desk/reservations/${reservation.id}/overview`));
       await viewer.goto(`/app/workspaces/${operations.workspaceId}/passenger-desk/reservations/${reservation.id}/seats?runId=${selected.runId}`);
       await viewer.getByRole("tab", { name: "Seats", exact: true }).click();
-      await chooseOwned(viewer, "Seat traveller", names[index]!);
+      await chooseOwned(viewer, "Seat passenger", names[index]!);
       const map = viewer.getByRole("region", { name: "Seat map", exact: true });
       await map.getByRole("button", { name: "Seat 20A, free", exact: true }).click();
       await viewer.route(url => url.pathname === runRoot + "/commands", async route => {
@@ -113,12 +113,12 @@ test("two distinct named airport desks service one exact LTM Operations departur
     } finally { release.forEach(item => item.resolve()); }
     for (const [index, viewer] of pages.entries()) {
       await viewer.getByRole("tab", { name: "Overview", exact: true }).click();
-      const roster = viewer.getByRole("region", { name: "Passenger roster", exact: true });
+      const roster = viewer.getByRole("region", { name: "Passenger list", exact: true });
       for (const [personIndex, name] of names.entries()) await roster.getByRole("checkbox", { name: `Select ${name}`, exact: true }).setChecked(personIndex === index);
       const checked = viewer.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "checkIn");
-      await viewer.getByRole("button", { name: "Check in 1 selected traveller", exact: true }).click(); expect(receiptSchema.parse(await (await checked).json()).outcome.status).toBe("committed");
+      await viewer.getByRole("button", { name: "Check in 1 passenger", exact: true }).click(); expect(receiptSchema.parse(await (await checked).json()).outcome.status).toBe("committed");
       await viewer.getByRole("tab", { name: "Bags", exact: true }).click();
-      await chooseOwned(viewer, "Bag traveller", names[index]!);
+      await chooseOwned(viewer, "Bag passenger", names[index]!);
       await viewer.getByLabel("Bag weight (kg)", { exact: true }).fill("18");
       const accepted = viewer.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "acceptBag");
       await viewer.getByRole("button", { name: "Accept one bag", exact: true }).click(); expect(receiptSchema.parse(await (await accepted).json()).outcome.status).toBe("committed");
@@ -138,12 +138,14 @@ test("two distinct named airport desks service one exact LTM Operations departur
     await page.goto(`/app/workspaces/${operations.workspaceId}/passenger-desk/reservations/${heldReservation.id}/overview?runId=${selected.runId}`);
     const partyReplies: ReturnType<typeof receiptSchema.parse>[] = [];
     const mixed = page.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "checkIn" && reply.request().postDataJSON().payload.passengerLegId === "pax-004-leg-102");
-    const heldReply = page.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "checkIn" && reply.request().postDataJSON().payload.passengerLegId === held.id);
-    await page.getByRole("button", {name: "Check in 2 selected travellers", exact: true}).click();
-    for (const reply of [await heldReply, await mixed]) partyReplies.push(receiptSchema.parse(await reply.json()));
-    expect(partyReplies.map(receipt => receipt.outcome.status)).toEqual(["rejected", "committed"]);
-    await page.getByRole("region", {name: "Passenger roster", exact: true}).getByRole("button", {name: heldName, exact: true}).click();
-    await page.getByRole("button", {name: "Resolve review hold", exact: true}).click();
+    // A review hold blocks check-in before anything is sent. Only the ready sibling is checked in.
+    const notReady = page.getByRole("list", {name: "Not ready for check-in", exact: true});
+    await expect(notReady.getByRole("listitem").filter({hasText: heldName})).toContainText("Review hold");
+    await page.getByRole("button", {name: "Check in 1 passenger", exact: true}).click();
+    partyReplies.push(receiptSchema.parse(await (await mixed).json()));
+    expect(partyReplies.map(receipt => receipt.outcome.status)).toEqual(["committed"]);
+    // The blocker's own action opens the hold resolution for that passenger.
+    await notReady.getByRole("listitem").filter({hasText: heldName}).getByRole("button", {name: "Resolve hold", exact: true}).click();
     const modal = page.getByRole("dialog", {name: `Resolve review hold for ${heldName}`, exact: true});
     await expect(modal.getByRole("textbox", {name: "Resolution reason", exact: true})).toBeFocused();
     await modal.getByRole("textbox", {name: "Resolution reason", exact: true}).fill("Synthetic eligibility reviewed at LTM desk one");
@@ -152,7 +154,7 @@ test("two distinct named airport desks service one exact LTM Operations departur
     await expect(modal).toBeHidden();
     for (const sibling of heldReservation.passengerIds.filter(id => id !== heldPerson.id)) { const person = before.state.passengers.find(person => person.id === sibling)!; await page.getByRole("checkbox", {name: `Select ${person.givenName} ${person.familyName}`, exact: true}).uncheck(); }
     const acceptingHeld = page.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "checkIn");
-    await page.getByRole("button", {name: "Check in 1 selected traveller", exact: true}).click(); expect(receiptSchema.parse(await (await acceptingHeld).json()).outcome.status).toBe("committed");
+    await page.getByRole("button", {name: "Check in 1 passenger", exact: true}).click(); expect(receiptSchema.parse(await (await acceptingHeld).json()).outcome.status).toBe("committed");
     const holdOriginalReply = await page.request.get(`${root}/originals/runs/${selected.runId}/operations/${holdReceipt.operationId}`); expect(holdOriginalReply.status()).toBe(200);
     const holdOriginal = originalRunResultSchema.parse(await holdOriginalReply.json()); expect(holdOriginal.envelope.payload).toEqual({passengerLegId: held.id, reason: "Synthetic eligibility reviewed at LTM desk one"});
     const gate = await page.context().newPage();
@@ -173,10 +175,10 @@ test("two distinct named airport desks service one exact LTM Operations departur
     await chooseOwned(lab, "Output fault device", `Pass printer · ${printer.id}`);
     const faulted = lab.waitForResponse(reply => new URL(reply.url()).pathname.endsWith("/commands") && reply.request().postDataJSON().command === "failNextOutput"); await lab.getByRole("button", {name: "Fail next virtual output", exact: true}).click(); expect(receiptSchema.parse(await (await faulted).json()).outcome.status).toBe("committed");
     await page.goto(`/app/workspaces/${operations.workspaceId}/passenger-desk/reservations/${reservation.id}/overview?runId=${selected.runId}`);
-    await page.getByRole("region", {name: "Passenger roster", exact: true}).getByRole("button", {name: names[0], exact: true}).click();
-    const inspector = page.getByRole("region", {name: "Active traveller", exact: true});
+    await page.getByRole("region", {name: "Passenger list", exact: true}).getByRole("button", {name: names[0], exact: true}).click();
+    const inspector = page.getByRole("region", {name: "Selected passenger", exact: true});
     await expect(inspector.getByText("LTM · SYNTHETIC PASS",{exact:true})).toBeVisible();
-    await inspector.getByRole("button", {name: "Output pass", exact: true}).click(); await expect(inspector.getByText("Output failed", {exact: true}).first()).toBeVisible();
+    await inspector.getByRole("button", {name: "Print pass", exact: true}).click(); await expect(inspector.getByText("Output failed", {exact: true}).first()).toBeVisible();
     const document = outputBefore.state.boardingDocuments.find(row => row.passengerLegId === targets[0]!.id)!;
     await expect.poll(async () => snapshotSchema.parse(await (await page.request.get(runRoot + "/snapshot")).json()).state.printJobs.filter(job => job.documentId === document.id).map(job => job.state)).toEqual(["failed"]);
     await inspector.getByRole("button", {name: "Reprint pass", exact: true}).click();
@@ -208,13 +210,13 @@ test("two distinct named airport desks service one exact LTM Operations departur
     await reach(Date.parse(delayed.estimatedDeparture) - 29 * 60_000);
     const starting = gate.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().command === "startBoarding");
     await gate.getByRole("button",{name:"Start boarding",exact:true}).click(); expect(receiptSchema.parse(await (await starting).json()).outcome.status).toBe("committed");
-    await expect(gate.getByRole("button",{name:"Stop boarding",exact:true})).toBeEnabled();
+    await expect(gate.getByRole("button",{name:"Pause boarding",exact:true})).toBeEnabled();
     const replacement = await openNativeReader(gate, readerPanel, runRoot, "Replace emulator", frames), currentReader = replacement.reader;
     openedReaders.push(currentReader);
     expect(replacement.launch.pairing.id).not.toBe(launch.pairing.id);
     const originalLoaded = await loadNativeIssuedPass(currentReader, runRoot, replacement.launch.pairing.id, targets[0]!.id);
     expect(originalLoaded.pass).toEqual(loaded.pass);
-    await page.getByRole("tab",{name:"Seats",exact:true}).click(); await chooseOwned(page,"Seat traveller",names[0]!);
+    await page.getByRole("tab",{name:"Seats",exact:true}).click(); await chooseOwned(page,"Seat passenger",names[0]!);
     for (const label of ["20C","20A"]) {
       await page.getByRole("button",{name:`Seat ${label}, free`,exact:true}).click();
       const reassigned = page.waitForResponse(reply => new URL(reply.url()).pathname === runRoot + "/commands" && reply.request().postDataJSON().payload.seat === label);
@@ -309,10 +311,10 @@ test("two distinct named airport desks service one exact LTM Operations departur
     const loadingClock = await observe();
     await reach(Date.parse(loadingClock.clock.simulationTime)+30_000, loadingClock);
     await expect.poll(async()=>{const value=await observe();return value.state.bags.filter(bag=>bag.loaded&&value.state.passengerLegs.some(leg=>leg.id===bag.passengerLegId&&leg.flightLegId===main.id)).length;}).toBe(50);
-    await gate.getByRole("button",{name:"Stop boarding",exact:true}).click(); await expect(gate.getByRole("button",{name:"Stop boarding",exact:true})).toBeDisabled();
+    await gate.getByRole("button",{name:"Pause boarding",exact:true}).click(); await expect(gate.getByRole("button",{name:"Pause boarding",exact:true})).toBeDisabled();
     await reach(Date.parse(delayed.estimatedDeparture)-5*60_000+1);
     await gate.getByRole("tab",{name:"Closeout",exact:true}).click();
-    await expect(gate.getByRole("region",{name:"Departure reconciliation",exact:true})).toContainText("0 accepted travellers not boarded");
+    await expect(gate.getByRole("region",{name:"Closeout",exact:true})).toContainText("0 checked-in passengers not boarded");
     await expect(gate.getByRole("button",{name:"Close out flight",exact:true})).toBeEnabled();
     const closeoutCaptured=Promise.withResolvers<{envelope:ReturnType<typeof commandEnvelopeSchema.parse>;receipt:ReturnType<typeof receiptSchema.parse>}>();
     await gate.route(url=>url.pathname===runRoot+"/commands",async route=>{const envelope=commandEnvelopeSchema.parse(route.request().postDataJSON());expect(envelope.command).toBe("closeoutFlight");const reply=await route.fetch();expect(reply.status()).toBe(200);closeoutCaptured.resolve({envelope,receipt:receiptSchema.parse(await reply.json())});await route.abort("connectionreset");},{times:1});
@@ -400,7 +402,7 @@ test("shared Operations catalog controls preserve light dark narrow and keyboard
   try {
     for (const theme of ["light", "dark"]) {
       await page.setViewportSize({width:320,height:900});
-      await page.goto(`${catalog.origin}/iframe.html?id=app-lab-run-management--shared-ltm-environment&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-lab-run-management--shared-ltm-environment&globals=developerMode:on;theme:${theme}`);
       const trigger = page.getByRole("button", {name: "Run controls", exact: true});
       await trigger.focus(); await page.keyboard.press("Enter");
       const dialog = page.getByRole("dialog", {name: "Run controls", exact: true});
@@ -412,7 +414,7 @@ test("shared Operations catalog controls preserve light dark narrow and keyboard
       await page.screenshot({path: info.outputPath(`operations-controls-${theme}-320.png`),fullPage:true});
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.keyboard.press("Escape"); await expect(dialog).toBeHidden(); await expect(trigger).toBeFocused();
-      await page.goto(`${catalog.origin}/iframe.html?id=app-lab-run-management--facilitator&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-lab-run-management--facilitator&globals=developerMode:on;theme:${theme}`);
       const scenarioTrigger=page.getByRole("button",{name:"Run controls",exact:true});
       await scenarioTrigger.focus();await scenarioTrigger.press("Enter");
       const scenarioDialog=page.getByRole("dialog",{name:"Run controls",exact:true});
@@ -423,17 +425,17 @@ test("shared Operations catalog controls preserve light dark narrow and keyboard
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.keyboard.press("Escape");await expect(scenarioDialog).toBeHidden();await expect(scenarioTrigger).toBeFocused();
       for(const story of ["running","paused","maintenance","scheduler-fault","pending","unavailable","scoped-read"]) {
-        await page.goto(`${catalog.origin}/iframe.html?id=app-runtime-environment-health--${story}&globals=theme:${theme}`);
+        await page.goto(`${catalog.origin}/iframe.html?id=app-runtime-environment-health--${story}&globals=developerMode:on;theme:${theme}`);
         const health=page.getByRole("region",{name:"Environment health",exact:true});await expect(health).toBeVisible();
         if(story==="pending")await expect(page.getByRole("button",{name:"Refresh environment health",exact:true})).toBeDisabled();
         else {const refresh=health.getByRole("button",{name:"Refresh environment health",exact:true});await expect(refresh).toBeEnabled();await refresh.focus();await expect(refresh).toBeFocused();await refresh.press("Enter");}
         await page.screenshot({path:info.outputPath(`health-${story}-${theme}-320.png`),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       }
-      await page.goto(`${catalog.origin}/iframe.html?id=app-home-tasks--shared-ltm-environment&globals=theme:${theme}`);await expect(page.getByRole("region",{name:"Environment health",exact:true})).toContainText("Committed simulation time");await page.screenshot({path:info.outputPath(`shared-home-${theme}-320.png`),fullPage:true});
+      await page.goto(`${catalog.origin}/iframe.html?id=app-home-tasks--shared-ltm-environment&globals=developerMode:on;theme:${theme}`);await expect(page.getByRole("region",{name:"Environment health",exact:true})).toContainText("Committed simulation time");await page.screenshot({path:info.outputPath(`shared-home-${theme}-320.png`),fullPage:true});
       for(const carrier of ["lab","ltm"]){
-        await page.goto(`${catalog.origin}/iframe.html?id=app-passenger-desk-tasks--${carrier}-virtual-pass&globals=theme:${theme}`);
-        await page.getByRole("region",{name:"Passenger roster",exact:true}).getByRole("button",{name:"Avery Example",exact:true}).click();
-        const pass=page.getByRole("region",{name:"Virtual boarding pass for Avery Example",exact:true});
+        await page.goto(`${catalog.origin}/iframe.html?id=app-passenger-desk-tasks--${carrier}-virtual-pass&globals=developerMode:on;theme:${theme}`);
+        await page.getByRole("region",{name:"Passenger list",exact:true}).getByRole("button",{name:"Avery Example",exact:true}).click();
+        const pass=page.getByRole("region",{name:"Boarding pass for Avery Example",exact:true});
         await expect(pass.getByText(`${carrier==="lab"?"LAB AIR":"LTM"} · SYNTHETIC PASS`,{exact:true})).toBeVisible();
         const token=pass.getByRole("textbox",{name:"Virtual boarding pass token",exact:true});await token.focus();await expect(token).toBeFocused();
         await page.screenshot({path:info.outputPath(`${carrier}-virtual-pass-${theme}-320.png`),fullPage:true});

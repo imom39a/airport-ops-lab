@@ -1,3 +1,4 @@
+import { openSettings } from "./support/product-home.js";
 import { test, expect, type Page } from "@playwright/test";
 import { platformEmployee, emptyEmployee } from "../support/product-platform-fixture.js";
 import { readFile } from "node:fs/promises";
@@ -75,6 +76,12 @@ test("loading, bad login, empty access and bootstrap failures remain distinct wi
   await page.route("**/api/v1/app/bootstrap", route => route.fulfill({ status: 503, contentType: "application/json", json: { error: { code: "PLATFORM_CONFIGURATION_UNAVAILABLE", message: "Application availability cannot be confirmed." } } }), { times: 1 });
   await page.getByRole("button", { name: "Refresh access", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Application unavailable", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No workspace access yet", exact: true })).toBeVisible();
+  await page.route("**/api/v1/app/bootstrap", route => route.fulfill({ status: 503, contentType: "application/json", json: { error: { code: "PRODUCT_IDENTITY_DISABLED", message: "Application sign-in is not configured." } } }), { times: 1 });
+  await page.getByRole("button", { name: "Refresh access", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Open the demo", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Demo access", exact: true })).toHaveAttribute("href", "/app/demo");
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No workspace access yet", exact: true })).toBeVisible();
   await page.route("**/api/v1/app/bootstrap", route => route.abort("failed"), { times: 1 });
@@ -208,7 +215,7 @@ async function exerciseDeniedThemeStorage(page: Page, method: "getItem" | "setIt
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Alex Morgan", { exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Use light theme", exact: true }).click();
+  await openSettings(page); await page.getByRole("radio", { name: "Light", exact: true }).click(); await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await selectWorkspace(page, "North Air · North station desk");
   await page.getByRole("link", { name: "Station Board", exact: true }).click();

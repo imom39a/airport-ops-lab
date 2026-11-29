@@ -69,7 +69,7 @@ async function pendingEnvironmentAttachment(page: Page, info: TestInfo, sourceMo
     await page.getByRole("button", { name: "Open selected Scenario", exact: true }).click();
     expect((await submission).postDataJSON()).toEqual({ runId: earlier.runId }); await attachment.started;
     const targetModule = sourceModule === "home" ? "lab" : "home";
-    await page.getByRole("link", { name: targetModule === "home" ? "Home" : "Lab", exact: true }).click();
+    await page.getByRole("link", { name: targetModule === "home" ? "Lobby" : "Lab", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/${targetModule}$`));
     const context = page.getByRole("region", { name: targetModule === "lab" ? "Lab operating context" : "Operating context", exact: true });
     await expect(context).toContainText(remembered.runId.slice(0, 8));
@@ -151,7 +151,7 @@ test("environment catalog states use owned controls in light, dark, narrow and k
     for(const theme of ["light","dark"]){
       await page.setViewportSize({width:320,height:844});
       for(const story of ["operations","observer","administration-read","empty-scenarios","pending","two-scenarios"]){
-        await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-environment-selection--${story}&globals=theme:${theme}`);
+        await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-environment-selection--${story}&globals=developerMode:on;theme:${theme}`);
         await expect(page.getByRole("region",{name:"Synthetic environment",exact:true})).toBeVisible();await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
         expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
         await page.screenshot({path:info.outputPath(`environment-${story}-${theme}-320.png`),fullPage:true});
@@ -159,8 +159,8 @@ test("environment catalog states use owned controls in light, dark, narrow and k
     }
     const select=page.getByRole("combobox",{name:"Scenario execution",exact:true});await select.press("Enter");await page.getByRole("option",{name:"Generation 2 · catalog-",exact:true}).press("Enter");
     await expect(page.getByRole("button",{name:"Open selected Scenario",exact:true})).toBeEnabled();
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-environment-selection--authority-changed`);await page.getByRole("button",{name:"Open shared Operations",exact:true}).press("Enter");await expect(page.getByRole("alert")).toContainText("Current participation changed");
-    for(const story of ["app-home-tasks--shared-ltm-environment","app-lab-run-management--shared-ltm-environment"]){await page.setViewportSize({width:1440,height:900});await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}`);await expect(page.getByRole("region",{name:"Synthetic environment",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`${story}.png`),fullPage:true});}
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-environment-selection--authority-changed&globals=developerMode:on`);await page.getByRole("button",{name:"Open shared Operations",exact:true}).press("Enter");await expect(page.getByRole("alert")).toContainText("Current participation changed");
+    for(const story of ["app-home-tasks--shared-ltm-environment","app-lab-run-management--shared-ltm-environment"]){await page.setViewportSize({width:1440,height:900});await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}&globals=developerMode:on`);await expect(page.getByRole("region",{name:"Synthetic environment",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`${story}.png`),fullPage:true});}
     expect(errors).toEqual([]);expect(requests).toEqual([]);
   }finally{await close();}
 });

@@ -78,6 +78,11 @@ review the actual rendering and app composition as well.
 admission exclusions. Give each a concrete reason. The check rejects missing or
 stale exclusions. Add view stories when a new presentation seam becomes available.
 
+Use the Developer mode toolbar beside the theme toolbar. Components that hide lab
+or diagnostic detail render differently in each mode. Check both. Add a
+`DeveloperMode` story variant when a component differs. The
+[agent view guide](agent-view-and-developer-mode.md) has the rules.
+
 ## Catalog structure and current app coverage
 
 | Entry | What it represents | Source owner |
@@ -131,6 +136,8 @@ in the application document entry. The UI package exports these controls:
 | `StatusBadge` | Neutral, success, warning and danger text treatments |
 | `Notice` | Common status or alert message with optional explanatory content and action |
 | `Spinner` | Labeled loading state that respects reduced motion |
+| `Switch` | Labelled on/off setting that applies immediately, such as Developer mode in Settings. Pair it with `Label`. |
+| `DeveloperOnly`, `useDeveloperMode`, `setDeveloperMode` | Display gate for lab and diagnostic detail. It hides content and grants no permission. See the [agent view guide](agent-view-and-developer-mode.md). |
 
 Dedicated entries document each public control and its supported states.
 Foundation and Workflows compose the same implementations. They cover required

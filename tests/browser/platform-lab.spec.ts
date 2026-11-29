@@ -138,7 +138,7 @@ test("Native Empty Lab fences held preview input and recovers its exact lost Add
   await dialog.getByRole("button", { name: "Add previewed flight", exact: true }).click(); await expect(dialog.getByRole("region", { name: "Add Flight feedback", exact: true })).toContainText("Result not confirmed");
   const added = commands.filter(row => row.command === "addFlight"); expect(added).toHaveLength(1); expect(added[0]!.payload).toEqual({ previewId: reviewed.id });
   await dialog.getByLabel("Lab flight number", { exact: true }).fill("412"); await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "Home", exact: true }).click(); await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Lobby", exact: true }).click(); await expect(page.getByRole("heading", { name: "Find a passenger", level: 1, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Lab", exact: true }).click(); await expect(page.getByRole("heading", { name: "Lab", level: 1, exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add synthetic flight", exact: true }).click(); await expect(page.getByLabel("Lab flight number", { exact: true })).toHaveValue("412"); await page.keyboard.press("Escape");
   const committed = await publicSnapshot(); for (const collection of collections) expect(committed.state[collection]).toEqual(reviewed.records[collection]);
@@ -185,7 +185,7 @@ test("Native Home redeems exact single-use run invitations for agents and observ
       expect(current.role).toBe(recipient.role); expect(current.capabilities).toEqual(expect.arrayContaining([...FULL_RUN_READ_CAPABILITIES])); expect(current.modules.find(row => row.id === "lab")!.status).not.toBe("ready");
       const submitted: unknown[] = [];
       recipient.page.on("request", request => { if (new URL(request.url()).pathname === nativeOperating + "/invitations/redeem" && request.method() === "POST") submitted.push(request.postDataJSON()); });
-      await recipient.page.goto(`/app/workspaces/${fixture.workspace.id}/home`); await expect(recipient.page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+      await recipient.page.goto(`/app/workspaces/${fixture.workspace.id}/home`); await expect(recipient.page.getByRole("heading", { name: "Find a passenger", level: 1, exact: true })).toBeVisible();
       const token = recipient.page.getByRole("textbox", { name: "Run invitation token", exact: true }); await expect(token).toBeVisible(); await token.fill(recipient.invitation.token);
       const joinedResponse = recipient.page.waitForResponse(response => new URL(response.url()).pathname === nativeOperating + "/invitations/redeem" && response.request().method() === "POST");
       await recipient.page.getByRole("button", { name: "Join this run", exact: true }).click(); const accepted = await joinedResponse; expect(accepted.status()).toBe(200);

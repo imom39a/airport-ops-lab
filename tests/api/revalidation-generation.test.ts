@@ -38,7 +38,7 @@ test('two outstanding HTTP previews retain exact distinct passenger, reservation
   assert.equal(new Set(result.state.reservations.map(pnr => pnr.locator)).size, 18);
   assert.equal(new Set(result.state.coupons.map(coupon => coupon.displayTicketNumber)).size, 36);
   assert.ok(previews.every(preview => preview.body.versions.generatorVersion === 'curated-lab-add-flight-v3'));
-  assert.equal(result.state.versions.generatorVersion, 'curated-lab-seed-v1', 'The initial fixture version remains historical provenance.');
+  assert.equal(result.state.versions.generatorVersion, 'curated-lab-seed-v2', 'The initial fixture version remains historical provenance.');
   assert.deepEqual((await owner.request(`/runs/${owner.runId}/commands`, envelopes[0])).body, receipts[0]);
   assert.equal((await owner.snapshot()).state.flights.length, 2, 'Identical retry does not create a third operation.');
 

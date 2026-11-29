@@ -26,6 +26,15 @@ export class NamingApplication {
 
   read(credential: CredentialAuthority, workspaceId: string) { return this.registry.registry(this.context(credential, workspaceId)); }
   reference(credential: CredentialAuthority, workspaceId: string, reference?: string) { return this.current(credential, workspaceId, reference).reference; }
+  /**
+   * Replaces a browser reference this workspace does not hold, for example one left by another database.
+   * A held reference is refused, so a valid desk stays unchanged.
+   */
+  resetReference(credential: CredentialAuthority, workspaceId: string, reference?: string) {
+    const context = this.context(credential, workspaceId);
+    if (!reference || this.registry.browserReferenceKnown(context, reference)) throw new HttpError(409, "NAMING_BROWSER_REFERENCE_CURRENT", "This desk's setup is current. Nothing was changed.");
+    return this.registry.browserReference(context);
+  }
   current(credential: CredentialAuthority, workspaceId: string, reference?: string): CurrentNaming {
     const context = this.context(credential, workspaceId), browser = this.registry.browserReference(context, reference);
     try {

@@ -30,7 +30,7 @@ export async function nativePairedReader(page: Page, preset: Preset = "normal", 
   for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) {
     const checkbox = page.getByRole("checkbox", { name: label, exact: true }); await checkbox.click(); await expect(checkbox).toBeChecked(); await expect(checkbox).toBeDisabled();
   }
-  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
   const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }), frames: ScannerScanFrame[] = [];
   const opened = await openNativeReader(page, panel, root, "Open emulator", frames);
   return { fixture, flight, root, panel, frames, ...opened, snapshot: () => currentNativeRun(page, fixture.run.runId) };
@@ -90,7 +90,7 @@ export async function joinNativeReader(owner: Page, browser: Browser, setup: Awa
       const checkbox = gate.getByRole("checkbox", { name: label, exact: true }); if (!(await checkbox.isChecked())) await checkbox.click(); await expect(checkbox).toBeChecked();
     }
     await gate.getByText("Boarding setup and token samples", { exact: true }).click();
-    await expect(gate.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+    await expect(gate.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
     const panel = gate.getByRole("region", { name: "Paired boarding pass reader", exact: true }), frames: ScannerScanFrame[] = [];
     const opened = await openNativeReader(gate, panel, setup.root, "Open emulator", frames);
     expect(opened.launch.pairing.actorId).toBe(actorId); expect(opened.launch.pairing.workstationId).not.toBe(setup.launch.pairing.workstationId); expect(opened.launch.pairing.readerId).not.toBe(setup.launch.pairing.readerId);
@@ -107,20 +107,20 @@ export async function nativeReaderLobby(owner: Page, setup: NativeReaderRun) {
   const name = `${person.givenName} ${person.familyName}`;
   await lobby.goto(`/app/workspaces/${setup.fixture.workspace.id}/passenger-desk/reservations/${reservation.id}/seats?runId=${setup.fixture.run.runId}`);
   await expect(lobby.getByRole("region", { name: "Operating context", exact: true })).toContainText("Current");
-  await chooseOwned(lobby, "Seat traveller", name);
+  await chooseOwned(lobby, "Seat passenger", name);
   const map = lobby.getByRole("region", { name: "Seat map", exact: true }); await map.getByRole("button", { name: "Seat 20A, free", exact: true }).click();
   const assigning = lobby.waitForResponse(reply => new URL(reply.url()).pathname === setup.root + "/commands" && reply.request().postDataJSON().command === "assignSeat");
   await map.getByRole("button", { name: "Assign 20A", exact: true }).click(); expect(receiptSchema.parse(await (await assigning).json()).outcome.status).toBe("committed");
   await expect(map.getByRole("status", { name: `Seat assignment for ${name}`, exact: true })).toContainText("Completed");
   await lobby.getByRole("tab", { name: "Overview", exact: true }).click();
-  const roster = lobby.getByRole("region", { name: "Passenger roster", exact: true });
+  const roster = lobby.getByRole("region", { name: "Passenger list", exact: true });
   for (const siblingId of reservation.passengerIds.filter(id => id !== person.id)) {
     const sibling = before.state.passengers.find(row => row.id === siblingId)!;
     await roster.getByRole("checkbox", { name: `Select ${sibling.givenName} ${sibling.familyName}`, exact: true }).uncheck();
   }
   await roster.getByRole("button", { name, exact: true }).click();
   const accepting = lobby.waitForResponse(reply => new URL(reply.url()).pathname === setup.root + "/commands" && reply.request().postDataJSON().command === "checkIn");
-  await lobby.getByRole("button", { name: "Check in 1 selected traveller", exact: true }).click(); expect(receiptSchema.parse(await (await accepting).json()).outcome.status).toBe("committed");
+  await lobby.getByRole("button", { name: "Check in 1 passenger", exact: true }).click(); expect(receiptSchema.parse(await (await accepting).json()).outcome.status).toBe("committed");
   await expect(lobby.getByRole("status", { name: "Party check-in results", exact: true })).toContainText("Completed");
   const issued = await setup.snapshot(), document = issued.state.boardingDocuments.find(row => row.passengerLegId === leg.id)!;
   expect(document).toMatchObject({ seat: "20A", revision: 1, outputState: "issued" }); expect(issued.state.passengerLegs.find(row => row.id === leg.id)).toMatchObject({ accepted: true, boarded: false });

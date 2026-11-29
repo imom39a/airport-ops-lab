@@ -53,6 +53,16 @@ _Avoid_: Tenant membership as permission to board.
 A human employee who serves passengers or manages a departure at an airport.
 _Avoid_: Agent when the reader could confuse the employee with an AI agent.
 
+**Lobby agent**:
+An airport agent working a lobby desk on lobby operations. It names the desk in
+use. It carries no separate role or grant.
+_Avoid_: Passenger Desk user, check-in role.
+
+**Gate agent**:
+An airport agent working a gate desk on gate operations. It names the desk in
+use. It carries no separate role or grant.
+_Avoid_: Gate role, facilitator.
+
 **AI agent**:
 A software participant that investigates or performs delegated operational work.
 _Avoid_: Airport agent, virtual passenger.
@@ -163,6 +173,11 @@ _Avoid_: Scheduled time presented as an estimate, completed movement.
 **Actual gate time**:
 A source's recorded time of an observed gate departure or gate arrival.
 _Avoid_: An elapsed estimate, passenger closeout time.
+
+**Passenger list**:
+The passengers on one flight as an airport agent sees them, with seat,
+check-in acceptance, boarding, and bag facts.
+_Avoid_: Roster, manifest, gate travellers.
 
 **Lobby operations**:
 Employee assisted passenger servicing at an airport counter, including
@@ -459,3 +474,8 @@ _Avoid_: Knowing a run identifier or a reservation locator.
 **Facilitator**:
 A staff participant who controls a demo run and invites other participants.
 _Avoid_: Airport agent when referring only to presentation controls.
+
+**Developer mode**:
+A participant's choice to see lab and diagnostic detail alongside operational
+work. It changes what is shown. It grants no permission.
+_Avoid_: Staff lab, facilitator role, a workspace grant.

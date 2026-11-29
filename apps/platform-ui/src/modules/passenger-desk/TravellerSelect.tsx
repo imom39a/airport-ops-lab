@@ -16,7 +16,7 @@ interface TravellerSelectProps {
 export function TravellerSelect({ id, label, state, legs, selection, controller }: TravellerSelectProps) {
   const options = legs.map(leg => {
     const person = state.passengers.find(row => row.id === leg.passengerId);
-    return { value: leg.id, label: person ? person.givenName + " " + person.familyName : "Unavailable target " + leg.id, disabled: !person };
+    return { value: leg.id, label: person ? person.givenName + " " + person.familyName : "Unavailable passenger", disabled: !person };
   });
   function choose(passengerLegId: string) {
     if (!options.some(option => option.value === passengerLegId && !option.disabled)) return;

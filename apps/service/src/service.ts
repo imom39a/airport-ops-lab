@@ -1924,6 +1924,13 @@ export async function createService(config: ServiceConfig = {}) {
             const result = url.searchParams.get("original") === "1" ? namingApplication.original(credential, workspaceId, operationId) : namingApplication.receipt(credential, workspaceId, operationId);
             credential.current(); namingApplication.context(credential, workspaceId).authorize(); json(res, 200, result); return;
           }
+          if (req.method === "POST" && route === "browser-reference/reset") {
+            await body(req); credential.assertMutation(req);
+            const result = namingApplication.resetReference(credential, workspaceId, reference);
+            credential.current(); namingApplication.context(credential, workspaceId).authorize();
+            res.setHeader("Set-Cookie", `${namingBrowserCookieName(workspaceId, credential.reference.realm)}=${result.browserReferenceId}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${config.secureCookies || origin.startsWith("https:") ? "; Secure" : ""}`);
+            json(res, 200, result); return;
+          }
           const admission = await productPlatform.admitNaming(credential, workspaceId);
           if (req.method === "GET" && route === "") {
             const result = namingApplication.read(credential, workspaceId);

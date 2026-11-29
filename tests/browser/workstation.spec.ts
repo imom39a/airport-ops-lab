@@ -18,9 +18,9 @@ test('private Home search and reload are real, neutral, and isolated', async ({ 
   await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('pnr');
   await search(page, 'Rios');
   await expect(page.getByRole('button', { name: 'Open PNR', exact: true })).toHaveCount(3);
-  await expect(page.getByText('LAB100', { exact: true })).toBeVisible();
+  await expect(page.getByText('D8RS5C', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('all');
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await expect(page.getByRole('button', { name: 'Maya Rios', exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
@@ -51,7 +51,7 @@ test('two independent workstations perform the complete domestic departure throu
   await expect(gate.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
   await openGate(gate);
   await gate.getByRole('textbox', { name: 'Scan virtual boarding token' }).fill('draft retained during lobby work');
-  await openPnr(lobby, 'LAB100');
+  await openPnr(lobby, 'D8RS5C');
   await seat(lobby, 'Maya Rios', '20A'); await seat(lobby, 'Noah Rios', '20B');
   await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
   await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
@@ -68,7 +68,7 @@ test('two independent workstations perform the complete domestic departure throu
   await expect(gate.getByRole('textbox', { name: 'Scan virtual boarding token' })).toHaveValue('draft retained during lobby work');
   await expect(gate.getByText('Maya Rios', { exact: true }).first()).toBeVisible();
 
-  await openPnr(lobby, 'LAB101');
+  await openPnr(lobby, 'F8SS6W');
   await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
   await expect(lobby.getByText(/Resolve the review hold/).first()).toBeVisible();
   await lobby.getByRole('button', { name: 'Lina Patel', exact: true }).click();

@@ -44,7 +44,7 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
   const bootstrap = productBootstrapSchema.parse(await (await page.request.get("/api/v1/app/bootstrap")).json());
   const root = `${nativeOperating}/runs/${fixture.runId}`;
   await page.goto(`/app/workspaces/${fixture.workspaceId}/home?runId=${fixture.runId}`);
-  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
   await expect.poll(async () => operatingWorkstationsSchema.parse(await (await page.request.get(root + "/workstations")).json()).workstations.some(row => row.mode === "lobby")).toBe(true);
   const lobby = operatingWorkstationsSchema.parse(await (await page.request.get(root + "/workstations")).json()).workstations.find(row => row.mode === "lobby")!;
   const advance = commandEnvelopeSchema.parse({ operationId: randomUUID(), command: "advance", workstationId: lobby.workstationId, expected: {}, payload: { flightLegId: "leg-102-20261004", milestone: "boarding-open" } });
@@ -55,7 +55,7 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
   const flight = (await currentNativeRun(page, fixture.runId)).state.flights.find(row => row.id === "leg-102-20261004")!;
   for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) { const checkbox = page.getByRole("checkbox", { name: label, exact: true }); await checkbox.click(); await expect(checkbox).toBeChecked(); }
   await page.getByRole("button", { name: "Start boarding", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
   const panel = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }), frames: Parameters<typeof openNativeReader>[4] = [];
   const opened = await openNativeReader(page, panel, root, "Open emulator", frames);
   const setup = { ...opened, root, panel, frames, snapshot: () => currentNativeRun(page, fixture.runId) };
@@ -66,16 +66,16 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
     async function state() { const reply = await page.request.get(`${setup.root}/scanner/state?pairingId=${setup.launch.pairing.id}`); expect(reply.status()).toBe(200); return scannerStateSchema.parse(await reply.json()); }
     const armed = await state(), before = await setup.snapshot(), requests: string[] = [];
     page.on("request", request => { if (request.method() === "POST") requests.push(new URL(request.url()).pathname); });
-    const manifest = page.getByRole("region", { name: "Gate travellers", exact: true, includeHidden: true });
-    const filter = page.getByRole("textbox", { name: "Filter Gate traveller, PNR, or seat", exact: true });
-    await filter.fill("no synthetic traveller matches"); await expect(page.getByRole("button", { name: "Clear manifest filters", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Clear manifest filters", exact: true }).click();
+    const manifest = page.getByRole("region", { name: "Gate passengers", exact: true, includeHidden: true });
+    const filter = page.getByRole("textbox", { name: "Filter passenger, PNR, or seat", exact: true });
+    await filter.fill("no synthetic traveller matches"); await expect(page.getByRole("button", { name: "Clear filters", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters", exact: true }).click();
     const inspectionLeg = before.state.passengerLegs.find(leg => leg.flightLegId === flight.id && leg.accepted && !leg.boarded && !leg.hold && leg.seat && leg.boardingDocumentId && leg.id !== loaded.selected.passengerLegId)!;
     const inspectionPerson = before.state.passengers.find(person => person.id === inspectionLeg.passengerId)!;
     const name = `${inspectionPerson.givenName} ${inspectionPerson.familyName}`;
     await manifest.getByRole("row").filter({ has: page.getByRole("cell", { name: inspectionLeg.seat!, exact: true }) }).getByRole("button", { name, exact: true }).click();
-    await expect(page.getByRole("region", { name: "Active Gate traveller", exact: true })).toContainText(name);
-    await expect(page.getByRole("tab", { name: "Boarding", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText(name);
+    await expect(page.getByRole("tab", { name: "Passengers", exact: true })).toHaveAttribute("aria-selected", "true");
     await manifest.focus(); await manifest.press("PageDown"); await expect.poll(() => manifest.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     // Wait for the native PageDown animation to settle before recording its offset.
     const offsets = await manifest.evaluate(element => new Promise<{ top: number; left: number }>(resolve => {
@@ -89,8 +89,8 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
       if (width! <= 1100) {
         await page.getByRole("button", { name: "Passenger list", exact: true }).click();
         await expect(filter).toBeVisible();
-        await page.getByRole("button", { name: "Traveller details", exact: true }).click();
-        await expect(page.getByRole("region", { name: "Active Gate traveller", exact: true })).toContainText(name);
+        await page.getByRole("button", { name: "Passenger details", exact: true }).click();
+        await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText(name);
         await page.getByRole("button", { name: "Boarding controls", exact: true }).click();
       }
       await expect(page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true })).toBeVisible();
@@ -111,20 +111,20 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
     await info.attach("responsive-scroll-offsets", { body: JSON.stringify({ offsets, responsiveOffsets, restored: await manifest.evaluate(element => element.scrollTop) }), contentType: "application/json" });
     expect(await manifest.evaluate(element => element.scrollTop)).toBe(offsets.top);
     await setup.reader.getByRole("button", { name: "Scan loaded pass", exact: true }).click();
-    await expect(page.getByRole("status", { name: "Latest reader result", exact: true })).toContainText("Boarding completed");
+    await expect(page.getByRole("status", { name: "Latest reader result", exact: true })).toContainText("Boarded");
     await expect(page.getByText(/^Last paired-reader result ·/)).toBeVisible();
-    await expect(page.getByRole("region", { name: "Active Gate traveller", exact: true })).toContainText(name);
+    await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText(name);
     const after = await setup.snapshot(); expect(after.state.passengerLegs.filter(row => row.boarded)).toHaveLength(before.state.passengerLegs.filter(row => row.boarded).length + 1); expect(setup.frames).toHaveLength(1);
     const dock = page.getByRole("region", { name: "Boarding controls", exact: true });
-    const essential = [page.getByRole("button", { name: "Stop boarding", exact: true }), page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true }), panel.getByRole("button", { name: "Pause reader", exact: true }), page.getByRole("status", { name: "Latest reader result", exact: true })];
+    const essential = [page.getByRole("button", { name: "Pause boarding", exact: true }), page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true }), panel.getByRole("button", { name: "Pause reader", exact: true }), page.getByRole("status", { name: "Latest reader result", exact: true })];
     for (const [width, height] of [[1440, 900], [1280, 800]]) {
       await page.setViewportSize({ width: width!, height: height! });
       const bounds = (await dock.boundingBox())!;
       const listBounds = (await manifest.boundingBox())!, tableBounds = (await manifest.getByRole("table").boundingBox())!;
       expect(tableBounds.width).toBeLessThanOrEqual(listBounds.width + 1);
-      const inspector = page.getByRole("region", { name: "Selected traveller details", exact: true });
+      const inspector = page.getByRole("region", { name: "Selected passenger details", exact: true });
       const inspectorBounds = (await inspector.boundingBox())!;
-      await expect(inspector.locator("dt")).toHaveText(["PNR", "Flight", "Cabin / seat", "Acceptance", "Boarding", "Bags"]);
+      await expect(inspector.locator("dt")).toHaveText(["PNR", "Flight", "Cabin / seat", "Check-in", "Boarding", "Bags"]);
       for (const fact of await inspector.locator("dd").all()) {
         const box = (await fact.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(inspectorBounds.y);
@@ -156,7 +156,7 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
     expect(proportion).toBeGreaterThan(0.64); expect(proportion).toBeLessThan(0.70);
     const tableBounds = (await manifest.getByRole("table").boundingBox())!;
     expect(tableBounds.width).toBeLessThanOrEqual(manifestBounds.width + 1);
-    const travellerBounds = (await page.getByRole("region", { name: "Selected traveller details", exact: true }).boundingBox())!;
+    const travellerBounds = (await page.getByRole("region", { name: "Selected passenger details", exact: true }).boundingBox())!;
     expect(travellerBounds.height).toBeGreaterThan(230);
     await page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true }).focus();
     await page.screenshot({ path: info.outputPath("console-a-native-gate.png") });
@@ -179,12 +179,13 @@ test("Console A embedded manifest inspection and responsive panes retain the exa
     await expect(armAgain).toBeEnabled(); await armAgain.click();
     await expect.poll(async () => (await state()).armed).toBe(true);
     const pause = await holdNextRequest(page, `**${root}/scanner/pause`);
-    await page.getByRole("link", { name: "Open flight, passenger or PNR search", exact: true }).click(); await pause.started;
+    await page.getByRole("navigation").getByRole("link", { name: "Lobby", exact: true }).click(); await pause.started;
     await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
     expect((await state()).armed).toBe(true);
     pause.release();
-    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
-    expect(new URL(page.url()).searchParams.get("runId")).toBe(fixture.runId);
+    await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
+    // The desk link is a fresh entry. Home reattaches the remembered run.
+    await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(fixture.runId.slice(0, 8));
     expect((await state()).armed).toBe(false);
     await info.attach("manual-board-and-header-pause", { body: JSON.stringify({ afterManual, pairingId: setup.launch.pairing.id, pauseConfirmedBeforeHome: true }), contentType: "application/json" });
     await info.attach("armed-inspection-and-one-effect", { body: JSON.stringify({ armed, before, inspectedState, after, offsets, loaded: loaded.selected, frames: setup.frames, requests }), contentType: "application/json" });
@@ -196,14 +197,14 @@ test("Console A long manifest reaches its last traveller with pinned context and
   try {
     for (const theme of ["light", "dark"]) {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--long-manifest&viewMode=story&globals=theme:${theme}`);
-      const region = page.getByRole("region", { name: "Gate travellers", exact: true }); await expect(region.getByRole("row")).toHaveCount(121);
-      const heading = page.getByRole("heading", { name: "Gate", exact: true, level: 1 }), toolbar = page.getByRole("textbox", { name: "Filter Gate traveller, PNR, or seat", exact: true });
+      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--long-manifest&viewMode=story&globals=developerMode:on;theme:${theme}`);
+      const region = page.getByRole("region", { name: "Gate passengers", exact: true }); await expect(region.getByRole("row")).toHaveCount(121);
+      const heading = page.getByRole("heading", { name: "Gate", exact: true, level: 1 }), toolbar = page.getByRole("textbox", { name: "Filter passenger, PNR, or seat", exact: true });
       const before = await heading.boundingBox(), toolbarBefore = await toolbar.boundingBox();
       await region.focus(); await region.press("PageDown");
       await expect.poll(() => region.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
       await region.getByRole("button", { name: "Traveller 120 Example with a long synthetic family name", exact: true }).click();
-      await expect(page.getByRole("region", { name: "Active Gate traveller", exact: true })).toContainText("Traveller 120");
+      await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText("Traveller 120");
       expect(await heading.boundingBox()).toEqual(before); expect(await toolbar.boundingBox()).toEqual(toolbarBefore);
       await boundedDocument(page);
       await page.screenshot({ path: info.outputPath(`console-a-${theme}-1440.png`) });
@@ -227,7 +228,7 @@ test("Console A all adopted catalog destinations retain reachable internal conte
     for (const [width, height] of [[1280, 800], [390, 844], [720, 450]]) {
       await page.setViewportSize({ width: width!, height: height! });
       for (const story of stories) {
-        await page.goto(`${catalog.origin}/iframe.html?id=${story}&viewMode=story&globals=theme:dark`);
+        await page.goto(`${catalog.origin}/iframe.html?id=${story}&viewMode=story&globals=developerMode:on;theme:dark`);
         const content = page.getByRole("main", { name: "Workspace content", exact: true }); await expect(content).toBeVisible();
         await expect(content.locator("h1, h2").first()).toBeVisible();
         await content.focus(); await content.press("PageDown");
@@ -235,8 +236,8 @@ test("Console A all adopted catalog destinations retain reachable internal conte
         await content.press("Control+Home");
       }
     }
-    await page.goto(`${catalog.origin}/iframe.html?id=app-passenger-desk-tasks--seats&viewMode=story&globals=theme:dark`);
-    const traveller = page.getByRole("combobox", { name: "Seat traveller", exact: true }); await traveller.click(); await expect(page.getByRole("listbox")).toBeVisible(); await page.keyboard.press("Escape"); await expect(traveller).toBeFocused();
+    await page.goto(`${catalog.origin}/iframe.html?id=app-passenger-desk-tasks--seats&viewMode=story&globals=developerMode:on;theme:dark`);
+    const traveller = page.getByRole("combobox", { name: "Seat passenger", exact: true }); await traveller.click(); await expect(page.getByRole("listbox")).toBeVisible(); await page.keyboard.press("Escape"); await expect(traveller).toBeFocused();
     await info.attach("adopted-destinations", { body: JSON.stringify(observations), contentType: "application/json" });
   } finally { await catalog.close(); }
 });

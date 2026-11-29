@@ -244,7 +244,7 @@ test("native protected receipts migrate to a safe browser recovery index and wit
   await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, home: { ...configuration.home, enabled: false }, passengerDesk: { ...configuration.passengerDesk, enabled: false } }));
   await page.getByRole("button", { name: "Refresh access", exact: true }).click();
   await expect(page.getByRole("button", { name: "Refresh access", exact: true })).toBeEnabled();
-  await expect(page.getByRole("link", { name: "Home", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Lobby", exact: true })).toHaveCount(0);
   await checkedItem.getByRole("button", { name: "Resolve original", exact: true }).click();
   await expect(checkedItem).toContainText("Completed");
   await expect(checkedItem.getByText(checkedReceipt.outcome.message, { exact: true })).toBeVisible();

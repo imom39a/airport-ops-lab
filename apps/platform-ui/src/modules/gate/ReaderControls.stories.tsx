@@ -37,3 +37,7 @@ export const EmbeddedReviewRequired: Story = { render: () => <Preview embedded r
 export const EmbeddedUnconfirmed: Story = { render: () => <Preview embedded unresolved /> };
 
 export const EmbeddedDisconnected: Story = { render: () => <Preview embedded armed disconnected /> };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const PausedDeveloperMode: Story = { ...Paused, parameters: { ...Paused.parameters, developerMode: "on" } };
+export const EmbeddedDisconnectedDeveloperMode: Story = { ...EmbeddedDisconnected, parameters: { ...EmbeddedDisconnected.parameters, developerMode: "on" } };

@@ -1,3 +1,4 @@
+import { openSettings } from "./support/product-home.js";
 import { test, expect, type Page } from "@playwright/test";
 import { LabClient } from "../api/helpers.js";
 import { platformEmployee } from "../support/product-platform-fixture.js";
@@ -142,7 +143,7 @@ test("Station filters, paging and paused rolling windows preserve newer drafts a
   await page.getByRole("button", { name: "Refresh board", exact: true }).click();
   await expect(page.getByRole("button", { name: "Refresh board", exact: true })).toBeEnabled();
   expect((await (await page.request.get(query)).json()).clock.time).toBe(before.clock.time);
-  await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
+  await openSettings(page); await page.getByRole("radio", { name: "Dark", exact: true }).click(); await page.keyboard.press("Escape");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.screenshot({ path: info.outputPath("platform-station-dark.png"), fullPage: true, animations: "disabled" });
   await page.setViewportSize({ width: 320, height: 780 });

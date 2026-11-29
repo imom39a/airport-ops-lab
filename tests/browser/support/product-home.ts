@@ -49,7 +49,7 @@ export async function chooseOwned(page: Page, name: string, value: string) {
 
 export async function openHomeRun(page: Page, fixture: Awaited<ReturnType<typeof nativeHomeFixture>>) {
   await page.goto(`/app/workspaces/${fixture.workspace.id}/home`);
-  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
   const preset = fixture.run.run.preset.split("-").map(word => word[0]!.toUpperCase() + word.slice(1)).join(" ");
   await chooseOwned(page, "Operating run", `${preset} · ${fixture.run.runId.slice(0, 8)} · Active`);
   await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(fixture.run.runId.slice(0, 8));
@@ -60,4 +60,19 @@ export async function currentNativeRun(page: Page, runId: string) {
   const response = await page.request.get(`${nativeOperating}/runs/${runId}/snapshot`);
   expect(response.status()).toBe(200);
   return snapshotSchema.parse(await response.json());
+}
+
+/**
+ * Open an application address without reloading the document. The Home flight and
+ * reservation tasks remain as deep links; the landing buttons now open Lobby directly.
+ */
+export async function clientNavigate(page: Page, path: string) {
+  await page.evaluate(target => { history.pushState(null, "", target); dispatchEvent(new PopStateEvent("popstate")); }, path);
+}
+
+/** Settings sits in the account area. A narrow shell folds that area into "Workspace and account". */
+export async function openSettings(page: Page) {
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  if (!(await settings.isVisible())) await page.getByText("Workspace and account", { exact: true }).click();
+  await settings.click();
 }

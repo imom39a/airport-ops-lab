@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { AgentTaskScope, Flight, PassengerLeg } from "@airline/contracts";
-import { Button, Checkbox, Dialog, FormField, Label, Notice, Panel, RadioGroup, Textarea } from "@airline/ui";
+import { Button, Checkbox, Dialog, FormField, Label, Notice, Panel, RadioGroup, Textarea, useDeveloperMode } from "@airline/ui";
 import { useModuleContext } from "../../platform/module-context";
 import { TaskWorkbench, createAgentTransport, resolveAgentTaskScope, useAgentTasks, type AgentTaskApi } from "../agent-work";
 import { gateWorkbenchPresenters } from "./GateAgentViews";
@@ -9,6 +9,7 @@ import { useGateAgentHandoff } from "./use-gate-agent-handoff";
 import styles from "./Gate.module.css";
 
 export function GateAgentEntry({ runId, flight, leg, displayName, inline, client }: { runId: string; flight: Flight; leg: PassengerLeg; displayName: string; inline: boolean; client?: { api: AgentTaskApi; resolveScope(): Promise<AgentTaskScope> } }) {
+  const developer = useDeveloperMode();
   const context = useModuleContext(), navigate = useNavigate(), trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false), [mode, setMode] = useState<"investigate" | "resolve">(leg.hold ? "resolve" : "investigate"), [assistance, setAssistance] = useState(false), [resolving, setResolving] = useState(false), [problem, setProblem] = useState("");
   const target = { kind: "workspace" as const, tenantId: context.workspace.tenantId, workspaceId: context.workspace.id };
@@ -37,18 +38,18 @@ export function GateAgentEntry({ runId, flight, leg, displayName, inline, client
   const workbench = `/workspaces/${encodeURIComponent(context.workspace.id)}/agent-work${frame.task ? `/tasks/${encodeURIComponent(frame.task.taskId)}` : ""}`;
   const content = <div className={styles.gate}>
     <p>{displayName} · {flight.displayFlight} · {flight.departureLocalDate ?? flight.originDate}</p>
-    <p>Synthetic operation. Staff review and exact approval are required before a permitted change.</p>
-    {problem && <Notice tone="warning" title="Selected context unavailable">{problem}</Notice>}
+    <p>{developer ? "Synthetic operation. Staff review and exact approval are required before a permitted change." : "AI proposes. Nothing changes until you review and approve it."}</p>
+    {problem && <Notice tone="warning" title={developer ? "Selected context unavailable" : "This passenger is not open"}>{problem}</Notice>}
     {handoff.problem && <Notice tone="warning" title="Native handoff unavailable">{handoff.problem}</Notice>}
-    {!frame.loading && !createAllowed && <Notice title="AI authority required">An enabled Gate installation and an explicit scoped AI execution grant are required. Native Gate remains available.</Notice>}
+    {!frame.loading && !createAllowed && <Notice title={developer ? "AI authority required" : "AI help is not available to you here"}>{developer ? "An enabled Gate installation and an explicit scoped AI execution grant are required. Native Gate remains available." : "Ask your supervisor for AI task access. You can still work this passenger yourself."}</Notice>}
     {!frame.task && <form className={styles.gate} onSubmit={event => { event.preventDefault(); void start(); }}>
-      <FormField id={`gate-agent-goal-${leg.id}`} label="Delegated goal">{props => <Textarea {...props} value={frame.goal} onChange={event => controller.editGoal(event.target.value)} required maxLength={2_000} rows={3} />}</FormField>
-      <RadioGroup label="AI task mode" value={mode} onValueChange={value => { if (value === "investigate" || value === "resolve") setMode(value); }} options={[{ value: "investigate", label: "Investigate and propose a remedy" }, { value: "resolve", label: "Resolve permitted synthetic steps", disabled: !resolveAllowed }]} />
-      {mode === "resolve" && <><p>Requested remedy: Resolve synthetic hold.</p><div className={styles.actions}><Checkbox id={`gate-agent-assistance-${leg.id}`} checked={assistance} onCheckedChange={checked => setAssistance(checked === true)} /><Label htmlFor={`gate-agent-assistance-${leg.id}`}>Assign me as assistance coordinator</Label></div><p className={styles.secondary}>An assignment records local coordination. Missing field setup or permission requires a native handoff.</p></>}
+      <FormField id={`gate-agent-goal-${leg.id}`} label={developer ? "Delegated goal" : "What should the AI do?"}>{props => <Textarea {...props} value={frame.goal} onChange={event => controller.editGoal(event.target.value)} required maxLength={2_000} rows={3} />}</FormField>
+      <RadioGroup label="AI task mode" value={mode} onValueChange={value => { if (value === "investigate" || value === "resolve") setMode(value); }} options={[{ value: "investigate", label: "Investigate and propose a remedy" }, { value: "resolve", label: developer ? "Resolve permitted synthetic steps" : "Fix it, with my approval", disabled: !resolveAllowed }]} />
+      {mode === "resolve" && <><p>{developer ? "Requested remedy: Resolve synthetic hold." : "Requested remedy: resolve the review hold."}</p><div className={styles.actions}><Checkbox id={`gate-agent-assistance-${leg.id}`} checked={assistance} onCheckedChange={checked => setAssistance(checked === true)} /><Label htmlFor={`gate-agent-assistance-${leg.id}`}>Assign me as assistance coordinator</Label></div><p className={styles.secondary}>An assignment records local coordination. Missing field setup or permission requires a native handoff.</p></>}
       <Button type="submit" loading={resolving || frame.pending} disabled={!createAllowed || frame.loading || frame.stale || !!frame.original || !frame.goal.trim() || mode === "resolve" && !resolveAllowed}>Start task</Button>
     </form>}
-    {sameScope ? <TaskWorkbench model={model} presenters={gateWorkbenchPresenters(handoff.openNative)} compact /> : <Notice title="Earlier exception task">The recovered task belongs to an earlier selection. Open Agent work to inspect that exact task.</Notice>}
-    {(frame.task || frame.original) && <Button variant="secondary" onClick={() => navigate(workbench)}>Open Agent work</Button>}
+    {sameScope ? <TaskWorkbench model={model} presenters={gateWorkbenchPresenters(handoff.openNative)} compact /> : <Notice title="Earlier exception task">{developer ? "The recovered task belongs to an earlier selection. Open AI tasks to inspect that exact task." : "An earlier task is still open for another passenger. Open AI tasks to see it."}</Notice>}
+    {(frame.task || frame.original) && <Button variant="secondary" onClick={() => navigate(workbench)}>Open AI tasks</Button>}
   </div>;
-  return <div className={styles.gate}><Button ref={trigger} variant="secondary" onClick={() => setOpen(value => !value)}>Delegate exception</Button>{open && inline ? <Panel title="Gate AI" actions={<Button variant="ghost" onClick={() => setOpen(false)}>Close AI panel</Button>}>{content}</Panel> : <Dialog open={open && !inline} onOpenChange={setOpen} title="Delegate Gate exception" description="Delegate this exact selected synthetic traveller." onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>{content}</Dialog>}</div>;
+  return <div className={styles.gate}><Button ref={trigger} variant="secondary" onClick={() => setOpen(value => !value)}>Delegate exception</Button>{open && inline ? <Panel title="Gate AI" actions={<Button variant="ghost" onClick={() => setOpen(false)}>Close AI panel</Button>}>{content}</Panel> : <Dialog open={open && !inline} onOpenChange={setOpen} title="Delegate Gate exception" description={developer ? "Delegate this exact selected synthetic traveller." : "Ask AI to look into this passenger."} onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }}>{content}</Dialog>}</div>;
 }

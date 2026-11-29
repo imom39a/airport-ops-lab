@@ -32,11 +32,14 @@ starts the platform UI and backend. The example environment selects the full
 module configuration. Rollout never grants account, tenant, workspace or run access.
 
 Open `/app/demo` for a private Normal, Core recovery or Station operations demo.
-The simulator starts paused. Home leads to flight and PNR search, seats,
-check-in, review holds, bags, virtual output, Gate readiness, boarding and
-closeout. Staff lab needs the explicitly configured staff password and can
-invite another workstation to a shared run. Named employee login needs a
-persistent auth secret, explicit enablement, offline account provisioning and
+The simulator starts paused. Choose the Lobby or Gate desk. Lobby leads to flight
+and PNR search, seats, check-in, review holds, bags and boarding pass output.
+Gate leads to readiness, boarding and closeout. Turn on Developer mode in
+Settings for Lab, the simulation clock, the reader emulator and record
+identifiers. The [agent view guide](docs/development/agent-view-and-developer-mode.md)
+explains both views. Staff lab needs the explicitly configured staff password
+and can invite another workstation to a shared run. Named employee login needs
+a persistent auth secret, explicit enablement, offline account provisioning and
 grants. Follow the [UI platform guide](docs/development/ui-platform.md).
 
 For one local production process:

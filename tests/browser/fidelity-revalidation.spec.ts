@@ -59,7 +59,7 @@ test('lost party and boarding replies retain every outcome, observer readiness a
     if (request.url().endsWith('/commands') && request.postDataJSON()?.command === 'checkIn') checkInRequests.push(request.postDataJSON());
   });
   await start(lobby, true);
-  await openPnr(lobby, 'LAB100'); await seat(lobby, 'Maya Rios', '20A'); await seat(lobby, 'Noah Rios', '20B');
+  await openPnr(lobby, 'D8RS5C'); await seat(lobby, 'Maya Rios', '20A'); await seat(lobby, 'Noah Rios', '20B');
   await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
   const owner = await operator(lobby);
   await owner.command('loseNextReply', { workstationId: owner.workstationId });
@@ -78,7 +78,7 @@ test('lost party and boarding replies retain every outcome, observer readiness a
   expect(checkInRequests).toHaveLength(1);
   expect(checkInRequests[0]!.operationId).toBe(originalCheckIn.operationId);
 
-  await openPnr(lobby, 'LAB101');
+  await openPnr(lobby, 'F8SS6W');
   await lobby.getByRole('button', { name: 'Lina Patel', exact: true }).click();
   await lobby.getByRole('button', { name: 'Resolve review hold', exact: true }).click();
   const reason = 'Synthetic shared-desk review completed for Lina.';
@@ -131,7 +131,7 @@ test('lost party and boarding replies retain every outcome, observer readiness a
     const afterBackground = await snapshot(lobby);
     expect(afterBackground.state.audit).toHaveLength(200);
     expect(afterBackground.state.audit.some(a => a.operationId === holdReceipt.operationId)).toBe(false);
-    await openPnr(lobby, 'LAB101'); await lobby.getByRole('tab', { name: 'History', exact: true }).click();
+    await openPnr(lobby, 'F8SS6W'); await lobby.getByRole('tab', { name: 'History', exact: true }).click();
     const history = lobby.locator('.reservation-history');
     const resolvedHold = history.getByRole('row').filter({ hasText: reason });
     await expect(resolvedHold).toContainText('Lina Patel');
@@ -139,7 +139,7 @@ test('lost party and boarding replies retain every outcome, observer readiness a
     await expect(resolvedHold).toContainText(owner.workstationId);
     await expect(history.getByText('Maya Rios', { exact: true })).toHaveCount(0);
     await expect(history).toContainText('Output job');
-    await lobby.reload(); await openPnr(lobby, 'LAB101'); await lobby.getByRole('tab', { name: 'History', exact: true }).click();
+    await lobby.reload(); await openPnr(lobby, 'F8SS6W'); await lobby.getByRole('tab', { name: 'History', exact: true }).click();
     await expect(lobby.locator('.reservation-history')).toContainText(reason);
     await lobby.screenshot({ path: info.outputPath('retained-pnr-history.png'), fullPage: true });
   } finally { await observer?.context.close(); await invitedGate.context.close(); }

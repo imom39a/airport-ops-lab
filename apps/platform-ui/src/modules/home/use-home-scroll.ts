@@ -54,6 +54,20 @@ export function useHomeScroll(runtime: OperatingRuntimeController, taskKey: stri
     const saved = runtime.selection.snapshot().scroll[taskKey];
     if (main) main.scrollTo(saved?.left ?? 0, saved?.top ?? 0);
     else window.scrollTo(saved?.left ?? 0, saved?.top ?? 0);
+    // Returning from another module remounts this task. Panels that settle after the
+    // first frame shift the page. Hold the restored position until layout settles,
+    // unless the participant has moved on.
+    let settle: ResizeObserver | undefined, settleTimer: number | undefined, holding = false;
+    const hold = () => { if (holding && main && saved && (main.scrollTop !== saved.top || main.scrollLeft !== saved.left)) main.scrollTo(saved.left, saved.top); };
+    const settled = () => { holding = false; settle?.disconnect(); settle = undefined; if (settleTimer !== undefined) clearTimeout(settleTimer); main?.removeEventListener("scroll", hold); for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.removeEventListener(type, settled, true); };
+    if (main && saved && (saved.top || saved.left)) {
+      holding = true;
+      settle = new ResizeObserver(hold);
+      for (const child of main.children) settle.observe(child);
+      main.addEventListener("scroll", hold, { passive: true });
+      for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.addEventListener(type, settled, true);
+      settleTimer = window.setTimeout(settled, 1500);
+    }
     const previous = input.current, query = document.getElementById("home-query");
     if (previous?.key === taskKey && previous.current() && query instanceof HTMLInputElement && document.activeElement === document.body) {
       query.focus({ preventScroll: true });
@@ -63,8 +77,13 @@ export function useHomeScroll(runtime: OperatingRuntimeController, taskKey: stri
     const positionNow = () => ({ left: main?.scrollLeft ?? window.scrollX, top: main?.scrollTop ?? window.scrollY });
     let position = positionNow(), scheduled: number | undefined, closed = false;
     const flush = () => { if (lease.isCurrent()) runtime.selection.rememberScroll(taskKey, position); };
-    const current = () => { position = positionNow(); flush(); };
+    // An explicit capture is where the participant left. Layout shifts while a
+    // destination opens can move the page; only their own later input replaces it.
+    let pinned = false;
+    const unpin = () => { pinned = false; };
+    const current = () => { position = positionNow(); pinned = true; flush(); };
     const scroll = () => {
+      if (pinned || holding) return;
       position = positionNow();
       if (scheduled !== undefined) return;
       scheduled = requestAnimationFrame(() => { scheduled = undefined; flush(); });
@@ -74,10 +93,13 @@ export function useHomeScroll(runtime: OperatingRuntimeController, taskKey: stri
       if (closed) return;
       closed = true;
       if (scheduled !== undefined) cancelAnimationFrame(scheduled);
+      settled();
+      for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.removeEventListener(type, unpin, true);
       flush(); target.removeEventListener("scroll", scroll);
       if (capture.current === current) capture.current = null;
     };
     capture.current = current; target.addEventListener("scroll", scroll, { passive: true });
+    for (const type of ["wheel", "pointerdown", "keydown", "touchstart"]) document.addEventListener(type, unpin, true);
     const forget = resource.own(close);
     return () => { forget(); close(); resource.dispose(); };
   }, [runtime, taskKey]);

@@ -93,6 +93,8 @@ export class OperatingHost {
     return this.active.runtime;
   }
 
+  /** The runtime a module already opened for this workspace. It never creates or replaces one. */
+  activeRuntime(workspaceId: string): OperatingRuntime | null { return this.active?.workspaceId === workspaceId ? this.active.runtime : null; }
   originals() { return this.owner; }
   rememberedRun(workspace: ProductWorkspace) {
     const identity = this.options.captureIdentity();

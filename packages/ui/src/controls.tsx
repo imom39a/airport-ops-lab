@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type FieldsetHTMLAttributes, type HTMLAttributes, type TableHTMLAttributes, type ComponentPropsWithoutRef, type ReactNode, type Ref, type UIEventHandler } from "react";
-import { Checkbox as PrimitiveCheckbox, Dialog as PrimitiveDialog, Label as PrimitiveLabel, RadioGroup as PrimitiveRadioGroup, Select as PrimitiveSelect, Tabs as PrimitiveTabs } from "radix-ui";
+import { Checkbox as PrimitiveCheckbox, Switch as PrimitiveSwitch, Dialog as PrimitiveDialog, Label as PrimitiveLabel, RadioGroup as PrimitiveRadioGroup, Select as PrimitiveSelect, Tabs as PrimitiveTabs } from "radix-ui";
 import { twMerge } from "tailwind-merge";
 
 const classes = (...parts: (string | undefined | false)[]) => twMerge(parts.filter(Boolean).join(" "));
@@ -35,6 +35,14 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(function Ch
   return <PrimitiveCheckbox.Root {...props} ref={ref} className={classes(control, inputAppearance, "inline-flex size-4 shrink-0 items-center justify-center rounded data-[state=checked]:border-accent data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:border-accent data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-foreground aria-invalid:border-danger", className)}>
     <PrimitiveCheckbox.Indicator className="text-xs leading-none"><span aria-hidden="true" className="[[data-state=indeterminate]_&]:hidden">✓</span><span aria-hidden="true" className="hidden [[data-state=indeterminate]_&]:inline">−</span></PrimitiveCheckbox.Indicator>
   </PrimitiveCheckbox.Root>;
+});
+
+export type SwitchProps = Omit<ComponentPropsWithoutRef<typeof PrimitiveSwitch.Root>, "asChild" | "children">;
+/** An immediate on/off setting. Pair it with Label. Use Checkbox for selections that a form submits later. */
+export const Switch = forwardRef<HTMLButtonElement, SwitchProps>(function Switch({ className, ...props }, ref) {
+  return <PrimitiveSwitch.Root {...props} ref={ref} className={classes(control, "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-border bg-muted data-[state=checked]:border-accent data-[state=checked]:bg-accent", className)}>
+    <PrimitiveSwitch.Thumb className="block size-4 translate-x-1 rounded-full bg-surface shadow transition-transform data-[state=checked]:translate-x-6 motion-reduce:transition-none" />
+  </PrimitiveSwitch.Root>;
 });
 
 export interface ChoiceOption { value: string; label: string; disabled?: boolean }

@@ -24,13 +24,12 @@ test("P22-01 two independent named workstations complete the Normal domestic dep
   };
   record(lobby);
   async function pnr(locator: string) {
-    await lobby.getByRole("button", { name: "Back to Home", exact: true }).click();
+    await lobby.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
     await lobby.getByRole("button", { name: `Open PNR ${locator}`, exact: true }).click();
-    await lobby.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
-    await expect(lobby.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+    await expect(lobby.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible();
   }
   async function seat(name: string, label: string) {
-    await lobby.getByRole("tab", { name: "Seats", exact: true }).click(); await chooseOwned(lobby, "Seat traveller", name);
+    await lobby.getByRole("tab", { name: "Seats", exact: true }).click(); await chooseOwned(lobby, "Seat passenger", name);
     const map = lobby.getByRole("region", { name: "Seat map", exact: true });
     await map.getByRole("button", { name: `Seat ${label}, free`, exact: true }).click();
     await map.getByRole("button", { name: `Assign ${label}`, exact: true }).click();
@@ -63,45 +62,46 @@ test("P22-01 two independent named workstations complete the Normal domestic dep
     await expect(gate.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
     const scanner = gate.getByRole("textbox", { name: "Scan virtual boarding token", exact: true });
     await scanner.fill("draft retained during lobby work");
-    await lobby.getByRole("button", { name: "Open PNR LAB100", exact: true }).click();
-    await lobby.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
+    await lobby.getByRole("button", { name: "Open PNR D8RS5C", exact: true }).click();
     await seat("Maya Rios", "20A"); await seat("Noah Rios", "20B");
     await lobby.getByRole("tab", { name: "Overview", exact: true }).click();
-    await lobby.getByRole("button", { name: "Check in 2 selected travellers", exact: true }).click();
+    await lobby.getByRole("button", { name: "Check in 2 passengers", exact: true }).click();
     await expect.poll(async () => (await currentNativeRun(lobby, fixture.run.runId)).state.passengerLegs.filter(row => ["pax-001-leg-102", "pax-002-leg-102"].includes(row.id) && row.accepted).length).toBe(2);
     for (const [name, id] of [["Maya Rios", "pax-001-leg-102"], ["Noah Rios", "pax-002-leg-102"]]) {
-      await lobby.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("button", { name, exact: true }).click();
-      await lobby.getByRole("button", { name: "Output pass", exact: true }).click();
+      await lobby.getByRole("region", { name: "Passenger list", exact: true }).getByRole("button", { name, exact: true }).click();
+      await lobby.getByRole("button", { name: "Print pass", exact: true }).click();
       await expect.poll(async () => {
         const current = await currentNativeRun(lobby, fixture.run.runId), document = current.state.boardingDocuments.find(row => row.passengerLegId === id)!;
         return current.state.printJobs.filter(row => row.documentId === document.id && row.documentKind === "pass" && row.state === "succeeded").length;
       }).toBe(1);
-      await lobby.getByRole("tab", { name: "Bags", exact: true }).click(); await chooseOwned(lobby, "Bag traveller", name);
+      await lobby.getByRole("tab", { name: "Bags", exact: true }).click(); await chooseOwned(lobby, "Bag passenger", name);
       await lobby.getByRole("spinbutton", { name: "Bag weight (kg)", exact: true }).fill("18");
       await lobby.getByRole("button", { name: "Accept one bag", exact: true }).click();
       await expect.poll(async () => (await currentNativeRun(lobby, fixture.run.runId)).state.bags.filter(row => row.passengerLegId === id && row.accepted).length).toBe(1);
       await lobby.getByRole("tab", { name: "Overview", exact: true }).click();
     }
     await expect(scanner).toHaveValue("draft retained during lobby work");
-    await pnr("LAB101");
-    await lobby.getByRole("button", { name: "Check in 2 selected travellers", exact: true }).click();
-    await expect(lobby.getByRole("status", { name: "Party check-in results", exact: true })).toContainText("Resolve the review hold");
-    await lobby.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("button", { name: "Lina Patel", exact: true }).click();
+    await pnr("F8SS6W");
+    // A review hold blocks check-in up front. The ready passenger checks in alone.
+    await expect(lobby.getByRole("list", { name: "Not ready for check-in", exact: true }).getByRole("listitem").filter({ hasText: "Lina Patel" })).toContainText("Review hold");
+    await lobby.getByRole("button", { name: "Check in 1 passenger", exact: true }).click();
+    await expect.poll(async () => (await currentNativeRun(lobby, fixture.run.runId)).state.passengerLegs.find(row => row.id === "pax-004-leg-102")!.accepted).toBe(true);
+    await lobby.getByRole("region", { name: "Passenger list", exact: true }).getByRole("button", { name: "Lina Patel", exact: true }).click();
     await lobby.getByRole("button", { name: "Resolve review hold", exact: true }).click();
     await lobby.getByRole("textbox", { name: "Resolution reason", exact: true }).fill("Synthetic eligibility review completed for this demo.");
     await lobby.getByRole("button", { name: "Resolve hold", exact: true }).click();
     await expect(lobby.getByRole("dialog")).toHaveCount(0);
-    const lina = lobby.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("checkbox", { name: "Select Lina Patel", exact: true });
+    const lina = lobby.getByRole("region", { name: "Passenger list", exact: true }).getByRole("checkbox", { name: "Select Lina Patel", exact: true });
     if (!(await lina.isChecked())) await lina.check();
-    await lobby.getByRole("button", { name: "Check in 1 selected traveller", exact: true }).click();
+    await lobby.getByRole("button", { name: "Check in 1 passenger", exact: true }).click();
     await expect.poll(async () => (await currentNativeRun(lobby, fixture.run.runId)).state.passengerLegs.find(row => row.id === "pax-003-leg-102")!.accepted).toBe(true);
-    await lobby.getByRole("button", { name: "Output pass", exact: true }).click();
+    await lobby.getByRole("button", { name: "Print pass", exact: true }).click();
     await advance("Boarding opens");
     const flight = (await currentNativeRun(gate, fixture.run.runId)).state.flights.find(row => row.id === main)!;
     for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) {
       const box = gate.getByRole("checkbox", { name: label, exact: true }); await box.click(); await expect(box).toBeChecked();
     }
-    await gate.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(gate.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+    await gate.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(gate.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
     const issued = (await currentNativeRun(gate, fixture.run.runId)).state.boardingDocuments;
     for (const id of ["pax-001-leg-102", "pax-002-leg-102", "pax-003-leg-102"]) {
       await scanner.fill(issued.find(row => row.passengerLegId === id)!.token); await scanner.press("Enter");
@@ -113,7 +113,7 @@ test("P22-01 two independent named workstations complete the Normal domestic dep
     await gate.getByRole("button", { name: "Load wrong-flight sample", exact: true }).click(); await scanner.press("Enter");
     await expect(gate.getByRole("status", { name: "Latest boarding result", exact: true })).toContainText("Wrong flight");
     await advance("Boarding closes");
-    await gate.getByRole("button", { name: "Stop boarding", exact: true }).click();
+    await gate.getByRole("button", { name: "Pause boarding", exact: true }).click();
     await gate.getByRole("tab", { name: "Closeout", exact: true }).click(); await gate.getByRole("button", { name: "Close out flight", exact: true }).click();
     await expect.poll(async () => (await currentNativeRun(gate, fixture.run.runId)).state.flights.find(row => row.id === main)!.mode).toBe("closed");
     const after = await currentNativeRun(gate, fixture.run.runId), legs = after.state.passengerLegs.filter(row => row.flightLegId === main), bags = after.state.bags.filter(row => legs.some(leg => leg.id === row.passengerLegId));
@@ -154,14 +154,14 @@ test("P22-04 Native Core recovery keeps the failed output issuance and explicitl
     expect((await gate.request.post(nativeOperating + "/invitations/redeem", { headers: { Origin: origin, "X-CSRF-Token": identity.csrfToken }, data: { token: (await invitation.json()).token } })).status()).toBe(200);
     await gate.goto(`/app/workspaces/${fixture.workspace.id}/gate/flights/${main}/boarding?runId=${fixture.run.runId}`);
     await expect(gate.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
-    await lobby.getByRole("button", { name: "Open PNR LAB100", exact: true }).click(); await lobby.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
+    await lobby.getByRole("button", { name: "Open PNR D8RS5C", exact: true }).click();
     await lobby.getByRole("tab", { name: "Seats", exact: true }).click(); await lobby.getByRole("button", { name: "Seat 20A, free", exact: true }).click(); await lobby.getByRole("button", { name: "Assign 20A", exact: true }).click();
     await expect(lobby.getByRole("status", { name: "Seat assignment for Maya Rios", exact: true })).toContainText("Completed");
-    await lobby.getByRole("tab", { name: "Overview", exact: true }).click(); await lobby.getByRole("button", { name: "Check in 2 selected travellers", exact: true }).click();
+    await lobby.getByRole("tab", { name: "Overview", exact: true }).click(); await lobby.getByRole("button", { name: /^Check in [12] passengers?$/ }).click();
     await expect.poll(async () => (await coreSnapshot(lobby, fixture.run.runId)).state.passengerLegs.find(row => row.id === "pax-001-leg-102")!.accepted).toBe(true);
     const issued = (await coreSnapshot(lobby, fixture.run.runId)).state.boardingDocuments.find(row => row.passengerLegId === "pax-001-leg-102")!;
-    await lobby.getByRole("button", { name: "Output pass", exact: true }).click();
-    await expect(lobby.getByRole("region", { name: "Active traveller", exact: true })).toContainText("Output failed");
+    await lobby.getByRole("button", { name: "Print pass", exact: true }).click();
+    await expect(lobby.getByRole("region", { name: "Selected passenger", exact: true })).toContainText("Output failed");
     await lobby.getByRole("button", { name: "Reprint pass", exact: true }).click();
     await expect.poll(async () => (await coreSnapshot(lobby, fixture.run.runId)).state.printJobs.filter(row => row.documentId === issued.id).map(row => row.state)).toEqual(["failed", "succeeded"]);
     expect((await coreSnapshot(lobby, fixture.run.runId)).state.boardingDocuments.find(row => row.id === issued.id)!.token).toBe(issued.token);
@@ -179,7 +179,7 @@ test("P22-04 Native Core recovery keeps the failed output issuance and explicitl
     async function ready(label: string) {
       const flight = (await coreSnapshot(gate, fixture.run.runId)).state.flights.find(row => row.id === main)!;
       for (const name of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${label} acknowledged`]) { const box = gate.getByRole("checkbox", { name, exact: true }); if (!(await box.isChecked())) await box.click(); await expect(box).toBeChecked(); }
-      await gate.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(gate.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+      await gate.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(gate.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
     }
     await advance(); await ready("B12");
     await lobby.getByRole("button", { name: "Run controls", exact: true }).click();
@@ -219,9 +219,9 @@ test("P22-03 Native Home Passenger and Gate retain keyboard servicing and usable
   await writeFile(fixture.configurationPath, JSON.stringify({ ...configuration, gate: { enabled: true, available: true }, lab: { enabled: true, available: true } }));
   await openHomeRun(page, fixture);
   const query = page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true });
-  await query.fill("LAB100"); const result = page.waitForResponse(reply => new URL(reply.url()).pathname.endsWith("/search") && new URL(reply.url()).searchParams.get("q") === "LAB100");
+  await query.fill("D8RS5C"); const result = page.waitForResponse(reply => new URL(reply.url()).pathname.endsWith("/search") && new URL(reply.url()).searchParams.get("q") === "D8RS5C");
   await query.press("Enter"); expect((await result).status()).toBe(200);
-  const open = page.getByRole("button", { name: "Open PNR LAB100", exact: true }); await open.focus(); await open.press("Enter");
+  const open = page.getByRole("button", { name: "Open PNR D8RS5C", exact: true }); await open.focus(); await open.press("Enter");
   const observedContext = await currentNativeRun(page, fixture.run.runId), contextFlight = observedContext.state.flights.find(row => row.id === main)!;
   const operatingContext = page.getByRole("region", { name: "Operating context", exact: true });
   for (const value of [fixture.workspace.name, observedContext.runId.slice(0, 8), "Facilitator", "Paused", `${observedContext.clock.speed}×`]) await expect(operatingContext).toContainText(value);
@@ -234,18 +234,16 @@ test("P22-03 Native Home Passenger and Gate retain keyboard servicing and usable
   const cutoff = Date.parse(contextFlight.estimatedDeparture) - 30 * 60_000, boardingCloses = Date.parse(contextFlight.estimatedDeparture) - 5 * 60_000;
   await expect(flightContext.getByText("Check-in / bags close", { exact: true }).locator("..")).toContainText(localTime(cutoff));
   await expect(flightContext.getByText("Boarding", { exact: true }).locator("..")).toContainText(`${localTime(cutoff)}–${localTime(boardingCloses)}`);
-  await page.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
   await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(`${fixture.workspace.name} · ${fixture.workspace.mode}`);
   const seats = page.getByRole("tab", { name: "Seats", exact: true }); await seats.focus(); await seats.press("Enter");
   const target = page.getByRole("button", { name: "Seat 20A, free", exact: true }); await target.focus(); await target.press("Enter");
   const assign = page.getByRole("button", { name: "Assign 20A", exact: true }); await assign.focus(); await assign.press("Enter");
   await expect.poll(async () => (await currentNativeRun(page, fixture.run.runId)).state.passengerLegs.find(row => row.id === "pax-001-leg-102")!.seat).toBe("20A");
-  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
-  await page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true }).fill("LAB101");
+  await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
+  await page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true }).fill("F8SS6W");
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("button", { name: "Open PNR LAB101", exact: true }).click();
-  await page.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
-  await page.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("button", { name: "Lina Patel", exact: true }).click();
+  await page.getByRole("button", { name: "Open PNR F8SS6W", exact: true }).click();
+  await page.getByRole("region", { name: "Passenger list", exact: true }).getByRole("button", { name: "Lina Patel", exact: true }).click();
   const hold = page.getByRole("button", { name: "Resolve review hold", exact: true }); await hold.focus(); await hold.press("Enter");
   const modal = page.getByRole("dialog"), reason = page.getByRole("textbox", { name: "Resolution reason", exact: true });
   await expect(reason).toBeFocused(); await expect(modal.getByRole("button", { name: "Resolve hold", exact: true })).toBeDisabled();
@@ -260,26 +258,26 @@ test("P22-03 Native Home Passenger and Gate retain keyboard servicing and usable
   await controls.focus(); await controls.press("Enter"); const drawer = page.getByRole("dialog", { name: "Run controls", exact: true });
   for (let index = 0; index < 12; ++index) { await page.keyboard.press("Tab"); expect(await drawer.evaluate(element => element.contains(document.activeElement))).toBe(true); }
   await page.keyboard.press("Escape"); await expect(drawer).toHaveCount(0); await expect(controls).toBeFocused();
-  await page.goto(passengerUrl); await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+  await page.goto(passengerUrl); await expect(page.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible();
   const measurements: { screen: string; width: number; height: number; overflow: boolean; visibleRows?: number }[] = [];
   for (const screen of ["Passenger", "Home", "Gate"]) {
     if (screen === "Home") {
-      await page.getByRole("button", { name: "Back to Home", exact: true }).click();
-      await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+      await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
+      await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Upcoming departures", exact: true })).toBeVisible();
       await expect(page.getByRole("region", { name: "Dated departures table", exact: true }).getByRole("row")).toHaveCount(fixture.run.state.flights.filter(row => row.departureStation === "JFK" && (row.departureLocalDate ?? row.originDate) === "2026-10-04").length + 1);
     }
     if (screen === "Gate") {
       await expect(page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true })).toHaveValue("");
       await page.getByRole("row").filter({ hasText: "LAB102" }).getByRole("button", { name: "Gate", exact: true }).click();
-      await page.getByRole("tab", { name: "Manifest", exact: true }).click();
+      await page.getByRole("tab", { name: "Passenger list", exact: true }).click();
     }
     for (const [width, height] of [[1440, 900], [1280, 800], [1024, 800], [390, 844], [320, 600]]) {
       await page.setViewportSize({ width: width!, height: height! });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       let visibleRows: number | undefined;
       if (screen === "Gate") {
-        const table = page.getByRole("region", { name: "Gate travellers", exact: true });
+        const table = page.getByRole("tabpanel", { name: "Passenger list", exact: true }).getByRole("region", { name: "Gate passengers", exact: true });
         await table.scrollIntoViewIfNeeded();
         visibleRows = await table.evaluate(element => { const box = element.getBoundingClientRect(); return [...element.querySelectorAll("tbody tr")].filter(row => { const bounds = row.getBoundingClientRect(); return bounds.top >= box.top && bounds.bottom <= Math.min(box.bottom, innerHeight); }).length; });
         if (width! >= 1280) expect(visibleRows).toBeGreaterThanOrEqual(12);
@@ -289,7 +287,7 @@ test("P22-03 Native Home Passenger and Gate retain keyboard servicing and usable
       await page.screenshot({ path: info.outputPath(`native-${screen.toLowerCase()}-${width}.png`), fullPage: true });
     }
   }
-  await page.getByRole("tab", { name: "Boarding", exact: true }).click();
+  await page.getByRole("tab", { name: "Passengers", exact: true }).click();
   await openBoardingSetup(page);
   await page.getByRole("button", { name: "Focus scanner", exact: true }).click(); await expect(page.getByRole("textbox", { name: "Scan virtual boarding token", exact: true })).toBeFocused();
   expect(errors).toEqual([]);
@@ -306,8 +304,7 @@ test("P22-02 Native Passenger recovers a repeated and missing live transaction w
   });
   const fixture = await nativeHomeFixture(page), origin = new URL(page.url()).origin, root = `${nativeOperating}/runs/${fixture.run.runId}`;
   await openHomeRun(page, fixture);
-  await page.getByRole("button", { name: "Open PNR LAB100", exact: true }).click();
-  await page.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
+  await page.getByRole("button", { name: "Open PNR D8RS5C", exact: true }).click();
   await page.getByRole("tab", { name: "Seats", exact: true }).click();
   const map = page.getByRole("region", { name: "Seat map", exact: true });
   await map.getByRole("button", { name: "Seat 20A, free", exact: true }).click();

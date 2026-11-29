@@ -12,3 +12,6 @@
   .facts div { grid-template-columns: 1fr; gap: .25rem; }
   .workbench { gap: .75rem; }
 }
+
+/* The four parts of a task, in the order an agent reads them. */
+.partHeading { margin: .75rem 0 .25rem; font-size: .6875rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-subtle); }

@@ -8,8 +8,8 @@ export const catalogArmId = "33333333-3333-4333-8333-333333333333";
 const gateContextId = "44444444-4444-4444-8444-444444444444";
 export const catalogIssuedPass = issuedPassSchema.parse({
   issuedReference: "A".repeat(32), profile: LAB_BCBP_PROFILE, runId: "catalog-run", passengerLegId: "catalog-leg-1", documentId: "catalog-document", documentRevision: 1,
-  passenger: { id: "catalog-passenger-1", givenName: "Avery", familyName: "Example" }, reservationLocator: "LAB123", flight: catalogFlight, seat: "12A", issuedAt: "2026-10-10T15:00:00.000Z",
-  rawPayload: encodeLabBcbp({ passengerName: "EXAMPLE/AVERY", reservationLocator: "LAB123", departureAirport: "JFK", arrivalAirport: "BOS", flightNumber: "123", flightDate: "2026-10-10", compartmentCode: "Y", seatNumber: "12A", checkInSequenceNumber: "1", issuanceDate: "2026-10-10", issuanceReference: "A".repeat(32) }),
+  passenger: { id: "catalog-passenger-1", givenName: "Avery", familyName: "Example" }, reservationLocator: "K7MQ2P", flight: catalogFlight, seat: "12A", issuedAt: "2026-10-10T15:00:00.000Z",
+  rawPayload: encodeLabBcbp({ passengerName: "EXAMPLE/AVERY", reservationLocator: "K7MQ2P", departureAirport: "JFK", arrivalAirport: "BOS", flightNumber: "123", flightDate: "2026-10-10", compartmentCode: "Y", seatNumber: "12A", checkInSequenceNumber: "1", issuanceDate: "2026-10-10", issuanceReference: "A".repeat(32) }),
   barcode: { symbology: "PDF417", mediaType: "image/png", dataUrl: catalogBarcode },
 });
 export const catalogScannerState = scannerStateSchema.parse({

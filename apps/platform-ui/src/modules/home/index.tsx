@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type { Flight, Reservation, Snapshot } from "@airline/contracts";
-import { Button, FormField, Notice, Panel, Select, Spinner, StatusBadge } from "@airline/ui";
+import { Button, DeveloperOnly, FormField, Notice, Panel, Select, Spinner, StatusBadge, useDeveloperMode } from "@airline/ui";
+import { deskLabels, setDesk, useDesk, type Desk } from "../../platform/desk";
 import { useModuleContext } from "../../platform/module-context";
 import { DeskOverview } from "./DeskOverview";
 import { HomeLists } from "./HomeLists";
@@ -18,9 +19,17 @@ import { useTrainingSource } from "../../runtime/use-training-source";
 import { RetiredFlightsHost } from "./RetiredFlightsHost";
 import { RampDependenciesHost } from "./RampDependenciesHost";
 
+// The desk the landing last showed in this document. Switching desk starts a new task.
+let landedDesk: Desk | null = null;
+
 export default function Home() {
   const { runtime, workspace } = useModuleContext(), navigate = useNavigate(), destination = useParams()["*"];
-  const [parameters] = useSearchParams(), explicitRunId = parameters.get("runId");
+  const [parameters, setParameters] = useSearchParams(), explicitRunId = parameters.get("runId"), requestedQuery = parameters.get("q");
+  const developer = useDeveloperMode(), chosenDesk = useDesk();
+  const deskReady = (value: Desk) => workspace.modules.some(module => module.id === (value === "lobby" ? "passenger-desk" : "gate") && module.status === "ready");
+  const offered = (["lobby", "gate"] as const).filter(deskReady);
+  // One available desk needs no question. Developer mode never blocks on the choice.
+  const desk: Desk | null = chosenDesk && deskReady(chosenDesk) ? chosenDesk : offered.length === 1 ? offered[0]! : developer || !offered.length ? "lobby" : null;
   const subscribe = useCallback((listener: () => void) => runtime.subscribe(listener), [runtime]);
   const read = useCallback(() => runtime.snapshot(), [runtime]);
   const subscribeSelection = useCallback((listener: () => void) => runtime.selection.subscribe(listener), [runtime]);
@@ -38,7 +47,11 @@ export default function Home() {
     // A remembered reference confers no authority. Validate its exact assignment.
     void Promise.all([runtime.refreshEnvironments?.(), runtime.refreshRuns()]).then(async () => {
       if (!lease.isCurrent()) return;
-      const id = explicitRunId ?? runtime.rememberedRun();
+      const assigned = runtime.snapshot().runs.filter(run => run.status === "active");
+      // An agent with one active operation lands in it. Choosing among several stays explicit.
+      const only = !developer && assigned.length === 1 ? assigned[0]!.runId : null, remembered = runtime.rememberedRun();
+      // A remembered reference that is no longer assigned must not strand an agent who has one operation.
+      const id = explicitRunId ?? (remembered && (!only || runtime.snapshot().runs.some(run => run.runId === remembered)) ? remembered : only);
       if (!id) return;
       const current = runtime.snapshot();
       if (!current.runs.some(run => run.runId === id)) { setRunProblem("This exact operating run is unavailable in the current workspace. Choose an assigned run."); return; }
@@ -46,7 +59,7 @@ export default function Home() {
       await runtime.attach(id);
     }).catch(() => undefined).finally(() => resource.dispose());
     return () => resource.dispose();
-  }, [runtime, explicitRunId]);
+  }, [runtime, explicitRunId, developer]);
   const snapshot = frame.phase === "ready" && !runProblem && (!explicitRunId || frame.view?.snapshot.runId === explicitRunId) ? frame.view?.snapshot : null;
   const replacementRunId = snapshot?.run.status === "replaced" ? snapshot.run.replacementRunId : undefined;
   const operatingMessage = frame.message ?? (replacementRunId ? "Run replaced. Join its replacement explicitly." : null);
@@ -89,6 +102,21 @@ export default function Home() {
       resource.dispose();
     }
   }
+  const passengerReady = workspace.modules.some(module => module.id === "passenger-desk" && module.status === "ready");
+  function passengerPath(path: string, runId: string) { return `/workspaces/${encodeURIComponent(workspace.id)}/passenger-desk/${path}/overview?${new URLSearchParams({ runId })}`; }
+  // The header search arrives as a query. Apply it once to the current operation, then drop it from the address.
+  useEffect(() => {
+    if (!requestedQuery || !snapshot || destination) return;
+    runtime.selection.updateDraft({ q: requestedQuery, kind: "all" });
+    void runtime.selection.search(runtime);
+    setParameters(current => { const next = new URLSearchParams(current); next.delete("q"); return next; }, { replace: true });
+  }, [runtime, requestedQuery, snapshot?.runId, destination]);
+  // A search belongs to the desk it was made at. Returning to the same desk keeps it.
+  useEffect(() => {
+    if (!desk) return;
+    if (landedDesk && landedDesk !== desk) runtime.selection.clearSearch();
+    landedDesk = desk;
+  }, [runtime, desk]);
   function recordPath(path: string, runId: string) { return `${homePath}/${path}?${new URLSearchParams({ runId })}`; }
   useEffect(() => {
     const current = runtime.snapshot(), selected = runtime.selection.snapshot();
@@ -112,7 +140,8 @@ export default function Home() {
     if (!snapshot) return;
     saveScroll();
     if (task === "lobby") {
-      void enterLobby(recordPath(`flights/${encodeURIComponent(flight.id)}/lobby`, snapshot.runId), flight.departureStation, current => runtime.selection.selectFlight(current, flight.id, "lobby"));
+      // Lobby opens the flight's passenger list directly. The reservation picker remains for workspaces without Lobby.
+      void enterLobby(passengerReady ? passengerPath(`flights/${encodeURIComponent(flight.id)}`, snapshot.runId) : recordPath(`flights/${encodeURIComponent(flight.id)}/lobby`, snapshot.runId), flight.departureStation, current => runtime.selection.selectFlight(current, flight.id, "lobby"));
       return;
     }
     ++navigation.current;
@@ -129,7 +158,7 @@ export default function Home() {
     saveScroll();
     const leg = snapshot.state.passengerLegs.find(candidate => reservation.passengerIds.includes(candidate.passengerId));
     const flight = snapshot.state.flights.find(candidate => candidate.id === leg?.flightLegId);
-    void enterLobby(recordPath(`reservations/${encodeURIComponent(reservation.id)}/lobby`, snapshot.runId), flight?.departureStation, current => runtime.selection.selectReservation(current, reservation.id));
+    void enterLobby(passengerReady ? passengerPath(`reservations/${encodeURIComponent(reservation.id)}`, snapshot.runId) : recordPath(`reservations/${encodeURIComponent(reservation.id)}/lobby`, snapshot.runId), flight?.departureStation, current => runtime.selection.selectReservation(current, reservation.id));
   }
   function openPassenger() {
     const current = runtime.snapshot(), selected = runtime.selection.snapshot();
@@ -139,8 +168,15 @@ export default function Home() {
     saveScroll(); ++navigation.current;
     navigate(`/workspaces/${encodeURIComponent(workspace.id)}/passenger-desk/${kind}/${encodeURIComponent(id)}/overview?${new URLSearchParams({ runId: snapshot.runId })}`);
   }
+  const runOptions = frame.runs.map(run => ({ value: run.runId, label: developer ? `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` : `${presetLabel(run.preset)}${run.status === "active" ? "" : " · Replaced"}` }));
+  const chooseRun = (runId: string) => { saveScroll(); ++navigation.current; runtime.cancelEnvironmentSelection?.(); setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); };
+  const runPicker = <div className={styles.runPicker}><FormField id="home-run" label={developer ? "Operating run" : "Operation"}>{props => <Select {...props} aria-label={developer ? "Operating run" : "Operation"} value={snapshot?.runId ?? ""} options={runOptions} placeholder={developer ? "Choose an assigned run" : "Choose an operation"} disabled={frame.phase === "loading"} onValueChange={chooseRun} />}</FormField></div>;
+  if (!desk) return <section className={styles.home}><div className={styles.heading}><div><h1>Choose your desk</h1><p>Pick where you are working. You can switch from the sidebar at any time.</p></div></div><div className={styles.deskChoice}>{offered.map(value => <Button key={value} variant="secondary" className={styles.deskOption} onClick={() => setDesk(value)}><strong>{deskLabels[value]}</strong><span>{value === "lobby" ? "Find passengers. Check in, seats, bags and boarding passes." : "Open a departure. Readiness, boarding and closeout."}</span></Button>)}</div></section>;
+  // An agent needs the picker only when several operations exist and none is open.
+  const agentNeedsRun = !developer && !snapshot && frame.phase !== "loading" && frame.runs.length >= 1;
   return <section className={styles.home}>
-    <div className={styles.heading}><div><h1>Home</h1><p>Find the exact dated flight and reservation in your operating run.</p></div><div className={styles.runPicker}><FormField id="home-run" label="Operating run">{props => <Select {...props} aria-label="Operating run" value={snapshot?.runId ?? ""} options={frame.runs.map(run => ({ value: run.runId, label: `${presetLabel(run.preset)} · ${run.runId.slice(0, 8)} · ${run.status === "active" ? "Active" : "Replaced"}` }))} placeholder="Choose an assigned run" disabled={frame.phase === "loading"} onValueChange={runId => { saveScroll(); ++navigation.current; runtime.cancelEnvironmentSelection?.(); setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />}</FormField></div></div>
+    <div className={styles.heading}><div><h1>{desk === "gate" ? "Departures" : "Find a passenger"}</h1><p>{desk === "gate" ? "Open a departure to manage boarding." : "Search by name, PNR or flight, or open a departure."}</p></div>{(developer || agentNeedsRun) && runPicker}</div>
+    <DeveloperOnly className={styles.developerStack}>
     <EnvironmentSelector environments={frame.environments ?? []} selectedRunId={snapshot?.runId} pending={frame.phase === "loading"} onSelect={async (environmentId, runId) => {
       if (!runtime.selectEnvironment) return;
       saveScroll(); const attempt = ++navigation.current;
@@ -148,19 +184,21 @@ export default function Home() {
       if (selected && attempt === navigation.current) { setRunProblem(null); setNavigationError(null); navigate(`${homePath}?${new URLSearchParams({ runId: selected })}`); }
     }} />
     <RunInvitation runtime={runtime} destination={JSON.stringify([destination, explicitRunId])} onJoined={runId => { saveScroll(); ++navigation.current; setNavigationError(null); setRunProblem(null); navigate(`${homePath}?${new URLSearchParams({ runId })}`); }} />
-    {runProblem && <Notice tone="warning" title="Operating run unavailable">{runProblem}</Notice>}
-    {operatingMessage && <Notice tone={frame.phase === "blocked" ? "danger" : "warning"} title={frame.phase === "blocked" ? "Operating access unavailable" : "Operating update"} action={replacementRunId ? <Button variant="secondary" loading={joiningReplacement} onClick={() => void joinReplacement()}>Join replacement</Button> : <Button variant="secondary" onClick={() => void runtime.refresh()}>Refresh operating context</Button>}>{operatingMessage}</Notice>}
-    {frame.phase === "idle" && <Notice title="Choose your operating run">Select your authorized synthetic environment or an exact assigned run above.</Notice>}
-    {frame.phase === "loading" && <Spinner label="Opening the current operating context" />}
-    <EnvironmentHealthHost runtime={runtime} moduleId="home" />
+    </DeveloperOnly>
+    {runProblem && <Notice tone="warning" title={developer ? "Operating run unavailable" : "Operation unavailable"}>{developer ? runProblem : "This operation is not available to you. Choose another or ask your supervisor."}</Notice>}
+    {operatingMessage && (developer || frame.phase === "blocked" || replacementRunId) && <Notice tone={frame.phase === "blocked" ? "danger" : "warning"} title={frame.phase === "blocked" ? "Operating access unavailable" : developer ? "Operating update" : "This operation was replaced"} action={replacementRunId ? <Button variant="secondary" loading={joiningReplacement} onClick={() => void joinReplacement()}>{developer ? "Join replacement" : "Continue in the current operation"}</Button> : <Button variant="secondary" onClick={() => void runtime.refresh()}>{developer ? "Refresh operating context" : "Try again"}</Button>}>{developer ? operatingMessage : replacementRunId ? "Continue in the current operation to keep working." : operatingMessage}</Notice>}
+    {frame.phase === "idle" && (developer ? <Notice title="Choose your operating run">Select your authorized synthetic environment or an exact assigned run above.</Notice> : <Notice title={frame.runs.length ? "Choose an operation" : "No operation is assigned to you"}>{frame.runs.length ? "Choose the operation you are working in." : "Ask your supervisor to assign you to an operation."}</Notice>)}
+    {frame.phase === "loading" && <Spinner label={developer ? "Opening the current operating context" : "Opening your desk"} />}
+    <DeveloperOnly className={styles.developerStack}><EnvironmentHealthHost runtime={runtime} moduleId="home" />
     {snapshot && <RetiredFlightsHost />}
-    {snapshot && <RampDependenciesHost />}
+    {snapshot && <RampDependenciesHost />}</DeveloperOnly>
     {snapshot && frame.context && <>
-      <Panel title="Operating context" aria-label="Operating context"><dl className={styles.contextFacts}><div><dt>Run</dt><dd>{presetLabel(snapshot.run.preset)} · {snapshot.runId.slice(0, 8)}</dd></div>{frame.context.environment && <div><dt>Environment</dt><dd>{frame.context.environment.name} · Generation {frame.context.environment.bindingGeneration} · Participation revision {frame.context.environment.participationVersion}</dd></div>}<div><dt>Role</dt><dd>{roleLabels[frame.context.runRole]}</dd></div><div><dt>Workspace</dt><dd>{workspace.name}</dd></div><div><dt>Clock</dt><dd>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {stationTime(snapshot.clock.simulationTime, snapshot.state.stations.find(station => station.code === selection.draft.station)?.timeZone)} simulation</dd></div><div><dt>Delivery</dt><dd><StatusBadge tone={frame.connection === "Current" ? "success" : "warning"}>{frame.connection}</StatusBadge></dd></div><div><dt>Workstation</dt><dd>{frame.workstation ? `${frame.workstation.station} · ${frame.workstation.mode}` : "Read only"}</dd></div></dl></Panel>
-      {frame.context.training && <TrainingComparisonHost runtime={runtime} source={source} moduleId="home" />}
+      <DeveloperOnly className={styles.developerStack}><Panel title="Operating context" aria-label="Operating context"><dl className={styles.contextFacts}><div><dt>Run</dt><dd>{presetLabel(snapshot.run.preset)} · {snapshot.runId.slice(0, 8)}</dd></div>{frame.context.environment && <div><dt>Environment</dt><dd>{frame.context.environment.name} · Generation {frame.context.environment.bindingGeneration} · Participation revision {frame.context.environment.participationVersion}</dd></div>}<div><dt>Role</dt><dd>{roleLabels[frame.context.runRole]}</dd></div><div><dt>Workspace</dt><dd>{workspace.name}</dd></div><div><dt>Clock</dt><dd>{snapshot.clock.state === "paused" ? "Paused" : "Running"} · {snapshot.clock.speed}× · {stationTime(snapshot.clock.simulationTime, snapshot.state.stations.find(station => station.code === selection.draft.station)?.timeZone)} simulation</dd></div><div><dt>Delivery</dt><dd><StatusBadge tone={frame.connection === "Current" ? "success" : "warning"}>{frame.connection}</StatusBadge></dd></div><div><dt>Workstation</dt><dd>{frame.workstation ? `${frame.workstation.station} · ${frame.workstation.mode}` : "Read only"}</dd></div></dl></Panel>
+      {frame.context.training && <TrainingComparisonHost runtime={runtime} source={source} moduleId="home" />}</DeveloperOnly>
+      {!developer && frame.connection !== "Current" && <Notice tone="warning" title="Reconnecting">Information on this screen may be out of date until the connection returns.</Notice>}
       {selection.error && <Notice tone="danger" title="Search or selection could not be applied">{selection.error}</Notice>}
       {navigationError && <Notice tone="danger" title="Selected record could not be opened">{navigationError}</Notice>}
-      {destination ? <div className={styles.task}><div><Button variant="secondary" onClick={() => { saveScroll(); ++navigation.current; runtime.selection.setTask("home"); navigate(homePath); }}>Back to Home</Button></div>{explicitRunId ? <HomeTask destination={destination} state={snapshot.state} selection={selection} controller={runtime.selection} openReservation={openReservation} openPassenger={openPassenger} /> : <Notice title="Selected context unavailable">Open the exact dated flight or reservation from Home. This address has no originating run reference.</Notice>}</div> : <div className={styles.grid}><div className={styles.primary}><Panel title="Search your operation"><HomeSearch runtime={runtime} selection={selection} stations={snapshot.state.stations} /></Panel><HomeLists runtime={runtime} state={snapshot.state} selection={selection} openFlight={openFlight} openReservation={openReservation} /></div><DeskOverview state={snapshot.state} selection={selection} openReservation={openReservation} /></div>}
+      {destination ? <div className={styles.task}><div><Button variant="secondary" onClick={() => { saveScroll(); ++navigation.current; runtime.selection.setTask("home"); navigate(homePath); }}>Back to search</Button></div>{explicitRunId ? <HomeTask destination={destination} state={snapshot.state} selection={selection} controller={runtime.selection} openReservation={openReservation} openPassenger={openPassenger} /> : <Notice title="This record is not open">Return to search and open the flight or reservation again.</Notice>}</div> : <div className={styles.grid}><div className={styles.primary}><Panel title={desk === "gate" ? "Find a flight" : "Search"}><HomeSearch runtime={runtime} selection={selection} stations={snapshot.state.stations} focus /></Panel><HomeLists runtime={runtime} state={snapshot.state} selection={selection} desk={desk} openFlight={openFlight} openReservation={openReservation} /></div><DeskOverview state={snapshot.state} selection={selection} desk={desk} openReservation={openReservation} /></div>}
     </>}
   </section>;
 }

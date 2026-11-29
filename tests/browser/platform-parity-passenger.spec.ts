@@ -5,10 +5,9 @@ test("P22-07 Native seat keyboard focus stays clear of fixed context and its ass
   info.annotations.push({ type: "baseline-story", description: "browser:ux-updates.spec.ts:52:single" });
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page); await openHomeRun(page, fixture);
-  await page.getByRole("button", { name: "Open PNR LAB100", exact: true }).click();
-  await page.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
+  await page.getByRole("button", { name: "Open PNR D8RS5C", exact: true }).click();
   await page.getByRole("tab", { name: "Seats", exact: true }).click();
-  await chooseOwned(page, "Seat traveller", "Noah Rios");
+  await chooseOwned(page, "Seat passenger", "Noah Rios");
   const map = page.getByRole("region", { name: "Seat map", exact: true });
   const seat = map.getByRole("button", { name: "Seat 20B, free", exact: true });
   const measurements = [];

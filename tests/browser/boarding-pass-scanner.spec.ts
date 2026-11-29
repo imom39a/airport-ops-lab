@@ -5,7 +5,7 @@ import { decodePdf417 } from '../support/pdf417-decoder';
 
 test('a paired emulator presents an issued pass and both tabs show its original boarding result', async ({ page: gate }, testInfo) => {
   await start(gate, true);
-  await openPnr(gate, 'LAB100');
+  await openPnr(gate, 'D8RS5C');
   await seat(gate, 'Maya Rios', '20A');
   await seat(gate, 'Noah Rios', '20B');
   await gate.getByRole('tab', { name: 'Overview', exact: true }).click();
@@ -99,7 +99,7 @@ test('live roster changes preserve the loaded issuance until Load latest replace
   await expect(maya).toContainText('No pass issued');
   await expect(maya.getByRole('button')).toHaveCount(0);
   await expect(emulator.getByRole('button', { name: 'Scan loaded pass', exact: true })).toBeDisabled();
-  await openPnr(gate, 'LAB100');
+  await openPnr(gate, 'D8RS5C');
   await seat(gate, 'Maya Rios', '20A');
   await seat(gate, 'Noah Rios', '20B');
   await gate.getByRole('tab', { name: 'Overview', exact: true }).click();
@@ -112,7 +112,7 @@ test('live roster changes preserve the loaded issuance until Load latest replace
   await control(gate, 'boarding-open');
   await openGate(gate); await ready(gate);
   await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
-  await openPnr(gate, 'LAB100');
+  await openPnr(gate, 'D8RS5C');
   await seat(gate, 'Maya Rios', '20C');
   await expect(emulator.getByText('Newer pass available', { exact: true })).toBeVisible();
   await expect(emulator.getByLabel('Loaded seat', { exact: true })).toHaveText('20A');

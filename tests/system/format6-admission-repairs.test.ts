@@ -62,5 +62,5 @@ test('both public acceptance source maps bind the independent auditor departure 
   const {plan}=await store.loadPlan(path),actual=await store.fingerprint(plan.sourceInputs);
   admitted.push(actual.files['docs/specifications/fixtures/departure-program-v1.json']);
  }
- assert.deepEqual(admitted,['c48534f85ac98bb23fd89488b966df9390c4c348d14302670c9545acacb39e55','c48534f85ac98bb23fd89488b966df9390c4c348d14302670c9545acacb39e55'],'Both public source fingerprints must bind actual imported JSON authority.');
+ assert.deepEqual(admitted,['6e373fe88d77c6c38c6bd6415e04eb0cef5c15c1bf93cc21f8ad587b2627c13c','6e373fe88d77c6c38c6bd6415e04eb0cef5c15c1bf93cc21f8ad587b2627c13c'],'Both public source fingerprints must bind actual imported JSON authority.');
 });

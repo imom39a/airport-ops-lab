@@ -214,7 +214,7 @@ function evaluateState(
       if (p.hold)
         reject(
           "ELIGIBILITY_HOLD",
-          "Resolve the review hold before travel acceptance.",
+          "Resolve the review hold before check-in.",
           { passengerLegs: [p] },
         );
       if (
@@ -654,10 +654,10 @@ function evaluateState(
         )
           reject(
             "INVALID_DOCUMENT",
-            "Use a current virtual pass from this demo run.",
+            "This is not a valid boarding pass.",
           );
         const d = state.boardingDocuments.find((d) => d.id === parts[2]);
-        if (!d) reject("INVALID_DOCUMENT", "The virtual pass is unknown.");
+        if (!d) reject("INVALID_DOCUMENT", "This is not a valid boarding pass.");
         const p = passenger(d.passengerLegId);
         if (p.flightLegId !== f.id)
           reject("WRONG_FLIGHT", "This pass belongs to another dated flight.", {

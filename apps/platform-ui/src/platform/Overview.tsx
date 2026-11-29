@@ -1,14 +1,14 @@
-import { Link, useParams } from "react-router";
-import { Notice, StatusBadge } from "@airline/ui";
+import { Link, Navigate, useParams } from "react-router";
+import { Notice, StatusBadge, useDeveloperMode } from "@airline/ui";
 import { usePlatform, type PlatformState } from "./context";
 import { workspaceModules as modules } from "./modules";
 import styles from "../PlatformEntry.module.css";
 
 const descriptions: Record<typeof modules[number]["id"], string> = {
   home: "Flight and reservation worklists with the current operating context.",
-  "passenger-desk": "Traveller check-in, seats, bags and virtual documents.",
+  "passenger-desk": "Passenger check-in, seats, bags and boarding passes.",
   lab: "Synthetic runs, workstations, flight creation and training controls.",
-  gate: "Boarding, paired readers, manifests and flight closeout.",
+  gate: "Boarding, paired readers, passenger lists and flight closeout.",
   "agent-work": "Delegated AI tasks, staff review, exact approvals and action outcomes.",
   "station-board": "Arrivals, departures and current station observations.",
   sources: "Source observations, connections and exact external requests.",
@@ -17,7 +17,10 @@ const descriptions: Record<typeof modules[number]["id"], string> = {
 };
 
 export function Overview() {
-  const state = usePlatform(), params = useParams();
+  const state = usePlatform(), params = useParams(), developer = useDeveloperMode();
+  const workspace = state.bootstrap?.workspaces.find(value => value.id === (params.workspaceId ?? state.workspaceId));
+  // Agents land on their desk. The application overview is developer detail.
+  if (!developer && workspace?.modules.some(module => module.id === "home" && module.status === "ready")) return <Navigate replace to={`/workspaces/${encodeURIComponent(workspace.id)}/home`} />;
   return <OverviewView state={state} workspaceId={params.workspaceId} />;
 }
 export function OverviewView({ state, workspaceId }: { state: PlatformState; workspaceId?: string }) {

@@ -15,7 +15,7 @@ test('a repeated transaction and a missing transaction recover from a fresh snap
     };
   });
   await start(page);
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await seat(page, 'Maya Rios', '20A');
   await expect(page.getByText('Current', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Seat 20C, free', exact: true }).click();

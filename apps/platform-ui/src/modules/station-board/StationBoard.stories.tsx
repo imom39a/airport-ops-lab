@@ -49,3 +49,6 @@ export const Loading: Story = { render: () => <Preview scenario="loading" /> };
 export const FailedRefresh: Story = { render: () => <Preview scenario="failed" /> };
 
 export const RefreshingSelectedDetail: Story = { render: () => <Preview scenario="refreshing-detail" /> };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const MovementsDeveloperMode: Story = { ...Movements, parameters: { ...Movements.parameters, developerMode: "on" } };

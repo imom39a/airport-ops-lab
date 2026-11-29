@@ -23,9 +23,9 @@ async function openSelectedGate(page: Page, prepare?: (fixture: GateFixture) => 
   await page.goto(`/app/workspaces/${fixture.workspaceId}/gate/flights/leg-102-20261004/manifest?runId=${fixture.runId}`);
   await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
   const current = await currentNativeRun(page, fixture.runId), person = current.state.passengers.find(row => row.id === "pax-003")!, reservation = current.state.reservations.find(row => row.id === person.reservationId)!;
-  await page.getByRole("textbox", { name: "Filter Gate traveller, PNR, or seat", exact: true }).fill("Lina Patel");
-  await page.getByRole("region", { name: "Flight manifest", exact: true }).getByRole("row").filter({ has: page.getByText(reservation.locator, { exact: true }) }).getByRole("button", { name: "Lina Patel", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Active Gate traveller", exact: true })).toContainText("Lina Patel");
+  await page.getByRole("textbox", { name: "Filter passenger, PNR, or seat", exact: true }).fill("Lina Patel");
+  await page.getByRole("region", { name: "Passenger list", exact: true }).getByRole("row").filter({ has: page.getByText(reservation.locator, { exact: true }) }).getByRole("button", { name: "Lina Patel", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText("Lina Patel");
   await page.getByRole("button", { name: "Delegate exception", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Delegated goal", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Start task", exact: true })).toBeEnabled();
@@ -56,14 +56,14 @@ test("AGENT-GATE-01 staff reviews and separately approves Lina's exact hold befo
   await expect.poll(async () => (await currentTask(page, task.taskId)).status).toBe("completed");
   await workbench.getByRole("button", { name: "Refresh task", exact: true }).click();
   await workbench.getByRole("tab", { name: "Result", exact: true }).click();
-  await expect(workbench).toContainText("Not accepted"); await expect(workbench).toContainText("Not boarded");
+  await expect(workbench).toContainText("Not checked in"); await expect(workbench).toContainText("Not boarded");
   const after = await currentNativeRun(page, fixture.runId); expect(lina(after)).toMatchObject({ hold: null, accepted: false, boarded: false, revision: lina(before).revision + 1 });
   expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.bags).toEqual(before.state.bags); expect(after.state.workstations).toEqual(before.state.workstations); expect(after.state.devices).toEqual(before.state.devices);
   const completed = await currentTask(page, task.taskId); expect(completed.actions).toHaveLength(1); expect(completed.actions[0]!.state).toBe("committed");
-  const handoff = workbench.getByRole("button", { name: "Open Passenger Desk for check-in", exact: true }); await handoff.click();
+  const handoff = workbench.getByRole("button", { name: "Open Lobby for check-in", exact: true }); await handoff.click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${fixture.workspaceId}/passenger-desk/flights/leg-102-20261004/overview\\?runId=${fixture.runId}`));
   expect(new URL(page.url()).searchParams.get("passengerLegId")).toBe("pax-003-leg-102");
-  await expect(page.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible(); await expect(page.getByRole("region", { name: "Active traveller", exact: true })).toContainText("Lina Patel");
+  await expect(page.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible(); await expect(page.getByRole("region", { name: "Selected passenger", exact: true })).toContainText("Lina Patel");
   expect(lina(await currentNativeRun(page, fixture.runId))).toEqual(lina(after));
   await info.attach("gate-agent-independent-native-facts", { body: JSON.stringify({ taskId: task.taskId, before: lina(before), after: lina(after), execution: completed.actions[0]!.execution, nativeDestination: page.url(), effects: completed.actions.length }), contentType: "application/json" });
   await page.screenshot({ path: info.outputPath("agent-native-check-in-handoff.png"), fullPage: true });
@@ -89,7 +89,7 @@ test("AGENT-GATE-04 a lost committed Pause reply reloads its exact original befo
   await lostPauseReply; expect(pauseRequest).toBeTruthy();
   await expect.poll(async () => (await currentTask(page, task.taskId)).status).toBe("suspended");
   await page.goto(`/app/workspaces/${fixture.workspaceId}/agent-work`);
-  await expect(page.getByRole("heading", { name: "Agent work", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI tasks", exact: true, level: 1 })).toBeVisible();
   await page.getByRole("row").filter({ has: page.getByText("Task authority requires renewal", { exact: true }) }).getByRole("button", { name: "View task", exact: true }).click();
   await expect(workbench).not.toContainText("Private synthetic paused Gate remedy.");
   await expect(workbench.getByRole("button", { name: "Record staff review", exact: true })).toHaveCount(0);
@@ -189,7 +189,7 @@ test("AGENT-GATE-03 background AI completion retains reader focus and Agent work
   }), root = `${nativeOperating}/runs/${fixture.runId}`;
   const flight = (await currentNativeRun(page, fixture.runId)).state.flights.find(row => row.id === "leg-102-20261004")!;
   for (const name of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, `Reader at ${flight.gate} acknowledged`]) { const field = page.getByRole("checkbox", { name, exact: true }); await field.click(); await expect(field).toBeChecked(); }
-  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
   const controls = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }), popup = page.waitForEvent("popup"), pairing = page.waitForResponse(response => new URL(response.url()).pathname === root + "/scanner/pairings" && response.request().method() === "POST");
   await openReaderSetup(controls);
   await controls.getByRole("button", { name: "Open emulator", exact: true }).click(); const reader = await popup, launch = scannerPairingReplySchema.parse(await (await pairing).json());
@@ -202,9 +202,9 @@ test("AGENT-GATE-03 background AI completion retains reader focus and Agent work
     const refresh = await holdNextRequest(page, `**/api/v1/app/agent-tasks/${task.taskId}`); await page.getByRole("button", { name: "Refresh task", exact: true }).click(); await refresh.started;
     const focused = reader.getByRole("button", { name: "Return to Gate", exact: true }); await focused.focus(); await expect(focused).toBeFocused(); refresh.release();
     await expect(page.getByRole("region", { name: "AI task workbench", exact: true })).toContainText("Bounded task complete"); await expect(focused).toBeFocused();
-    const pause = await holdNextRequest(page, `**${root}/scanner/pause`); await page.getByRole("button", { name: "Open Agent work", exact: true }).click(); await pause.started;
+    const pause = await holdNextRequest(page, `**${root}/scanner/pause`); await page.getByRole("button", { name: "Open AI tasks", exact: true }).click(); await pause.started;
     await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
-    pause.release(); await expect(page.getByRole("heading", { name: "Agent work", exact: true, level: 1 })).toBeVisible();
+    pause.release(); await expect(page.getByRole("heading", { name: "AI tasks", exact: true, level: 1 })).toBeVisible();
     const state = scannerStateSchema.parse(await (await page.request.get(root + `/scanner/state?gateContextId=${launch.pairing.gateContextId}`)).json()); expect(state.armed).toBe(false); expect(state.canScan).toBe(false);
     expect((await currentTask(page, task.taskId)).actions).toHaveLength(0); expect((await currentNativeRun(page, fixture.runId)).state.passengerLegs.find(row => row.id === "pax-003-leg-102")).toMatchObject({ accepted: false, boarded: false, hold: { code: "REVIEW_REQUIRED" } });
     const owned = (await currentNativeRun(page, fixture.runId)).state.workstations; expect(owned.some(row => row.actorId === task.agentActorId)).toBe(false);

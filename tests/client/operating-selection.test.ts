@@ -35,8 +35,8 @@ function frame(flights: Flight[] = [datedFlight()], runId = "run-selection-one")
 function partyFrame(): Snapshot {
   const snapshot = frame([datedFlight(), datedFlight("flight-other", "LAX", "2026-12-09")]);
   snapshot.state.reservations = [
-    { id: "reservation-main", locator: "LAB100", passengerIds: ["passenger-maya", "passenger-jon"], synthetic: true, revision: 1 },
-    { id: "reservation-other", locator: "LAB101", passengerIds: ["passenger-zoe"], synthetic: true, revision: 1 },
+    { id: "reservation-main", locator: "D8RS5C", passengerIds: ["passenger-maya", "passenger-jon"], synthetic: true, revision: 1 },
+    { id: "reservation-other", locator: "F8SS6W", passengerIds: ["passenger-zoe"], synthetic: true, revision: 1 },
   ];
   snapshot.state.passengers = [
     { id: "passenger-maya", reservationId: "reservation-main", givenName: "Maya", familyName: "Rios", type: "adult", synthetic: true, ssrs: [] },
@@ -253,11 +253,11 @@ test("returned real named search bytes cannot replace a newer Home query or rela
   runtime.pauseSubscription(true); t.after(() => { runtime.dispose(); current.close(); });
   await runtime.attach(snapshot.runId);
   assert.equal(runtime.snapshot().phase, "ready");
-  runtime.selection.updateDraft({ q: "LAB100", kind: "pnr" });
+  runtime.selection.updateDraft({ q: "D8RS5C", kind: "pnr" });
   const pending = runtime.selection.search(runtime);
   assert.equal(runtime.selection.snapshot().searching, true);
   const observed = await returned.promise;
-  assert.deepEqual(observed, { status: 200, query: { q: "LAB100", station: "JFK", date: "2026-10-04", type: "pnr" }, locators: ["LAB100"] });
+  assert.deepEqual(observed, { status: 200, query: { q: "D8RS5C", station: "JFK", date: "2026-10-04", type: "pnr" }, locators: ["D8RS5C"] });
   runtime.selection.updateDraft({ q: "Park" });
   release.resolve(); await pending;
   assert.equal(runtime.selection.snapshot().draft.q, "Park");
@@ -302,14 +302,14 @@ test("retiring a Home search resource preserves current intent and its late fina
   runtime.pauseSubscription(true); t.after(() => { runtime.dispose(); current.close(); });
   await runtime.attach(snapshot.runId);
   assert.equal(runtime.snapshot().phase, "ready");
-  const reservation = snapshot.state.reservations.find(candidate => candidate.locator === "LAB100")!;
+  const reservation = snapshot.state.reservations.find(candidate => candidate.locator === "D8RS5C")!;
   runtime.selection.selectReservation(snapshot, reservation.id);
   runtime.selection.setTask("home");
   runtime.selection.rememberScroll("home", { top: 421, left: 83 });
-  runtime.selection.updateDraft({ q: "LAB100", kind: "pnr" });
+  runtime.selection.updateDraft({ q: "D8RS5C", kind: "pnr" });
   const before = runtime.selection.snapshot();
   const original = runtime.selection.search(runtime);
-  assert.deepEqual(await returned[0]!.promise, { status: 200, locators: ["LAB100"] });
+  assert.deepEqual(await returned[0]!.promise, { status: 200, locators: ["D8RS5C"] });
   assert.equal(runtime.selection.snapshot().searching, true);
   runtime.retireResources("home");
   assert.equal(runtime.selection.snapshot().searching, false, "Retirement ends only the retired attempt's pending state.");
@@ -318,7 +318,7 @@ test("retiring a Home search resource preserves current intent and its late fina
   assert.deepEqual(runtime.selection.snapshot().selectedLegIds, before.selectedLegIds);
   assert.deepEqual(runtime.selection.snapshot().scroll, before.scroll);
   const newer = runtime.selection.search(runtime);
-  assert.deepEqual(await returned[1]!.promise, { status: 200, locators: ["LAB100"] });
+  assert.deepEqual(await returned[1]!.promise, { status: 200, locators: ["D8RS5C"] });
   assert.equal(runtime.selection.snapshot().searching, true);
   release[0]!.resolve(); await original;
   assert.equal(runtime.selection.snapshot().searching, true, "The retired finally cannot end the newer identical query.");
@@ -326,7 +326,7 @@ test("retiring a Home search resource preserves current intent and its late fina
   release[1]!.resolve(); await newer;
   assert.equal(runtime.selection.snapshot().searching, false);
   assert.deepEqual(runtime.selection.snapshot().applied, before.draft);
-  assert.deepEqual(runtime.selection.snapshot().results?.reservations.map(row => row.locator), ["LAB100"]);
+  assert.deepEqual(runtime.selection.snapshot().results?.reservations.map(row => row.locator), ["D8RS5C"]);
   assert.equal(searchIndex, 2);
   assert.equal(originals.snapshot().length, 0);
   const after = snapshotSchema.parse((await client.request(`/api/v1/app/operations/runs/${snapshot.runId}/snapshot`)).body);

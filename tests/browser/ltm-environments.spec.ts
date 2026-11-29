@@ -6,7 +6,7 @@ import { stationReadContextSchema, stationBoardEnvelopeSchema, stationFlightDeta
 import { employee } from "../support/product-identity.js";
 import { holdSourceReply } from "./support/product-sources.js";
 import { completedLtmTask } from "./support/ltm-task.js";
-import { chooseOwned } from "./support/product-home.js";
+import { chooseOwned, openSettings } from "./support/product-home.js";
 import { serveCatalog } from "./support/catalog-server.js";
 import { holdNextRequest } from "./helpers.js";
 const root = "/api/v1/app/operations";
@@ -378,7 +378,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
         { story: "app-home-ramp-dependencies", label: "Ramp dependencies", states: ["known-rejected", "pending-intent", "unknown-intent", "changed-facts", "empty", "pending", "unavailable"] },
       ]) {
         for (const state of states) {
-          await page.goto(`${catalog.origin}/iframe.html?id=${story}--${state}&globals=theme:${theme}`);
+          await page.goto(`${catalog.origin}/iframe.html?id=${story}--${state}&globals=developerMode:on;theme:${theme}`);
           const panel = page.getByRole("region", { name: label, exact: true });
           await expect(panel).toBeVisible();
           await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
@@ -406,7 +406,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
           if (story === "app-home-ramp-dependencies" && ["pending-intent", "unknown-intent", "changed-facts"].includes(state)) await expect(panel.getByRole("button", { name: /Resolve known rejected ramp work/ })).toHaveCount(0);
         }
       }
-      await page.goto(`${catalog.origin}/iframe.html?id=app-home-retired-flight-history--scoped-read&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-home-retired-flight-history--scoped-read&globals=developerMode:on;theme:${theme}`);
       const scopedHistory = page.getByRole("region", { name: "Retired flight history", exact: true });
       await expect(scopedHistory.getByRole("region", { name: "Selected retired flight", exact: true })).toBeVisible();
       const reads = scopedHistory.getByRole("button", { name: /Read retired flight/ }); await expect(reads).toHaveCount(2);
@@ -426,7 +426,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
         await page.mouse.move(319, 899);
         await page.screenshot({ path: info.outputPath(`app-home-retired-flight-history-scoped-read-${theme}-320.png`), fullPage: true });
       } finally { await sameRead?.dispose(); }
-      await page.goto(`${catalog.origin}/iframe.html?id=app-agent-work-action-originals--scoped-read&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-agent-work-action-originals--scoped-read&globals=developerMode:on;theme:${theme}`);
       const scopedActions=page.getByRole("region",{name:"Delegated action originals",exact:true}),recover=scopedActions.getByRole("button",{name:/Recover original action/});
       await expect(recover).toBeVisible();await expect(scopedActions.getByText("Checking current original authority",{exact:true})).toHaveCount(0);
       await recover.click();await expect(scopedActions.getByRole("region",{name:/Original action /})).toBeVisible();await expect(scopedActions.getByText("Checking current original authority",{exact:true})).toHaveCount(0);await expect(recover).toBeFocused();
@@ -435,7 +435,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
       colors.push({story:"app-agent-work-action-originals",state:"scoped-read",theme,currentOriginal:true,naturallyFocusedControl:await recover.evaluate(element=>document.activeElement===element)});
       await page.screenshot({path:info.outputPath(`app-agent-work-action-originals-scoped-read-${theme}-320-keyboard.png`),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:info.outputPath(`app-agent-work-action-originals-scoped-read-${theme}-320.png`),fullPage:true});
-      await page.goto(`${catalog.origin}/iframe.html?id=app-station-board-tasks--refreshing-selected-detail&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-station-board-tasks--refreshing-selected-detail&globals=developerMode:on;theme:${theme}`);
       const stationDetail=page.getByRole("dialog");await expect(stationDetail).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
       await expect(stationDetail).toHaveCSS("background-color",theme==="dark"?"rgb(27, 30, 39)":"rgb(255, 255, 255)");
@@ -450,7 +450,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
     for (const theme of ["light", "dark"]) {
       await page.setViewportSize({ width: 320, height: 700 });
       for (const state of ["already-boarded", "wrong-flight", "outdated", "malformed", "completed", "unconfirmed"]) {
-        await page.goto(`${catalog.origin}/iframe.html?id=app-gate-boarding-results--${state}&globals=theme:${theme}`);
+        await page.goto(`${catalog.origin}/iframe.html?id=app-gate-boarding-results--${state}&globals=developerMode:on;theme:${theme}`);
         const result = page.getByRole("status", { name: "Latest boarding result", exact: true });
         await expect(result).toBeVisible(); await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         const business = await result.locator("strong, p:not([class*=secondary])").evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(), style = getComputedStyle(node); return { text: node.textContent, foreground: style.color, top: box.top, bottom: box.bottom, visible: box.height > 0 && box.top >= 0 && box.bottom <= innerHeight && node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)) }; }));
@@ -464,7 +464,7 @@ test("owned retired history delegated originals and ramp dependencies fit settle
         gateCatalog.push({ theme, state, business, exactOriginalExpanded: state !== "unconfirmed", keyboardFocused: await control.evaluate(element => document.activeElement === element) });
       }
       for (const state of ["embedded-armed", "embedded-review-required", "embedded-unconfirmed", "embedded-disconnected"]) {
-        await page.goto(`${catalog.origin}/iframe.html?id=app-gate-reader-controls--${state}&globals=theme:${theme}`);
+        await page.goto(`${catalog.origin}/iframe.html?id=app-gate-reader-controls--${state}&globals=developerMode:on;theme:${theme}`);
         const paired = page.getByRole("region", { name: "Paired boarding pass reader", exact: true }); await expect(paired).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         const pairedInput = paired.getByRole("textbox", { name: "Scan virtual boarding token", exact: true }), pauseReader = paired.getByRole("button", { name: "Pause reader", exact: true });
@@ -479,10 +479,10 @@ test("owned retired history delegated originals and ramp dependencies fit settle
         await page.screenshot({ path: info.outputPath(`actual-reader-${state}-${theme}-320-keyboard-setup.png`), fullPage: true });
         gateCatalog.push({ theme, state, inputColors: await pairedInput.evaluate(element => ({ foreground: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor })), pauseColors: await pauseReader.evaluate(element => ({ foreground: getComputedStyle(element).color, background: getComputedStyle(element).backgroundColor })), enrollmentInOwnedSetup: true, setupFocused: await setup.evaluate(element => document.activeElement === element) });
       }
-      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--read-only-preparing&globals=theme:${theme}`);
+      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--read-only-preparing&globals=developerMode:on;theme:${theme}`);
       await page.getByRole("button", { name: "Boarding controls", exact: true }).click();
       const controls = page.getByRole("region", { name: "Boarding controls", exact: true });
-      for (const name of ["Start boarding", "Stop boarding", "Board"]) await expect(controls.getByRole("button", { name, exact: true })).toHaveCount(0);
+      for (const name of ["Start boarding", "Pause boarding", "Board"]) await expect(controls.getByRole("button", { name, exact: true })).toHaveCount(0);
       await expect(controls.getByRole("checkbox")).toHaveCount(3); await expect(controls.getByRole("textbox")).toHaveCount(0);
       await controls.evaluate(element => { element.scrollTop = element.scrollHeight; });
       await expect(controls.getByText("Read only Gate", { exact: true })).toBeVisible();
@@ -490,9 +490,9 @@ test("owned retired history delegated originals and ramp dependencies fit settle
       await page.screenshot({ path: info.outputPath(`actual-observer-preparing-${theme}-320-keyboard.png`), fullPage: true });
       await page.getByRole("tab", { name: "Closeout", exact: true }).click(); await expect(page.getByRole("button", { name: "Closeout", exact: true })).toHaveCount(0);
       await page.screenshot({ path: info.outputPath(`actual-observer-closeout-${theme}-320.png`), fullPage: true });
-      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--long-manifest&globals=theme:${theme}`);
-      await page.getByRole("tab", { name: "Manifest", exact: true }).click();
-      const manifest = page.getByRole("region", { name: "Gate travellers", exact: true });
+      await page.goto(`${catalog.origin}/iframe.html?id=app-gate-tasks--long-manifest&globals=developerMode:on;theme:${theme}`);
+      await page.getByRole("tab", { name: "Passenger list", exact: true }).click();
+      const manifest = page.getByRole("region", { name: "Gate passengers", exact: true });
       for (const width of [1440, 1280]) {
         await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
         const rows = await manifest.evaluate(element => { const pane = element.getBoundingClientRect(); return [...element.querySelectorAll("tbody tr")].filter(row => { const box = row.getBoundingClientRect(); return box.top >= pane.top && box.bottom <= pane.bottom; }).length; });
@@ -736,7 +736,7 @@ test("two named rolling LTM desks recover a real journal gap and retirement tomb
       const admissions=await Promise.all(heldReconnects.map(held=>held.started));for(const admission of admissions){expect(admission.status).toBe(200);expect(new URL(admission.request.url()).pathname).toBe(path+"/context");expect(operatingContextSchema.parse(admission.payload).workspaceId).toBe(workspace.workspaceId);expect(operatingContextSchema.parse(admission.payload).environment?.id).toBe(workspace.environmentId);}
       for(const viewer of viewers){
         const content=viewer.getByRole("main",{name:"Workspace content",exact:true}),before=await content.evaluate(element=>element.scrollTop),box=await content.boundingBox();expect(box).not.toBeNull();await viewer.mouse.move(box!.x+8,box!.y+80);await viewer.mouse.wheel(0,-450);await expect.poll(()=>content.evaluate(element=>element.scrollTop)).toBeLessThan(before);
-        const theme=viewer.getByRole("button",{name:/^Use (dark|light) theme$/});await theme.click();await expect(theme).toBeFocused();await theme.press("Space");await expect(theme).toBeFocused();laterUserIntent.push({scrollTop:await content.evaluate(element=>element.scrollTop),theme:await viewer.locator("html").getAttribute("data-theme"),focused:await theme.evaluate(element=>element===document.activeElement)});
+        const theme=viewer.getByRole("button",{name:"Settings",exact:true}),next=await viewer.locator("html").getAttribute("data-theme")==="dark"?"Light":"Dark";await openSettings(viewer);await viewer.getByRole("dialog",{name:"Settings",exact:true}).getByRole("radio",{name:next,exact:true}).click();await viewer.keyboard.press("Escape");await expect(theme).toBeFocused();laterUserIntent.push({scrollTop:await content.evaluate(element=>element.scrollTop),theme:await viewer.locator("html").getAttribute("data-theme"),focused:await theme.evaluate(element=>element===document.activeElement)});
       }
       await info.attach("actual-later-two-desk-pointer-key-wheel-before-held-context-release",{body:JSON.stringify({ack,admissions:admissions.map(admission=>({url:admission.request.url(),status:admission.status,payload:admission.payload})),laterUserIntent}),contentType:"application/json"});
       for(const viewer of viewers)await viewer.context().setOffline(true);for(const held of heldReconnects)held.release();
@@ -744,9 +744,9 @@ test("two named rolling LTM desks recover a real journal gap and retirement tomb
       const before=await observe(),currentFlight=before.state.flights.find(row=>row.id===flight.id)!;const receipt=await command("changeGate",{flightLegId:flight.id,gate:"N12"},{flightRevision:currentFlight.revision});await command("expireHistory");const checkpoint=await observe();
       const snapshots=viewers.map(viewer=>viewer.waitForResponse(async reply=>new URL(reply.url()).pathname===path+"/snapshot"&&reply.request().method()==="GET"&&reply.status()===200&&snapshotSchema.parse(await reply.json()).state.flights.some(row=>row.id===flight.id&&row.gate==="N12")));for(const viewer of viewers)await viewer.context().setOffline(false);laterSnapshots.push(...await Promise.all(snapshots.map(async response=>snapshotSchema.parse(await(await response).json()))));
       for(const [index,viewer]of viewers.entries()){
-        await expect(viewer.getByRole("region",{name:"Operating context",exact:true}).getByText("Current",{exact:true})).toBeVisible({timeout:30_000});await expect(viewer.getByRole("row").filter({hasText:flight.operatingCarrier+flight.flightNumber}).first()).toContainText("N12");const theme=viewer.getByRole("button",{name:/^Use (dark|light) theme$/});await expect(theme).toBeFocused();expect(await viewer.getByRole("main",{name:"Workspace content",exact:true}).evaluate(element=>element.scrollTop)).toBe(laterUserIntent[index]!.scrollTop);await expect(viewer.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true})).not.toBeFocused();expect(laterSnapshots[index]!.runId).toBe(selected.runId);expect(laterSnapshots[index]!.state.flights.find(row=>row.id===flight.id)).toEqual(checkpoint.state.flights.find(row=>row.id===flight.id));
+        await expect(viewer.getByRole("region",{name:"Operating context",exact:true}).getByText("Current",{exact:true})).toBeVisible({timeout:30_000});await expect(viewer.getByRole("row").filter({hasText:flight.operatingCarrier+flight.flightNumber}).first()).toContainText("N12");const theme=viewer.getByRole("button",{name:"Settings",exact:true});await expect(theme).toBeFocused();expect(await viewer.getByRole("main",{name:"Workspace content",exact:true}).evaluate(element=>element.scrollTop)).toBe(laterUserIntent[index]!.scrollTop);await expect(viewer.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true})).not.toBeFocused();expect(laterSnapshots[index]!.runId).toBe(selected.runId);expect(laterSnapshots[index]!.state.flights.find(row=>row.id===flight.id)).toEqual(checkpoint.state.flights.find(row=>row.id===flight.id));
       }
-      await info.attach("actual-later-two-desk-user-intent-survives-authorized-reconnect",{body:JSON.stringify({before,receipt,checkpoint,laterSnapshots,laterUserIntent,delivery:await Promise.all(viewers.map(delivery)),mounted:await Promise.all(viewers.map(async viewer=>({scrollTop:await viewer.getByRole("main",{name:"Workspace content",exact:true}).evaluate(element=>element.scrollTop),theme:await viewer.locator("html").getAttribute("data-theme"),themeFocused:await viewer.getByRole("button",{name:/^Use (dark|light) theme$/}).evaluate(element=>element===document.activeElement),findFocused:await viewer.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true}).evaluate(element=>element===document.activeElement)})))}),contentType:"application/json"});
+      await info.attach("actual-later-two-desk-user-intent-survives-authorized-reconnect",{body:JSON.stringify({before,receipt,checkpoint,laterSnapshots,laterUserIntent,delivery:await Promise.all(viewers.map(delivery)),mounted:await Promise.all(viewers.map(async viewer=>({scrollTop:await viewer.getByRole("main",{name:"Workspace content",exact:true}).evaluate(element=>element.scrollTop),theme:await viewer.locator("html").getAttribute("data-theme"),themeFocused:await viewer.getByRole("button",{name:"Settings",exact:true}).evaluate(element=>element===document.activeElement),findFocused:await viewer.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true}).evaluate(element=>element===document.activeElement)})))}),contentType:"application/json"});
       // A fresh deliberate search becomes the next owner for retirement updates.
       for(const viewer of viewers){const query=viewer.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true});await query.click();await query.press("ControlOrMeta+A");await expect(query).toBeFocused();}
     } finally {for(const held of heldReconnects)held.release();for(const viewer of viewers)await viewer.context().setOffline(false);}
@@ -802,7 +802,7 @@ test("two named rolling LTM desks recover a real journal gap and retirement tomb
     const oldContext=await holdSourceReply(page,path+"/context",info);
     try {
       const prior=JSON.parse(await readFile(join(fixture.transport.directory,"transport-ack.json"),"utf8")),revision=prior.revision+1;await writeFile(join(fixture.transport.directory,"transport-command.tmp"),JSON.stringify({revision,runId:selected.runId,workstationIds:workstations}),{mode:0o600});await rename(join(fixture.transport.directory,"transport-command.tmp"),join(fixture.transport.directory,"transport-command.json"));await expect.poll(async()=>JSON.parse(await readFile(join(fixture.transport.directory,"transport-ack.json"),"utf8")).revision).toBe(revision);const ack=JSON.parse(await readFile(join(fixture.transport.directory,"transport-ack.json"),"utf8"));expect(ack.matched).toHaveLength(2);expect(ack.closed.sort()).toEqual(ack.matched.map((row:{responseId:number})=>row.responseId).sort());const admitted=await oldContext.started;expect(admitted.status).toBe(200);expect(operatingContextSchema.parse(admitted.payload).workspaceId).toBe(workspace.workspaceId);
-      await chooseOwned(page,"Workspace","LTM Airlines · LTM Scenarios");await page.getByRole("link",{name:"Home",exact:true}).click();await chooseOwned(page,"Scenario execution","Generation 1 · "+createdScenario.runId.slice(0,8));await page.getByRole("button",{name:"Open selected Scenario",exact:true}).click();await expect(page).toHaveURL(new RegExp("runId="+createdScenario.runId));await expect(page.getByRole("region",{name:"Operating context",exact:true}).getByText("Current",{exact:true})).toBeVisible();
+      await chooseOwned(page,"Workspace","LTM Airlines · LTM Scenarios");await page.getByRole("link",{name:"Lobby",exact:true}).click();await chooseOwned(page,"Scenario execution","Generation 1 · "+createdScenario.runId.slice(0,8));await page.getByRole("button",{name:"Open selected Scenario",exact:true}).click();await expect(page).toHaveURL(new RegExp("runId="+createdScenario.runId));await expect(page.getByRole("region",{name:"Operating context",exact:true}).getByText("Current",{exact:true})).toBeVisible();
       const query=page.getByRole("textbox",{name:"Find a flight, PNR, or passenger",exact:true}),value="newer-scenario-task-intent";await query.fill(value);await query.press("ControlOrMeta+A");await expect(query).toBeFocused();const content=page.getByRole("main",{name:"Workspace content",exact:true}),before=await content.evaluate(element=>element.scrollTop),box=await content.boundingBox();expect(box).not.toBeNull();await page.mouse.move(box!.x+8,box!.y+80);await page.mouse.wheel(0,450);await expect.poll(()=>content.evaluate(element=>element.scrollTop)).toBeGreaterThan(before);const intent={value,start:0,end:value.length,scrollTop:await content.evaluate(element=>element.scrollTop)},newContextReply=await page.request.get(root+"/runs/"+createdScenario.runId+"/context"),newSnapshotReply=await page.request.get(root+"/runs/"+createdScenario.runId+"/snapshot");expect(newContextReply.status()).toBe(200);expect(newSnapshotReply.status()).toBe(200);const newContext=operatingContextSchema.parse(await newContextReply.json()),newSnapshot=snapshotSchema.parse(await newSnapshotReply.json());expect(newContext.workspaceId).toBe(scenarios.workspaceId);expect(newContext.environment?.id).toBe(scenarios.environmentId);expect(newSnapshot.runId).toBe(createdScenario.runId);expect(newSnapshot.state.flights).toEqual(createdScenario.state.flights);await expect.poll(()=>workspaceFailures).toContain("net::ERR_ABORTED");
       oldContext.release();await expect(query).toHaveValue(value);await expect(query).toBeFocused();expect(await query.evaluate((input:HTMLInputElement)=>({start:input.selectionStart,end:input.selectionEnd}))).toEqual({start:0,end:value.length});expect(await content.evaluate(element=>element.scrollTop)).toBe(intent.scrollTop);await expect(page).toHaveURL(new RegExp("runId="+createdScenario.runId));const finalNewSnapshot=snapshotSchema.parse(await(await page.request.get(root+"/runs/"+createdScenario.runId+"/snapshot")).json()),finalOldSnapshot=await observe();expect(finalNewSnapshot).toEqual(newSnapshot);expect(finalOldSnapshot).toEqual(oldWorkspaceNative);
       await info.attach("actual-Home-workspace-context-cut-and-independently-permitted-newer-intent",{body:JSON.stringify({ack,admitted:{url:admitted.request.url(),status:admitted.status,payload:admitted.payload},createdScenario,oldWorkspaceNative,newContext,newSnapshot,finalNewSnapshot,finalOldSnapshot,workspaceFailures,intent,mounted:await query.evaluate((input:HTMLInputElement)=>({value:input.value,start:input.selectionStart,end:input.selectionEnd,focused:input===document.activeElement})),scrollTop:await content.evaluate(element=>element.scrollTop)}),contentType:"application/json"});

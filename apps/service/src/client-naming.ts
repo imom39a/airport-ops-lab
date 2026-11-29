@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import fixture from "../../../docs/specifications/fixtures/domestic-departure-v1.json" with { type: "json" };
+import fixture from "../../../docs/specifications/fixtures/domestic-departure-v2.json" with { type: "json" };
 import { fixedPositionInputSchema, profileInputSchema, profileUpdateInputSchema, namingRetireInputSchema, associationInputSchema, forgetAssociationInputSchema, originalNamingResultSchema, namingRejectionSchema, type NamingRejection, type BrowserNamingReference, type ClientProfile, type ClientAssociation, type ClientAttribution, type NamingRegistry, type NamingMutationReceipt, type ServicePosition } from "../../../packages/contracts/src/client-naming.ts";
 import { Store } from "./store.ts";
 import { canonical, digest, opaque, HttpError } from "./auth.ts";
@@ -247,10 +247,16 @@ export class ClientNamingRuntime {
   }
   private browserBinding(a: NamingAccess, id: string, context?: NamingContext): BrowserBinding {
     const row = this.store.get("SELECT value,bootstrap_key FROM naming_browser_bindings WHERE id=? AND tenant_id=? AND workspace_id=?", id, a.tenantId, a.id);
-    if (!row) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This browser reference is unavailable in your current workspace.");
+    // An unknown reference is distinct from one another actor owns: the browser can replace it.
+    if (!row) fail(403, "NAMING_BROWSER_REFERENCE_UNKNOWN", "This browser reference is unavailable in your current workspace.");
     const value = JSON.parse(row!.value) as BrowserBinding;
     if (context && !this.ownsBrowser(context, a, value)) fail(403, "NAMING_BROWSER_REFERENCE_INVALID", "This remembered browser association belongs to another actor or credential realm. Forget it before new setup.");
     return value;
+  }
+  /** True when this workspace holds the reference. An unknown reference carries no binding. */
+  browserReferenceKnown(ctx: NamingContext, id: string): boolean {
+    const a = ctx.authorize();
+    return !!this.store.get("SELECT id FROM naming_browser_bindings WHERE id=? AND tenant_id=? AND workspace_id=?", id, a.tenantId, a.id);
   }
   browserAssociation(ctx: NamingContext, browserReferenceId?: string): string | null {
     const a = ctx.authorize();

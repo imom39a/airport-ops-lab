@@ -20,3 +20,6 @@ export const Delivered: Story = { render: () => <Preview /> };
 export const Pending: Story = { render: () => <Preview output="pending" /> };
 export const Failed: Story = { render: () => <Preview output="failed" /> };
 export const ReadOnly: Story = { render: () => <Preview readOnly /> };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const DeliveredDeveloperMode: Story = { ...Delivered, parameters: { ...Delivered.parameters, developerMode: "on" } };

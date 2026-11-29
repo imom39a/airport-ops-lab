@@ -35,6 +35,8 @@ export function namingApi(transport: OperationalTransport, workspaceId: string) 
   return {
     registry: (context: ContextLease) => transport.request({ method: "GET", path: root, context, decode: namingRegistrySchema.parse }),
     current: (context: ContextLease) => transport.request({ method: "GET", path: `${root}/current`, context, decode: currentNamingSchema.parse }),
+    /** Replaces a browser reference this workspace no longer holds. A current reference is refused. */
+    resetReference: (context: ContextLease) => transport.request({ method: "POST", path: `${root}/browser-reference/reset`, body: {}, naming: null, context, decode: browserNamingReferenceSchema.parse }),
     reference: (context: ContextLease) => transport.request({ method: "GET", path: `${root}/browser-reference`, context, decode: browserNamingReferenceSchema.parse }),
     association: (context: ContextLease, associationId: string) => transport.request({ method: "GET", path: `${root}/associations/${encodeURIComponent(associationId)}`, context, decode: clientAssociationSchema.parse }),
     mutation: (context: ContextLease, route: NamingMutationRoute, input: unknown) => transport.request({ method: "POST", path: `${root}${route}`, body: namingInput(route, input), naming: null, context, decode: namingMutationReceiptSchema.parse }),

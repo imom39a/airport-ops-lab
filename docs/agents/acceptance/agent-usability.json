@@ -1,0 +1,1013 @@
+{
+  "version": 2,
+  "name": "Agent usability and Developer mode",
+  "sourceInputs": [
+    "apps",
+    "packages",
+    "scripts",
+    "tests",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "tsconfig.json",
+    "playwright.config.ts",
+    ".nvmrc"
+  ],
+  "requirementInputs": [
+    "AGENTS.md",
+    "CODING_STANDARDS.md",
+    "docs/agents/execution-workflow.md",
+    "docs/specifications/agent-usability-and-developer-mode.md",
+    "docs/development/ui-platform-controls.md"
+  ],
+  "checks": [
+    {
+      "id": "environment",
+      "argv": [
+        "scripts/agent-env.sh",
+        "--doctor"
+      ]
+    },
+    {
+      "id": "checks",
+      "argv": [
+        "pnpm",
+        "check"
+      ]
+    },
+    {
+      "id": "catalog",
+      "argv": [
+        "pnpm",
+        "ui:catalog:build"
+      ]
+    },
+    {
+      "id": "agent-view",
+      "argv": [
+        "pnpm",
+        "test:e2e",
+        "tests/browser/platform-agent-view.spec.ts"
+      ]
+    },
+    {
+      "id": "browser",
+      "argv": [
+        "pnpm",
+        "test:e2e"
+      ]
+    }
+  ],
+  "criteria": [
+    {
+      "id": "mode.default",
+      "behavior": "Developer mode is a per-browser display choice that starts off.",
+      "checkIds": [
+        "agent-view",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/Settings.tsx",
+        "packages/ui/src/developer-mode.tsx",
+        "packages/ui/src/Switch.stories.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/01-developer-mode.md",
+        "checkboxText": "Developer mode is off by default, lives in Settings beside Theme, and is remembered in the browser."
+      },
+      "cases": [
+        {
+          "id": "mode.default.off",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Open Settings.",
+          "expected": "The Developer mode switch is unchecked beside Theme.",
+          "checkIds": [
+            "agent-view",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Settings.tsx",
+            "packages/ui/src/developer-mode.tsx",
+            "packages/ui/src/Switch.stories.tsx"
+          ]
+        },
+        {
+          "id": "mode.default.remembered",
+          "setup": "Developer mode was switched on in Settings.",
+          "action": "Reload the page.",
+          "expected": "The header badge still shows Developer mode on.",
+          "checkIds": [
+            "agent-view",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Settings.tsx",
+            "packages/ui/src/developer-mode.tsx",
+            "packages/ui/src/Switch.stories.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode.hidden",
+      "behavior": "The agent view hides lab and diagnostic detail.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/Shell.tsx",
+        "apps/platform-ui/src/modules/home/index.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/01-developer-mode.md",
+        "checkboxText": "With Developer mode off, the landing, Lobby and Gate show no operation ID, run ID, revision, device ID or raw role string, and navigation omits Lab, Overview and Original operations."
+      },
+      "cases": [
+        {
+          "id": "mode.hidden.lobby",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Check in a party, print a pass and open History in Lobby.",
+          "expected": "The page text holds no identifier, revision, device or raw role, and navigation has no Lab, Overview or Original operations.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Shell.tsx",
+            "apps/platform-ui/src/modules/home/index.tsx"
+          ]
+        },
+        {
+          "id": "mode.hidden.gate",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Open a flight at the Gate desk and select a passenger.",
+          "expected": "The page text holds no identifier, revision or device, and no sample pass or emulator control appears.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Shell.tsx",
+            "apps/platform-ui/src/modules/home/index.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode.shown",
+      "behavior": "Developer mode restores every hidden item in place.",
+      "checkIds": [
+        "agent-view",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "playwright.config.ts",
+        "packages/ui/src/DeveloperOnly.stories.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/01-developer-mode.md",
+        "checkboxText": "With Developer mode on, a header badge turns it off and the moved detail appears in place."
+      },
+      "cases": [
+        {
+          "id": "mode.shown.on",
+          "setup": "Developer mode is switched on in Settings.",
+          "action": "Read the shell and the landing.",
+          "expected": "Overview, Lab, Original operations, the operating run picker and the Operating context panel appear.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "playwright.config.ts",
+            "packages/ui/src/DeveloperOnly.stories.tsx"
+          ]
+        },
+        {
+          "id": "mode.shown.badge",
+          "setup": "Developer mode is on.",
+          "action": "Select the header badge.",
+          "expected": "Lab and the Operating context panel disappear.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "playwright.config.ts",
+            "packages/ui/src/DeveloperOnly.stories.tsx"
+          ]
+        },
+        {
+          "id": "mode.shown.existing",
+          "setup": "The existing platform stories start in Developer mode.",
+          "action": "Run the platform browser suite.",
+          "expected": "Stories that use lab controls, emulators and original identities pass.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "playwright.config.ts",
+            "packages/ui/src/DeveloperOnly.stories.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode.authority",
+      "behavior": "Developer mode never changes authorization.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "packages/ui/src/developer-mode.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/01-developer-mode.md",
+        "checkboxText": "Developer mode grants no permission. A module that was denied stays denied in both modes."
+      },
+      "cases": [
+        {
+          "id": "mode.authority.denied",
+          "setup": "The Visitor has no AI task access.",
+          "action": "Read the module admission before and after switching Developer mode on.",
+          "expected": "Status and body are identical, and navigation offers no AI tasks link in either mode.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "packages/ui/src/developer-mode.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode.synthetic",
+      "behavior": "The synthetic marker is never hidden.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/Shell.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/01-developer-mode.md",
+        "checkboxText": "The Synthetic demo label stays visible in both modes."
+      },
+      "cases": [
+        {
+          "id": "mode.synthetic.both",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Read the header with Developer mode off, then on, then off.",
+          "expected": "Synthetic demo is visible each time.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Shell.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk.choice",
+      "behavior": "An agent chooses a desk once and no desk link is a dead end.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/desk.ts",
+        "apps/platform-ui/src/platform/DeskRedirect.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/02-desk-landing.md",
+        "checkboxText": "First entry offers Lobby or Gate, and both sidebar desks always open a working screen."
+      },
+      "cases": [
+        {
+          "id": "desk.choice.first",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Start the demo.",
+          "expected": "Choose your desk offers Lobby and Gate.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/desk.ts",
+            "apps/platform-ui/src/platform/DeskRedirect.tsx"
+          ]
+        },
+        {
+          "id": "desk.choice.sidebar",
+          "setup": "A desk is chosen.",
+          "action": "Select Lobby, then Gate, then open the bare Gate address.",
+          "expected": "Each opens its landing, and Selected context unavailable never appears.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/desk.ts",
+            "apps/platform-ui/src/platform/DeskRedirect.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk.landing",
+      "behavior": "Each desk opens on its first task.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/home/index.tsx",
+        "apps/platform-ui/src/modules/home/HomeSearch.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/02-desk-landing.md",
+        "checkboxText": "Lobby lands on search with focus in the field. Gate lands on departures."
+      },
+      "cases": [
+        {
+          "id": "desk.landing.lobby",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Choose Lobby.",
+          "expected": "Find a passenger opens with focus in the search field.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/home/index.tsx",
+            "apps/platform-ui/src/modules/home/HomeSearch.tsx"
+          ]
+        },
+        {
+          "id": "desk.landing.gate",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Choose Gate.",
+          "expected": "Departures opens.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/home/index.tsx",
+            "apps/platform-ui/src/modules/home/HomeSearch.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk.direct",
+      "behavior": "The landing opens records in Lobby without an intermediate step.",
+      "checkIds": [
+        "agent-view",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "tests/browser/platform-home.spec.ts",
+        "tests/browser/platform-passenger.spec.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/02-desk-landing.md",
+        "checkboxText": "A reservation opens in Lobby directly with its party selected, and a flight opens its passenger list."
+      },
+      "cases": [
+        {
+          "id": "desk.direct.reservation",
+          "setup": "A search lists reservation LAB100.",
+          "action": "Open the reservation.",
+          "expected": "Lobby opens at its overview with both passengers selected.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "desk.direct.flight",
+          "setup": "The landing lists a departure.",
+          "action": "Select its Lobby button.",
+          "expected": "Lobby opens the flight's passenger list and Back returns to the landing at the same scroll position.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        },
+        {
+          "id": "desk.direct.address",
+          "setup": "A Home flight or reservation task is opened by address.",
+          "action": "Use its picker and its Open in Lobby handoff.",
+          "expected": "The earlier task behavior and retained party remain.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "tests/browser/platform-home.spec.ts",
+            "tests/browser/platform-passenger.spec.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk.search",
+      "behavior": "The header search is a working field.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/Shell.tsx",
+        "apps/platform-ui/src/modules/home/HomeLists.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/02-desk-landing.md",
+        "checkboxText": "The header search accepts text and shows matching reservations first in the current desk."
+      },
+      "cases": [
+        {
+          "id": "desk.search.name",
+          "setup": "The Lobby landing is open.",
+          "action": "Type a surname in the header search and press Enter.",
+          "expected": "Reservation results appear and no empty flight section precedes them.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/Shell.tsx",
+            "apps/platform-ui/src/modules/home/HomeLists.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk.seatmap",
+      "behavior": "The seat map opens where the passenger can sit.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/passenger-desk/Seats.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/02-desk-landing.md",
+        "checkboxText": "The seat map opens with the passenger's first free seat in view."
+      },
+      "cases": [
+        {
+          "id": "desk.seatmap.first-free",
+          "setup": "A Main cabin passenger has no seat and the first rows are occupied.",
+          "action": "Open Seats for that passenger.",
+          "expected": "The first free seat is inside the viewport.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/Seats.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words.labels",
+      "behavior": "Agent-facing labels use one term per concept.",
+      "checkIds": [
+        "agent-view",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/platform/modules.ts",
+        "apps/platform-ui/src/modules/gate/Manifest.tsx",
+        "apps/platform-ui/src/modules/passenger-desk/Roster.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/03-vocabulary.md",
+        "checkboxText": "Agent labels use Passenger, Lobby, Passenger list, Closeout, Boarding pass, AI tasks, Checked in and Pause boarding."
+      },
+      "cases": [
+        {
+          "id": "words.labels.lobby",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Work a reservation in Lobby.",
+          "expected": "The heading is Lobby, the table is Passenger list, and the state reads Checked in.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/modules.ts",
+            "apps/platform-ui/src/modules/gate/Manifest.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/Roster.tsx"
+          ]
+        },
+        {
+          "id": "words.labels.suite",
+          "setup": "The platform stories use the new labels.",
+          "action": "Run the platform browser suite.",
+          "expected": "Stories that name Passenger list, Pause boarding, Closeout, Boarding pass and AI tasks pass.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/platform/modules.ts",
+            "apps/platform-ui/src/modules/gate/Manifest.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/Roster.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words.time",
+      "behavior": "Blockers describe the operation.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/gate/Boarding.tsx",
+        "apps/platform-ui/src/modules/gate/Closeout.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/03-vocabulary.md",
+        "checkboxText": "A time-gated blocker states the time the step opens, and names the simulator only in Developer mode."
+      },
+      "cases": [
+        {
+          "id": "words.time.boarding",
+          "setup": "Readiness is incomplete and boarding has not opened.",
+          "action": "Open the flight at the Gate.",
+          "expected": "The blocker reads Boarding opens at 13:30 and does not mention Lab controls.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/gate/Boarding.tsx",
+            "apps/platform-ui/src/modules/gate/Closeout.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "words.contracts",
+      "behavior": "The rename is presentation only.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "apps/platform-ui/src/platform/modules.ts",
+        "packages/contracts/src/index.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/03-vocabulary.md",
+        "checkboxText": "Module ids, routes, permissions and contract names are unchanged."
+      },
+      "cases": [
+        {
+          "id": "words.contracts.contracts",
+          "setup": "Only labels changed.",
+          "action": "Run the repository check.",
+          "expected": "Types, contract generation, API tests and UI boundaries pass.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "apps/platform-ui/src/platform/modules.ts",
+            "packages/contracts/src/index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow.prerequisite",
+      "behavior": "A request that cannot succeed is not offered.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/04-prerequisites-and-recovery.md",
+        "checkboxText": "Check-in is not offered for a passenger without a seat, and the passenger row says what is missing with a link to Seats."
+      },
+      "cases": [
+        {
+          "id": "flow.prerequisite.needs-seat",
+          "setup": "Two selected passengers have no seat.",
+          "action": "Read the Overview.",
+          "expected": "Check in is disabled, each passenger shows Needs seat, and Choose seat opens Seats for that passenger.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+          ]
+        },
+        {
+          "id": "flow.prerequisite.ready",
+          "setup": "Both passengers have seats.",
+          "action": "Check in.",
+          "expected": "Both report Checked in with no Review required result and no zero-count button.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow.recovery",
+      "behavior": "An agent recovers an unconfirmed request beside the action.",
+      "checkIds": [
+        "agent-view",
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/runtime/UnconfirmedRequests.tsx",
+        "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/04-prerequisites-and-recovery.md",
+        "checkboxText": "An unconfirmed request is recovered in place with Check again and repeats no effect."
+      },
+      "cases": [
+        {
+          "id": "flow.recovery.lost-reply",
+          "setup": "The service commits a check-in and the browser loses the reply.",
+          "action": "Select Check again.",
+          "expected": "The result becomes Checked in, exactly one command was sent, and no Original identifier or Original operations link appears.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/runtime/UnconfirmedRequests.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+          ]
+        },
+        {
+          "id": "flow.recovery.developer",
+          "setup": "The existing recovery stories run in Developer mode.",
+          "action": "Run the platform browser suite.",
+          "expected": "Original recovery stories pass with their original wording.",
+          "checkIds": [
+            "agent-view",
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/runtime/UnconfirmedRequests.tsx",
+            "apps/platform-ui/src/modules/passenger-desk/PartyCheckIn.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow.block",
+      "behavior": "The existing one-unresolved-request rule is kept.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/passenger-desk/Documents.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/04-prerequisites-and-recovery.md",
+        "checkboxText": "An unconfirmed request still blocks the next action until it is checked."
+      },
+      "cases": [
+        {
+          "id": "flow.block.blocked",
+          "setup": "A check-in is unconfirmed.",
+          "action": "Read the boarding pass action.",
+          "expected": "Print pass is disabled until the request is checked.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/Documents.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gate.band",
+      "behavior": "Gate status is visible at the top.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/gate/index.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/05-gate-status.md",
+        "checkboxText": "The Gate band shows flight, gate, departure time, boarding state, counts and one reader state."
+      },
+      "cases": [
+        {
+          "id": "gate.band.band",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Open a flight at the Gate.",
+          "expected": "The band shows Boarded / Checked in and a Reader state of Reader standing by.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/gate/index.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gate.hold",
+      "behavior": "A hold at the gate has a next step.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/gate/GateTraveller.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/05-gate-status.md",
+        "checkboxText": "A passenger with a review hold offers a next step that opens the passenger in Lobby."
+      },
+      "cases": [
+        {
+          "id": "gate.hold.hold",
+          "setup": "A passenger has a review hold.",
+          "action": "Select the passenger and choose Open in Lobby.",
+          "expected": "Lobby opens with that passenger selected and Resolve review hold available.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/gate/GateTraveller.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gate.layout",
+      "behavior": "The Gate list meets the layout targets.",
+      "checkIds": [
+        "agent-view"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/gate/Gate.module.css"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/05-gate-status.md",
+        "checkboxText": "At 1280 × 800 the Gate list shows at least 12 passengers in rows of at least 36 px."
+      },
+      "cases": [
+        {
+          "id": "gate.layout.rows",
+          "setup": "A Visitor demo starts with an empty browser profile at 1280 × 800.",
+          "action": "Open a flight at the Gate.",
+          "expected": "Every row is at least 36 px high and at least 12 rows are fully visible.",
+          "checkIds": [
+            "agent-view"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/gate/Gate.module.css"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gate.focus",
+      "behavior": "Scanning needs no pointer.",
+      "checkIds": [
+        "browser"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-gate.spec.ts",
+        "apps/platform-ui/src/modules/gate/Boarding.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/05-gate-status.md",
+        "checkboxText": "The scan field keeps focus during boarding and regains it after a result."
+      },
+      "cases": [
+        {
+          "id": "gate.focus.scan",
+          "setup": "Boarding is in progress.",
+          "action": "Board a passenger with a pass token.",
+          "expected": "Focus returns to the scan field.",
+          "checkIds": [
+            "browser"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-gate.spec.ts",
+            "apps/platform-ui/src/modules/gate/Boarding.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "history.plain",
+      "behavior": "History reads as what happened.",
+      "checkIds": [
+        "agent-view",
+        "checks"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/passenger-desk/history-wording.ts",
+        "tests/client/agent-wording.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/06-history-and-ai-tasks.md",
+        "checkboxText": "Reservation history shows time, a plain action, who did it and the result, with one row per agent action."
+      },
+      "cases": [
+        {
+          "id": "history.plain.rows",
+          "setup": "An agent assigned seats, checked in and printed a pass.",
+          "action": "Open History.",
+          "expected": "Rows read Checked in Maya Rios and Seat assigned to Noah Rios, by You, with no identifier.",
+          "checkIds": [
+            "agent-view",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/history-wording.ts",
+            "tests/client/agent-wording.test.ts"
+          ]
+        },
+        {
+          "id": "history.plain.device",
+          "setup": "A device completes a print job.",
+          "action": "Project the history for agents.",
+          "expected": "The completion row is hidden unless the print failed.",
+          "checkIds": [
+            "agent-view",
+            "checks"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/passenger-desk/history-wording.ts",
+            "tests/client/agent-wording.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai.plain",
+      "behavior": "AI tasks stay in the agent view in plain words.",
+      "checkIds": [
+        "agent-view",
+        "catalog"
+      ],
+      "proofPaths": [
+        "tests/browser/platform-agent-view.spec.ts",
+        "apps/platform-ui/src/modules/agent-work/TaskWorkbench.tsx",
+        "apps/platform-ui/src/modules/agent-work/TaskWorkbench.stories.tsx"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/06-history-and-ai-tasks.md",
+        "checkboxText": "The AI task view uses plain plan wording, and identities appear only in Developer mode."
+      },
+      "cases": [
+        {
+          "id": "ai.plain.agent",
+          "setup": "The catalog shows an AI task with an ordered plan, Developer mode off.",
+          "action": "Read the task.",
+          "expected": "The plan offers Approve plan and shows no task identities.",
+          "checkIds": [
+            "agent-view",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/agent-work/TaskWorkbench.tsx",
+            "apps/platform-ui/src/modules/agent-work/TaskWorkbench.stories.tsx"
+          ]
+        },
+        {
+          "id": "ai.plain.developer",
+          "setup": "The same story with Developer mode on.",
+          "action": "Read the task.",
+          "expected": "The plan offers Approve exact plan and Task and authority identities appears.",
+          "checkIds": [
+            "agent-view",
+            "catalog"
+          ],
+          "proofPaths": [
+            "tests/browser/platform-agent-view.spec.ts",
+            "apps/platform-ui/src/modules/agent-work/TaskWorkbench.tsx",
+            "apps/platform-ui/src/modules/agent-work/TaskWorkbench.stories.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ssr.codes",
+      "behavior": "The SSR column shows what is recorded.",
+      "checkIds": [
+        "checks"
+      ],
+      "proofPaths": [
+        "apps/platform-ui/src/modules/passenger-desk/ssr.ts",
+        "tests/client/agent-wording.test.ts"
+      ],
+      "ticket": {
+        "path": ".scratch/agent-usability-developer-mode/issues/07-ssr-display.md",
+        "checkboxText": "The Lobby passenger list shows each recorded SSR code, and a dash when there is none."
+      },
+      "cases": [
+        {
+          "id": "ssr.codes.codes",
+          "setup": "A passenger has BLND and WCHR recorded.",
+          "action": "Format the SSR cell.",
+          "expected": "It reads BLND, WCHR.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "apps/platform-ui/src/modules/passenger-desk/ssr.ts",
+            "tests/client/agent-wording.test.ts"
+          ]
+        },
+        {
+          "id": "ssr.codes.none",
+          "setup": "A passenger has no service request.",
+          "action": "Format the SSR cell.",
+          "expected": "It reads a dash.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "apps/platform-ui/src/modules/passenger-desk/ssr.ts",
+            "tests/client/agent-wording.test.ts"
+          ]
+        },
+        {
+          "id": "ssr.codes.unknown",
+          "setup": "A service request has an unrecognized shape.",
+          "action": "Format the SSR cell.",
+          "expected": "It reads SSR, never WCHR.",
+          "checkIds": [
+            "checks"
+          ],
+          "proofPaths": [
+            "apps/platform-ui/src/modules/passenger-desk/ssr.ts",
+            "tests/client/agent-wording.test.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

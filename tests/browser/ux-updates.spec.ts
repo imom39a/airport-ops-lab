@@ -51,7 +51,7 @@ test('Gate controls and scanner remain reachable above collapsed scan history at
 
 test('Home search and the active traveller, task, and manifest filters survive desk navigation', async ({ page }, info) => {
   await start(page);
-  await openPnr(page, 'LAB100');
+  await openPnr(page, 'D8RS5C');
   await page.getByRole('checkbox', { name: 'Select Maya Rios', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Noah Rios', exact: true }).click();
   const overview = page.getByRole('tab', { name: 'Overview', exact: true });
@@ -110,7 +110,7 @@ test('Home search and the active traveller, task, and manifest filters survive d
   await expect(page.getByRole('heading', { name: 'Choose a seat for Noah Rios', exact: true })).toBeVisible();
   await expect(page.getByText('1 selected for check-in', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Find a flight, PNR, or passenger' })).toHaveValue('LAB100');
+  await expect(page.getByRole('textbox', { name: 'Find a flight, PNR, or passenger' })).toHaveValue('D8RS5C');
   await page.getByRole('button', { name: 'Open PNR', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Choose a seat for Noah Rios', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Gate', exact: true }).first().click();
@@ -126,7 +126,7 @@ test('Home search and the active traveller, task, and manifest filters survive d
   const gateSeat = beforeAssignment.state.passengerLegs.find(leg => leg.id === 'pax-005-leg-102')!.seat;
   await page.getByRole('button', { name: 'Lobby', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Choose a seat for Noah Rios', exact: true })).toBeVisible();
-  await expect(page.locator('.pnr-context')).toContainText('LAB100');
+  await expect(page.locator('.pnr-context')).toContainText('D8RS5C');
   await expect(page.locator('.traveller-selector').getByRole('button', { name: /Noah Rios/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('1 selected for check-in', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Seat 20B, free', exact: true }).click();
@@ -246,7 +246,7 @@ test('workspace tasks keep invitation and source drafts independent and put fail
 
 test('lost hold and virtual output replies recover inside the active task without creating another operation', async ({ page }) => {
   await start(page, true, 'core-recovery');
-  await openPnr(page, 'LAB101');
+  await openPnr(page, 'F8SS6W');
   await page.getByRole('button', { name: 'Lina Patel', exact: true }).click();
   const loseNext = async () => {
     await page.getByRole('button', { name: 'Run controls', exact: true }).click();
@@ -300,7 +300,7 @@ test('keyboard tabs, scoped retrieval, and deliberate flight changes keep each o
   await expect(flightRows).toHaveCount(0);
   await page.getByLabel('Departure date', { exact: true }).fill(date);
   await page.getByRole('combobox', { name: 'Result type', exact: true }).selectOption('pnr');
-  await query.fill('LAB100');
+  await query.fill('D8RS5C');
   const search = page.waitForResponse(response => response.url().includes('/search?'));
   await query.press('Enter');
   expect((await search).ok()).toBe(true);
@@ -318,7 +318,7 @@ test('keyboard tabs, scoped retrieval, and deliberate flight changes keep each o
   await expect(overview).toBeFocused();
   await expect(page.getByRole('tablist', { name: 'Reservation sections' }).locator('[tabindex="0"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Home', exact: true }).click();
-  await expect(query).toHaveValue('LAB100');
+  await expect(query).toHaveValue('D8RS5C');
   await expect(page.getByRole('combobox', { name: 'Result type', exact: true })).toHaveValue('pnr');
   await expect(page.getByRole('button', { name: 'Open PNR', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: 'Clear search', exact: true }).click();
@@ -339,7 +339,7 @@ test('keyboard tabs, scoped retrieval, and deliberate flight changes keep each o
   await expect(page.getByRole('heading', { name: 'Choose a reservation · LAB102', exact: true })).toBeVisible();
   await expect(page.locator('.pnr-context')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Active traveller', exact: true })).toHaveCount(0);
-  await page.getByRole('row').filter({ has: page.getByText('LAB100', { exact: true }) }).getByRole('button', { name: 'Open PNR', exact: true }).click();
+  await page.getByRole('row').filter({ has: page.getByText('D8RS5C', { exact: true }) }).getByRole('button', { name: 'Open PNR', exact: true }).click();
   await page.getByRole('tab', { name: 'Seats', exact: true }).click();
   for (const [name, legId, seat] of [['Maya Rios', 'pax-001-leg-102', '20A'], ['Noah Rios', 'pax-002-leg-102', '20B']]) {
     await page.locator('.traveller-selector').getByRole('button', { name: new RegExp(name!) }).click();

@@ -30,7 +30,11 @@ export interface NamingFrame {
   error: string | null;
   message: string | null;
   original: OriginalNamingOperation | null;
+  /** The browser remembers a desk reference this workspace no longer holds. Writes fail until it is reset. */
+  staleReference: boolean;
 }
+/** The service names a browser reference that this workspace does not hold. */
+export const staleBrowserReference = (failure: unknown) => failure instanceof RequestError && failure.status === 403 && typeof failure.response === "object" && failure.response !== null && (failure.response as { error?: { code?: unknown } }).error?.code === "NAMING_BROWSER_REFERENCE_UNKNOWN";
 export interface NamingControllerOptions {
   realm: "named" | "demo";
   actorId: string;
@@ -51,7 +55,7 @@ const changedEvent = "airline-native-naming-changed";
 
 /** Bounded naming view/intent owner. Leases and credentials come from the shell. */
 export class NamingController {
-  private state: NamingFrame = { registry: null, current: null, drafts: initialDrafts(), loading: false, busy: false, error: null, message: null, original: null };
+  private state: NamingFrame = { registry: null, current: null, drafts: initialDrafts(), loading: false, busy: false, error: null, message: null, original: null, staleReference: false };
   private listeners = new Set<() => void>();
   private readSequence = 0;
   private currentSequence = 0;
@@ -90,6 +94,8 @@ export class NamingController {
   }
   private fail(failure: unknown, confirmed = false) {
     if (failure instanceof StaleContextError || this.closed) return;
+    // A reference left by another database is recoverable desk setup, not withdrawn access.
+    if (staleBrowserReference(failure)) { ++this.currentSequence; this.publish({ current: null, staleReference: true }); return; }
     const withdrawn = failure instanceof RequestError && [401, 403, 404, 409, 410].includes(failure.status);
     if (withdrawn) { ++this.readSequence; ++this.currentSequence; this.publish({ registry: null, current: null, drafts: initialDrafts() }); void this.options.refreshAccess?.(); }
     const message = failure instanceof Error ? failure.message : "Client naming could not be refreshed.";
@@ -100,8 +106,22 @@ export class NamingController {
     try {
       const current = await this.api.current(context);
       if (!this.current(context) || sequence !== this.currentSequence) return null;
-      this.publish({ current }); return current;
+      this.publish({ current, staleReference: false }); return current;
     } catch (failure) { if (this.current(context) && sequence === this.currentSequence) this.fail(failure); throw failure; }
+  }
+  /** Sets this desk up again after the workspace lost its browser reference. A current reference stays unchanged. */
+  async resetReference() {
+    if (this.state.busy) return;
+    const context = this.lease();
+    this.publish({ busy: true, error: null });
+    try {
+      await this.api.resetReference(context);
+      if (this.current(context)) { this.publish({ staleReference: false }); this.publishChange(); }
+    } catch (failure) {
+      // A refusal means the reference is current after all. The read below settles the state.
+      if (this.current(context) && !(failure instanceof RequestError && failure.status === 409)) this.publish({ error: failure instanceof Error ? failure.message : "The desk could not be set up again. Try again." });
+    } finally { if (this.current(context)) this.publish({ busy: false }); }
+    if (this.current(context)) await this.refreshCurrent().catch(() => {});
   }
   async capture(): Promise<NamingCapture | null> {
     const context = this.lease(), sequence = ++this.currentSequence;
@@ -193,7 +213,7 @@ export class NamingController {
     this.closed = true; ++this.readSequence; ++this.currentSequence; this.unlistenOriginals();
     this.submittedIntent = null;
     if (typeof window !== "undefined") { window.removeEventListener("storage", this.changed); window.removeEventListener(changedEvent, this.changed); }
-    this.state = { registry: null, current: null, drafts: initialDrafts(), loading: false, busy: false, error: null, message: null, original: null };
+    this.state = { registry: null, current: null, drafts: initialDrafts(), loading: false, busy: false, error: null, message: null, original: null, staleReference: false };
     for (const listener of this.listeners) listener(); this.listeners.clear();
   }
 }

@@ -31,6 +31,9 @@
 .header button:hover { background: var(--chrome-selected); }
 .content { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 1rem; outline: none; }
 .content:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.primaryLink { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .9rem; border: 1px solid var(--accent); border-radius: .375rem; background: var(--accent); color: var(--accent-foreground); font-size: .875rem; font-weight: 500; text-decoration: none; }
+.primaryLink:hover { background: var(--accent-hover); }
+.primaryLink:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .openLink { display: inline-block; margin-top: .75rem; font-size: .8125rem; font-weight: 500; color: var(--accent); }
 .navigationMenu { color: var(--chrome-foreground); }
 .navigationMenu summary { cursor: pointer; border-radius: 4px; padding: .5rem; font-size: .75rem; }
@@ -66,9 +69,6 @@
 .account .navLink { font-size: .75rem; min-height: 2rem; padding-block: .375rem; }
 .header { min-height: 3.375rem; padding: .5rem 1rem; gap: 1rem; }
 .headerActions { display: flex; align-items: center; gap: .5rem; }
-.searchDestination { display: flex; align-items: center; gap: .75rem; border: 1px solid #5b7088; border-radius: var(--control-radius); padding: .5rem .75rem; background: #ffffff08; font-size: .875rem; color: var(--chrome-foreground); width: min(60%, 40rem); }
-.searchDestination > svg { width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
-.searchDestination:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .demoLabel { font-size: .625rem; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; color: var(--chrome-subtle); }
 .content:has([data-console="gate"]) { padding: 0; }
 @media (max-width: 760px) {
@@ -78,7 +78,24 @@
   .navigation > a { min-height: 2rem; gap: .375rem; }
   .navigation > a > svg { width: 1rem; height: 1rem; }
   .header { min-height: 2.5rem; gap: .25rem; padding: .25rem .5rem; }
-  .searchDestination { font-size: .75rem; width: auto; flex: 1; padding: .375rem; }
   .demoLabel { display: none; }
   .headerActions { gap: .125rem; }
 }
+
+/* Agent chrome: a working search field, Settings, and a visible Developer mode state. */
+.searchField { display: flex; align-items: center; gap: .5rem; width: min(60%, 40rem); color: var(--chrome-foreground); }
+.searchField > svg { width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
+.searchField input { border-color: #5b7088; background: #ffffff08; color: var(--chrome-foreground); }
+.searchField input::placeholder { color: var(--chrome-subtle); }
+.settingsButton { width: 100%; justify-content: flex-start; min-height: 2.25rem; padding-inline: .75rem; }
+.developerBadge { border: 1px dashed var(--chrome-subtle); }
+@media (max-width: 760px) { .searchField { width: auto; flex: 1; } }
+
+/* Top bar, right: where and when the operator works, and who they are. Same place on every screen. */
+.deskContext { display: flex; align-items: center; gap: .875rem; font-size: .8125rem; white-space: nowrap; color: var(--chrome-foreground); }
+.deskContext > span + span { padding-left: .875rem; border-left: 1px solid var(--chrome-selected); }
+.deskTime time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.deskPaused { margin-left: .375rem; padding: .0625rem .375rem; border: 1px solid currentColor; border-radius: 999px; font-size: .6875rem; font-weight: 600; opacity: .9; }
+.manageMenu { margin-top: .75rem; }
+.manageMenu > summary { padding: .25rem .75rem; font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--chrome-subtle); cursor: pointer; }
+@media (max-width: 900px) { .deskContext { gap: .5rem; font-size: .75rem; } .deskContext > span + span { padding-left: .5rem; } }

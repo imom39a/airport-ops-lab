@@ -10,6 +10,8 @@ export interface PlatformState {
   checking: boolean;
   ending: boolean;
   message?: string;
+  /** Named sign-in is not configured on this installation. Only Demo access can open. */
+  signInOff?: boolean;
   generation: number;
   returnTarget?: { workspaceId: string; moduleId: ProductWorkspaceModuleId };
 }
@@ -50,7 +52,7 @@ class PlatformContext {
   private fail(error: unknown, generation: number) {
     if (this.state.generation !== generation) return;
     const problem = error instanceof PlatformError ? error : new PlatformError(0, "REQUEST_FAILED", "The application could not connect. Try again.");
-    this.publish({ phase: problem.status === 401 ? "signed-out" : problem.status === 503 ? "unavailable" : "failed", checking: false, ending: false, generation: this.advance(), message: problem.status === 401 ? undefined : problem.message });
+    this.publish({ phase: problem.status === 401 ? "signed-out" : problem.status === 503 ? "unavailable" : "failed", checking: false, ending: false, generation: this.advance(), message: problem.status === 401 ? undefined : problem.message, signInOff: this.realm === "named" && problem.code === "PRODUCT_IDENTITY_DISABLED" });
   }
   restore = () => this.state.phase === "ready" ? Promise.resolve() : this.bootPromise ??= this.refresh(true).finally(() => { this.bootPromise = undefined; });
   async ensureReady() { if (this.state.phase === "loading") await this.restore(); }

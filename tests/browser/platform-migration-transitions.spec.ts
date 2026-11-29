@@ -21,8 +21,7 @@ test("P21-01 a held Passenger result cannot cross Gate or workspace lifetimes an
   const target = before.state.seats.find(row => row.flightLegId === leg.flightLegId && row.label === "20A")!;
   expect(leg).toMatchObject({ seat: null, accepted: false, boarded: false }); expect(target.passengerLegId).toBeNull();
   await page.getByRole("button", { name: "Refresh access", exact: true }).click();
-  await page.getByRole("button", { name: "Open PNR LAB100", exact: true }).click();
-  await page.getByRole("button", { name: "Open Passenger Desk", exact: true }).click();
+  await page.getByRole("button", { name: "Open PNR D8RS5C", exact: true }).click();
   await page.getByRole("tab", { name: "Seats", exact: true }).click();
   const seats = page.getByRole("region", { name: "Seat map", exact: true });
   await seats.getByRole("button", { name: "Seat 20A, free", exact: true }).click();
@@ -44,14 +43,14 @@ test("P21-01 a held Passenger result cannot cross Gate or workspace lifetimes an
     expect(original.envelope).toMatchObject({ command: "assignSeat", expected: { passengerLegRevision: leg.revision, targetSeatRevision: target.revision }, payload: { passengerLegId: leg.id, seat: "20A" } });
     await seats.getByRole("button", { name: "Seat 20C, free", exact: true }).click();
     await expect(seats.getByRole("button", { name: "Seat 20C, free", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: "Back to Home", exact: true }).click();
+    await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
     await page.getByRole("row").filter({ hasText: "LAB102" }).getByRole("button", { name: "Gate", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Gate", exact: true, level: 1 })).toBeVisible();
     await openGateRegistration(page);await expect(page.getByRole("region", { name: "Gate registration", exact: true })).toContainText(fixture.run.runId.slice(0, 8));
     await expect(seats).toHaveCount(0);
     await chooseOwned(page, "Workspace", `${fixture.tenant.name} · ${destination.name}`);
-    await page.getByRole("navigation").getByRole("link", { name: "Home", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+    await page.getByRole("navigation").getByRole("link", { name: "Lobby", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
     await chooseOwned(page, "Operating run", `Normal · ${independent.runId.slice(0, 8)} · Active`);
     const context = page.getByRole("region", { name: "Operating context", exact: true });
     await expect(context).toContainText(independent.runId.slice(0, 8)); await expect(context).not.toContainText(fixture.run.runId.slice(0, 8));
@@ -78,7 +77,7 @@ test("P21-01 a held Passenger result cannot cross Gate or workspace lifetimes an
     expect(after.state.audit.filter(row => row.command === "assignSeat").map(row => row.operationId)).toEqual([original.envelope.operationId]);
     expect(after.state.boardingDocuments).toEqual(before.state.boardingDocuments); expect(after.state.bags).toEqual(before.state.bags);
     expect(unaffected.state).toEqual(destinationAdmitted.state); expect(commands).toEqual([original.envelope]);
-    await page.getByRole("navigation").getByRole("link", { name: "Home", exact: true }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Lobby", exact: true }).click();
     await expect(query).toHaveValue("new destination draft"); await expect(context).toContainText(independent.runId.slice(0, 8));
     await info.attach("cross-module-independent-original-and-effects", { body: JSON.stringify({ sourceWorkspaceId: fixture.workspace.id, destinationWorkspaceId: destination.id, sourceRunId: fixture.run.runId, destinationRunId: independent.runId, original: recovered, commands, destinationUnchanged: true, oldProjectionAbsent: true, destinationDraftRetained: true, passengerRolloutWithdrawn: true }), contentType: "application/json" });
   } finally { release.resolve(); await page.close(); }

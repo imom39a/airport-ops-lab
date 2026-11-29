@@ -38,10 +38,10 @@ test("the Administration agent onboards Avery with airport-agent access and attr
       expected: { passengerLegRevision: leg.revision, targetSeatRevision: seat.revision }, payload: { passengerLegId: leg.id, seat: seat.label } } })).status()).toBe(200);
     const passenger = run.state.passengers.find(row => row.id === leg.passengerId)!;
     await recipient.goto(`/app/workspaces/${scope.workspaceId}/passenger-desk/reservations/${passenger.reservationId}/overview?runId=${run.runId}`);
-    await expect(recipient.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toBeVisible();
+    await expect(recipient.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible();
     const sibling = run.state.passengers.find(row => row.id === "pax-002")!;
-    await recipient.getByRole("region", { name: "Passenger roster", exact: true }).getByRole("checkbox", { name: `Select ${sibling.givenName} ${sibling.familyName}`, exact: true }).uncheck();
-    await recipient.getByRole("button", { name: "Check in 1 selected traveller", exact: true }).click();
+    await recipient.getByRole("region", { name: "Passenger list", exact: true }).getByRole("checkbox", { name: `Select ${sibling.givenName} ${sibling.familyName}`, exact: true }).uncheck();
+    await recipient.getByRole("button", { name: "Check in 1 passenger", exact: true }).click();
     await expect(recipient.getByRole("status", { name: "Party check-in results", exact: true })).toContainText("Completed");
     const updated = snapshotSchema.parse(await (await recipient.request.get(`${operatingRoot}/runs/${run.runId}/snapshot`)).json());
     expect(updated.state.passengerLegs.find(row => row.id === leg.id)!.accepted).toBe(true);
@@ -50,7 +50,7 @@ test("the Administration agent onboards Avery with airport-agent access and attr
     await approveAndExecute(page, withdrawal);
     expect((await recipient.request.get(`${operatingRoot}/runs/${run.runId}/snapshot`)).status()).toBe(403);
     await recipient.getByRole("button", { name: "Refresh access", exact: true }).click();
-    await expect(recipient.getByRole("heading", { name: "Passenger Desk", exact: true, level: 1 })).toHaveCount(0);
+    await expect(recipient.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toHaveCount(0);
     const memberWithdrawal = await askAgent(page, `Withdraw ${syntheticEmployee.username}'s membership in Example Air.`, { intents: [{ kind: "withdraw-membership", account: syntheticEmployee.username, tenant: "Example Air" }] });
     await approveAndExecute(page, memberWithdrawal);
     expect(productBootstrapSchema.parse(await (await recipient.request.get("/api/v1/app/bootstrap")).json()).tenants).toEqual([]);

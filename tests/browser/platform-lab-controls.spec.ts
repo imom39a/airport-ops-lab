@@ -315,8 +315,8 @@ test("Native Lab downloads the exact redacted experiment with retained attributi
   try {
     await lab.dialog.getByRole("button", { name: "Download experiment", exact: true }).click(); await held;
     const departedRequest = page.waitForEvent("requestfailed", { predicate: request => new URL(request.url()).pathname === lab.root + "/export" });
-    await page.keyboard.press("Escape"); await page.getByRole("link", { name: "Home", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+    await page.keyboard.press("Escape"); await page.getByRole("link", { name: "Lobby", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
     expect((await departedRequest).failure()?.errorText).toBe("net::ERR_ABORTED");
     release(); await delivery;
     expect(downloads).toHaveLength(1); expect(await lab.read()).toEqual(final);

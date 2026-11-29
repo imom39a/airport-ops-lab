@@ -412,14 +412,14 @@ test("definite native authority loss retires run resources before held protected
   let release=()=>{},arrived=()=>{};const held=new Promise<void>(resolve=>{release=resolve;}),seen=new Promise<void>(resolve=>{arrived=resolve;});t.after(async()=>{release();});
   const transport=createOperationalTransport({realm:"named",origin:client.base,csrfToken:()=>headers["X-CSRF-Token"],fetch:async(url,init)=>{
     const response=await fetch(url,{...init,headers:{...init?.headers,Cookie:client.cookie,Origin:testOrigin}});
-    if(new URL(String(url)).pathname.endsWith("/search")){assert.equal(response.status,200);const actual=await response.clone().json();assert.equal(actual.reservations[0].locator,"LAB100");arrived();await held;}return response;
+    if(new URL(String(url)).pathname.endsWith("/search")){assert.equal(response.status,200);const actual=await response.clone().json();assert.equal(actual.reservations[0].locator,"D8RS5C");arrived();await held;}return response;
   }});
   const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
   const originals=new OriginalOperations({realm:"named",actorId,transport,capture:()=>identity.capture(),storage});
   const runtime=new OperatingRuntime({scope:{...identity.capture().context,tenantId,workspaceId},transport,originals,storage});t.after(()=>runtime.dispose());runtime.pauseSubscription(true);await runtime.attach(created.body.runId);assert.equal(runtime.snapshot().phase,"ready");
   const original=originals.retain({kind:"run-command",realm:"named",actorId,tenantId,workspaceId,runId:created.body.runId,sourceGeneration:0,envelope:{operationId:randomUUID(),command:"pause",workstationId:runtime.snapshot().workstation!.workstationId,expected:{},payload:{}},naming:null});
   const resource=runtime.resource("home"),lease=resource.capture();let closed=0;resource.own(()=>{closed++;});runtime.selection.updateDraft({q:"Newer private draft"});
-  const pending=runtime.search({q:"LAB100",station:"JFK",date:"2026-10-04",kind:"pnr"}).then(value=>({value}),error=>({error}));await seen;
+  const pending=runtime.search({q:"D8RS5C",station:"JFK",date:"2026-10-04",kind:"pnr"}).then(value=>({value}),error=>({error}));await seen;
   const grant=await client.request(platform+"/workspaces/"+workspaceId+"/grants",{actorId,role:"observer",airlines:["LAB"],stations:["JFK","ATL","BOS","ORD","LAX"],capabilities:["flight.read"]},{headers});assert.equal(grant.status,201);
   assert.equal(await runtime.refresh(),false);assert.equal(runtime.snapshot().phase,"blocked");
   assert.equal(runtime.snapshot().view,null,"An authoritative access denial retires the private run projection.");
@@ -559,12 +559,12 @@ test("each required native whole-run read is independent of the movement-only St
   const invitation=await client.request(root+"/invitations",{role:"observer"},{headers});assert.equal(invitation.status,201);
   const reader=new ProductClient(client.base);assert.equal((await reader.login(accounts[0]!.value.username,accounts[0]!.value.password)).status,200);const rh={"X-CSRF-Token":(await reader.session()).body.csrfToken};
   assert.equal((await reader.request(operating+"/invitations/redeem",{token:invitation.body.token},{headers:rh})).status,200);
-  const before=snapshotSchema.parse((await reader.request(root+"/snapshot")).body);assert.equal(before.state.reservations.some(value=>value.locator==="LAB100"),true);assert.equal(before.state.flights.some(value=>value.id==="leg-102-20261004"),true);
+  const before=snapshotSchema.parse((await reader.request(root+"/snapshot")).body);assert.equal(before.state.reservations.some(value=>value.locator==="D8RS5C"),true);assert.equal(before.state.flights.some(value=>value.id==="leg-102-20261004"),true);
   assert.equal((await reader.request(root+"/context")).body.runRole,"observer");
   const grant=async(capabilities:string[])=>{const result=await client.request(platform+"/workspaces/"+workspaceId+"/grants",{actorId,role:"observer",airlines:["LAB"],stations:["JFK","ATL","BOS","ORD","LAX"],capabilities},{headers});assert.equal(result.status,201);};
   for(const missing of reads){
     await grant(reads.filter(value=>value!==missing));
-    for(const path of ["/api/v1/app/workspaces/"+workspaceId+"/modules/home",root+"/context",root+"/snapshot",root+"/search?type=pnr&q=LAB100"]){const denied=await reader.request(path);assert.equal(denied.status,403,missing+" is required at "+path);assert.equal(denied.body.state,undefined);assert.equal(denied.body.reservations,undefined);}
+    for(const path of ["/api/v1/app/workspaces/"+workspaceId+"/modules/home",root+"/context",root+"/snapshot",root+"/search?type=pnr&q=D8RS5C"]){const denied=await reader.request(path);assert.equal(denied.status,403,missing+" is required at "+path);assert.equal(denied.body.state,undefined);assert.equal(denied.body.reservations,undefined);}
   }
   await grant([]);assert.equal((await reader.request(root+"/snapshot")).status,403);
   await grant(["flight.read"]);assert.equal((await reader.request(root+"/search?q=Rios")).status,403);
@@ -658,7 +658,7 @@ test("a newer native visibility version retires private selection while an uncha
   const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
   const originals=new OriginalOperations({realm:"named",actorId,transport,capture:()=>identity.capture(),storage});
   const runtime=new OperatingRuntime({scope:{...identity.capture().context,tenantId,workspaceId},transport,originals,storage});t.after(()=>runtime.dispose());runtime.pauseSubscription(true);await runtime.attach(created.body.runId);assert.equal(runtime.snapshot().phase,"ready");
-  const before=runtime.snapshot(),reservation=before.view!.snapshot.state.reservations.find(value=>value.locator==="LAB100")!;
+  const before=runtime.snapshot(),reservation=before.view!.snapshot.state.reservations.find(value=>value.locator==="D8RS5C")!;
   runtime.selection.selectReservation(before.view!.snapshot,reservation.id);runtime.selection.updateDraft({q:"Newer private query"});runtime.selection.rememberScroll("private-task",{top:413,left:87});
   const original=originals.retain({kind:"run-command",realm:"named",actorId,tenantId,workspaceId,runId:created.body.runId,sourceGeneration:0,envelope:{operationId:randomUUID(),command:"pause",workstationId:before.workstation!.workstationId,expected:{},payload:{}},naming:null});
   const feature=runtime.resource("home"),lease=feature.capture();let retired=0;feature.own(()=>{retired++;});
@@ -697,7 +697,7 @@ test("closing the native run owner removes its private projections and resources
   const values=new Map<string,string>(),storage={getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>{values.set(key,value);}};
   const originals=new OriginalOperations({realm:"named",actorId,transport,capture:()=>identity.capture(),storage});
   const runtime=new OperatingRuntime({scope:{...identity.capture().context,tenantId,workspaceId},transport,originals,storage});t.after(()=>runtime.dispose());runtime.pauseSubscription(true);await runtime.attach(created.body.runId);assert.equal(runtime.snapshot().phase,"ready");
-  const before=runtime.snapshot(),reservation=before.view!.snapshot.state.reservations.find(value=>value.locator==="LAB100")!;
+  const before=runtime.snapshot(),reservation=before.view!.snapshot.state.reservations.find(value=>value.locator==="D8RS5C")!;
   runtime.selection.selectReservation(before.view!.snapshot,reservation.id);runtime.selection.updateDraft({q:"Private former task"});runtime.selection.rememberScroll("former-task",{top:231,left:13});
   const committed=await runtime.command("pause");assert.equal(committed!.outcome.status,"committed");const original=originals.snapshot()[0]!;
   const resource=runtime.resource("home"),lease=resource.capture();let retired=0;resource.own(()=>{retired++;});
@@ -860,7 +860,7 @@ test("a definite native search read denial retires its former protected run fram
   const workstation=runtime.snapshot().workstation!,original=originals.retain({kind:"run-command",realm:"named",actorId,tenantId,workspaceId,runId,sourceGeneration:0,envelope:{operationId:randomUUID(),command:"pause",workstationId:workstation.workstationId,expected:{},payload:{}},naming:null});
   const resource=runtime.resource("home"),lease=resource.capture();let retired=0;resource.own(()=>{retired++;});runtime.selection.updateDraft({q:"Former private query"});
   assert.equal((await client.request(platform+"/workspaces/"+workspaceId+"/grants",{actorId,role:"facilitator",airlines:["LAB"],stations:["JFK","ATL","BOS","ORD","LAX"],capabilities:["flight.read"]},{headers})).status,201);
-  await assert.rejects(runtime.search({q:"LAB100",station:"JFK",date:"2026-10-04",kind:"all"}));assert.equal(denied,true);
+  await assert.rejects(runtime.search({q:"D8RS5C",station:"JFK",date:"2026-10-04",kind:"all"}));assert.equal(denied,true);
   t.diagnostic(JSON.stringify({actualNativeFullReadDenial403:true,phase:runtime.snapshot().phase,privateFrameRetained:runtime.snapshot().view!==null,leaseCurrent:lease.isCurrent(),retired}));
   assert.equal(runtime.snapshot().phase,"blocked");assert.equal(runtime.snapshot().view,null);assert.equal(runtime.snapshot().context,null);assert.equal(runtime.snapshot().workstation,null);assert.equal(lease.isCurrent(),false);assert.equal(retired,1);assert.equal(runtime.selection.snapshot().draft.q,"");assert.deepEqual(originals.snapshot()[0]!.envelope,original.envelope);assert.equal(originals.snapshot()[0]!.state,"uncertain");
 });

@@ -1,3 +1,4 @@
+import { openSettings } from "./support/product-home.js";
 import { test, expect } from "@playwright/test";
 import { nativeNamingFixture, registerNativePortable, associateNativeProfile } from "./support/product-naming";
 import { fixedPositionInputSchema, originalNamingResultSchema, profileUpdateInputSchema, productBootstrapSchema } from "@airline/contracts";
@@ -356,7 +357,7 @@ test("mobile native setup keeps its draft through dialog closure and supports ke
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.screenshot({ path: info.outputPath("native-naming-desktop.png"), fullPage: true });
-  await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
+  await openSettings(page); await page.getByRole("radio", { name: "Dark", exact: true }).click(); await page.keyboard.press("Escape");
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath("native-naming-mobile.png"), fullPage: true });

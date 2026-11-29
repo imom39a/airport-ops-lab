@@ -46,7 +46,7 @@ test("P08-10 Native Empty Lab adopts its exact ORD departure date in Home and op
   const added = receiptSchema.parse(await addedResponse.json()); expect(added.outcome.status).toBe("committed");
   const first = await lab.read(); expect(first.state.flights).toHaveLength(1); for (const collection of collections) expect(first.state[collection]).toEqual(reviewed.records[collection]);
   const flight = first.state.flights[0]!; expect(flight.departureStation).toBe("ORD"); expect(flight.departureLocalDate).toBe("2026-10-05"); expect(flight.scheduledDeparture).toBe(reviewed.departureUtc);
-  await add.getByRole("button", { name: "Close dialog", exact: true }).click(); await page.getByRole("link", { name: "Home", exact: true }).click();
+  await add.getByRole("button", { name: "Close dialog", exact: true }).click(); await page.getByRole("link", { name: "Lobby", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Station", exact: true })).toContainText("ORD"); await expect(page.getByLabel("Departure date", { exact: true })).toHaveValue("2026-10-05");
   await expect(page.getByRole("row").filter({ has: page.getByText(flight.displayFlight, { exact: true }) })).toContainText("ORD → JFK");
   async function advance(label: string) {
@@ -62,7 +62,7 @@ test("P08-10 Native Empty Lab adopts its exact ORD departure date in Home and op
     await expect(dialog.getByRole("region", { name: "Simulation clock", exact: true })).toContainText("Paused"); await dialog.getByRole("button", { name: "Close dialog", exact: true }).click();
   }
   async function gate() {
-    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await page.getByRole("link", { name: "Lobby", exact: true }).click();
     await page.getByRole("row").filter({ has: page.getByText(flight.displayFlight, { exact: true }) }).getByRole("button", { name: "Gate", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Gate", level: 1, exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Gate context", exact: true })).toContainText("ORD → JFK");
@@ -80,9 +80,9 @@ test("P08-10 Native Empty Lab adopts its exact ORD departure date in Home and op
   const afterBind = await lab.read(); expect(afterBind.state.devices.find(row => row.id === reader.id)).toMatchObject({ flightLegId: flight.id, gate: "A8", bindingRevision: (reader.bindingRevision ?? 1) + 1 });
   const bindOriginalReply = await page.request.get(`${nativeOperating}/originals/runs/${first.runId}/operations/${bindEnvelope.operationId}`); expect(bindOriginalReply.status()).toBe(200); const bindOriginal = originalRunResultSchema.parse(await bindOriginalReply.json()); expect(bindOriginal.envelope).toEqual(bindEnvelope); expect(bindOriginal.receipt).toEqual(bound); expect(lab.submitted.filter(row => row.command === "bindReader")).toHaveLength(1);
   for (const label of ["Gate prepared", `Aircraft ${flight.aircraftId} acknowledged`, "Reader at A8 acknowledged"]) { const checkbox = page.getByRole("checkbox", { name: label, exact: true }); await checkbox.click(); await expect(checkbox).toBeChecked(); }
-  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Stop boarding", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Start boarding", exact: true }).click(); await expect(page.getByRole("button", { name: "Pause boarding", exact: true })).toBeEnabled();
   await advance("Boarding closes"); const beforeClose = await lab.read(); expect(beforeClose.state.flights[0]!.mode).not.toBe("closed");
-  await gate(); await page.getByRole("button", { name: "Stop boarding", exact: true }).click(); await page.getByRole("tab", { name: "Closeout", exact: true }).click(); await page.getByRole("button", { name: "Close out flight", exact: true }).click();
+  await gate(); await page.getByRole("button", { name: "Pause boarding", exact: true }).click(); await page.getByRole("tab", { name: "Closeout", exact: true }).click(); await page.getByRole("button", { name: "Close out flight", exact: true }).click();
   await expect.poll(async () => (await lab.read()).state.flights.find(row => row.id === flight.id)!.mode).toBe("closed");
   const closed = await lab.read(); expect(closed.state.passengerLegs.filter(row => row.flightLegId === flight.id && row.accepted && row.boarded)).toHaveLength(96); expect(closed.state.bags.filter(row => row.accepted && row.loaded)).toHaveLength(48);
   await lab.open("ORD"); await page.getByRole("button", { name: "Run controls", exact: true }).click(); const final = await lab.read();

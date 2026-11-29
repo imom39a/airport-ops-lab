@@ -25,3 +25,7 @@ function virtualPass(carrier: "LAB" | "LTM") {
 }
 export const LabVirtualPass: Story = {render: () => virtualPass("LAB")};
 export const LtmVirtualPass: Story = {render: () => virtualPass("LTM")};
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const RosterDeveloperMode: Story = { ...Roster, parameters: { ...Roster.parameters, developerMode: "on" } };
+export const HistoryDeveloperMode: Story = { ...History, parameters: { ...History.parameters, developerMode: "on" } };

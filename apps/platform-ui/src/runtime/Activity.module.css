@@ -1,0 +1,11 @@
+.activity { font-size: .8125rem; }
+.new { display: inline-block; margin-left: .5rem; padding: .0625rem .4rem; border-radius: 999px; background: var(--accent); color: var(--accent-foreground); font-size: .6875rem; font-weight: 600; }
+.rows { display: grid; gap: 0; margin: .5rem 0 0; padding: 0; list-style: none; max-height: 9.5rem; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: .375rem; background: var(--surface); }
+.row { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) 8rem; align-items: baseline; gap: .75rem; padding: .375rem .75rem; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.row time { font-variant-numeric: tabular-nums; color: var(--subtle); }
+.row[data-own] .actor { color: var(--subtle); }
+.actor { font-weight: 600; white-space: nowrap; text-align: right; }
+.failed { color: var(--warning); }
+.note { margin: .375rem 0 0; color: var(--subtle); }
+@media (max-width: 640px) { .row { grid-template-columns: 3rem minmax(0, 1fr); } .actor { grid-column: 2; text-align: left; } }

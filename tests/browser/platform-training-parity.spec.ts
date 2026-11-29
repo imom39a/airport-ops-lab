@@ -114,7 +114,7 @@ test("P19-05 Native named airport-agent enters the exact imported training run w
     const issued = await nativeSave(page, fixture, `${labRuns}/${run.runId}/invitations`, { role: "airport-agent" }, info); expect(issued.response.status()).toBe(201);
     expect(issued.body).toMatchObject({ role: "airport-agent", runId: run.runId, token: expect.any(String) });
     agent.on("request", request => { const path = new URL(request.url()).pathname; if (request.method() === "POST" && /\/commands$|\/imported-flight\/apply$|\/lab\/runs$|\/operations\/runs$/.test(path)) mutations.push({ path, body: request.postData() }); });
-    await agent.goto(`/app/workspaces/${fixture.workspace.id}/home`); await expect(agent.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+    await agent.goto(`/app/workspaces/${fixture.workspace.id}/home`); await expect(agent.getByRole("heading", { name: "Find a passenger", exact: true, level: 1 })).toBeVisible();
     await agent.getByRole("textbox", { name: "Run invitation token", exact: true }).fill(issued.body.token);
     const redemption = agent.waitForResponse(response => new URL(response.url()).pathname === nativeOperating + "/invitations/redeem" && response.request().method() === "POST");
     await agent.getByRole("button", { name: "Join this run", exact: true }).click(); const redeemed = await redemption; expect(redeemed.status()).toBe(200);

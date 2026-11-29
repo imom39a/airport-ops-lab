@@ -3,6 +3,12 @@
 .heading h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.035em; }
 .heading p { margin-top: 0.4rem; color: var(--subtle); font-size: 0.85rem; }
 .runPicker { width: min(100%, 21rem); }
+.developerStack { display: grid; gap: .75rem; }
+.developerStack:empty { display: none; }
+.deskChoice { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .75rem; max-width: 44rem; }
+.deskOption { display: grid; justify-items: start; gap: .375rem; min-height: 6rem; padding: 1rem; text-align: left; white-space: normal; }
+.deskOption strong { font-size: 1.125rem; }
+.deskOption span { color: var(--subtle); font-weight: 400; }
 .contextFacts { display: flex; flex-wrap: wrap; gap: .75rem 2rem; font-size: 0.8rem; }
 .contextFacts dt { margin-bottom: 0.3rem; color: var(--subtle); }
 .contextFacts dd { color: var(--foreground); font-weight: 500; overflow-wrap: anywhere; }

@@ -390,7 +390,7 @@ test("Native Lab purpose retires held read bytes while preserving same-run inten
   const lab = runtime.forPurpose("lab"); assert.equal(runtime.forPurpose("lab"), lab); assert.equal(lab.selection, runtime.selection);
   await lab.refreshRuns(); await lab.attach(runId); assert.equal(lab.snapshot().phase, "ready");
   const original = await lab.command("pause"); assert.equal(original?.outcome.status, "committed"); assert.equal(originals.snapshot().length, 1);
-  const before = lab.snapshot().view!.snapshot, reservation = before.state.reservations.find(row => row.locator === "LAB100")!;
+  const before = lab.snapshot().view!.snapshot, reservation = before.state.reservations.find(row => row.locator === "D8RS5C")!;
   runtime.selection.selectReservation(before, reservation.id); runtime.selection.updateDraft({ q: "Newer same-run intent" }); runtime.selection.rememberScroll("home", { top: 271, left: 17 });
   let privateIntentRetired = 0, oldResourceRetired = 0;
   runtime.ownModuleState("passenger-desk", () => { privateIntentRetired++; });

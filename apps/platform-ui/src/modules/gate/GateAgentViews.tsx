@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { useModuleContext } from "../../platform/module-context";
 import {
   gateScopePayloadSchema, gateReviewRequestPayloadSchema, gateReviewPayloadSchema,
   gateHoldProposalPresentationSchema, gateAssistanceProposalPresentationSchema,
@@ -6,11 +7,19 @@ import {
   gateRecipeInputSchema,
   type AgentTaskView,
 } from "@airline/contracts";
-import { Button, Checkbox, FormField, Label, Notice, RadioGroup, Select, Textarea } from "@airline/ui";
+import { Button, Checkbox, FormField, Label, Notice, RadioGroup, Select, Textarea, DeveloperOnly, useDeveloperMode } from "@airline/ui";
 import type { AgentWorkbenchPresenters, AgentReviewPresenterProps, AgentRenewalPresenterProps } from "../agent-work";
 import styles from "./Gate.module.css";
 
 export type GateNativeHandoff = ReturnType<typeof gateNativeHandoffSchema.parse>;
+/** Names who and which flight a task concerns. Outside that run the goal text still names them. */
+function GateTaskSubject({ runId, flightLegId, passengerLegId, originDate }: { runId: string; flightLegId: string; passengerLegId: string; originDate: string }) {
+  const { runtime } = useModuleContext(), frame = useSyncExternalStore(runtime.subscribe, runtime.snapshot);
+  const state = frame.view?.snapshot.runId === runId ? frame.view.snapshot.state : undefined;
+  const flight = state?.flights.find(row => row.id === flightLegId), leg = state?.passengerLegs.find(row => row.id === passengerLegId), person = state?.passengers.find(row => row.id === leg?.passengerId);
+  if (!flight || !person) return <p className={styles.secondary}>Flight date {originDate}</p>;
+  return <p className={styles.taskSubject}><strong>{person.givenName} {person.familyName}</strong> · {flight.displayFlight} · {flight.departureStation} → {flight.arrivalStation} · {flight.departureLocalDate ?? flight.originDate}{leg?.seat ? ` · seat ${leg.seat}` : ""}</p>;
+}
 function GateMandateRenewal({ task, permissions, disabled, submit }: AgentRenewalPresenterProps) {
   const parsed = gateRecipeInputSchema.safeParse(task.recipeInput);
   const [mode, setMode] = useState<"investigate" | "resolve">(task.mode);
@@ -35,7 +44,7 @@ function GateMandateRenewal({ task, permissions, disabled, submit }: AgentRenewa
   </form>;
 }
 function SyntheticHoldReview({ request, note, editNote, disabled, submit }: AgentReviewPresenterProps) {
-  const [decision, setDecision] = useState("");
+  const [decision, setDecision] = useState(""), developer = useDeveloperMode();
   const parsed = gateReviewRequestPayloadSchema.safeParse(request.payload);
   if (!parsed.success) return <Notice title="Review evidence unavailable">The exact synthetic review facts could not be confirmed. Refresh this task.</Notice>;
   const { data } = parsed;
@@ -44,9 +53,9 @@ function SyntheticHoldReview({ request, note, editNote, disabled, submit }: Agen
     const payload = gateReviewPayloadSchema.safeParse({ passengerLegRevision: data.passengerLegRevision, holdFingerprint: data.holdFingerprint, procedureId: data.procedureId, procedureVersion: data.procedureVersion, evidenceReferenceIds: data.evidenceReferenceIds, decision, note });
     if (payload.success) submit(payload.data);
   }}>
-    <p>{data.displayName} · {data.displayFlight}</p><Notice tone="warning" title="Synthetic review hold">{data.hold.reason}</Notice>
-    <p>Review the exact traveller and lab exception. This records a synthetic staff judgment.</p>
-    <p className={styles.secondary}>Passenger revision {data.passengerLegRevision} · procedure version {data.procedureVersion}</p>
+    <p>{data.displayName} · {data.displayFlight}</p><Notice tone="warning" title={developer ? "Synthetic review hold" : "Review hold"}>{data.hold.reason}</Notice>
+    <p>{developer ? "Review the exact traveller and lab exception. This records a synthetic staff judgment." : "Review this passenger and the hold. Your decision is recorded."}</p>
+    <DeveloperOnly><p className={styles.secondary}>Passenger revision {data.passengerLegRevision} · procedure version {data.procedureVersion}</p></DeveloperOnly>
     <RadioGroup label="Staff review decision" value={decision} onValueChange={setDecision} disabled={disabled} options={[{ value: "cleared", label: "Cleared for this synthetic procedure" }, { value: "not-cleared", label: "Needs native staff follow-up" }]} />
     <FormField id={`gate-agent-review-${request.id}`} label="Staff review note" hint="Record your actual lab review. Use 3–500 characters.">{props => <Textarea {...props} value={note} onChange={event => editNote(event.target.value)} required minLength={3} maxLength={500} rows={3} />}</FormField>
     <Button type="submit" disabled={disabled || !decision || note.trim().length < 3}>Record staff review</Button>
@@ -62,14 +71,15 @@ export function gateWorkbenchPresenters(openNative?: (handoff: GateNativeHandoff
   return {
     scope: task => {
       const scope = gateScopePayloadSchema.safeParse(task.scope.payload);
-      return scope.success ? <dl className={styles.details}><div><dt>Synthetic flight</dt><dd>{scope.data.flightLegId} · {scope.data.originDate}</dd></div><div><dt>Passenger leg</dt><dd>{scope.data.passengerLegId}</dd></div><div><dt>Run</dt><dd>{scope.data.synthetic.runId}</dd></div></dl> : <Notice title="Gate scope unavailable">The admitted task scope cannot be displayed.</Notice>;
+      // The scope is identifiers only. The header names the passenger and flight when this desk has the run open.
+      return scope.success ? <><GateTaskSubject runId={scope.data.synthetic.runId} flightLegId={scope.data.flightLegId} passengerLegId={scope.data.passengerLegId} originDate={scope.data.originDate} /><DeveloperOnly><dl className={styles.details}><div><dt>Synthetic flight</dt><dd>{scope.data.flightLegId} · {scope.data.originDate}</dd></div><div><dt>Passenger leg</dt><dd>{scope.data.passengerLegId}</dd></div><div><dt>Run</dt><dd>{scope.data.synthetic.runId}</dd></div></dl></DeveloperOnly></> : <Notice title="Gate scope unavailable">The admitted task scope cannot be displayed.</Notice>;
     },
     reviews: [{ typeId: "gate.synthetic-hold-review", version: 1, render: props => <SyntheticHoldReview {...props} /> }],
     renewals: [{ recipeId: "gate.single-exception.v1", recipeVersion: 1, render: props => <GateMandateRenewal key={`${props.task.taskId}:${props.task.generation}:${props.task.recipeInputRevision}`} {...props} /> }],
     proposals: [
       { typeId: "gate.hold-proposal", version: 1, validate: payload => gateHoldProposalPresentationSchema.safeParse(payload).success, render: proposal => {
         const value = gateHoldProposalPresentationSchema.safeParse(proposal.presentation.payload);
-        return value.success ? <><p>{value.data.displayName} · {value.data.displayFlight}</p><dl className={styles.details}><div><dt>Current hold</dt><dd>{value.data.before.reason}</dd></div><div><dt>Proposed change</dt><dd>Clear this synthetic hold</dd></div><div><dt>Staff review note</dt><dd>{value.data.note}</dd></div><div><dt>Passenger revision</dt><dd>{value.data.passengerLegRevision}</dd></div></dl><p>Acceptance and boarding require native staff operations.</p></> : <Notice title="Exact change unavailable">Refresh the proposal before making a decision.</Notice>;
+        return value.success ? <><p>{value.data.displayName} · {value.data.displayFlight}</p><dl className={styles.details}><div><dt>Current hold</dt><dd>{value.data.before.reason}</dd></div><div><dt>Proposed change</dt><dd>Clear this synthetic hold</dd></div><div><dt>Staff review note</dt><dd>{value.data.note}</dd></div></dl><DeveloperOnly><p className={styles.secondary}>Passenger revision {value.data.passengerLegRevision}</p></DeveloperOnly><p>Acceptance and boarding require native staff operations.</p></> : <Notice title="Exact change unavailable">Refresh the proposal before making a decision.</Notice>;
       } },
       { typeId: "gate.assistance-proposal", version: 1, validate: payload => gateAssistanceProposalPresentationSchema.safeParse(payload).success, render: proposal => {
         const value = gateAssistanceProposalPresentationSchema.safeParse(proposal.presentation.payload);
@@ -84,11 +94,11 @@ export function gateWorkbenchPresenters(openNative?: (handoff: GateNativeHandoff
     artifacts: [
       { typeId: "gate.exception-facts", version: 1, render: artifact => {
         const facts = gateExceptionFactsSchema.safeParse(artifact.payload);
-        return facts.success ? <><p>{facts.data.displayName} · {facts.data.displayFlight} · {facts.data.originDate}</p><dl className={styles.details}><div><dt>Review hold</dt><dd>{facts.data.hold?.reason ?? "No review hold"}</dd></div><div><dt>Acceptance</dt><dd>{facts.data.accepted ? "Accepted" : "Not accepted"}</dd></div><div><dt>Boarding</dt><dd>{facts.data.boarded ? "Boarded" : "Not boarded"}</dd></div><div><dt>Seat</dt><dd>{facts.data.seat ?? "Unassigned"}</dd></div></dl><p className={styles.secondary}>Observed {new Date(facts.data.observedAt).toLocaleString()}.</p></> : <Notice title="Result facts unavailable">Current Gate facts cannot be displayed.</Notice>;
+        return facts.success ? <><p>{facts.data.displayName} · {facts.data.displayFlight} · {facts.data.originDate}</p><dl className={styles.details}><div><dt>Review hold</dt><dd>{facts.data.hold?.reason ?? "No review hold"}</dd></div><div><dt>Check-in</dt><dd>{facts.data.accepted ? "Checked in" : "Not checked in"}</dd></div><div><dt>Boarding</dt><dd>{facts.data.boarded ? "Boarded" : "Not boarded"}</dd></div><div><dt>Seat</dt><dd>{facts.data.seat ?? "Unassigned"}</dd></div></dl><p className={styles.secondary}>Observed {new Date(facts.data.observedAt).toLocaleString()}.</p></> : <Notice title="Result facts unavailable">Current Gate facts cannot be displayed.</Notice>;
       } },
       { typeId: "gate.native-handoff", version: 1, render: (artifact, task) => {
         const handoff = scopedHandoff(task, artifact.payload);
-        return handoff ? <><p>{handoff.nextStep === "check-in" ? "Hold work does not establish check-in, boarding pass issuance or boarding. Continue with native Passenger Desk." : "Continue the deliberate native Gate boarding workflow."}</p><Button variant="secondary" disabled={!openNative} onClick={() => openNative?.(handoff, task)}>{handoff.destination === "passenger-desk" ? "Open Passenger Desk for check-in" : "Return to native Gate"}</Button></> : <Notice title="Native handoff unavailable">The exact task and native destination could not be matched.</Notice>;
+        return handoff ? <><p>{handoff.nextStep === "check-in" ? "Hold work does not establish check-in, boarding pass issuance or boarding. Continue in Lobby." : "Continue the deliberate native Gate boarding workflow."}</p><Button variant="secondary" disabled={!openNative} onClick={() => openNative?.(handoff, task)}>{handoff.destination === "passenger-desk" ? "Open Lobby for check-in" : "Return to native Gate"}</Button></> : <Notice title="Native handoff unavailable">The exact task and native destination could not be matched.</Notice>;
       } },
     ],
   };

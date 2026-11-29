@@ -21,3 +21,7 @@ export const LongManifest: Story = { parameters: { docs: { description: { story:
 
 const readOnlyPreparing = { ...catalogState, flights: catalogState.flights.map(flight => ({ ...flight, mode: "preparation" as const })) };
 export const ReadOnlyPreparing: Story = { render: () => <CatalogEnvironment consoleFrame path="/workspaces/catalog-workspace/gate/flights/catalog-flight/boarding?runId=catalog-run" route="/workspaces/:workspaceId/gate/*" options={{role:"observer",state:readOnlyPreparing}}><Gate /></CatalogEnvironment>, parameters:{docs:{description:{story:"The actual observer presentation retains readiness and manifest facts while omitting operational controls. Current operators keep their pending and preparation controls; original recovery is independent."}}} };
+
+// The same states with Developer mode on: lab controls, emulators and record identifiers appear in place.
+export const BoardingDeveloperMode: Story = { ...Boarding, parameters: { ...Boarding.parameters, developerMode: "on" } };
+export const CloseoutDeveloperMode: Story = { ...Closeout, parameters: { ...Closeout.parameters, developerMode: "on" } };

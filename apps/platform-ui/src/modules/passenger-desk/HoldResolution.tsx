@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { OperationalState, PassengerLeg } from "@airline/contracts";
-import { Button, Dialog, FormField, Notice, StatusBadge, Textarea } from "@airline/ui";
+import { Button, Dialog, FormField, Notice, StatusBadge, Textarea, DeveloperOnly, useDeveloperMode } from "@airline/ui";
+import { UnconfirmedRequests } from "../../runtime/UnconfirmedRequests";
 import { useModuleContext } from "../../platform/module-context";
 import type { OriginalRunOperation, OperatingRuntimeController } from "../../runtime";
 import { PassengerIntent } from "./intent";
 import styles from "./PassengerDesk.module.css";
+import { resultLabel } from "./result-wording";
 
 type Resource = ReturnType<OperatingRuntimeController["resource"]>;
 
 /** The active inspector pins this component to one exact leg, even after its hold clears. */
 export function HoldResolution({ state, leg, name, intent, canOperate }: { state: OperationalState; leg: PassengerLeg; name: string; intent: PassengerIntent; canOperate: boolean }) {
-  const { runtime, originals, workspace } = useModuleContext();
+  const { runtime, originals, workspace } = useModuleContext(), developer = useDeveloperMode();
   const local = useSyncExternalStore(intent.subscribe, intent.snapshot), records = useSyncExternalStore(originals.subscribe, originals.snapshot);
   const [open, setOpen] = useState(false), [error, setError] = useState<string | null>(null), [resolving, setResolving] = useState<string | null>(null);
   const reason = useRef<HTMLTextAreaElement>(null), trigger = useRef<HTMLButtonElement>(null), focusResource = useRef<Resource | null>(null), resources = useRef(new Set<Resource>());
@@ -47,7 +49,11 @@ export function HoldResolution({ state, leg, name, intent, canOperate }: { state
         failed: message => { if (lease.isCurrent()) intent.holdFeedback(passengerLegId, submission, { status: "Review required", message }); },
       }, undefined, lease);
       if (!receipt || !lease.isCurrent()) return;
-      if (intent.holdReceipt(passengerLegId, submission, receipt)) setOpen(false);
+      if (intent.holdReceipt(passengerLegId, submission, receipt)) {
+        setOpen(false);
+        // The resolved passenger would vanish from a list filtered to holds. Show the whole party again.
+        if (receipt.outcome.status === "committed" && intent.snapshot().category === "hold") intent.update({ category: "all" });
+      }
       if (receipt.outcome.status === "rejected") await runtime.refresh();
     } catch (failure) { if (lease.isCurrent()) setError(failure instanceof Error ? failure.message : "This exact hold resolution could not be confirmed."); }
     finally { release(); intent.finishHold(passengerLegId, submission); dispose(resource); }
@@ -66,8 +72,8 @@ export function HoldResolution({ state, leg, name, intent, canOperate }: { state
   }
 
   return <>
-    {leg.hold && <Button ref={trigger} variant="secondary" disabled={!canOperate} onClick={() => changeOpen(true)}>Resolve review hold</Button>}
-    <Dialog open={open} onOpenChange={changeOpen} title={`Resolve review hold for ${name}`} description="Record a reason for this exact traveller. Check-in remains a separate action."
+    {leg.hold && <Button ref={trigger} id={`hold-trigger-${leg.id}`} variant="secondary" disabled={!canOperate} onClick={() => changeOpen(true)}>Resolve review hold</Button>}
+    <Dialog open={open} onOpenChange={changeOpen} title={`Resolve review hold for ${name}`} description={leg.hold ? `Hold: ${leg.hold.reason}. Verify this with the passenger, then record why the hold is cleared. Check-in remains a separate step.` : "Record why the hold is cleared. Check-in remains a separate step."}
       onOpenAutoFocus={event => { event.preventDefault(); reason.current?.focus(); }}
       onCloseAutoFocus={event => {
         event.preventDefault();
@@ -78,12 +84,12 @@ export function HoldResolution({ state, leg, name, intent, canOperate }: { state
         }
         if (resource) dispose(resource); focusResource.current = null;
       }}>
-      <FormField id={`hold-resolution-${leg.id}`} label="Resolution reason" hint="Use 3 to 500 characters after trimming. This unsubmitted reason stays in this context only.">{props => <Textarea {...props} ref={reason} maxLength={500} rows={4} value={draft.reason} onChange={event => intent.editHoldReason(leg.id, event.currentTarget.value)} />}</FormField>
+      <FormField id={`hold-resolution-${leg.id}`} label="Resolution reason" hint="Use 3 to 500 characters.">{props => <Textarea {...props} ref={reason} maxLength={500} rows={4} value={draft.reason} onChange={event => intent.editHoldReason(leg.id, event.currentTarget.value)} />}</FormField>
       <div className={styles.actions}><Button disabled={!canOperate || !leg.hold || unresolved || submitting || trimmed.length < 3 || trimmed.length > 500 || !!resolving} loading={draft.busy} onClick={() => void submit()}>Resolve hold</Button></div>
-      {!leg.hold && <p>This traveller has no current review hold. Check-in remains separate.</p>}
-      {unresolved && <Notice tone="warning" title="Original request unresolved">Resolve the exact original before another action in this run.</Notice>}
+      {!leg.hold && <p>This passenger has no review hold. Check-in remains a separate step.</p>}
+      <UnconfirmedRequests runId={state.runId} moduleId="passenger-desk" busy={submitting || !!resolving} inline={draft.feedback?.status === "Unconfirmed"}>Resolve the exact original before another action in this run.</UnconfirmedRequests>
       {error && <Notice tone="warning" title="Hold resolution could not be confirmed">{error}</Notice>}
-      {draft.feedback && <div className={styles.assignment} role="status" aria-label={`Hold resolution for ${name}`}><StatusBadge tone={draft.feedback.status === "Completed" ? "success" : draft.feedback.status === "Recording" || draft.feedback.status === "Not attempted" ? "neutral" : "warning"}>{draft.feedback.status}</StatusBadge><strong>{name}</strong><p>{draft.feedback.message}</p>{draft.feedback.operationId && <small className={styles.originalId}>Original {draft.feedback.operationId}</small>}{original && <Button variant="secondary" disabled={!!resolving} loading={resolving === original.envelope.operationId} onClick={() => void resolve(original)}>Resolve original hold for {name}</Button>}</div>}
+      {draft.feedback && <div className={styles.assignment} role="status" aria-label={`Hold resolution for ${name}`}><StatusBadge tone={draft.feedback.status === "Completed" ? "success" : draft.feedback.status === "Recording" || draft.feedback.status === "Not attempted" ? "neutral" : "warning"}>{resultLabel(draft.feedback.status, "hold", developer)}</StatusBadge><strong>{name}</strong><p>{developer ? draft.feedback.message : draft.feedback.status === "Completed" ? "Review hold resolved." : draft.feedback.status === "Unconfirmed" ? "Not confirmed. Check again before your next action." : draft.feedback.status === "Recording" ? "Resolving the hold." : draft.feedback.message}</p>{draft.feedback.operationId && <DeveloperOnly inline><small className={styles.originalId}>Original {draft.feedback.operationId}</small></DeveloperOnly>}{original && (developer || draft.feedback.status === "Unconfirmed") && <Button variant="secondary" disabled={!!resolving} loading={resolving === original.envelope.operationId} aria-label={developer ? undefined : `Check again: hold resolution for ${name}`} onClick={() => void resolve(original)}>{developer ? `Resolve original hold for ${name}` : "Check again"}</Button>}</div>}
     </Dialog>
   </>;
 }

@@ -7,7 +7,7 @@ import { createInitialState, prepareStoredTransition as linear, assertInvariants
 import { storedGraphInspection } from '../src/stored-inspection-node.js';
 import { generateAdultLeg, admitGeneratedLeg, LTM_TIMETABLE_V1 } from '../src/index.js';
 import { prepareStoredTransition as stored } from '@airline/domain/stored-node';
-const fixture: Fixture = JSON.parse(readFileSync(new URL('../../../docs/specifications/fixtures/domestic-departure-v1.json', import.meta.url), 'utf8'));
+const fixture: Fixture = JSON.parse(readFileSync(new URL('../../../docs/specifications/fixtures/domestic-departure-v2.json', import.meta.url), 'utf8'));
 function setup() {
   const state = createInitialState(fixture, { runId: 'guarded-original', preset: 'normal' });
   state.workstations.push({ id: 'lobby', mode: 'lobby', station: 'JFK', deviceIds: ['lobby-pass-1', 'lobby-tag-1'] });
@@ -168,7 +168,7 @@ test('Node full-validator differential covers every relationship family without 
 test('isolated pinned Node import preserves post-bootstrap accessor fallback without authenticating pre-import hooks', () => {
   const root = new URL('../src/index.ts', import.meta.url).href;
   const node = new URL('../src/stored-node.ts', import.meta.url).href;
-  const fixtureUrl = new URL('../../../docs/specifications/fixtures/domestic-departure-v1.json', import.meta.url).href;
+  const fixtureUrl = new URL('../../../docs/specifications/fixtures/domestic-departure-v2.json', import.meta.url).href;
   const script = `
     import {readFileSync} from 'node:fs';
     import {createHash} from 'node:crypto';
@@ -195,7 +195,7 @@ test('isolated pinned Node import preserves post-bootstrap accessor fallback wit
 
 test('isolated replaced realm-global proxy receives no extra inspection traps', () => {
   const root = new URL('../src/index.ts', import.meta.url).href, node = new URL('../src/stored-node.ts', import.meta.url).href;
-  const fixtureUrl = new URL('../../../docs/specifications/fixtures/domestic-departure-v1.json', import.meta.url).href;
+  const fixtureUrl = new URL('../../../docs/specifications/fixtures/domestic-departure-v2.json', import.meta.url).href;
   const script = `
     import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
     const {createInitialState,prepareStoredTransition:linear}=await import(${JSON.stringify(root)});

@@ -52,7 +52,7 @@
 .seatMap h3 { margin-bottom: .5rem; font-weight: 650; }
 .seatRow { display: grid; grid-template-columns: 1rem repeat(6, minmax(0, 1fr)); gap: .3rem; align-items: center; margin-block: .3rem; }
 .rowNumber { font-size: .75rem; color: var(--color-subtle); }
-.seatButton { min-width: 0; width: 100%; padding-inline: 0; font-size: .75rem; }
+.seatButton { min-width: 0; width: 100%; padding-inline: 0; font-size: .875rem; }
 .aisleSeat { padding-left: .5rem; }
 .occupiedSeat { background: var(--color-muted); }
 .currentSeat { outline: 2px solid var(--color-success); outline-offset: -3px; }
@@ -84,3 +84,29 @@
  .service [role="tabpanel"] { overflow: visible; }
  .service { min-height: min(28rem, 60dvh); }
 }
+
+/* Agent view: readable prerequisites, a 36px selection target and a plain history. */
+.needs { color: var(--color-warning); font-weight: 600; }
+button.needs { padding-inline: .25rem; text-decoration: underline; }
+.selectCell { position: relative; min-width: 2.25rem; }
+.selectCell > button::after { content: ""; position: absolute; inset: 0; min-height: 2.25rem; }
+.blocked { display: grid; gap: .5rem; margin-top: .75rem; }
+.blocked li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; font-size: .875rem; }
+.hint { color: var(--color-subtle); }
+.plainHistory { min-width: 34rem; font-size: .875rem; }
+.plainHistory td { vertical-align: top; padding-block: .5rem; }
+.flightFacts { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: .375rem; font-size: .8125rem; }
+.flightFacts dt { color: var(--color-subtle); }
+.limit { font-size: .8125rem; color: var(--color-warning); }
+/* The operating and flight strips share one bounded band, so tasks keep their height. */
+/* Room for the band and an open Activity list, without taking the passenger list. */
+.contexts { display: grid; gap: .25rem; flex-shrink: 0; max-height: 38%; overflow: auto; overscroll-behavior: contain; }
+.contexts > .context { max-height: none; overflow: visible; }
+
+/* After check-in: the party's boarding passes, then its bags. */
+.partyPasses { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: .5rem; }
+.partyPasses p { margin: 0; font-size: .8125rem; color: var(--subtle); }
+.partyPasses > div { flex-basis: 100%; }
+.tabCount { display: inline-grid; place-items: center; min-width: 1.125rem; height: 1.125rem; margin-left: .375rem; padding: 0 .25rem; border-radius: 999px; background: var(--warning); color: var(--background); font-size: .6875rem; font-weight: 700; }
+.rowNote { display: block; margin-top: .125rem; font-size: .6875rem; color: var(--success); }
+.rowProblem { display: block; margin-top: .125rem; font-size: .6875rem; color: var(--warning); white-space: normal; }

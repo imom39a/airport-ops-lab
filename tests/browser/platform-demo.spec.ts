@@ -21,7 +21,7 @@ test("P20-01 explicit Native Visitor entry creates its paused private run and ke
   const bootstrapReply = await page.request.get("/api/v1/demo/bootstrap"); expect(bootstrapReply.status()).toBe(200); const demo = demoBootstrapSchema.parse(await bootstrapReply.json());
   expect(demo.identity.actorId).not.toBe(named.actorId); expect(demo.staff).toBe(false);
   await expect(page).toHaveURL(new RegExp(`/app/demo/workspaces/demo-workspace/home\\?runId=${run.runId}`));
-  await expect(page.getByRole("heading", { name: "Home", level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Find a passenger", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText(run.runId.slice(0, 8));
   await expect(page.getByRole("region", { name: "Operating context", exact: true })).toContainText("Visitor airport agent");
   await page.reload();

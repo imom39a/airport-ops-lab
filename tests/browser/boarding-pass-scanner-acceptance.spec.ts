@@ -485,7 +485,7 @@ test('wrong-flight feedback and Previous pairing distinguish receiving context f
 
 
 test('an older held roster cannot erase a newer issuance or boarding status while the loaded barcode stays frozen', async ({ page: gate }, info) => {
-  await start(gate, true); await openPnr(gate, 'LAB100');
+  await start(gate, true); await openPnr(gate, 'D8RS5C');
   await seat(gate, 'Maya Rios', '20A'); await seat(gate, 'Noah Rios', '20B');
   await gate.getByRole('tab', { name: 'Overview', exact: true }).click();
   await gate.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
@@ -513,7 +513,7 @@ test('an older held roster cannot erase a newer issuance or boarding status whil
   await started;
   const oldRow = oldRoster.passengers.find(person => person.passengerLegId === 'pax-001-leg-102')!;
   expect(oldRow).toMatchObject({ seat: '20A', accepted: true, boarded: false, currentIssuedReference: reference });
-  await openPnr(gate, 'LAB100'); await seat(gate, 'Maya Rios', '20C');
+  await openPnr(gate, 'D8RS5C'); await seat(gate, 'Maya Rios', '20C');
   await expect(emulator.getByText('Newer pass available', { exact: true })).toBeVisible();
   await expect(emulator.getByRole('button', { name: 'Load pass for Maya Rios, seat 20C', exact: true })).toBeVisible();
   await openGate(gate); await gate.getByRole('button', { name: 'Arm reader', exact: true }).click();
@@ -595,7 +595,7 @@ test('older held history responses cannot remove a newer original presentation f
 
 
 test('paired scanning rejects the original seat A to B to A pass and boards only the explicitly loaded latest issuance', async ({ page: gate }, info) => {
-  await start(gate, true); await openPnr(gate, 'LAB100');
+  await start(gate, true); await openPnr(gate, 'D8RS5C');
   await seat(gate, 'Maya Rios', '20A'); await seat(gate, 'Noah Rios', '20B');
   await gate.getByRole('tab', { name: 'Overview', exact: true }).click();
   await gate.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
@@ -605,7 +605,7 @@ test('paired scanning rejects the original seat A to B to A pass and boards only
   const before = await snapshot(gate), pairingId = new URL(emulator.url()).searchParams.get('pairingId')!;
   const path = `/api/v1/runs/${before.runId}/scanner/pairings/${pairingId}/passes/pax-001-leg-102`;
   const originalPass = issuedPassSchema.parse(await (await gate.request.get(path)).json());
-  await openPnr(gate, 'LAB100'); await seat(gate, 'Maya Rios', '20C'); await seat(gate, 'Maya Rios', '20A');
+  await openPnr(gate, 'D8RS5C'); await seat(gate, 'Maya Rios', '20C'); await seat(gate, 'Maya Rios', '20A');
   const currentPass = issuedPassSchema.parse(await (await gate.request.get(path)).json());
   expect(currentPass.seat).toBe('20A'); expect(currentPass.documentRevision).toBe(originalPass.documentRevision + 2);
   expect(currentPass.issuedReference).not.toBe(originalPass.issuedReference);
@@ -636,7 +636,7 @@ test('paired scanning boards an issuance after failed output and reprint keeps i
   await start(lobby, true, 'core-recovery');
   const second = await invite(lobby, browser), gate = second.page;
   try {
-    await openPnr(lobby, 'LAB100'); await seat(lobby, 'Maya Rios', '20A');
+    await openPnr(lobby, 'D8RS5C'); await seat(lobby, 'Maya Rios', '20A');
     await lobby.getByRole('tab', { name: 'Overview', exact: true }).click();
     await lobby.getByRole('button', { name: 'Check in 2 selected travellers', exact: true }).click();
     await expect.poll(async () => (await snapshot(lobby)).state.passengerLegs.find(person => person.id === 'pax-001-leg-102')!.accepted).toBe(true);

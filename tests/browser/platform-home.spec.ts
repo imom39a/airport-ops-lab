@@ -2,7 +2,7 @@ import { readFile as readFixtureConfig, writeFile as writeFixtureConfig } from "
 import { test, expect, type Request } from "@playwright/test";
 import { operatingContextSchema, operatingRunsSchema, operatingSearchSchema, operatingWorkstationsSchema, originalRunResultSchema, productAdministrationWorkspaceSchema, receiptSchema, runJoinSchema, snapshotSchema, workstationReplySchema } from "@airline/contracts";
 import { operationEnvelope } from "@airline/operational-client";
-import { chooseOwned, currentNativeRun, nativeHomeFixture, nativeOperating, nativePlatform, openHomeRun } from "./support/product-home.js";
+import { chooseOwned, clientNavigate, currentNativeRun, nativeHomeFixture, nativeOperating, nativePlatform, openHomeRun, openSettings } from "./support/product-home.js";
 
 test.use({ trace: "off" });
 
@@ -44,32 +44,35 @@ test("an exact dated Lobby entry opens its reservation picker and retains newer 
   const people = legs.map(leg => fixture.run.state.passengers.find(person => person.id === leg.passengerId)!);
   const names = people.map(person => `${person.givenName} ${person.familyName}`);
   await openHomeRun(page, fixture);
-  await page.getByRole("row").filter({ hasText: flight.displayFlight }).getByRole("button", { name: "Lobby", exact: true }).click();
+  await clientNavigate(page, `/app/workspaces/${fixture.workspace.id}/home/flights/${flight.id}/lobby?runId=${fixture.run.runId}`);
   await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/home/flights/${flight.id}/lobby?runId=${fixture.run.runId}`);
   await expect(page.getByRole("heading", { name: `Choose a reservation · ${flight.displayFlight}`, exact: true })).toBeVisible();
   const picker = page.getByRole("region", { name: "Reservation picker", exact: true });
   await expect(picker).toContainText(reservation!.locator);
   for (const name of names) await expect(picker).toContainText(name);
-  await picker.getByRole("button", { name: `Open PNR ${reservation!.locator}`, exact: true }).click();
+  await expect(picker.getByRole("button", { name: `Open PNR ${reservation!.locator}`, exact: true })).toBeEnabled();
+  await clientNavigate(page, `/app/workspaces/${fixture.workspace.id}/home/reservations/${reservation!.id}/lobby?runId=${fixture.run.runId}`);
   await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/home/reservations/${reservation!.id}/lobby?runId=${fixture.run.runId}`);
   const context = page.getByRole("region", { name: "Flight and reservation context", exact: true });
   await expect(context).toContainText(flight.displayFlight);
   await expect(context).toContainText(flight.departureLocalDate ?? flight.originDate);
   await expect(context).toContainText(reservation!.locator);
-  const party = page.getByRole("group", { name: "Reservation travellers", exact: true });
+  const party = page.getByRole("group", { name: "Reservation passengers", exact: true });
   for (const name of names) await expect(party.getByRole("checkbox", { name: `Select ${name}`, exact: true })).toBeChecked();
   await expect(party.getByRole("button", { name: names[0], exact: true })).toHaveAttribute("aria-pressed", "true");
   await party.getByRole("checkbox", { name: `Select ${names[0]}`, exact: true }).uncheck();
   await party.getByRole("button", { name: names[1], exact: true }).click();
   await expect(party.getByRole("button", { name: names[1], exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
+  await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
   await expect(page.getByRole("textbox", { name: "Find a flight, PNR, or passenger", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Your recent reservations", exact: true })).toContainText(reservation!.locator);
+  await expect(page.getByRole("region", { name: "Reservations you opened", exact: true })).toContainText(reservation!.locator);
+  // Continuing a reservation opens Lobby with the party as the agent left it.
   await page.getByRole("button", { name: "Continue in Lobby", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible();
   await expect(context).toContainText(reservation!.locator);
-  await expect(party.getByRole("checkbox", { name: `Select ${names[0]}`, exact: true })).not.toBeChecked();
-  await expect(party.getByRole("checkbox", { name: `Select ${names[1]}`, exact: true })).toBeChecked();
-  await expect(party.getByRole("button", { name: names[1], exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("table", { name: "Passenger list", exact: true }).getByRole("checkbox", { name: `Select ${names[0]}`, exact: true })).not.toBeChecked();
+  await expect(page.getByRole("table", { name: "Passenger list", exact: true }).getByRole("checkbox", { name: `Select ${names[1]}`, exact: true })).toBeChecked();
+  await expect(page.getByRole("table", { name: "Passenger list", exact: true }).getByRole("button", { name: names[1], exact: true })).toHaveAttribute("aria-pressed", "true");
   const observed = await currentNativeRun(page, fixture.run.runId);
   expect(observed.state.passengerLegs).toEqual(fixture.run.state.passengerLegs);
   expect(observed.state.seats).toEqual(fixture.run.state.seats);
@@ -114,9 +117,9 @@ test("Home reload validates its exact saved run and native direct links retain l
   expect(homeTop).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await lobby.click();
-  await expect(page.getByRole("heading", { name: `Choose a reservation · ${flight.displayFlight}`, exact: true })).toBeVisible();
-  await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/home/flights/${flight.id}/lobby?runId=${fixture.run.runId}`);
-  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Lobby", exact: true, level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(`${new URL(page.url()).origin}/app/workspaces/${fixture.workspace.id}/passenger-desk/flights/${flight.id}/overview?runId=${fixture.run.runId}`);
+  await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
   await expect(page.getByRole("heading", { name: "Upcoming departures", exact: true })).toBeVisible();
   await expect.poll(() => homeScroll.evaluate(element=>element.scrollTop)).toBe(homeTop);
   await expect.poll(() => departures.evaluate(element => element.scrollLeft)).toBe(homeLeft);
@@ -125,7 +128,7 @@ test("Home reload validates its exact saved run and native direct links retain l
   await expect(operating).toContainText(fixture.run.runId.slice(0, 8));
   await expect(page.getByRole("region", { name: "Flight and reservation context", exact: true })).toContainText(reservation.locator);
   await page.goto(`/app/workspaces/${fixture.workspace.id}/home/flights/missing-flight/lobby?runId=${fixture.run.runId}`);
-  await expect(page.getByText("Selected context unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText("This record is not open", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Flight and reservation context", exact: true })).toHaveCount(0);
   const foreignReads: string[] = [];
   page.on("request", request => { if (new URL(request.url()).pathname === `${nativeOperating}/runs/${foreign.runId}/context`) foreignReads.push(new URL(request.url()).pathname); });
@@ -147,7 +150,7 @@ test("mounted native Home searches retain their applied cache on task return and
   await info.attach("prepared-build-receipt", { path: process.env.OPS_E2E_BUILD_RECEIPT!, contentType: "application/json" });
   const fixture = await nativeHomeFixture(page), searchPath = `${nativeOperating}/runs/${fixture.run.runId}/search`;
   const flight = fixture.run.state.flights.find(candidate => candidate.id === "leg-102-20261004")!;
-  const reservation = fixture.run.state.reservations.find(candidate => candidate.locator === "LAB100")!;
+  const reservation = fixture.run.state.reservations.find(candidate => candidate.locator === "D8RS5C")!;
   const passenger = fixture.run.state.passengers.find(candidate => candidate.id === reservation.passengerIds[0])!;
   const newerPassenger = fixture.run.state.passengers.find(candidate => candidate.familyName !== passenger.familyName && !reservation.passengerIds.includes(candidate.id))!;
   expect(newerPassenger).toBeDefined();
@@ -179,7 +182,7 @@ test("mounted native Home searches retain their applied cache on task return and
   await page.getByLabel("Departure date", { exact: true }).fill("2026-10-05");
   await expect(page.getByRole("heading", { name: "Flight results", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Upcoming departures", exact: true })).toBeVisible();
-  await expect(page.getByText("Flight scope: BOS · 2026-10-05.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Flights from BOS on 2026-10-05.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(query).toHaveValue("");
   await expect(page.getByRole("combobox", { name: "Station", exact: true })).toContainText("BOS");
@@ -200,7 +203,7 @@ test("mounted native Home searches retain their applied cache on task return and
   const beforeReturn = searchRequests.length;
   await cached.getByRole("button", { name: `Open PNR ${reservation.locator}`, exact: true }).click();
   await expect(page.getByRole("region", { name: "Flight and reservation context", exact: true })).toContainText(reservation.locator);
-  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
+  await page.getByRole("button", { name: /^Back to (search|departures)$/ }).click();
   await expect(query).toHaveValue(reservation.locator);
   await expect(cached).toContainText(reservation.locator);
   await expect(page.getByRole("combobox", { name: "Station", exact: true })).toContainText(flight.departureStation);
@@ -216,7 +219,7 @@ test("mounted native Home searches retain their applied cache on task return and
   expect(surnameResult.passengers.map(record => record.id)).toContain(passenger.id);
   expect(surnameResult.reservations.map(record => record.id)).toContain(reservation.id);
   await expect(cached).toContainText(`${passenger.givenName} ${passenger.familyName}`);
-  await expect(page.getByText("Reservations and passengers in this authorized run.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reservations and passengers.", { exact: true })).toBeVisible();
   const returned = Promise.withResolvers<{ status: number; query: Record<string, string>; bytes: number; result: ReturnType<typeof operatingSearchSchema.parse> }>();
   const release = Promise.withResolvers<void>();
   await page.route(url => responseFor(url.href, reservation.locator, "pnr"), async route => {
@@ -266,8 +269,8 @@ test("Home distinguishes native empty inventory from a filtered normal run while
   await expect(station).toContainText(first.departureStation);
   await expect(date).toHaveValue(first.departureLocalDate ?? first.originDate);
   const lightInput = await query.evaluate(element => getComputedStyle(element).backgroundColor);
-  await page.getByRole("button", { name: "Use dark theme", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Use light theme", exact: true })).toBeVisible();
+  await openSettings(page); await page.getByRole("radio", { name: "Dark", exact: true }).click(); await page.keyboard.press("Escape");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect.poll(() => query.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(lightInput);
   // Complete the actual viewport change before the keyboard gesture. The
   // pinned primitive intentionally closes its popup on window resize.
@@ -315,7 +318,7 @@ test("Home distinguishes native empty inventory from a filtered normal run while
   await page.keyboard.press("Enter");
   await expect(kind).toContainText("Flights");
   await expect(kind).toBeFocused();
-  await expect(page.getByRole("heading", { name: "Recent reservations", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Reservations", exact: true })).toHaveCount(0);
   await station.focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("option", { name: first.departureStation, exact: true })).toBeFocused();
@@ -325,8 +328,8 @@ test("Home distinguishes native empty inventory from a filtered normal run while
   await expect(station).toContainText("BOS");
   await expect(station).toBeFocused();
   await date.fill("2026-10-05");
-  const noMatch = "No flight matches this run, station, and departure date. Change the filters or try a flight number.";
-  const emptyInventory = "This run has no flights. A staff facilitator can add a synthetic flight from Run controls.";
+  const noMatch = "No flight matches this station and date. Change the filters or try a flight number.";
+  const emptyInventory = "No flights are scheduled. A staff facilitator can add a synthetic flight from Run controls.";
   await expect(page.getByText(noMatch, { exact: true })).toBeVisible();
   await expect(page.getByText(emptyInventory, { exact: true })).toHaveCount(0);
   const departures = page.getByRole("region", { name: "Dated departures table", exact: true });
@@ -342,7 +345,7 @@ test("Home distinguishes native empty inventory from a filtered normal run while
   expect(empty.state.flights).toEqual([]);
   expect(empty.state.reservations).toEqual([]);
   expect(empty.state.passengerLegs).toEqual([]);
-  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Lobby", exact: true }).click();
   await expect(query).toHaveValue("normal-only-draft");
   await chooseOwned(page, "Operating run", `Empty Lab · ${empty.runId.slice(0, 8)} · Active`);
   const operating = page.getByRole("region", { name: "Operating context", exact: true });
@@ -537,7 +540,8 @@ test("a real Lobby station promotion owns its current native stream and renders 
     const request = response.request();
     return new URL(response.url()).pathname === `${root}/workstations` && request.method() === "POST" && request.postDataJSON().station === flight.departureStation;
   });
-  await row.getByRole("button", { name: "Lobby", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Lobby", exact: true })).toBeEnabled();
+  await clientNavigate(page, `/app/workspaces/${fixture.workspace.id}/home/flights/${flight.id}/lobby?runId=${fixture.run.runId}`);
   const registered = await registrationReply;
   expect(registered.status()).toBe(201);
   const registration = workstationReplySchema.parse(await registered.json());

@@ -24,7 +24,7 @@ async function serveCatalog() {
 async function openCatalog(page: Page, story: string) {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}&globals=developerMode:on`);
     return close;
   } catch (error) { await close(); throw error; }
 }
@@ -41,14 +41,14 @@ test("dedicated control and real app stories render from the built index without
     expect(stories.map(entry => entry.title)).toEqual(expect.arrayContaining(["Controls/Button", "Controls/Tabs", "Controls/Dialog", "Controls/Disclosure", "App/Home/ReservationPicker", "App/Gate/GateTraveller", "App/Station/Movements", "App/Customer fields/RecordDetails", "App/Scanner/ScannerHistory", "App/Platform/Shell and overview", "App/Passenger Desk/Tasks", "App/Sources/Tasks", "App/Scanner/Reader", "App/Platform/Original operations"]));
     expect(Object.values(index.entries).filter(entry => entry.type === "docs").map(entry => entry.title)).toEqual(expect.arrayContaining(["Controls/Button", "Controls/Tabs", "App/Home/FlightContext"]));
     for (const story of stories) {
-      await page.goto(`${origin}/iframe.html?viewMode=story&id=${story.id}`);
+      await page.goto(`${origin}/iframe.html?viewMode=story&id=${story.id}&globals=developerMode:on`);
       await expect(page.locator("#storybook-root > div"), story.id).toBeVisible();
       await expect(page.locator("body"), story.id).not.toHaveClass(/sb-show-errordisplay/);
     }
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-reservationpicker--populated`);
-    await page.getByRole("button", { name: "Open PNR LAB123", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Selected synthetic PNR: LAB123");
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-movements--arrivals-and-departures`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-home-reservationpicker--populated&globals=developerMode:on`);
+    await page.getByRole("button", { name: "Open PNR K7MQ2P", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Selected synthetic PNR: K7MQ2P");
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-movements--arrivals-and-departures&globals=developerMode:on`);
     await page.getByRole("button", { name: "LAB123", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Selected synthetic flight: LAB123");
     expect(errors).toEqual([]);
@@ -59,7 +59,7 @@ test("dedicated control and real app stories render from the built index without
 test("shared disclosures preserve native keyboard toggling, refs and responsive shell navigation", async ({ page }, testInfo) => {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=controls-disclosure--controlled`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=controls-disclosure--controlled&globals=developerMode:on`);
     await page.getByRole("button", { name: "Open and focus details", exact: true }).click();
     const summary = page.locator("summary").filter({ hasText: "Controlled details" });
     await expect(summary).toBeFocused();
@@ -69,7 +69,7 @@ test("shared disclosures preserve native keyboard toggling, refs and responsive 
     await page.keyboard.press("Space");
     await expect(page.getByRole("status")).toHaveText("Expanded");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-platform-shell-and-overview--workspace&globals=theme:dark`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-platform-shell-and-overview--workspace&globals=developerMode:on;theme:dark`);
     const menu = page.locator("summary").filter({ hasText: "Workspace and account" });
     await menu.focus();
     await page.keyboard.press("Enter");
@@ -84,7 +84,7 @@ test("shared disclosures preserve native keyboard toggling, refs and responsive 
 test("Station catalog uses shared filters and tables while restoring flight-dialog focus", async ({ page }, testInfo) => {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-board-tasks--movements`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-board-tasks--movements&globals=developerMode:on`);
     const checkbox = page.getByRole("checkbox", { name: "Time range", exact: true });
     await checkbox.focus();
     await page.keyboard.press("Space");
@@ -108,17 +108,17 @@ test("complete app previews keep scanner actions and customer capture local", as
   page.on("request", request => { if (/\/api(?:\/|$)/.test(new URL(request.url()).pathname)) traffic.push(request.url()); });
   page.on("websocket", socket => traffic.push(socket.url()));
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-scanner-reader--armed`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-scanner-reader--armed&globals=developerMode:on`);
     await expect(page.getByRole("img", { name: "PDF417 for loaded boarding pass", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Scan loaded pass", exact: true }).click();
     await expect(page.getByText("Storybook action recorded locally. No operational request was sent.", { exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("catalog-scanner.png"), fullPage: true });
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-reader-controls--paused`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-reader-controls--paused&globals=developerMode:on`);
     await page.getByRole("button", { name: "Arm reader", exact: true }).click();
     await expect(page.getByRole("button", { name: "Arm reader", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "Pause reader", exact: true }).click();
     await expect(page.getByRole("button", { name: "Arm reader", exact: true })).toBeEnabled();
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--records-and-schema`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--records-and-schema&globals=developerMode:on`);
     await page.getByRole("button", { name: "Open record catalog-passenger", exact: true }).click();
     await expect(page.getByRole("region", { name: "Local capture", exact: true })).toBeVisible();
     await page.getByRole("combobox", { name: "Local contribution scope", exact: true }).click();
@@ -128,12 +128,12 @@ test("complete app previews keep scanner actions and customer capture local", as
     await page.getByLabel("Assistance note value", { exact: true }).fill("Synthetic local assistance.");
     await page.getByRole("button", { name: "Save local capture", exact: true }).click();
     await expect(page.getByRole("region", { name: "Local capture", exact: true })).toContainText("No operational request was sent");
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--read-only`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--read-only&globals=developerMode:on`);
     await page.getByRole("button", { name: "Open record catalog-passenger", exact: true }).click();
     await page.getByRole("combobox", { name: "Local contribution scope", exact: true }).click();
     await page.getByRole("option", { name: "Workspace", exact: true }).click();
     await expect(page.getByRole("button", { name: "Save local capture", exact: true })).toBeDisabled();
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--controlled-passenger-actions`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-customer-fields-tasks--controlled-passenger-actions&globals=developerMode:on`);
     await page.getByRole("checkbox", { name: "Select passenger leg catalog-leg-1", exact: true }).check();
     await page.getByRole("button", { name: "Check in selected", exact: true }).click();
     await expect(page.getByRole("region", { name: "Passenger request", exact: true })).toBeVisible();
@@ -145,14 +145,14 @@ test("complete app previews keep scanner actions and customer capture local", as
 test("catalog component documentation exposes usage and public props", async ({ page }, testInfo) => {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=docs&id=controls-button--docs`);
+    await page.goto(`${origin}/iframe.html?viewMode=docs&id=controls-button--docs&globals=developerMode:on`);
     await expect(page.getByRole("heading", { name: "Button", exact: true }).first()).toBeVisible();
     await expect(page.getByText("Import Button from @airline/ui.", { exact: false })).toBeVisible();
     await expect(page.getByRole("table").first()).toContainText("variant");
     await expect(page.getByRole("table").first()).toContainText("loading");
     await page.screenshot({ path: testInfo.outputPath("catalog-button-docs.png"), fullPage: true });
     await page.setViewportSize({ width: 1200, height: 8000 });
-    await page.goto(`${origin}/iframe.html?viewMode=docs&id=controls-input--docs`);
+    await page.goto(`${origin}/iframe.html?viewMode=docs&id=controls-input--docs&globals=developerMode:on`);
     const labels = page.locator("label").filter({ hasText: /^Flight or PNR$/ });
     await expect.poll(() => labels.count()).toBeGreaterThan(1);
     const targets = await labels.evaluateAll(nodes => nodes.map(node => (node as HTMLLabelElement).htmlFor));
@@ -163,7 +163,7 @@ test("catalog component documentation exposes usage and public props", async ({ 
 test("app documentation isolates real forms and their native IDs in preview frames", async ({ page }) => {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=docs&id=app-platform-sign-in--docs`);
+    await page.goto(`${origin}/iframe.html?viewMode=docs&id=app-platform-sign-in--docs&globals=developerMode:on`);
     await expect.poll(() => page.locator("iframe").count()).toBeGreaterThan(1);
     const preview = page.frameLocator("iframe").first();
     await expect(preview.getByLabel("Username", { exact: true })).toBeVisible();
@@ -175,15 +175,15 @@ test("app documentation isolates real forms and their native IDs in preview fram
 test("catalog globals theme real app stories and preserve narrow table scrolling", async ({ page }, testInfo) => {
   const { origin, close } = await serveCatalog();
   try {
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-gatetraveller--accepted`);
-    const panel = page.getByRole("region", { name: "Active Gate traveller", exact: true });
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-gatetraveller--accepted&globals=developerMode:on`);
+    const panel = page.getByRole("region", { name: "Selected passenger", exact: true });
     await expect(panel).toBeVisible();
     const light = await panel.evaluate(node => getComputedStyle(node).backgroundColor);
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-gatetraveller--accepted&globals=theme:dark`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-gate-gatetraveller--accepted&globals=developerMode:on;theme:dark`);
     await expect.poll(() => panel.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(light);
     await page.screenshot({ path: testInfo.outputPath("catalog-app-gate-dark.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-movements--arrivals-and-departures&globals=theme:dark`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-station-movements--arrivals-and-departures&globals=developerMode:on;theme:dark`);
     const region = page.getByRole("region", { name: "Departures table scroll", exact: true });
     await expect(region).toBeVisible();
     expect(await region.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
@@ -404,27 +404,27 @@ test("Administration agent and read-only directory support keyboard tasks, long 
     await page.setViewportSize({ width: 320, height: 900 });
     for (const theme of ["light", "dark"]) {
       for (const story of ["app-administration-agent--long-content", "app-administration-directory--long-content"]) {
-        await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}&globals=theme:${theme}`);
+        await page.goto(`${origin}/iframe.html?viewMode=story&id=${story}&globals=developerMode:on;theme:${theme}`);
         await expect(page.locator("#storybook-root > div")).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: info.outputPath(`${story}-${theme}-320.png`), fullPage: true });
       }
     }
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--ambiguity&globals=theme:dark`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--ambiguity&globals=developerMode:on;theme:dark`);
     const choice = page.getByRole("combobox", { name: "Which Example Air tenant should this task use?", exact: true });
     await choice.press("Enter");
     await page.getByRole("option", { name: "Example Air · first synthetic tenant", exact: true }).press("ArrowDown");
     await page.getByRole("option", { name: "Example Air · second synthetic tenant", exact: true }).press("Enter");
     await expect(choice).toContainText("second synthetic tenant"); await expect(page.getByRole("button", { name: "Reply to agent", exact: true })).toBeEnabled();
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--plan-review`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-agent--plan-review&globals=developerMode:on`);
     const summary = page.locator("summary").filter({ hasText: "Exact approved targets and values" });
     await summary.press("Enter"); await expect(page.locator("details[open] pre")).toContainText("admin.account.create");
     await page.getByRole("button", { name: "Approve 1 action", exact: true }).click();
     const secret = page.getByLabel("Initial password for Avery", { exact: true }); await expect(secret).toHaveAttribute("type", "password"); await expect(secret).toHaveValue("");
     await page.screenshot({ path: info.outputPath("agent-secure-input-empty-320.png"), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-tasks--overview`);
+    await page.goto(`${origin}/iframe.html?viewMode=story&id=app-administration-tasks--overview&globals=developerMode:on`);
     await expect(page.getByRole("tab", { name: "Agent", exact: true })).toHaveAttribute("aria-selected", "true");
     await page.getByRole("tab", { name: "Inspect", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Employee directory", exact: true })).toBeVisible();

@@ -260,7 +260,7 @@ delivery shows its receipt and a view-catching-up indicator.
 
 ## Synthetic data and demo policies
 
-Use the checked-in [starting fixture](fixtures/domestic-departure-v1.json) and
+Use the checked-in [starting fixture](fixtures/domestic-departure-v2.json) and
 [policy file](fixtures/demo-domestic-v1.json). The fictional carrier is Lab Air.
 `LAB` is a display code for this lab, with no assigned airline-code claim.
 All names, locators, ticket displays, pass tokens, and bag tags are synthetic.
@@ -293,9 +293,9 @@ provide operational texture without claiming assistance completion.
 
 | Interactive record | Starting position and purpose |
 | --- | --- |
-| LAB100, Maya Rios and Noah Rios | Main cabin, no seat and not accepted; assign adjacent 20A/20B, check in, accept bags, output passes, and board |
-| LAB101, Lina Patel | Premium seat 1A, not accepted, synthetic `REVIEW_REQUIRED` hold; resolve with a reason, then check in and board |
-| LAB101, Owen Patel | Premium seat 1B; eligible background check-in illustrates per-person party results |
+| D8RS5C, Maya Rios and Noah Rios | Main cabin, no seat and not accepted; assign adjacent 20A/20B, check in, accept bags, output passes, and board |
+| F8SS6W, Lina Patel | Premium seat 1A, not accepted, synthetic `REVIEW_REQUIRED` hold; resolve with a reason, then check in and board |
+| F8SS6W, Owen Patel | Premium seat 1B; eligible background check-in illustrates per-person party results |
 | Accepted passenger on LAB204 | Supplies a wrong-flight virtual pass for a LAB102 scan |
 
 Seats 20A and 20B are initially free. Use 20A for the two-desk collision case.
@@ -638,7 +638,7 @@ results independently of the earlier planning checks.
 
 | Check | Observable pass condition |
 | --- | --- |
-| Complete departure | From Home, find LAB102 and LAB100, assign 20A/20B, check in Maya/Noah, accept and output their bags/passes, resolve Lina's hold and check in, prepare Gate, board the three interactive passengers, run background work, observe bag loading, stop boarding, and close out at or after T−5 |
+| Complete departure | From Home, find LAB102 and D8RS5C, assign 20A/20B, check in Maya/Noah, accept and output their bags/passes, resolve Lina's hold and check in, prepare Gate, board the three interactive passengers, run background work, observe bag loading, stop boarding, and close out at or after T−5 |
 | Final normal counts | LAB102 has 96 accepted and boarded passengers, retained unique seats, 50 accepted and loaded bags after the two interactive bags; closeout leaves PNR and coupon entitlement intact |
 | Shared operation | Lobby and invited Gate sessions see the same committed records and counters without manual reload; selections and scan focus survive updates |
 | Duplicate boarding scan | Same operation envelope returns the same receipt; a new scan identity returns `ALREADY_BOARDED`; stored boarded count increases only on the first accepted transition |

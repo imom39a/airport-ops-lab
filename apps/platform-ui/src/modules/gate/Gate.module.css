@@ -31,8 +31,8 @@
 .flightCounts strong[data-holds] { color: var(--warning); }
 .flightCounts span { font-size: .6875rem; white-space: nowrap; color: var(--subtle); }
 .tasks { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.tasks > [role="tablist"] { flex-shrink: 0; padding: .375rem 1rem 0; margin: 0; gap: .75rem; background: var(--surface); }
-.tasks > [role="tablist"] button { padding: .75rem .5rem; font-size: .875rem; }
+.tasks > [role="tablist"] { flex-shrink: 0; padding: .125rem 1rem 0; margin: 0; gap: .75rem; background: var(--surface); }
+.tasks > [role="tablist"] button { padding: .625rem .5rem; font-size: .875rem; }
 .taskBody, .manifestTask, .scrollTask { flex: 1; min-height: 0; margin-top: 0; padding: .875rem; }
 .taskBody[data-state="active"] { display: flex; flex-direction: column; gap: .5rem; }
 .manifestTask[data-state="active"] { display: flex; }
@@ -92,8 +92,8 @@
 .filters label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .filters > div { min-width: 0; }
 .filters > div:first-child { width: 12rem; }
-.filters > div:nth-child(2) { width: 8rem; }
-.filters input, .filters button { font-size: .75rem; min-height: 2.125rem; }
+.filters > div:nth-child(2) { width: 9.5rem; }
+.filters input, .filters button { font-size: .75rem; min-height: 2.125rem; white-space: nowrap; }
 .filters input { padding-left: .625rem; }
 .filters > div > * { margin-block: 0; }
 .manifestPanel > .manifestRegion { overflow-anchor: none; flex: 1; flex-shrink: 1; min-height: 0; max-height: none; border: 0; border-block: 1px solid var(--border); border-radius: 0; }
@@ -177,8 +177,9 @@
 
 @media (min-width: 1100px) and (min-height: 700px) and (max-height: 850px) {
   .flightBand { padding-block: .5rem; }
-  .tasks > [role="tablist"] button { padding-block: .5rem; }
-  .taskBody, .manifestTask, .scrollTask { padding: .625rem; }
+  .tasks > [role="tablist"] button { padding-block: .375rem; }
+  .taskBody, .manifestTask, .scrollTask { padding: .5rem; }
+  .manifest th { padding-block: .5rem; }
   .boardingGrid { grid-template-rows: auto minmax(14rem, 1fr); }
   .boardingGrid:not([data-compact="true"]):has(.support[open]) { grid-template-rows: auto minmax(0, 1fr); }
   .boardingPanel { padding: .75rem; gap: .375rem; }
@@ -191,3 +192,55 @@
   .travellerPanel > div:first-child { padding-top: .5rem; }
   .travellerPanel .details { gap: .25rem; }
 }
+
+/* Shared by both views. */
+.checkCell { display: contents; }
+/* "Not checked in" is longer than the label it replaced. The hold reason takes its own line so the row stays two lines. */
+.manifest td:nth-child(4) .secondary { display: block; max-width: 18rem; }
+.nextStep { display: grid; gap: .5rem; margin-top: .75rem; padding: .625rem; border: 1px solid var(--warning); border-radius: var(--control-radius); font-size: .875rem; }
+.nextStepLine { font-weight: 600; }
+.labLink { font-size: .8125rem; font-weight: 600; color: var(--accent); text-decoration: underline; }
+.observedDesk { min-width: 12rem; }
+.observedDesk label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.readerChip, .now { display: none; }
+
+/* Agent view. Developer mode keeps the compact density that fits its setup and history
+   disclosures. The agent view has fewer panels and meets the desktop targets: one reader
+   state and the station time in the band, 36 px rows and controls, 14 px text. */
+.console[data-view="agent"] .readerChip { display: inline-block; align-self: center; padding: .25rem .625rem; border: 1px solid var(--warning); border-radius: 999px; font-size: .8125rem; font-weight: 600; color: var(--warning); white-space: nowrap; }
+.console[data-view="agent"] .readerChip[data-ok] { border-color: var(--border); color: var(--foreground); }
+.console[data-view="agent"] .now { display: grid; gap: .125rem; }
+.console[data-view="agent"] .now span { font-size: .75rem; color: var(--subtle); }
+.console[data-view="agent"] .now strong { font-size: 1.125rem; line-height: 1; }
+.console[data-view="agent"] .checks > p { flex-basis: 100%; }
+@media (min-width: 64.0625rem) and (min-height: 43.8125rem) {
+  .console[data-view="agent"] .manifestPanel > div:first-child { padding: .25rem .875rem; }
+  .console[data-view="agent"] .filters input, .console[data-view="agent"] .filters button { font-size: .875rem; min-height: 2.25rem; }
+  .console[data-view="agent"] .manifest { font-size: .875rem; }
+  .console[data-view="agent"] .manifest th { padding: .375rem .5rem; }
+  .console[data-view="agent"] .manifest td { padding: 0 .5rem; height: 2.25rem; font-size: .875rem; }
+  .console[data-view="agent"] .manifest th:first-child, .console[data-view="agent"] .manifest td:first-child { padding-left: .875rem; }
+  .console[data-view="agent"] .manifest td:first-child button { min-height: 2.25rem; font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .console[data-view="agent"] .checkCell { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; max-width: 100%; }
+  .console[data-view="agent"] .manifest td > span, .console[data-view="agent"] .checkCell > span { padding: 0; background: transparent; font-size: .875rem; flex-shrink: 0; }
+  .console[data-view="agent"] .manifest td:nth-child(4) .secondary { display: inline; max-width: 6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .console[data-view="agent"] .manifestFooter { padding: .25rem .875rem; }
+  .console[data-view="agent"] .boardingPanel button:not([role="checkbox"]) { min-height: 2.25rem; font-size: .875rem; }
+  .console[data-view="agent"] .boardingPanel button[role="checkbox"] { min-height: 0; }
+  .console[data-view="agent"] .readerState button { min-height: 2.25rem; padding: .125rem .5rem; font-size: .875rem; }
+  .console[data-view="agent"] .check { min-height: 2.25rem; }
+  .console[data-view="agent"] .check label { display: flex; align-items: center; min-height: 2.25rem; cursor: pointer; }
+  .console[data-view="agent"] .statusFooter { padding: 0 1rem; min-height: 2.25rem; }
+  .console[data-view="agent"] .statusFooter button { min-height: 2.25rem; padding: .125rem .5rem; font-size: .8125rem; }
+}
+
+/* The band names the next task in one sentence. The full sequence opens below it. */
+.nextTask { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.nextTaskDetail { margin: 0; font-size: .875rem; }
+.nextTaskDetail strong { font-weight: 650; }
+.tabCount { display: inline-grid; place-items: center; min-width: 1.125rem; height: 1.125rem; margin-left: .375rem; padding: 0 .25rem; border-radius: 999px; background: var(--muted); color: var(--foreground); font-size: .6875rem; font-weight: 700; }
+/* Inside the fixed console the band never takes the working area. It scrolls inside itself on a small screen. */
+.bandCap { max-height: 30%; overflow: auto; overscroll-behavior: contain; }
+/* A phone keeps the scan result in view. The band scrolls for the rest. */
+@media (max-width: 640px) { .bandCap { max-height: 5.5rem; } }
+.taskSubject { margin: 0; font-size: .9375rem; }

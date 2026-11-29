@@ -50,7 +50,7 @@ test("the Station preset preserves original departures and supplies real linked 
   assert.equal(snapshot.state.bags.filter((bag) => legs.some((leg) => leg.id === bag.passengerLegId) && bag.loaded).length, 6);
   const search = await c.request(`/runs/${c.runId}/search/flights?q=LAB102&station=JFK&date=2026-10-04`);
   assert.equal(search.body.flights[0].id, outbound.reference.externalId);
-  const pnr = await c.request(`/runs/${c.runId}/search/pnrs?q=LAB100`);
+  const pnr = await c.request(`/runs/${c.runId}/search/pnrs?q=D8RS5C`);
   assert.ok(pnr.body.reservations[0].passengerIds.includes("pax-001"));
   const detail = await c.request(`${root}/flights/${outbound.reference.recordId}?runId=${c.runId}&station=JFK&namespace=${encodeURIComponent(outbound.reference.namespace)}&contextId=${outbound.reference.contextId}`);
   assert.equal(detail.status, 200);

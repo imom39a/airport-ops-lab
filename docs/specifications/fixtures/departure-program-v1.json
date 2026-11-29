@@ -6,11 +6,11 @@
   "backgroundBoarding": {"requiresEmployeeStartedBoarding": true, "cadenceSimulationSeconds": 10, "excludePassengerIds": ["pax-001", "pax-002", "pax-003"], "blockedBehavior": "wait-for-valid-current-context", "autoCloseout": false},
   "virtualRamp": {"loadDelayAfterPassengerBoardsSimulationSeconds": 30, "requiresAcceptedBag": true, "usesCommand": "observeBagLoaded"},
   "presets": {
-    "normal": {"fixtureId": "domestic-departure-v1", "policyId": "demo-domestic-v1", "faults": []},
-    "core-recovery": {"fixtureId": "domestic-departure-v1", "policyId": "demo-domestic-v1", "faults": [
+    "normal": {"fixtureId": "domestic-departure-v2", "policyId": "demo-domestic-v1", "faults": []},
+    "core-recovery": {"fixtureId": "domestic-departure-v2", "policyId": "demo-domestic-v1", "faults": [
       {"id": "print-once", "kind": "fail-next-output", "deviceId": "lobby-pass-1", "oneShot": true},
       {"id": "gate-delay-once", "kind": "gate-and-delay-change", "flightLegId": "leg-102-20261004", "dueMinutesBeforeOriginalDeparture": 28, "gate": "B18", "delayMinutes": 15, "oneShot": true}
     ]},
-    "empty-lab": {"fixtureTemplate": "domestic-departure-v1", "omitOperationalRecords": true, "keepStationsAndLayouts": true, "staffOnly": true}
+    "empty-lab": {"fixtureTemplate": "domestic-departure-v2", "omitOperationalRecords": true, "keepStationsAndLayouts": true, "staffOnly": true}
   }
 }

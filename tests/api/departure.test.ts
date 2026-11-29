@@ -22,7 +22,7 @@ test('private Home projection, typed search, reload, and cross-run rejection use
     assert.equal(snapshot.state.boardingDocuments.length, 68);
     assert.equal(snapshot.state.seats.length, 360);
     await a.register();
-    for (const query of ['LAB102', '102', 'LAB100', 'Rios']) {
+    for (const query of ['LAB102', '102', 'D8RS5C', 'Rios']) {
       const result = await a.request(`/runs/${a.runId}/search?q=${query}&station=JFK&date=2026-10-04`);
       assert.equal(result.status, 200);
       assert.ok(JSON.stringify(result.body).includes(query === '102' ? 'LAB102' : query), JSON.stringify(result.body));
@@ -30,7 +30,7 @@ test('private Home projection, typed search, reload, and cross-run rejection use
     assert.deepEqual(counts(await a.snapshot()), counts(snapshot));
     assert.equal(storedState(service.databasePath, a.runId).passengers.length, 132);
     const b = await service.client();
-    for (const path of ['snapshot', 'search?q=LAB100']) assert.equal((await b.request(`/runs/${a.runId}/${path}`)).status, 403);
+    for (const path of ['snapshot', 'search?q=D8RS5C']) assert.equal((await b.request(`/runs/${a.runId}/${path}`)).status, 403);
     const bRun = await b.createRun();
     assert.notEqual(bRun.runId, a.runId);
     assert.notEqual(bRun.state.boardingDocuments[0]!.token, snapshot.state.boardingDocuments[0]!.token);

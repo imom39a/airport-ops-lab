@@ -52,8 +52,23 @@ export async function gateTaskLab(options: Partial<ServiceConfig> = {}) {
     return { field, permissions: ["schema.preview", "staff.reference.read", read, write, ai], context: parsed };
   }
   async function fieldReadback(fieldId: string) {
-    const reply = await manager.request(selected("query"), { contractVersion: 1, kind: "passengerLeg", fields: { required: [fieldId], optional: [] }, filters: [], sorts: [], limit: 100, reader: { versions: [1], features: [] } }, { headers: await headers(manager) }); assert.equal(reply.status, 200, JSON.stringify(reply.body));
-    return customerProjectionSchema.parse(reply.body);
+    const selectedId = gateScopePayloadSchema.parse(scope.payload).passengerLeg.id;
+    const query = { contractVersion: 1, kind: "passengerLeg", fields: { required: [fieldId], optional: [] }, filters: [], sorts: [], limit: 100, reader: { versions: [1], features: [] } };
+    const cursors = new Set<string>();
+    let cursor: string | undefined, viewId: string | undefined, viewCursor: string | undefined;
+    // Canonical IDs include the run namespace. The selected traveller may be
+    // beyond the first bounded page; return its actual public projection.
+    for (let page = 0; page < 20; page++) {
+      const reply = await manager.request(selected("query"), { ...query, ...(cursor ? { cursor } : {}) }, { headers: await headers(manager) }); assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      const projection = customerProjectionSchema.parse(reply.body);
+      viewId ??= projection.viewId; viewCursor ??= projection.cursor;
+      assert.equal(projection.viewId, viewId); assert.equal(projection.cursor, viewCursor);
+      if (projection.records.some(row => row.record.id === selectedId)) return projection;
+      if (!projection.nextCursor) break;
+      assert.equal(cursors.has(projection.nextCursor), false, "Readback cannot repeat a query cursor.");
+      cursors.add(projection.nextCursor); cursor = projection.nextCursor;
+    }
+    assert.fail("The selected canonical passenger is absent from the bounded public field view.");
   }
   function request(overrides: Partial<AgentTaskCreate> = {}): AgentTaskCreate {
     return { contractVersion: 1, requestId: randomUUID(), installationId: installation.id, authorityTarget: workspace.target, profileId: "gate-operations.v1", scope,

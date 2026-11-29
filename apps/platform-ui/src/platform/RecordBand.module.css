@@ -1,0 +1,54 @@
+/* One orientation band for the open record. Lobby and Gate share its slots and their positions. */
+.band { flex-shrink: 0; display: grid; gap: .375rem; padding: .625rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--surface); color: var(--foreground); }
+.slots { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.125rem; }
+.identity, .when, .state, .task, .countdown { display: grid; gap: .1875rem; }
+.caption { font-size: .6875rem; letter-spacing: .04em; text-transform: uppercase; color: var(--subtle); white-space: nowrap; }
+.identity strong { font-size: 1.25rem; line-height: 1.1; letter-spacing: -.01em; white-space: nowrap; }
+.detail { font-size: .75rem; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 15rem; }
+.route { display: grid; gap: .125rem; min-width: 8rem; }
+.route strong { font-size: 1.5rem; line-height: 1.1; letter-spacing: -.03em; white-space: nowrap; }
+.route strong span { color: var(--subtle); font-size: 1.125rem; margin-inline: .25rem; }
+.when, .state, .task, .countdown { border-left: 1px solid var(--border); padding-left: 1.125rem; }
+.when strong { font-size: 1.0625rem; white-space: nowrap; }
+.state strong { font-size: .9375rem; font-weight: 650; white-space: nowrap; }
+.state[data-tone="active"] strong { color: var(--success); }
+.state[data-tone="warning"] strong { color: var(--warning); }
+.task strong { font-size: 1.0625rem; white-space: nowrap; color: var(--accent); }
+.countdown strong { font-size: 1.0625rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.countdownValue { color: var(--foreground); font-weight: 600; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
+.counts { display: flex; align-items: center; gap: .75rem; margin-left: auto; }
+.counts > div { display: grid; gap: .1875rem; border-left: 1px solid var(--border); padding-left: .75rem; }
+.counts strong { font-size: 1.125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.counts strong[data-alert] { color: var(--warning); }
+.counts > div > span { font-size: .6875rem; white-space: nowrap; color: var(--subtle); }
+.changed { display: inline-block; width: .5rem; height: .5rem; margin-left: .375rem; border-radius: 999px; background: var(--accent); vertical-align: super; }
+.alerts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-left: auto; order: 1; }
+/* The second line: one sentence, then disclosures side by side. An open disclosure takes the full width. */
+.extra { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; min-width: 0; font-size: .8125rem; }
+.extra > * { margin: 0; }
+.extra > details[open] { flex-basis: 100%; order: 2; }
+/* A narrower desk drops the date and the caption prefix so the slots stay on one row. */
+@media (max-width: 1400px) { .wideOnly { display: none; } .slots { gap: .375rem .75rem; } .when, .state, .task, .countdown { padding-left: .75rem; } .counts { gap: .5rem; } .counts > div { padding-left: .625rem; } }
+/* Station names need room. Below a wide desk the codes stand alone and the names stay in the tooltip. */
+@media (max-width: 1600px) { .route .detail { display: none; } }
+@media (max-width: 1100px) {
+  .band { padding: .5rem .875rem; }
+  .slots { gap: .375rem .75rem; }
+  .when, .state, .task, .countdown { padding-left: .75rem; }
+  .route strong { font-size: 1.25rem; }
+  .detail { display: none; }
+  .counts { gap: .5rem; }
+  .counts > div { padding-left: .5rem; }
+}
+@media (max-width: 640px) {
+  .band { padding: .375rem .5rem; }
+  .identity strong { font-size: 1rem; }
+  .route strong { font-size: 1.0625rem; }
+  .counts { margin-left: 0; }
+  .counts strong { font-size: .9375rem; }
+  /* A phone drops the slot captions and dividers. The gate and the countdown keep theirs. */
+  .slots { gap: .125rem .625rem; align-items: baseline; }
+  .identity .caption, .state .caption { display: none; }
+  .when, .state, .task, .countdown { border-left: 0; padding-left: 0; }
+  .when strong, .state strong, .task strong, .countdown strong { font-size: .875rem; }
+}

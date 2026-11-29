@@ -31,15 +31,19 @@ import type {
 } from "@airline/contracts";
 import { Store } from "./store.js";
 import { canonical, HttpError } from "./auth.js";
-const fixture = JSON.parse(
+const readFixture = (name: string) => JSON.parse(
   readFileSync(
     new URL(
-      "../../../docs/specifications/fixtures/domestic-departure-v1.json",
+      `../../../docs/specifications/fixtures/${name}.json`,
       import.meta.url,
     ),
     "utf8",
   ),
 ) as Fixture;
+// New runs start from the current fixture. A retained run keeps the state it was created with.
+const fixture = readFixture("domestic-departure-v2");
+// Earlier fixture versions stay recognizable, so a retained run without a stored seed can still be backfilled.
+const knownFixtures = [fixture, readFixture("domestic-departure-v1")];
 interface ScenarioProgram {
   schema: string;
   programId: string;
@@ -219,16 +223,15 @@ export class Authority {
             continue;
           }
           const versions = state.versions;
-          if (
-            versions?.fixtureId !== fixture.fixtureId ||
-            versions?.generatorVersion !== fixture.generatorVersion ||
-            versions?.policyId !== fixture.policyId ||
-            versions?.programId !== program.programId
-          )
+          const origin = knownFixtures.find(known =>
+            versions?.fixtureId === known.fixtureId &&
+            versions?.generatorVersion === known.generatorVersion &&
+            versions?.policyId === known.policyId);
+          if (!origin || versions?.programId !== program.programId)
             throw new Error(
               `Cannot backfill a missing seed for unrecognized run ${row.id}.`,
             );
-          state.seed = fixture.seed;
+          state.seed = origin.seed;
           changed = true;
         }
         if (changed)

@@ -7,11 +7,11 @@ test('keyboard servicing, modal focus and responsive workstation layouts remain 
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   await start(page);
   const query = page.getByRole('textbox', { name: 'Find a flight, PNR, or passenger' });
-  await query.fill('LAB100');
+  await query.fill('D8RS5C');
   const search = page.waitForResponse(r => r.url().includes('/search?') && r.request().method() === 'GET');
   await query.press('Enter');
   expect((await search).ok()).toBeTruthy();
-  const open = page.getByRole('row').filter({ has: page.getByText('LAB100', { exact: true }) }).getByRole('button', { name: 'Open PNR' });
+  const open = page.getByRole('row').filter({ has: page.getByText('D8RS5C', { exact: true }) }).getByRole('button', { name: 'Open PNR' });
   await open.focus(); await open.press('Enter');
   const seats = page.getByRole('tab', { name: 'Seats', exact: true });
   await seats.focus(); await seats.press('Enter');
@@ -20,7 +20,7 @@ test('keyboard servicing, modal focus and responsive workstation layouts remain 
   const assign = page.getByRole('button', { name: 'Assign 20A', exact: true });
   await assign.focus(); await assign.press('Enter');
   await expect.poll(async () => (await snapshot(page)).state.passengerLegs.find(p => p.id === 'pax-001-leg-102')!.seat).toBe('20A');
-  await openPnr(page, 'LAB101');
+  await openPnr(page, 'F8SS6W');
   await page.getByRole('button', { name: 'Lina Patel', exact: true }).click();
   const hold = page.getByRole('button', { name: 'Resolve review hold', exact: true });
   await hold.focus(); await hold.press('Enter');
